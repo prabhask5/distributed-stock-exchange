@@ -1,0 +1,323 @@
+// dse-dds-probe: a stand-in for the three services on the DDS domain, for the
+// tests that need real processes on real networks before the services exist
+// to play the part: discovery on Docker networks (tests/deploy) and one build
+// talking to another (tests/compat). Configured like a service (spec 02).
+//
+//   dse-dds-probe server               run the discovery server of DSE_DISCOVERY_SERVER
+//   dse-dds-probe publish              write a sample on every topic five times a second
+//   dse-dds-probe subscribe <seconds>  exit 0 once a sample of every topic has arrived
+//
+// publish and server run until SIGTERM.
+
+#include <charconv>
+#include <chrono>
+#include <csignal>
+#include <cstdio>
+#include <format>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <vector>
+
+#include "dse/common/config.hpp"
+#include "dse/dds/participant.hpp"
+
+namespace dse {
+namespace {
+
+constexpr std::uint16_t kMarket = 1;
+constexpr std::uint64_t kGateway = 7;
+constexpr std::uint64_t kOtherGateway = 8;
+constexpr std::chrono::milliseconds kPublishInterval{200};
+
+volatile std::sig_atomic_t g_stop = 0;
+
+void on_signal(int /*signal*/) { g_stop = 1; }
+
+void say(std::string_view text) {
+  std::fputs(std::format("{}\n", text).c_str(), stdout);
+  std::fflush(stdout);
+}
+
+int fail(std::string_view text) {
+  std::fputs(std::format("dse-dds-probe: {}\n", text).c_str(), stderr);
+  return 1;
+}
+
+wire::ExecutionReport report(std::uint64_t gateway, std::uint64_t count) {
+  wire::ExecutionReport made;
+  made.market_id(kMarket);
+  made.gateway_id(gateway);
+  made.stream_seq(count);
+  made.symbol("ACME");
+  return made;
+}
+
+wire::MarketDataUpdate market_data(std::uint64_t count) {
+  wire::TradePrint trade;
+  trade.trade_id(count);
+  trade.price(1'234'500);
+  trade.quantity(100);
+  wire::MarketDataUpdate made;
+  made.market_id(kMarket);
+  made.stream_seq(count);
+  made.symbol("ACME");
+  made.body().trade(trade);
+  return made;
+}
+
+int run_server(const Config& config) {
+  const auto options = dds::DiscoveryServerOptions::from(config);
+  if (!options) {
+    return fail("DSE_DISCOVERY_SERVER is off");
+  }
+  const auto server = dds::DiscoveryServer::start(*options);
+  if (!server) {
+    return fail(server.error());
+  }
+  say(std::format("discovery server on {}", to_string(options->listen)));
+  while (g_stop == 0) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
+  return 0;
+}
+
+int run_publish(dds::Participant& participant) {
+  const std::string market = dds::market_partition(kMarket);
+  const std::string shard = dds::shard_partition(0);
+  auto orders = participant.writer(dds::kOrders, market).value();
+  auto reports = participant.writer(dds::kExecutionReports, market).value();
+  auto updates = participant.writer(dds::kMarketData, market).value();
+  auto snapshots = participant.writer(dds::kSnapshots, market).value();
+  auto retransmit_requests = participant.writer(dds::kRetransmitRequests, market).value();
+  auto retransmit_replies = participant.writer(dds::kRetransmitReplies, market).value();
+  auto engine_status = participant.writer(dds::kEngineStatus).value();
+  auto reference = participant.writer(dds::kReference).value();
+  auto rpc_requests = participant.writer(dds::kRpcRequests, shard).value();
+  auto rpc_replies = participant.writer(dds::kRpcReplies, shard).value();
+  auto account_events = participant.writer(dds::kAccountEvents, shard).value();
+  say("publishing");
+
+  for (std::uint64_t count = 1; g_stop == 0; ++count) {
+    bool written = true;
+
+    wire::OrderRequest order;
+    order.protocol_version(wire::PROTOCOL_VERSION);
+    order.market_id(kMarket);
+    order.gateway_id(kGateway);
+    order.gateway_seq(count);
+    order.body().new_order(wire::OrderNew{});
+    written = orders.write(order) && written;
+
+    // A subscriber filters on its gateway: the other gateway's reports must not reach it.
+    written = reports.write(report(kOtherGateway, count)) && written;
+    written = reports.write(report(kGateway, count)) && written;
+    written = updates.write(market_data(count)) && written;
+
+    wire::BookSnapshot snapshot;
+    snapshot.market_id(kMarket);
+    snapshot.symbol("ACME");
+    snapshot.snapshot_id(count);
+    snapshot.chunk_count(1);
+    written = snapshots.write(snapshot) && written;
+
+    wire::RetransmitRequest retransmit_request;
+    retransmit_request.protocol_version(wire::PROTOCOL_VERSION);
+    retransmit_request.market_id(kMarket);
+    retransmit_request.request_id(count);
+    written = retransmit_requests.write(retransmit_request) && written;
+
+    wire::RetransmitReply retransmit_reply;
+    retransmit_reply.protocol_version(wire::PROTOCOL_VERSION);
+    retransmit_reply.market_id(kMarket);
+    retransmit_reply.request_id(count);
+    retransmit_reply.body().update(market_data(count));
+    written = retransmit_replies.write(retransmit_reply) && written;
+
+    wire::EngineStatus status;
+    status.engine_id(1);
+    status.protocol_version(wire::PROTOCOL_VERSION);
+    status.node_name("probe");
+    status.health(wire::EngineHealth::ENGINE_READY);
+    written = engine_status.write(status) && written;
+
+    wire::Instrument instrument;
+    instrument.symbol("ACME");
+    wire::ReferenceRecord record;
+    record.kind(wire::ReferenceKind::INSTRUMENT_RECORD);
+    record.id("ACME");
+    record.revision(static_cast<std::uint32_t>(count));
+    record.body().instrument(instrument);
+    written = reference.write(record) && written;
+
+    wire::ServiceRequest rpc_request;
+    rpc_request.protocol_version(wire::PROTOCOL_VERSION);
+    rpc_request.correlation_id(count);
+    rpc_request.body().order_status(wire::OrderStatusRequest{});
+    written = rpc_requests.write(rpc_request) && written;
+
+    // A full page: a reply that only arrives if fragmentation works on this network.
+    wire::OrderStatusPage page;
+    for (std::uint64_t row = 1; row <= wire::RPC_PAGE_ROWS; ++row) {
+      page.orders().push_back(report(kGateway, row));
+    }
+    wire::ServiceReply rpc_reply;
+    rpc_reply.protocol_version(wire::PROTOCOL_VERSION);
+    rpc_reply.correlation_id(count);
+    rpc_reply.body().order_status(page);
+    written = rpc_replies.write(rpc_reply) && written;
+
+    wire::AccountEvent event;
+    event.kind(wire::AccountEventKind::ACCOUNT_CREDITED);
+    event.account_id(1);
+    event.amount(static_cast<std::int64_t>(count));
+    written = account_events.write(event) && written;
+
+    if (!written && orders.matched() > 0) {
+      say("a write was refused");
+    }
+    std::this_thread::sleep_for(kPublishInterval);
+  }
+  return 0;
+}
+
+/// One topic of the subscriber: its reader and whether a valid sample has come.
+struct Expectation {
+  std::string_view topic;
+  bool met = false;
+  std::string problem;
+};
+
+int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout) {
+  const std::vector<std::string> market{dds::market_partition(kMarket)};
+  const std::vector<std::string> shard{dds::shard_partition(0)};
+  const dds::ContentFilter mine = dds::gateway_filter(kGateway);
+  auto orders = participant.reader(dds::kOrders, market).value();
+  auto reports = participant.reader(dds::kExecutionReports, market, &mine).value();
+  auto updates = participant.reader(dds::kMarketData, market).value();
+  auto snapshots = participant.reader(dds::kSnapshots, market).value();
+  auto retransmit_requests = participant.reader(dds::kRetransmitRequests, market).value();
+  auto retransmit_replies = participant.reader(dds::kRetransmitReplies, market).value();
+  auto engine_status = participant.reader(dds::kEngineStatus).value();
+  auto reference = participant.reader(dds::kReference).value();
+  auto rpc_requests = participant.reader(dds::kRpcRequests, shard).value();
+  auto rpc_replies = participant.reader(dds::kRpcReplies, shard).value();
+  auto account_events = participant.reader(dds::kAccountEvents, shard).value();
+
+  std::vector<Expectation> expectations;
+  expectations.reserve(dds::kAllTopics.size());
+  for (const dds::TopicDescription* topic : dds::kAllTopics) {
+    expectations.push_back({.topic = topic->name});
+  }
+  // Marks topic `index` (the order of dds::kAllTopics) met, or records what was wrong.
+  const auto check = [&](std::size_t index, bool valid, std::string_view what) {
+    Expectation& expectation = expectations.at(index);
+    if (!valid) {
+      expectation.problem = what;
+    } else if (!expectation.met) {
+      expectation.met = true;
+      say(std::format("received {}", expectation.topic));
+    }
+  };
+  const auto version = [](std::uint32_t v) { return v == wire::PROTOCOL_VERSION; };
+
+  const auto deadline = std::chrono::steady_clock::now() + timeout;
+  while (g_stop == 0 && std::chrono::steady_clock::now() < deadline) {
+    orders.take([&](const wire::OrderRequest& s) {
+      check(0, version(s.protocol_version()) && s.market_id() == kMarket, "unexpected order");
+    });
+    reports.take([&](const wire::ExecutionReport& s) {
+      check(1, s.gateway_id() == kGateway, "another gateway's execution report");
+    });
+    updates.take([&](const wire::MarketDataUpdate& s) {
+      check(2, s.body()._d() == wire::MarketDataKind::TRADE_PRINT, "unexpected market data");
+    });
+    snapshots.take([&](const wire::BookSnapshot& s) {
+      check(3, s.chunk_count() == 1, "unexpected snapshot");
+    });
+    retransmit_requests.take([&](const wire::RetransmitRequest& s) {
+      check(4, version(s.protocol_version()), "unexpected retransmit request");
+    });
+    retransmit_replies.take([&](const wire::RetransmitReply& s) {
+      check(5, s.body()._d() == wire::RetransmitKind::MARKET_DATA_MESSAGE,
+            "unexpected retransmit reply");
+    });
+    engine_status.take([&](const wire::EngineStatus& s) {
+      check(6, version(s.protocol_version()) && s.node_name() == "probe",
+            "unexpected engine status");
+    });
+    reference.take([&](const wire::ReferenceRecord& s) {
+      check(7, s.body()._d() == wire::ReferenceKind::INSTRUMENT_RECORD, "unexpected reference");
+    });
+    rpc_requests.take([&](const wire::ServiceRequest& s) {
+      check(8, version(s.protocol_version()), "unexpected service request");
+    });
+    rpc_replies.take([&](const wire::ServiceReply& s) {
+      check(9,
+            s.body()._d() == wire::RpcKind::ORDER_STATUS &&
+                s.body().order_status().orders().size() == wire::RPC_PAGE_ROWS,
+            "incomplete service reply");
+    });
+    account_events.take([&](const wire::AccountEvent& s) {
+      check(10, s.kind() == wire::AccountEventKind::ACCOUNT_CREDITED, "unexpected account event");
+    });
+
+    bool done = true;
+    for (const Expectation& expectation : expectations) {
+      if (!expectation.problem.empty()) {
+        return fail(std::format("{}: {}", expectation.topic, expectation.problem));
+      }
+      done = done && expectation.met;
+    }
+    if (done) {
+      say("received every topic");
+      return 0;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  for (const Expectation& expectation : expectations) {
+    if (!expectation.met) {
+      std::fputs(std::format("dse-dds-probe: nothing on {}\n", expectation.topic).c_str(), stderr);
+    }
+  }
+  return 1;
+}
+
+int run(int argc, char** argv) {
+  const std::vector<std::string_view> arguments(argv + 1, argv + argc);
+  const std::string_view command = arguments.empty() ? std::string_view{} : arguments.front();
+  unsigned seconds = 0;
+  const bool subscribe =
+      command == "subscribe" && arguments.size() == 2 &&
+      std::from_chars(arguments[1].data(), arguments[1].data() + arguments[1].size(), seconds).ec ==
+          std::errc{};
+  if (!subscribe && (arguments.size() != 1 || (command != "server" && command != "publish"))) {
+    std::fputs("usage: dse-dds-probe server | publish | subscribe <seconds>\n", stderr);
+    return 2;
+  }
+
+  std::signal(SIGTERM, on_signal);
+  std::signal(SIGINT, on_signal);
+  // The data service's defaults, so that `server` has a discovery server to run.
+  const auto loaded = load_config(Component::data_service, process_environment());
+  if (!loaded) {
+    for (const std::string& error : loaded.error()) {
+      std::fputs(std::format("dse-dds-probe: {}\n", error).c_str(), stderr);
+    }
+    return 2;
+  }
+  if (command == "server") {
+    return run_server(loaded->config);
+  }
+  const auto participant = dds::Participant::create(dds::ParticipantOptions::from(loaded->config));
+  if (!participant) {
+    return fail(participant.error());
+  }
+  return subscribe ? run_subscribe(**participant, std::chrono::seconds(seconds))
+                   : run_publish(**participant);
+}
+
+}  // namespace
+}  // namespace dse
+
+int main(int argc, char** argv) { return dse::run(argc, argv); }

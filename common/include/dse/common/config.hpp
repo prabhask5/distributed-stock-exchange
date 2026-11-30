@@ -20,6 +20,9 @@ enum class Component : std::uint8_t { matching_engine, data_service, fix_gateway
 
 enum class LogLevel : std::uint8_t { trace, debug, info, warn, error };
 
+/// What carries DDS between hosts (spec 03); shared memory is used within one.
+enum class DdsTransport : std::uint8_t { udp, tcp };
+
 /// The configuration every component shares (spec 02).
 struct Config {
   std::uint32_t domain_id = 0;
@@ -29,6 +32,10 @@ struct Config {
   SocketAddress health_addr;
   LogLevel log_level = LogLevel::info;
   std::filesystem::path data_dir;
+  /// Interface names or addresses; empty is `auto`.
+  std::vector<std::string> dds_interfaces;
+  std::uint32_t dds_max_message = 0;
+  DdsTransport dds_transport = DdsTransport::udp;
 };
 
 using Environment = std::map<std::string, std::string, std::less<>>;

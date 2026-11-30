@@ -1,0 +1,37 @@
+// dse.account.v1: data service → gateway, partition = shard.
+
+#ifndef DSE_IDL_ACCOUNT_IDL
+#define DSE_IDL_ACCOUNT_IDL
+
+#include "common.idl"
+
+module dse {
+module wire {
+
+enum AccountEventKind {
+  /// The account was reset to its starting balance.
+  ACCOUNT_RESET,
+  /// The account was merged into `other_account_id` and no longer exists.
+  ACCOUNT_MERGED,
+  /// `amount` was added to the account's cash.
+  ACCOUNT_CREDITED,
+  /// Another gateway wants the account's lease: release it.
+  LEASE_KICK
+};
+
+@appendable
+struct AccountEvent {
+  AccountEventKind kind;
+  uint64 account_id;
+  /// The gateway that must act; 0 for every gateway holding the account.
+  uint64 gateway_id;
+  uint64 other_account_id;
+  int64 amount;
+  /// Counts the data service's events for this account.
+  uint64 event_seq;
+};
+
+};
+};
+
+#endif

@@ -27,13 +27,15 @@ Specs: CLAUDE.md, 12 (toolchain image), 14, 15, 16
 
 ## M1 — Messaging and contracts
 Specs: 03, 02 (configuration, health)
-- [ ] `idl/` v1 for every topic in spec 03, `scripts/gen.sh` with pinned `fastddsgen`, generated code committed and checked
-- [ ] Round-trip and golden-CDR tests for every type and union branch
-- [ ] `common/dds`: participant factory (Discovery Server client and embedded server, DNS re-resolution, interface allowlist, shared memory + UDP, optional TCP), QoS per topic in code, partitions by market, writer-side content filter helper, sequence tracking and gap detection
-- [ ] Discovery tests on a Docker bridge and a single-node Swarm overlay network (CI `images` job)
-- [ ] Cancel-never-overtakes-order property test on real FastDDS
-- [ ] Compatibility harness (`tests/compat`) able to run any two builds against each other (activates for real once a release exists)
-- [ ] Cleanup pass
+- [x] `idl/` v1 for every topic in spec 03, `scripts/gen.sh` with pinned `fastddsgen`, generated code committed and checked — `scripts/check-generated.sh` in `static`
+- [x] Round-trip and golden-CDR tests for every type and union branch — `Wire*.*` (44 tests, 37 golden samples in `tests/unit/idl/golden/`); fuzz `wire_decode`
+- [x] `common/dds`: participant factory (Discovery Server client and embedded server, DNS re-resolution, interface allowlist, shared memory + UDP, optional TCP), QoS per topic in code, partitions by market, writer-side content filter helper, sequence tracking and gap detection — integration `Dds.*` (13 tests on real Fast DDS over loopback, e.g. `FollowsADiscoveryServerWhoseNameChangesAddress`, `AGatewayReadsOnlyItsOwnExecutionReports`, `TcpCarriesDiscoveryAndTraffic`); unit `Topics.*`, `SequenceTracker.*`, `WireUnions.*`, `WireEnums.*`, `Resolve.*`, `Options.*`, `Config.*`
+- [x] Discovery tests on a Docker bridge and a single-node Swarm overlay network (CI `images` job) — `tests/deploy/discovery-test.sh` (`bridge`, `overlay-vip`, `overlay-dnsrr`)
+- [x] Cancel-never-overtakes-order property test on real FastDDS — `OrderStream.ACancelNeverOvertakesItsOrder`, `OrderStream.TheNetworkOfTheseTestsLosesDatagrams`
+- [x] Compatibility harness (`tests/compat`) able to run any two builds against each other (activates for real once a release exists) — `tests/compat/run.sh` in the `compat` stage, this build against itself until a `v*` tag exists
+- [x] Cleanup pass — `static` stage; `reference/original/library/dds/` and the old participant set-up are gone
+
+Carried by later milestones, because they need the engine and the services: gap recovery through retransmission and snapshot on each topic (spec 03; M2 publisher, M5 gateway), and the protocol-version mismatch that reports `degraded` (spec 03; M2, M4).
 
 ## M2 — Matching engine core
 Specs: 04, 05 (order types, TIF, priority, cancel/replace, STP), 11 (engine rows)

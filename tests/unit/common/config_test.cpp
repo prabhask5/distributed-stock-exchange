@@ -23,6 +23,9 @@ TEST(Config, DefaultsMatchTheSharedTableOfSpec02) {
   EXPECT_EQ(config.health_addr, (SocketAddress{"0.0.0.0", 8081}));
   EXPECT_EQ(config.log_level, LogLevel::info);
   EXPECT_EQ(config.data_dir, "/var/lib/dse");
+  EXPECT_THAT(config.dds_interfaces, IsEmpty());
+  EXPECT_EQ(config.dds_max_message, 1400U);
+  EXPECT_EQ(config.dds_transport, DdsTransport::udp);
   EXPECT_THAT(loaded->warnings, IsEmpty());
 }
 
@@ -41,7 +44,10 @@ TEST(Config, ReadsEveryVariableFromTheEnvironment) {
                                    {"DSE_NODE_NAME", "engine-1"},
                                    {"DSE_HEALTH_ADDR", "127.0.0.1:9000"},
                                    {"DSE_LOG_LEVEL", "trace"},
-                                   {"DSE_DATA_DIR", "/data"}});
+                                   {"DSE_DATA_DIR", "/data"},
+                                   {"DSE_DDS_INTERFACES", "eth0, 10.0.1.5"},
+                                   {"DSE_DDS_MAX_MESSAGE", "9000"},
+                                   {"DSE_DDS_TRANSPORT", "tcp"}});
   ASSERT_TRUE(loaded.has_value());
   const Config& config = loaded->config;
   EXPECT_EQ(config.domain_id, 7U);
@@ -52,6 +58,9 @@ TEST(Config, ReadsEveryVariableFromTheEnvironment) {
   EXPECT_EQ(config.health_addr, (SocketAddress{"127.0.0.1", 9000}));
   EXPECT_EQ(config.log_level, LogLevel::trace);
   EXPECT_EQ(config.data_dir, "/data");
+  EXPECT_THAT(config.dds_interfaces, ElementsAre("eth0", "10.0.1.5"));
+  EXPECT_EQ(config.dds_max_message, 9000U);
+  EXPECT_EQ(config.dds_transport, DdsTransport::tcp);
 }
 
 TEST(Config, ReportsEveryErrorAtOnce) {
@@ -61,11 +70,18 @@ TEST(Config, ReportsEveryErrorAtOnce) {
                                                            {"DSE_NODE_NAME", "has space"},
                                                            {"DSE_HEALTH_ADDR", "nowhere"},
                                                            {"DSE_LOG_LEVEL", "loud"},
-                                                           {"DSE_DATA_DIR", "relative/path"}});
+                                                           {"DSE_DATA_DIR", "relative/path"},
+                                                           {"DSE_DDS_INTERFACES", "eth0,,lo"},
+                                                           {"DSE_DDS_MAX_MESSAGE", "100"},
+                                                           {"DSE_DDS_TRANSPORT", "pigeon"}});
   ASSERT_FALSE(loaded.has_value());
   EXPECT_THAT(
       loaded.error(),
       ElementsAre("DSE_DATA_DIR: 'relative/path' is not an absolute path",
+                  "DSE_DDS_INTERFACES: '' is not an interface name or IPv4 address (a "
+                  "comma-separated list, or 'auto')",
+                  "DSE_DDS_MAX_MESSAGE: '100' is not a datagram size (576 to 65500 bytes)",
+                  "DSE_DDS_TRANSPORT: 'pigeon' is not one of udp, tcp",
                   "DSE_DISCOVERY: '' is not host:port (missing port)",
                   "DSE_DISCOVERY_SERVER: 'on' is not host:port (missing port), and is not 'off'",
                   "DSE_DOMAIN_ID: '233' is not a DDS domain id (0 to 232)",

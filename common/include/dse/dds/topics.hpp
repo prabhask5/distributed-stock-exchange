@@ -1,0 +1,138 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+#include "dse/wire/accountPubSubTypes.hpp"
+#include "dse/wire/enginePubSubTypes.hpp"
+#include "dse/wire/execPubSubTypes.hpp"
+#include "dse/wire/mdPubSubTypes.hpp"
+#include "dse/wire/ordersPubSubTypes.hpp"
+#include "dse/wire/refPubSubTypes.hpp"
+#include "dse/wire/retransmitPubSubTypes.hpp"
+#include "dse/wire/rpcPubSubTypes.hpp"
+#include "dse/wire/snapshotPubSubTypes.hpp"
+
+/// The topic table of spec 03 as code: every topic's name, type and quality of
+/// service. Writers and readers are only made from these, so the table is what runs.
+namespace dse::dds {
+
+enum class Reliability : std::uint8_t { best_effort, reliable };
+
+enum class Durability : std::uint8_t {
+  /// A reader gets what is written while it is matched.
+  volatile_,
+  /// A reader that joins late gets what the writer's history still holds.
+  transient_local,
+};
+
+/// What partitions a topic's traffic (spec 02).
+enum class Partitioning : std::uint8_t { none, market, shard };
+
+struct TopicDescription {
+  std::string_view name;
+  Reliability reliability = Reliability::reliable;
+  /// What a reader asks for; a reliable writer also serves best-effort readers.
+  Reliability reader_reliability = Reliability::reliable;
+  Durability durability = Durability::volatile_;
+  /// Samples kept per instance; 0 keeps all, and a writer whose history is
+  /// full of unacknowledged samples refuses the next one.
+  std::int32_t history_depth = 0;
+  /// The type has a key: history and durability are per key value.
+  bool keyed = false;
+  Partitioning partitioning = Partitioning::none;
+};
+
+/// A topic and the generated type support of its type.
+template <class Support>
+struct Topic {
+  using Type = typename Support::type;
+  TopicDescription description;
+};
+
+inline constexpr Topic<wire::OrderRequestPubSubType> kOrders{{
+    .name = "dse.orders.v1",
+    .partitioning = Partitioning::market,
+}};
+
+inline constexpr Topic<wire::ExecutionReportPubSubType> kExecutionReports{{
+    .name = "dse.exec.v1",
+    .partitioning = Partitioning::market,
+}};
+
+inline constexpr Topic<wire::MarketDataUpdatePubSubType> kMarketData{{
+    .name = "dse.md.v1",
+    .history_depth = 4096,
+    .partitioning = Partitioning::market,
+}};
+
+inline constexpr Topic<wire::BookSnapshotPubSubType> kSnapshots{{
+    .name = "dse.snapshot.v1",
+    .reader_reliability = Reliability::best_effort,
+    .history_depth = 64,
+    .partitioning = Partitioning::market,
+}};
+
+inline constexpr Topic<wire::RetransmitRequestPubSubType> kRetransmitRequests{{
+    .name = "dse.retransmit.request.v1",
+    .partitioning = Partitioning::market,
+}};
+
+inline constexpr Topic<wire::RetransmitReplyPubSubType> kRetransmitReplies{{
+    .name = "dse.retransmit.reply.v1",
+    .partitioning = Partitioning::market,
+}};
+
+inline constexpr Topic<wire::EngineStatusPubSubType> kEngineStatus{{
+    .name = "dse.engine.v1",
+    .durability = Durability::transient_local,
+    .history_depth = 1,
+    .keyed = true,
+}};
+
+inline constexpr Topic<wire::ReferenceRecordPubSubType> kReference{{
+    .name = "dse.ref.v1",
+    .durability = Durability::transient_local,
+    .history_depth = 1,
+    .keyed = true,
+}};
+
+inline constexpr Topic<wire::ServiceRequestPubSubType> kRpcRequests{{
+    .name = "dse.rpc.request.v1",
+    .partitioning = Partitioning::shard,
+}};
+
+inline constexpr Topic<wire::ServiceReplyPubSubType> kRpcReplies{{
+    .name = "dse.rpc.reply.v1",
+    .partitioning = Partitioning::shard,
+}};
+
+inline constexpr Topic<wire::AccountEventPubSubType> kAccountEvents{{
+    .name = "dse.account.v1",
+    .partitioning = Partitioning::shard,
+}};
+
+/// Every topic, in the order of the table in spec 03.
+inline constexpr std::array<const TopicDescription*, 11> kAllTopics{{
+    &kOrders.description,
+    &kExecutionReports.description,
+    &kMarketData.description,
+    &kSnapshots.description,
+    &kRetransmitRequests.description,
+    &kRetransmitReplies.description,
+    &kEngineStatus.description,
+    &kReference.description,
+    &kRpcRequests.description,
+    &kRpcReplies.description,
+    &kAccountEvents.description,
+}};
+
+/// The partition of a market's traffic: `m<market_id>`.
+[[nodiscard]] std::string market_partition(std::uint16_t market_id);
+
+/// The partition of a data-service shard's traffic: `s<shard>`.
+[[nodiscard]] std::string shard_partition(std::uint32_t shard);
+
+}  // namespace dse::dds

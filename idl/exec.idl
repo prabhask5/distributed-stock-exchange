@@ -1,0 +1,79 @@
+// dse.exec.v1: engine → gateway and data service, partition = market.
+// Gateways filter on gateway_id at the writer.
+
+#ifndef DSE_IDL_EXEC_IDL
+#define DSE_IDL_EXEC_IDL
+
+#include "common.idl"
+
+module dse {
+module wire {
+
+enum ExecType {
+  ORDER_ACCEPTED,
+  TRADE,
+  CANCELED,
+  REPLACED,
+  REJECTED,
+  EXPIRED,
+  /// The order's price was adjusted to the band (spec 05).
+  RESTATED,
+  /// A cancel or replace request was refused; `reject_reason` says why.
+  CANCEL_REJECTED,
+  /// A mass cancel finished; `affected_orders` counts what it cancelled.
+  MASS_CANCEL_DONE,
+  TRADE_BREAK
+};
+
+enum OrderStatus {
+  OPEN,
+  PARTIALLY_FILLED,
+  FILLED,
+  CLOSED_CANCELED,
+  CLOSED_REJECTED,
+  CLOSED_EXPIRED
+};
+
+@appendable
+struct ExecutionReport {
+  uint16 market_id;
+  /// Orders every output of the market.
+  uint64 market_seq;
+  /// Counts the market's reports to `gateway_id` from 1, without gaps: a
+  /// gateway reads only its own reports, so it is the stream it can follow.
+  uint64 stream_seq;
+  int64 timestamp;
+  uint64 gateway_id;
+  uint64 account_id;
+  /// The request this report answers, and the order it concerns.
+  uint64 client_order_id;
+  uint64 original_client_order_id;
+  uint64 order_id;
+  uint64 exec_id;
+  ExecType exec_type;
+  OrderStatus order_status;
+  RejectReason reject_reason;
+  Symbol symbol;
+  Side side;
+  OrderType type;
+  TimeInForce time_in_force;
+  int64 price;
+  int64 stop_price;
+  int64 quantity;
+  int64 last_price;
+  int64 last_quantity;
+  int64 cumulative_quantity;
+  int64 leaves_quantity;
+  /// Sum of price × quantity over the order's fills; the average price is this over the cumulative quantity.
+  int64 cumulative_notional;
+  uint64 trade_id;
+  /// True on the report of the side that took liquidity.
+  boolean aggressor;
+  TradeCondition trade_condition;
+  uint32 affected_orders;
+};
+
+};
+};
+
+#endif

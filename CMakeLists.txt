@@ -80,6 +80,7 @@ target_compile_options(
             -Wthread-safety
             -Wno-missing-designated-field-initializers)
 
+add_subdirectory(idl)
 add_subdirectory(common)
 if(NOT DSE_FUZZ)
   add_subdirectory(matching-engine)

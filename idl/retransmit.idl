@@ -1,0 +1,66 @@
+// dse.retransmit.request.v1 (consumer → engine) and dse.retransmit.reply.v1
+// (engine → consumer), partition = market.
+
+#ifndef DSE_IDL_RETRANSMIT_IDL
+#define DSE_IDL_RETRANSMIT_IDL
+
+#include "exec.idl"
+#include "md.idl"
+
+module dse {
+module wire {
+
+enum StreamKind {
+  EXECUTION_REPORTS,
+  MARKET_DATA
+};
+
+@appendable
+struct RetransmitRequest {
+  uint32 protocol_version;
+  uint16 market_id;
+  /// The participant asking; replies carry it so others can ignore them.
+  uint64 requester_id;
+  uint64 request_id;
+  StreamKind stream;
+  /// The inclusive range of `stream_seq` wanted.
+  uint64 first_seq;
+  uint64 last_seq;
+  /// The gateway whose execution reports are wanted; unused for market data.
+  uint64 gateway_id;
+};
+
+enum RetransmitKind {
+  /// The range is served; this is its last message.
+  RANGE_DONE,
+  /// The range starts before the window; the body says where the window starts.
+  OUT_OF_WINDOW,
+  EXECUTION_REPORT_MESSAGE,
+  MARKET_DATA_MESSAGE
+};
+
+@appendable
+union RetransmitBody switch (RetransmitKind) {
+  case RANGE_DONE:
+    uint64 last_seq;
+  case OUT_OF_WINDOW:
+    uint64 first_available_seq;
+  case EXECUTION_REPORT_MESSAGE:
+    ExecutionReport report;
+  case MARKET_DATA_MESSAGE:
+    MarketDataUpdate update;
+};
+
+@appendable
+struct RetransmitReply {
+  uint32 protocol_version;
+  uint16 market_id;
+  uint64 requester_id;
+  uint64 request_id;
+  RetransmitBody body;
+};
+
+};
+};
+
+#endif

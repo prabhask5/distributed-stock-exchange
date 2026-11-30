@@ -23,6 +23,10 @@ constexpr std::string_view kPrefix = "DSE_";
 constexpr std::string_view kConfigVariable = "DSE_CONFIG";
 constexpr std::uint32_t kMaxDomainId = 232;  // the highest DDS domain id whose ports fit in 16 bits
 constexpr std::size_t kMaxNodeNameLength = 63;
+constexpr std::size_t kMaxInterfaceLength = 15;  // IFNAMSIZ - 1, and the longest IPv4 address
+// The smallest datagram every IPv4 host accepts, and the largest UDP carries less headers.
+constexpr std::uint32_t kMinDdsMessage = 576;
+constexpr std::uint32_t kMaxDdsMessage = 65500;
 
 using Error = std::optional<std::string>;
 
@@ -133,6 +137,56 @@ Error apply_data_dir(Config& config, std::string_view text) {
   return std::nullopt;
 }
 
+Error apply_dds_interfaces(Config& config, std::string_view text) {
+  std::vector<std::string> interfaces;
+  if (text != "auto") {
+    const auto valid_char = [](char c) {
+      return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '.' || c == '-' || c == '_';
+    };
+    while (true) {
+      const auto comma = text.find(',');
+      const std::string_view name = trim(text.substr(0, comma));
+      if (name.empty() || name.size() > kMaxInterfaceLength ||
+          !std::ranges::all_of(name, valid_char)) {
+        return std::format(
+            "'{}' is not an interface name or IPv4 address (a comma-separated list, or 'auto')",
+            name);
+      }
+      interfaces.emplace_back(name);
+      if (comma == std::string_view::npos) {
+        break;
+      }
+      text.remove_prefix(comma + 1);
+    }
+  }
+  config.dds_interfaces = std::move(interfaces);
+  return std::nullopt;
+}
+
+Error apply_dds_max_message(Config& config, std::string_view text) {
+  std::uint32_t value = 0;
+  const auto* const end = text.data() + text.size();
+  const auto [parsed_end, error] = std::from_chars(text.data(), end, value);
+  if (text.empty() || error != std::errc{} || parsed_end != end || value < kMinDdsMessage ||
+      value > kMaxDdsMessage) {
+    return std::format("'{}' is not a datagram size ({} to {} bytes)", text, kMinDdsMessage,
+                       kMaxDdsMessage);
+  }
+  config.dds_max_message = value;
+  return std::nullopt;
+}
+
+Error apply_dds_transport(Config& config, std::string_view text) {
+  if (text == "udp") {
+    config.dds_transport = DdsTransport::udp;
+  } else if (text == "tcp") {
+    config.dds_transport = DdsTransport::tcp;
+  } else {
+    return std::format("'{}' is not one of udp, tcp", text);
+  }
+  return std::nullopt;
+}
+
 std::string hostname() {
   std::array<char, 256> buffer{};
   if (gethostname(buffer.data(), buffer.size() - 1) != 0) {
@@ -150,7 +204,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 7> kOptions{{
+constexpr std::array<Option, 10> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -188,6 +242,23 @@ constexpr std::array<Option, 7> kOptions{{
      .default_for = [](Component) -> std::string_view { return "/var/lib/dse"; },
      .computed_default = {},
      .apply = apply_data_dir},
+    {.variable = "DSE_DDS_INTERFACES",
+     .meaning = "Network interfaces (names or IPv4 addresses, comma-separated) that DDS uses and "
+                "announces to peers; `auto` is those that reach `DSE_DISCOVERY`, or all of them "
+                "when it is on this host",
+     .default_for = [](Component) -> std::string_view { return "auto"; },
+     .computed_default = {},
+     .apply = apply_dds_interfaces},
+    {.variable = "DSE_DDS_MAX_MESSAGE",
+     .meaning = "Largest datagram DDS sends, in bytes; keep it under the network's MTU",
+     .default_for = [](Component) -> std::string_view { return "1400"; },
+     .computed_default = {},
+     .apply = apply_dds_max_message},
+    {.variable = "DSE_DDS_TRANSPORT",
+     .meaning = "What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP",
+     .default_for = [](Component) -> std::string_view { return "udp"; },
+     .computed_default = {},
+     .apply = apply_dds_transport},
 }};
 
 /// `DSE_HEALTH_ADDR` → `health_addr`.

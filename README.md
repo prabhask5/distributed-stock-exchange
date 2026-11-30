@@ -14,6 +14,7 @@ A FIX 4.4 stock exchange built as three independently deployable C++ services th
   | [Data service](data-service/README.md) | `dse-data-service` | Keep accounts, instruments, executions, trades and candles; serve reference data and history |
   | [FIX gateway](fix-gateway/README.md) | `dse-fix-gateway` | The public entry point: FIX 4.4, the web API and terminal, pre-trade risk |
 
+- The messages the services will exchange ([idl/](idl/)) and the messaging layer under them: Fast DDS with a Discovery Server instead of multicast, so it works on Docker bridge and Swarm overlay networks, with every topic's quality of service set in code.
 - A pinned toolchain image and one command that runs everything CI runs.
 - The skeleton of the web terminal under [web/](web/).
 
@@ -52,7 +53,8 @@ Each service is configured by environment variables, optionally overlaid on a TO
 
 ```
 fix-gateway/  matching-engine/  data-service/   the three services
-common/       code they share: configuration, logging, metrics, the health listener
+common/       code they share: configuration, logging, metrics, the health listener, DDS messaging
+idl/          the messages between the services, and the C++ generated from them
 web/          the web terminal (pnpm workspace)
 deploy/       the toolchain image
 tests/        every test and fuzz target

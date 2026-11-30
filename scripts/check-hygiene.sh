@@ -22,9 +22,11 @@ fail() {
 }
 
 # Paths whose content is not examined: the pre-overhaul code kept for porting,
+# what fastddsgen generates,
 # this script and its test (they spell out what is forbidden), and lock files.
 content_exclusions=(
   ':!reference/'
+  ':!idl/generated/'
   ':!scripts/check-hygiene.sh'
   ':!tests/scripts/check-hygiene-test.sh'
   ':!web/pnpm-lock.yaml'
@@ -49,7 +51,7 @@ mapfile -t tracked < <(git ls-files)
 # --- unexpected top-level paths -------------------------------------------
 allowed_top_level=(
   README.md CLAUDE.md LICENSE SECURITY.md CHANGELOG.md CMakeLists.txt CMakePresets.json
-  vcpkg.json budgets.toml common idl fix-gateway matching-engine data-service web deploy docs
+  vcpkg.json vcpkg-configuration.json budgets.toml common idl fix-gateway matching-engine data-service web deploy docs
   scripts tests .github .clang-format .clang-tidy .cmake-format.yaml .dockerignore .editorconfig
   .gitattributes .gitignore .node-version
 )
@@ -102,11 +104,12 @@ for path in "${tracked[@]}"; do
 done
 
 # --- debug output -----------------------------------------------------------
-# common/src/service.cpp is the one place that writes command output and
-# configuration errors to the standard streams.
+# common/src/service.cpp is the one place in the services that writes command
+# output and configuration errors to the standard streams; the test probe is a
+# command whose output the test scripts read.
 report debug-output "writes to a standard stream; log through dse::log instead" < <(
   search 'std::(cout|cerr|clog|print|println)\b|\b(printf|fprintf|puts|fputs|perror)[[:space:]]*\(|\bstd(out|err)\b' \
-    '*.cpp' '*.hpp' ':!common/src/service.cpp'
+    '*.cpp' '*.hpp' ':!common/src/service.cpp' ':!tests/probe/'
 )
 report debug-output "console output or a debugger statement" < <(
   search 'console\.(log|debug|trace)\b|\bdebugger\b' '*.ts' '*.tsx' '*.js' '*.mjs'

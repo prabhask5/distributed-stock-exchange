@@ -1,0 +1,38 @@
+// dse.snapshot.v1: engine → any, partition = market. Best-effort and periodic,
+// and reliable in answer to a retransmission request that fell out of the window.
+
+#ifndef DSE_IDL_SNAPSHOT_IDL
+#define DSE_IDL_SNAPSHOT_IDL
+
+#include "md.idl"
+
+module dse {
+module wire {
+
+const uint32 SNAPSHOT_LEVELS_PER_CHUNK = 128;
+
+/// One symbol's book as of `md_stream_seq`, in chunks that each fit a few datagrams.
+@appendable
+struct BookSnapshot {
+  uint16 market_id;
+  Symbol symbol;
+  /// The market-data update this snapshot includes; later updates apply on top.
+  uint64 market_seq;
+  uint64 md_stream_seq;
+  int64 timestamp;
+  /// Chunks of one snapshot share an id; `chunk` counts from 0.
+  uint64 snapshot_id;
+  uint32 chunk;
+  uint32 chunk_count;
+  /// The retransmission request this answers; 0 for a periodic snapshot.
+  uint64 request_id;
+  Phase phase;
+  HaltReason halt_reason;
+  Statistics statistics;
+  sequence<LevelChange, SNAPSHOT_LEVELS_PER_CHUNK> levels;
+};
+
+};
+};
+
+#endif

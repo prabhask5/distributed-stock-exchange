@@ -1,0 +1,129 @@
+// dse.orders.v1: gateway → engine, partition = market.
+//
+// Every request whose order relative to another matters is a branch of one
+// union on one topic: DDS orders samples per writer and topic, so a cancel
+// can never overtake its order.
+
+#ifndef DSE_IDL_ORDERS_IDL
+#define DSE_IDL_ORDERS_IDL
+
+#include "common.idl"
+
+module dse {
+module wire {
+
+@appendable
+struct OrderNew {
+  uint64 account_id;
+  /// The gateway's id for this order, unique per gateway instance.
+  uint64 client_order_id;
+  Symbol symbol;
+  Side side;
+  OrderType type;
+  TimeInForce time_in_force;
+  /// Limit price; 0 for market and stop orders.
+  int64 price;
+  /// Trigger price of stop and stop-limit orders; 0 otherwise.
+  int64 stop_price;
+  int64 quantity;
+  boolean all_or_none;
+  SelfTradePrevention self_trade_prevention;
+  /// Session time at which a good-till-date order expires; 0 otherwise.
+  int64 expire_time;
+};
+
+@appendable
+struct OrderCancel {
+  uint64 account_id;
+  /// The gateway's id for this request.
+  uint64 client_order_id;
+  /// The order to cancel: the gateway's id for it and, when known, the exchange's.
+  uint64 original_client_order_id;
+  uint64 order_id;
+  Symbol symbol;
+};
+
+@appendable
+struct OrderReplace {
+  uint64 account_id;
+  /// The gateway's id for this request; it becomes the order's id when accepted.
+  uint64 client_order_id;
+  uint64 original_client_order_id;
+  uint64 order_id;
+  Symbol symbol;
+  int64 price;
+  int64 stop_price;
+  int64 quantity;
+};
+
+enum MassCancelScope {
+  SYMBOL_ORDERS,
+  ALL_ORDERS
+};
+
+@appendable
+struct OrderMassCancel {
+  uint64 account_id;
+  uint64 client_order_id;
+  MassCancelScope scope;
+  /// Used when scope is SYMBOL_ORDERS.
+  Symbol symbol;
+};
+
+enum AdminAction {
+  HALT_SYMBOL,
+  RESUME_SYMBOL,
+  HALT_MARKET,
+  RESUME_MARKET,
+  SET_BAND_PERCENT,
+  CANCEL_ACCOUNT_ORDERS,
+  END_TRADING_DAY
+};
+
+/// An operator command (spec 04), journaled like any other input.
+@appendable
+struct AdminCommand {
+  AdminAction action;
+  Symbol symbol;
+  uint64 account_id;
+  /// The parameter of the action: a band percentage in hundredths of a percent.
+  int64 value;
+};
+
+enum OrderRequestKind {
+  NEW_ORDER,
+  CANCEL_ORDER,
+  REPLACE_ORDER,
+  MASS_CANCEL,
+  ADMIN
+};
+
+@appendable
+union OrderRequestBody switch (OrderRequestKind) {
+  case NEW_ORDER:
+    OrderNew new_order;
+  case CANCEL_ORDER:
+    OrderCancel cancel;
+  case REPLACE_ORDER:
+    OrderReplace replace;
+  case MASS_CANCEL:
+    OrderMassCancel mass_cancel;
+  case ADMIN:
+    AdminCommand admin;
+};
+
+@appendable
+struct OrderRequest {
+  uint32 protocol_version;
+  uint16 market_id;
+  /// The gateway instance that sent it and reads its execution reports.
+  uint64 gateway_id;
+  /// Counts this gateway's requests to this market from 1, without gaps.
+  uint64 gateway_seq;
+  OrderRequestBody body;
+};
+
+};
+};
+
+#endif

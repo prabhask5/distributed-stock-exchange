@@ -18,6 +18,9 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_HEALTH_ADDR` | Health and metrics HTTP listener | `0.0.0.0:8081` |
 | `DSE_LOG_LEVEL` | `trace`, `debug`, `info`, `warn` or `error` | `info` |
 | `DSE_DATA_DIR` | Persistent state (journal, database) | `/var/lib/dse` |
+| `DSE_DDS_INTERFACES` | Network interfaces (names or IPv4 addresses, comma-separated) that DDS uses and announces to peers; `auto` is those that reach `DSE_DISCOVERY`, or all of them when it is on this host | `auto` |
+| `DSE_DDS_MAX_MESSAGE` | Largest datagram DDS sends, in bytes; keep it under the network's MTU | `1400` |
+| `DSE_DDS_TRANSPORT` | What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP | `udp` |
 
 ## dse-data-service
 
@@ -31,6 +34,9 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_HEALTH_ADDR` | Health and metrics HTTP listener | `0.0.0.0:8081` |
 | `DSE_LOG_LEVEL` | `trace`, `debug`, `info`, `warn` or `error` | `info` |
 | `DSE_DATA_DIR` | Persistent state (journal, database) | `/var/lib/dse` |
+| `DSE_DDS_INTERFACES` | Network interfaces (names or IPv4 addresses, comma-separated) that DDS uses and announces to peers; `auto` is those that reach `DSE_DISCOVERY`, or all of them when it is on this host | `auto` |
+| `DSE_DDS_MAX_MESSAGE` | Largest datagram DDS sends, in bytes; keep it under the network's MTU | `1400` |
+| `DSE_DDS_TRANSPORT` | What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP | `udp` |
 
 ## dse-fix-gateway
 
@@ -44,3 +50,6 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_HEALTH_ADDR` | Health and metrics HTTP listener | `0.0.0.0:8081` |
 | `DSE_LOG_LEVEL` | `trace`, `debug`, `info`, `warn` or `error` | `info` |
 | `DSE_DATA_DIR` | Persistent state (journal, database) | `/var/lib/dse` |
+| `DSE_DDS_INTERFACES` | Network interfaces (names or IPv4 addresses, comma-separated) that DDS uses and announces to peers; `auto` is those that reach `DSE_DISCOVERY`, or all of them when it is on this host | `auto` |
+| `DSE_DDS_MAX_MESSAGE` | Largest datagram DDS sends, in bytes; keep it under the network's MTU | `1400` |
+| `DSE_DDS_TRANSPORT` | What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP | `udp` |
