@@ -16,14 +16,14 @@ Ordered. Each milestone names the spec sections it implements; their acceptance 
 Specs: CLAUDE.md, 12 (toolchain image), 14, 15, 16
 - [x] Move the current code to `reference/original/` (with a short `reference/README.md` mapping old files to the spec sections that replace them); delete the committed database, `build.sh`, `env.sh` references and the Python generator from the live tree — `check-hygiene.sh` (`top-level`, `binary`)
 - [x] New layout (CLAUDE.md §2); CMake with presets (`dev`, `debug`, `release`, `asan`, `tsan`, `fuzz`), vcpkg manifest with pinned baseline, C++23, project warning set, `.clang-format`, `.clang-tidy` — every preset is built by a stage of `scripts/ci.sh` (`build`, `unit`, `sanitizers`, `fuzz`); `static` runs clang-format and clang-tidy
-- [ ] `deploy/toolchain.Dockerfile`, `toolchain.yml` workflow publishing to GHCR and pinning `deploy/toolchain.ref`; `scripts/build-toolchain.sh`
+- [x] `deploy/toolchain.Dockerfile`, `toolchain.yml` workflow publishing to GHCR and pinning `deploy/toolchain.ref`; `scripts/build-toolchain.sh` — the workflow built both architectures, published and committed the pin on the M0 pull request; `scripts/build-toolchain.sh --check-ref` in `static` holds the pin to the inputs
 - [x] Three binaries that start, read config (all-errors validation, exit 2), serve `/health` and `/metrics`, handle `SIGTERM`, and have a `healthcheck` subcommand; `common/` config, logging (quill), metrics, health server — integration `Binaries/Service.*` (15 scenarios × 3 binaries, e.g. `StartsServesHealthAndMetricsAndStopsOnSigterm`, `InvalidConfigurationPrintsEveryErrorAndExitsWithStatus2`, `HealthcheckSucceedsAgainstAReadyInstance`); unit `Config.*`, `ConfigurationDocument.*`, `HealthState.*` (golden strings), `HealthRouting.*`, `HealthServer.*`, `HttpRequest.*`, `HttpResponse.*`, `Metrics.*`, `SocketAddress.*`; fuzz `http_request`, `config_toml`
 - [x] `web/` pnpm workspace skeleton (Preact + Vite + TS), lint and format configs — `tests/web/app.test.tsx`; `pnpm -C web lint` (eslint, prettier, knip, tsc) in `static`, `pnpm -C web build` in `build`
-- [ ] `scripts/ci.sh` and the full CI from spec 14 (jobs with nothing to test yet pass trivially), `required` job, Dependabot, Actions pinned by commit
+- [x] `scripts/ci.sh` and the full CI from spec 14 (jobs with nothing to test yet pass trivially), `required` job, Dependabot, Actions pinned by commit — every job green on the M0 pull request; `check-hygiene.sh` (`unpinned-action`). `release.yml` comes with the images (M6)
 - [x] `check-hygiene.sh` (normal and `--release` modes, tested against a fixture repo), `check-tests-location.sh`, `check-generated.sh`, docs link check — `scripts.check_hygiene` (35 cases), `scripts.check_tests_location`, `scripts.check_links`; `ConfigurationDocument.CommittedFileMatchesTheCode`
 - [x] `LICENSE` (MIT), `SECURITY.md`, `CHANGELOG.md`; README rewritten to say what exists so far — `scripts/check-links.py`
 - [ ] Repo settings per spec 16 (owner); confirm the ruleset gates the M0 pull request
-- [ ] Cleanup pass; `check-hygiene.sh` green
+- [x] Cleanup pass; `check-hygiene.sh` green — `static` stage
 
 ## M1 — Messaging and contracts
 Specs: 03, 02 (configuration, health)
