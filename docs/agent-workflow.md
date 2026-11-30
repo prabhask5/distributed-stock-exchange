@@ -14,7 +14,7 @@ The overhaul is built milestone by milestone by an AI coding agent (Claude Code)
 
 ## Hard rules
 
-- Never run anything against the real system of the machine you are on beyond the build and tests: no host Docker daemon outside the `images`/`e2e` stages, no system services, no writes outside the repository and temp directories.
+- Never run anything against the real system of the machine you are on beyond the build and tests: no host Docker daemon outside the `images`/`e2e` stages (building the toolchain image and running `scripts/ci.sh` in its container are the build), no system services, no writes outside the repository and temp directories.
 - Correctness of the engine is proven by the model-based differential test; never change the model and the engine in the same commit to make them agree without explaining which one was wrong.
 - The hot path rules in `CLAUDE.md` §3 are not negotiable; when in doubt, benchmark.
 - Contracts change only through `idl/`, the API structs and `scripts/gen.sh`; never hand-edit generated code.

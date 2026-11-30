@@ -1,0 +1,4 @@
+discovery = "a.example.com:11811, b.example.com:11811"
+discovery_server = "off"
+node_name = "node-1"
+data_dir = "/var/lib/dse"

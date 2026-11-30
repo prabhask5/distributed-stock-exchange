@@ -1,17 +1,14 @@
-# Matching Engine
+# Matching engine
 
-This matching engine handles all of the order and order book logic within the distributed stock exchange. It is responsible for efficiently pairing buy and sell orders to facilitate trades. In the context of the distributed stock exchange project, the matching engine serves as the core mechanism that ensures fair and swift trade execution, maintaining market integrity and liquidity.
+`dse-matching-engine`. Owns one or more markets: it will sequence, journal and match their orders, run auctions, price bands and halts, and publish execution reports and market data. Specified in [docs/spec/04-matching-engine.md](../docs/spec/04-matching-engine.md) and [docs/spec/05-market-rules.md](../docs/spec/05-market-rules.md).
 
-## Features
-- Accepts requests from the FIX gateway about new orders, order cancels, order mass cancels, sent via the FastDDS protocol. These requests are the input data that the matching engine takes in.
-    - Additionally sends reports to the FIX gateway (and the resulting user) about order execution, order cancel errors, and order mass cancel information.
+Today the binary is a process skeleton: it reads its configuration ([docs/configuration.md](../docs/configuration.md)), serves `/health` and `/metrics` on `DSE_HEALTH_ADDR`, and stops cleanly on `SIGTERM` or `SIGINT`.
 
-- Accepts data from the data service about full refreshes of the market data (including market prices saved previously in the data service, used for market initialization), and security list data (used to determine which stock tickers are in this matching engine instance, used for market initialization).
-    - Additionally sends requests to the data service about market data information (including previously saved market prices, and stock ticker symbols).
+```
+dse-matching-engine               run until stopped
+dse-matching-engine healthcheck   exit 0 if the running instance answers /health with 200
+dse-matching-engine config-doc    print docs/configuration.md
+dse-matching-engine version       print the version
+```
 
-- Maintains a separate market data updates service thread to periodically send market data updates to the data service, used to get saved information on interrupt and matching engine restart.
-
-- Maintains a dynamic record of all active buy and sell orders, updating it in real-time as new orders are received and trades are executed.
-- Implements price time priority (time via FIFO) to determine the sequence in which orders are matched, ensuring fairness and transparency in trade execution.
-- Handles multiple order types, including market orders, limit orders, stop orders, immediate or cancel orders, all or none orders, and fill or kill orders.
-- Utilizes depth order books to maintain state over all price levels within each order book.
+Exit status: 0 after a clean stop, 1 for a failure at run time (for example the health address is in use), 2 for invalid arguments or configuration.

@@ -44,11 +44,14 @@ reference/original/  the pre-overhaul code, for porting only; deleted at release
 
 One CMake project (presets in `CMakePresets.json`, dependencies through the vcpkg manifest), one pnpm workspace under `web/`. Toolchains are pinned: the compiler image in `deploy/toolchain.Dockerfile`, `vcpkg.json` baseline, `.node-version`, `packageManager`.
 
+The three binaries share one entry point, `dse::run_service` in `common/src/service.cpp`: arguments, configuration (`common/src/config.cpp`, one table that also generates `docs/configuration.md`), logging, the health and metrics listener, and signal handling. A component adds what is its own on top; it does not grow a second `main`.
+
 ## 3. Working on it
 
 ```bash
-scripts/ci.sh                    # everything CI runs; `scripts/ci.sh static unit` for some stages
-cmake --preset dev && cmake --build --preset dev && ctest --preset dev
+scripts/build-toolchain.sh       # once per change of dependencies: the image everything builds in
+scripts/ci.sh                    # everything CI runs, in that image; `scripts/ci.sh static unit` for some stages
+cmake --preset dev && cmake --build --preset dev && ctest --preset dev   # inside the image
 scripts/bench.sh                 # benchmarks; compares with budgets.toml
 pnpm -C web test                 # TypeScript; scripts/e2e.sh for the browser scenarios
 scripts/gen.sh                   # after changing idl/ or the web API structs: regenerates what is committed

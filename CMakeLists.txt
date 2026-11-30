@@ -1,85 +1,91 @@
-cmake_minimum_required(VERSION 3.15)
-project(DistributedStockExchange LANGUAGES CXX)
+cmake_minimum_required(VERSION 3.28)
 
-# Find requirements
-find_package(fastcdr REQUIRED)
-find_package(fastdds 3 REQUIRED)
-
-# C++ Standard
-set(CMAKE_CXX_STANDARD 14)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-
-# Enable recommended warnings for Clang and GCC
-if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-    add_compile_options(
-        -Wall
-        -Wextra
-        -Wpedantic
-        -Wshadow
-        -Wconversion
-        -Wsign-conversion
-        -Wold-style-cast
-        -Wnon-virtual-dtor
-        -Woverloaded-virtual
-        -Wnull-dereference
-        -Wdouble-promotion
-        -Wformat=2
-        -Wimplicit-fallthrough
-        -Wcast-align
-        -Wmissing-declarations
-        -Wzero-as-null-pointer-constant
-        -Wuseless-cast
-        -Wno-unused-parameter
-    )
-elseif (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    add_compile_options(
-        -Wall
-        -Wextra
-        -Wpedantic
-        -Wshadow
-        -Wconversion
-        -Wsign-conversion
-        -Wold-style-cast
-        -Wnon-virtual-dtor
-        -Woverloaded-virtual
-        -Wnull-dereference
-        -Wdouble-promotion
-        -Wformat=2
-        -Wimplicit-fallthrough=3
-        -Wcast-align
-        -Wmissing-declarations
-        -Wzero-as-null-pointer-constant
-        -Wunused
-        -Wno-unused-parameter
-    )
+# Inside the toolchain image (deploy/toolchain.Dockerfile) the dependencies of vcpkg.json are
+# already installed; anywhere else vcpkg installs them from the manifest at configure time.
+if(DEFINED ENV{DSE_VCPKG_INSTALLED_DIR})
+  cmake_host_system_information(RESULT dse_host_arch QUERY OS_PLATFORM)
+  if(dse_host_arch STREQUAL "x86_64")
+    set(dse_triplet x64-linux-release)
+  else()
+    set(dse_triplet arm64-linux-release)
+  endif()
+  set(VCPKG_INSTALLED_DIR
+      "$ENV{DSE_VCPKG_INSTALLED_DIR}"
+      CACHE PATH "")
+  set(VCPKG_MANIFEST_INSTALL
+      OFF
+      CACHE BOOL "")
+  set(VCPKG_TARGET_TRIPLET
+      "${dse_triplet}"
+      CACHE STRING "")
+  set(VCPKG_HOST_TRIPLET
+      "${dse_triplet}"
+      CACHE STRING "")
 endif()
 
-find_package(Boost 1.40 REQUIRED COMPONENTS program_options)
-include_directories(${Boost_INCLUDE_DIR})
-link_directories(${Boost_LIBRARY_DIRS})
+project(
+  distributed-stock-exchange
+  VERSION 0.1.0
+  LANGUAGES CXX)
 
-link_directories(${QUICKFIX_INSTALL_PREFIX}/lib)
+set(DSE_SANITIZER
+    ""
+    CACHE STRING "Sanitizers to build with, as for -fsanitize= (asan and tsan presets)")
+option(DSE_FUZZ "Build the fuzz targets with libFuzzer instead of the services and tests" OFF)
 
-include_directories(library)
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
-add_subdirectory(library/dds/idl)
-include_directories(library/dds/idl)
+if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+  message(FATAL_ERROR "Build with clang (the toolchain image has the pinned version)")
+endif()
 
-add_subdirectory(fix-gateway/src)
-add_subdirectory(data-service/src)
-add_subdirectory(matching-engine/src)
+add_compile_options(-fno-omit-frame-pointer)
+add_link_options(-fuse-ld=lld)
+if(DSE_FUZZ)
+  add_compile_options(-fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all)
+  add_link_options(-fsanitize=fuzzer-no-link,address,undefined)
+elseif(DSE_SANITIZER)
+  add_compile_options(-fsanitize=${DSE_SANITIZER} -fno-sanitize-recover=all)
+  add_link_options(-fsanitize=${DSE_SANITIZER})
+endif()
 
-set(CMAKE_XCODE_ATTRIBUTE_OTHER_CODE_SIGN_FLAGS "-o linker-signed")
+# The project warning set; every target of this repository links it.
+add_library(dse_warnings INTERFACE)
+target_compile_options(
+  dse_warnings
+  INTERFACE -Wall
+            -Wextra
+            -Werror
+            -Wpedantic
+            -Wshadow
+            -Wconversion
+            -Wsign-conversion
+            -Wold-style-cast
+            -Wnon-virtual-dtor
+            -Woverloaded-virtual
+            -Wnull-dereference
+            -Wdouble-promotion
+            -Wformat=2
+            -Wimplicit-fallthrough
+            -Wcast-align
+            -Wmissing-prototypes
+            -Wzero-as-null-pointer-constant
+            -Wundef
+            -Wextra-semi
+            -Wunreachable-code
+            -Wthread-safety
+            -Wno-missing-designated-field-initializers)
 
-install(DIRECTORY mock-stock-exchange DESTINATION ${CMAKE_INSTALL_PREFIX})
-install(CODE "
-    file(GLOB_RECURSE SCRIPT_FILES
-        \"\${CMAKE_INSTALL_PREFIX}/mock-stock-exchange/*.sh\")
-    foreach(script \${SCRIPT_FILES})
-        execute_process(COMMAND chmod +x \${script})
-    endforeach()
-")
-install(PROGRAMS fix-gateway/scripts/fixgateway.sh data-service/scripts/dataservice.sh matching-engine/scripts/matchingengine.sh DESTINATION scripts)
-install(FILES 	config/log4cxx.xml DESTINATION config)
-install(FILES 	fix-gateway/spec/Fix44.xml DESTINATION spec)
+add_subdirectory(common)
+if(NOT DSE_FUZZ)
+  add_subdirectory(matching-engine)
+  add_subdirectory(data-service)
+  add_subdirectory(fix-gateway)
+endif()
+
+enable_testing()
+add_subdirectory(tests)

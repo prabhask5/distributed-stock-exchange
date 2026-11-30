@@ -1,13 +1,4 @@
-/deps/
 /build/
-/include/
-env.sh
-/scripts/
-/spec/
-/bin/
+node_modules/
+/web/app/dist/
 .DS_Store
-/.vscode/
-/venv/
-library/dds/gentools/__pycache__
-/lib/
-/logs/

@@ -1,0 +1,138 @@
+#include "process.hpp"
+
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <array>
+#include <csignal>
+#include <cstdlib>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <stdexcept>
+#include <thread>
+
+namespace dse::test {
+
+namespace {
+
+std::string read_file(const std::filesystem::path& path) {
+  std::ifstream stream(path, std::ios::binary);
+  return {std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
+}
+
+void redirect(const std::filesystem::path& path, int target_fd) {
+  const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+  if (fd < 0 || ::dup2(fd, target_fd) < 0) {
+    ::_exit(126);
+  }
+}
+
+}  // namespace
+
+std::filesystem::path make_temporary_directory() {
+  std::string pattern = (std::filesystem::temp_directory_path() / "dse-test-XXXXXX").string();
+  if (::mkdtemp(pattern.data()) == nullptr) {
+    throw std::runtime_error("cannot create a temporary directory");
+  }
+  return pattern;
+}
+
+namespace {
+
+pid_t spawn(const std::filesystem::path& binary, const std::vector<std::string>& arguments,
+            const std::map<std::string, std::string>& environment,
+            const std::filesystem::path& directory) {
+  std::vector<std::string> argument_storage{binary.string()};
+  argument_storage.insert(argument_storage.end(), arguments.begin(), arguments.end());
+  std::vector<char*> argv;
+  argv.reserve(argument_storage.size() + 1);
+  for (std::string& argument : argument_storage) {
+    argv.push_back(argument.data());
+  }
+  argv.push_back(nullptr);
+
+  std::vector<std::string> environment_storage;
+  environment_storage.reserve(environment.size());
+  for (const auto& [name, value] : environment) {
+    environment_storage.push_back(std::format("{}={}", name, value));
+  }
+  std::vector<char*> envp;
+  envp.reserve(environment_storage.size() + 1);
+  for (std::string& entry : environment_storage) {
+    envp.push_back(entry.data());
+  }
+  envp.push_back(nullptr);
+
+  const std::filesystem::path out = directory / "out.txt";
+  const std::filesystem::path err = directory / "err.txt";
+
+  const pid_t pid = ::fork();
+  if (pid < 0) {
+    throw std::runtime_error("fork failed");
+  }
+  if (pid == 0) {
+    redirect(out, STDOUT_FILENO);
+    redirect(err, STDERR_FILENO);
+    ::execve(argv.front(), argv.data(), envp.data());
+    ::_exit(127);
+  }
+  return pid;
+}
+
+}  // namespace
+
+Process::Process(const std::filesystem::path& binary, const std::vector<std::string>& arguments,
+                 const std::map<std::string, std::string>& environment)
+    : directory_(make_temporary_directory()),
+      pid_(spawn(binary, arguments, environment, directory_)) {}
+
+Process::~Process() {
+  if (!exit_status_) {
+    ::kill(pid_, SIGKILL);
+    ::waitpid(pid_, nullptr, 0);
+  }
+  std::error_code ignored;
+  std::filesystem::remove_all(directory_, ignored);
+}
+
+void Process::send_signal(int signal_number) const { ::kill(pid_, signal_number); }
+
+std::optional<int> Process::wait_for_exit(std::chrono::milliseconds timeout) {
+  const auto deadline = std::chrono::steady_clock::now() + timeout;
+  while (!exit_status_) {
+    int status = 0;
+    if (::waitpid(pid_, &status, WNOHANG) == pid_) {
+      exit_status_ = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+      break;
+    }
+    if (std::chrono::steady_clock::now() >= deadline) {
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+  return exit_status_;
+}
+
+std::string Process::standard_output() const { return read_file(directory_ / "out.txt"); }
+
+std::string Process::standard_error() const { return read_file(directory_ / "err.txt"); }
+
+std::uint16_t free_port() {
+  const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  socklen_t length = sizeof address;
+  if (fd < 0 || ::bind(fd, reinterpret_cast<const sockaddr*>(&address), sizeof address) != 0 ||
+      ::getsockname(fd, reinterpret_cast<sockaddr*>(&address), &length) != 0) {
+    throw std::runtime_error("cannot find a free port");
+  }
+  ::close(fd);
+  return ntohs(address.sin_port);
+}
+
+}  // namespace dse::test

@@ -1,0 +1,126 @@
+#include "dse/common/service.hpp"
+
+#include <csignal>
+#include <cstdio>
+#include <ctime>
+#include <format>
+#include <span>
+#include <string>
+#include <string_view>
+
+#include "dse/common/health.hpp"
+#include "dse/common/http.hpp"
+#include "dse/common/log.hpp"
+#include "dse/common/metrics.hpp"
+
+// The one place that writes to the standard streams directly: command output
+// and configuration errors, which must be readable without the logger.
+
+namespace dse {
+
+namespace {
+
+constexpr int kExitOk = 0;
+constexpr int kExitFailure = 1;
+constexpr int kExitUsage = 2;
+constexpr std::chrono::seconds kHealthcheckTimeout{2};
+
+void write_out(std::string_view text) { std::fwrite(text.data(), 1, text.size(), stdout); }
+
+void write_error(std::string_view text) { std::fwrite(text.data(), 1, text.size(), stderr); }
+
+int healthcheck(const Config& config) {
+  const auto response = http_get(loopback_for(config.health_addr), "/health", kHealthcheckTimeout);
+  if (!response) {
+    write_error(std::format("{}\n", response.error()));
+    return kExitFailure;
+  }
+  write_out(response->body);
+  return response->status == 200 ? kExitOk : kExitFailure;
+}
+
+int serve(Component component, const LoadedConfig& loaded) {
+  const Config& config = loaded.config;
+
+  // Signals are blocked before any thread starts, so every thread inherits the
+  // mask and the main thread alone receives them, synchronously, in sigwait.
+  sigset_t signals;
+  sigemptyset(&signals);
+  sigaddset(&signals, SIGTERM);
+  sigaddset(&signals, SIGINT);
+  pthread_sigmask(SIG_BLOCK, &signals, nullptr);
+  std::signal(SIGPIPE, SIG_IGN);
+
+  log::start(component_name(component), config.log_level);
+  quill::Logger* const logger = log::logger();
+  for (const std::string& warning : loaded.warnings) {
+    LOG_WARNING(logger, "configuration: {}", warning);
+  }
+
+  HealthState health;
+  MetricsRegistry metrics;
+  metrics
+      .gauge("dse_build_info", "The component and version of this process",
+             {{"component", std::string(component_name(component))}, {"version", DSE_VERSION}})
+      .set(1);
+  metrics.gauge("dse_start_time_seconds", "When this process started, in Unix time")
+      .set(std::time(nullptr));
+
+  auto server = HealthServer::start(config.health_addr, health, metrics);
+  if (!server) {
+    LOG_ERROR(logger, "{}", server.error());
+    log::stop();
+    write_error(std::format("dse-{}: {}\n", component_name(component), server.error()));
+    return kExitFailure;
+  }
+  LOG_INFO(logger, "dse-{} {} node {} serving health and metrics on port {}",
+           component_name(component), DSE_VERSION, config.node_name, (*server)->port());
+
+  health.set_ready();
+  LOG_INFO(logger, "ready");
+
+  int signal_number = 0;
+  sigwait(&signals, &signal_number);
+  LOG_INFO(logger, "received signal {}, stopping", signal_number);
+
+  server->reset();
+  log::stop();
+  return kExitOk;
+}
+
+}  // namespace
+
+int run_service(Component component, int argc, const char* const* argv) {
+  const std::span arguments(argv, static_cast<std::size_t>(argc));
+  const std::string_view command = arguments.size() > 1 ? arguments[1] : std::string_view{};
+  const std::string name = std::format("dse-{}", component_name(component));
+
+  if (arguments.size() > 2 || (!command.empty() && command != "healthcheck" &&
+                               command != "config-doc" && command != "version")) {
+    write_error(std::format("usage: {} [healthcheck | config-doc | version]\n", name));
+    return kExitUsage;
+  }
+  if (command == "version") {
+    write_out(std::format("{} {}\n", name, DSE_VERSION));
+    return kExitOk;
+  }
+  if (command == "config-doc") {
+    write_out(configuration_document());
+    return kExitOk;
+  }
+
+  const auto loaded = load_config(component, process_environment());
+  if (!loaded) {
+    write_error(std::format("{}: invalid configuration:\n", name));
+    for (const std::string& error : loaded.error()) {
+      write_error(std::format("  {}\n", error));
+    }
+    return kExitUsage;
+  }
+  if (command == "healthcheck") {
+    return healthcheck(loaded->config);
+  }
+  return serve(component, *loaded);
+}
+
+}  // namespace dse
