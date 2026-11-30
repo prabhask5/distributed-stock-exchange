@@ -42,11 +42,11 @@ Specs: 04, 05 (order types, TIF, priority, cancel/replace, STP), 11 (engine rows
 - [x] Book: ladder, bitmaps (scalar, AVX2, NEON with run-time dispatch; SSE2 measured slower than scalar and dropped, spec 04), level FIFOs, order pool, id map, stop ladders, AON handling — unit `ScanKernels.*`, `OccupancyBitmap.*`, `TickGrid.*`, `OrderPool.*`, `HandleTable.*`, `Ladder.*`, `Symbol.*`; `Market.*`
 - [x] Order types, TIFs (except auction TIFs), cancel/replace priority rules, self-trade prevention (4 modes), rejections with fixed reasons — `Spec05/Rules.EngineAndModelDoWhatTheTableSays` over `tests/engine/rules/*.toml` (50 cases), `RulesTable.EveryCaseHasAUniqueName`
 - [x] Reference model matcher and the differential test; invariant checks in debug builds; minimized failing seeds kept as regressions — `Differential.EngineAndModelAgreeOnRandomStreams`, `Differential.SavedFailingStreamsAgreeNow`, `Differential.AnInputSurvivesBeingWrittenAndReadBack`; `Market::check_invariants`
-- [ ] Sequencer, SPSC rings, idle strategies, timer inputs
-- [ ] Journal (segments, CRC, group commit, snapshots, recovery, torn-write handling) and byte-identical replay; kill -9 recovery loop
+- [x] Sequencer, SPSC rings, idle strategies, timer inputs — `Sequencer.*`, `SpscRing.*`, `Idler.*`, `TimerQueue.*`
+- [x] Journal (segments, CRC, group commit, snapshots, recovery, torn-write handling) and byte-identical replay; kill -9 recovery loop — `JournalTest.*`, `Crc32c.*`, `Replay.*`, integration `JournalRecovery.AfterEveryKillTheJournalHoldsAllThatWasSaidToBeDurable`
 - [ ] Publisher with `market_seq`/`stream_seq` and retransmission ring
 - [x] Benchmarks and `budgets.toml` rows for the engine in process (latency per operation, throughput without a journal); no-allocation check — `dse-bench-engine`, `dse-bench-bitmap`, `scripts/bench.sh`, the `budgets` stage
-- [ ] `budgets.toml` rows for throughput with the journal and for replay (with the journal)
+- [x] `budgets.toml` rows for throughput with the journal and for replay (with the journal) — `engine.journal.throughput`, `engine.replay`
 - [ ] Cleanup pass
 
 ## M3 — Market structure
