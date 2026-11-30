@@ -1,0 +1,16 @@
+--- a/include/fastcdr/Cdr.h	2026-11-29 22:08:01
++++ b/include/fastcdr/Cdr.h	2026-11-29 22:08:01
+@@ -1862,6 +1862,13 @@
+             }
+             else
+             {
++                // Every element takes at least one byte: a length beyond what is left
++                // of the buffer is malformed, and must not size an allocation.
++                if ((end_ - offset_) < sequence_length)
++                {
++                    throw exception::NotEnoughMemoryException(
++                              exception::NotEnoughMemoryException::NOT_ENOUGH_MEMORY_MESSAGE_DEFAULT);
++                }
+                 vector_t.resize(sequence_length);
+             }
+ 

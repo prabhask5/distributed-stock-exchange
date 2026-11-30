@@ -6,7 +6,7 @@ Every dependency has a line here saying why; adding one means adding its line in
 
 | Dependency | Why | Replaces |
 |---|---|---|
-| Fast DDS 3.x, Fast CDR, `fastddsgen` | Inter-node messaging (spec 03) | same, upgraded and configured for Discovery Server |
+| Fast DDS 3.x, Fast CDR, `fastddsgen` | Inter-node messaging (spec 03). Fast CDR comes from an overlay port, `deploy/vcpkg-ports/fastcdr`: the vcpkg port plus two patches (spec 03, hostile lengths and hostile padding), to be dropped when a release contains the checks | same, upgraded and configured for Discovery Server |
 | QuickFIX (C++) | FIX 4.4 session layer (spec 07) | same; file logs and stores replaced |
 | uWebSockets (+ uSockets) | HTTP and WebSocket server on an event loop, among the fastest available | new |
 | glaze | JSON (de)serialization and JSON Schema from C++ structs | new |

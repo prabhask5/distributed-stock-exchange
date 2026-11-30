@@ -55,6 +55,9 @@ Every component is configured by environment variables (Dokploy-friendly), optio
 | `DSE_HEALTH_ADDR` | Health and metrics HTTP listener | `0.0.0.0:8081` |
 | `DSE_LOG_LEVEL` | `trace`…`error` | `info` |
 | `DSE_DATA_DIR` | Persistent state (journal, database) | `/var/lib/dse` |
+| `DSE_DDS_INTERFACES` | Network interfaces DDS uses and announces (spec 03) | `auto` |
+| `DSE_DDS_MAX_MESSAGE` | Largest datagram DDS sends, in bytes | `1400` |
+| `DSE_DDS_TRANSPORT` | `udp` or `tcp` between hosts | `udp` |
 
 Component-specific variables are in specs 04, 06 and 07.
 

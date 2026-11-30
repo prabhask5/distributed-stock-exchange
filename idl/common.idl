@@ -1,0 +1,91 @@
+// Types shared by every topic (spec 03).
+//
+// Wire rules: integers for everything compared or summed; prices in ticks of
+// 1/10,000 dollar; quantities in shares; times in nanoseconds of session time
+// unless a field says otherwise; every struct and union is @appendable and
+// grows only at the end.
+
+#ifndef DSE_IDL_COMMON_IDL
+#define DSE_IDL_COMMON_IDL
+
+module dse {
+module wire {
+
+/// Carried by every stream's first field or status message; a peer that sees
+/// another major version reports `degraded` instead of misreading.
+const uint32 PROTOCOL_VERSION = 1;
+
+typedef string<8> Symbol;
+
+enum Side {
+  BUY,
+  SELL
+};
+
+enum OrderType {
+  LIMIT,
+  MARKET,
+  STOP,
+  STOP_LIMIT
+};
+
+enum TimeInForce {
+  DAY,
+  GOOD_TILL_CANCEL,
+  AT_THE_OPEN,
+  IMMEDIATE_OR_CANCEL,
+  FILL_OR_KILL,
+  GOOD_TILL_DATE,
+  AT_THE_CLOSE
+};
+
+/// Self-trade prevention (spec 05). ACCOUNT_DEFAULT uses the account's setting.
+enum SelfTradePrevention {
+  ACCOUNT_DEFAULT,
+  CANCEL_NEWEST,
+  CANCEL_OLDEST,
+  CANCEL_BOTH,
+  DECREMENT_AND_CANCEL
+};
+
+enum Phase {
+  CLOSED,
+  PRE_OPEN,
+  CONTINUOUS,
+  CLOSING_CALL,
+  PAUSED,
+  HALTED
+};
+
+enum TradeCondition {
+  REGULAR,
+  OPENING_CROSS,
+  CLOSING_CROSS,
+  REOPENING_CROSS
+};
+
+/// The rejection reasons of spec 05; their text is fixed outside the wire.
+enum RejectReason {
+  NONE,
+  UNKNOWN_SYMBOL,
+  MARKET_CLOSED,
+  SYMBOL_HALTED,
+  INVALID_PRICE_INCREMENT,
+  INVALID_QUANTITY,
+  PRICE_OUTSIDE_BANDS,
+  TIF_NOT_VALID_IN_PHASE,
+  DUPLICATE_CLIENT_ORDER_ID,
+  UNKNOWN_ORDER,
+  TOO_LATE_TO_CANCEL,
+  EXCHANGE_BUSY,
+  INSUFFICIENT_BUYING_POWER,
+  INSUFFICIENT_SHARES,
+  ORDER_TOO_LARGE,
+  RATE_LIMIT_EXCEEDED,
+  PROTOCOL_VERSION_MISMATCH
+};
+
+};
+};
+
+#endif

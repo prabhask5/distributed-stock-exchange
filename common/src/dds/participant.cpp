@@ -1,0 +1,585 @@
+#include "dse/dds/participant.hpp"
+
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <condition_variable>
+#include <cstring>
+#include <format>
+#include <map>
+#include <mutex>
+#include <stop_token>
+#include <thread>
+
+#include <fastdds/dds/core/policy/ParameterTypes.hpp>
+#include <fastdds/dds/domain/DomainParticipant.hpp>
+#include <fastdds/dds/domain/DomainParticipantFactory.hpp>
+#include <fastdds/dds/domain/DomainParticipantListener.hpp>
+#include <fastdds/dds/domain/qos/DomainParticipantQos.hpp>
+#include <fastdds/dds/publisher/Publisher.hpp>
+#include <fastdds/dds/publisher/qos/DataWriterQos.hpp>
+#include <fastdds/dds/publisher/qos/PublisherQos.hpp>
+#include <fastdds/dds/subscriber/Subscriber.hpp>
+#include <fastdds/dds/subscriber/qos/DataReaderQos.hpp>
+#include <fastdds/dds/subscriber/qos/SubscriberQos.hpp>
+#include <fastdds/dds/topic/ContentFilteredTopic.hpp>
+#include <fastdds/dds/topic/Topic.hpp>
+#include <fastdds/rtps/attributes/RTPSParticipantAttributes.hpp>
+#include <fastdds/rtps/common/Locator.hpp>
+#include <fastdds/rtps/participant/ParticipantDiscoveryInfo.hpp>
+#include <fastdds/rtps/transport/TCPv4TransportDescriptor.hpp>
+#include <fastdds/rtps/transport/UDPv4TransportDescriptor.hpp>
+#include <fastdds/rtps/transport/shared_mem/SharedMemTransportDescriptor.hpp>
+#include <fastdds/rtps/transport/test_UDPv4TransportDescriptor.hpp>
+#include <fastdds/utils/IPLocator.hpp>
+
+#include "dse/common/log.hpp"
+
+namespace dse::dds {
+
+namespace fdds = eprosima::fastdds::dds;
+namespace rtps = eprosima::fastdds::rtps;
+
+namespace {
+
+// How many unacknowledged samples a keep-all writer holds before it refuses the next.
+constexpr std::int32_t kKeepAllSamples = 8192;
+// How many key values (engines, reference records) a keyed topic holds.
+constexpr std::int32_t kKeyedInstances = 16384;
+// A lost datagram is repaired at the writer's next heartbeat.
+constexpr std::chrono::milliseconds kHeartbeatPeriod{100};
+constexpr std::chrono::seconds kResolveInterval{1};
+constexpr std::string_view kLoopbackPrefix = "127.";
+
+fdds::Duration_t to_duration(std::chrono::milliseconds time) {
+  const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(time);
+  const auto nanoseconds = std::chrono::duration_cast<std::chrono::nanoseconds>(time - seconds);
+  return {static_cast<std::int32_t>(seconds.count()),
+          static_cast<std::uint32_t>(nanoseconds.count())};
+}
+
+struct Network {
+  std::vector<std::string> interfaces;
+  std::uint32_t max_message = 0;
+  DdsTransport transport = DdsTransport::udp;
+  bool shared_memory = true;
+  std::uint8_t drop_percent = 0;
+  /// The port a TCP transport listens on; 0 lets the system choose.
+  std::uint16_t tcp_port = 0;
+};
+
+/// Replaces Fast DDS's built-in transports (which include multicast discovery
+/// and every interface) with exactly those of spec 03.
+void set_transports(fdds::DomainParticipantQos& qos, const Network& network) {
+  qos.transport().use_builtin_transports = false;
+  if (network.shared_memory) {
+    qos.transport().user_transports.push_back(
+        std::make_shared<rtps::SharedMemTransportDescriptor>());
+  }
+  std::shared_ptr<rtps::SocketTransportDescriptor> socket;
+  if (network.transport == DdsTransport::tcp) {
+    auto tcp = std::make_shared<rtps::TCPv4TransportDescriptor>();
+    tcp->add_listener_port(network.tcp_port);
+    socket = std::move(tcp);
+  } else {
+    if (network.drop_percent > 0) {
+      auto lossy = std::make_shared<rtps::test_UDPv4TransportDescriptor>();
+      lossy->percentageOfMessagesToDrop = network.drop_percent;
+      socket = std::move(lossy);
+    } else {
+      socket = std::make_shared<rtps::UDPv4TransportDescriptor>();
+    }
+    socket->maxMessageSize = network.max_message;
+  }
+  for (const std::string& interface : network.interfaces) {
+    socket->interface_allowlist.emplace_back(interface);
+  }
+  qos.transport().user_transports.push_back(std::move(socket));
+}
+
+rtps::Locator_t locator_for(DdsTransport transport, const std::string& address,
+                            std::uint16_t port) {
+  rtps::Locator_t locator;
+  rtps::IPLocator::setIPv4(locator, address);
+  rtps::IPLocator::setPhysicalPort(locator, port);
+  if (transport == DdsTransport::tcp) {
+    locator.kind = LOCATOR_KIND_TCPv4;
+    rtps::IPLocator::setLogicalPort(locator, port);
+  } else {
+    locator.kind = LOCATOR_KIND_UDPv4;
+  }
+  return locator;
+}
+
+void set_discovery_times(rtps::DiscoverySettings& discovery, std::chrono::milliseconds lease) {
+  discovery.leaseDuration = to_duration(lease);
+  discovery.leaseDuration_announcementperiod = to_duration(lease / 5);
+}
+
+void set_history(fdds::HistoryQosPolicy& history, fdds::ResourceLimitsQosPolicy& limits,
+                 const TopicDescription& topic) {
+  const std::int32_t per_instance = topic.history_depth > 0 ? topic.history_depth : kKeepAllSamples;
+  const std::int32_t instances = topic.keyed ? kKeyedInstances : 1;
+  if (topic.history_depth > 0) {
+    history.kind = fdds::KEEP_LAST_HISTORY_QOS;
+    history.depth = topic.history_depth;
+  } else {
+    history.kind = fdds::KEEP_ALL_HISTORY_QOS;
+  }
+  limits.max_instances = instances;
+  limits.max_samples_per_instance = per_instance;
+  limits.max_samples = instances * per_instance;
+  limits.allocated_samples = std::min(limits.allocated_samples, limits.max_samples);
+}
+
+fdds::DataWriterQos writer_qos(const TopicDescription& topic) {
+  fdds::DataWriterQos qos;
+  qos.reliability().kind = topic.reliability == Reliability::reliable
+                               ? fdds::RELIABLE_RELIABILITY_QOS
+                               : fdds::BEST_EFFORT_RELIABILITY_QOS;
+  qos.durability().kind = topic.durability == Durability::transient_local
+                              ? fdds::TRANSIENT_LOCAL_DURABILITY_QOS
+                              : fdds::VOLATILE_DURABILITY_QOS;
+  set_history(qos.history(), qos.resource_limits(), topic);
+  // Written in the caller's thread; a sample larger than a datagram is fragmented all the same.
+  qos.publish_mode().kind = fdds::SYNCHRONOUS_PUBLISH_MODE;
+  // The wire types are @appendable, which data sharing cannot carry (spec 03).
+  qos.data_sharing().off();
+  qos.reliable_writer_qos().times.heartbeat_period = to_duration(kHeartbeatPeriod);
+  qos.reliable_writer_qos().times.nack_response_delay = {0, 0};
+  return qos;
+}
+
+fdds::DataReaderQos reader_qos(const TopicDescription& topic) {
+  fdds::DataReaderQos qos;
+  qos.reliability().kind = topic.reader_reliability == Reliability::reliable
+                               ? fdds::RELIABLE_RELIABILITY_QOS
+                               : fdds::BEST_EFFORT_RELIABILITY_QOS;
+  qos.durability().kind = topic.durability == Durability::transient_local
+                              ? fdds::TRANSIENT_LOCAL_DURABILITY_QOS
+                              : fdds::VOLATILE_DURABILITY_QOS;
+  set_history(qos.history(), qos.resource_limits(), topic);
+  qos.data_sharing().off();
+  qos.reliable_reader_qos().times.heartbeat_response_delay = {0, 0};
+  return qos;
+}
+
+bool is_discovery_server(const rtps::ParticipantBuiltinTopicData& info) {
+  for (const auto& property : info.properties) {
+    if (property.first() == fdds::parameter_property_participant_type) {
+      const std::string type = property.second();
+      return type == rtps::ParticipantType::SERVER || type == rtps::ParticipantType::BACKUP;
+    }
+  }
+  return false;
+}
+
+std::string partition_error(const TopicDescription& topic, bool has_partition) {
+  if (topic.partitioning == Partitioning::none && has_partition) {
+    return std::format("{} is not partitioned", topic.name);
+  }
+  if (topic.partitioning != Partitioning::none && !has_partition) {
+    return std::format("{} needs the partition of a {}", topic.name,
+                       topic.partitioning == Partitioning::market ? "market" : "shard");
+  }
+  return {};
+}
+
+}  // namespace
+
+std::string market_partition(std::uint16_t market_id) { return std::format("m{}", market_id); }
+
+std::string shard_partition(std::uint32_t shard) { return std::format("s{}", shard); }
+
+ContentFilter gateway_filter(std::uint64_t gateway_id) {
+  return {.expression = "gateway_id = %0", .parameters = {std::to_string(gateway_id)}};
+}
+
+std::vector<std::string> resolve_host(const std::string& host) {
+  addrinfo hints{};
+  hints.ai_family = AF_INET;
+  hints.ai_socktype = SOCK_DGRAM;
+  addrinfo* results = nullptr;
+  if (getaddrinfo(host.c_str(), nullptr, &hints, &results) != 0) {
+    return {};
+  }
+  std::vector<std::string> addresses;
+  for (const addrinfo* entry = results; entry != nullptr; entry = entry->ai_next) {
+    std::array<char, INET_ADDRSTRLEN> text{};
+    sockaddr_in address{};
+    std::memcpy(&address, entry->ai_addr, std::min<std::size_t>(entry->ai_addrlen, sizeof address));
+    if (inet_ntop(AF_INET, &address.sin_addr, text.data(), text.size()) != nullptr) {
+      addresses.emplace_back(text.data());
+    }
+  }
+  freeaddrinfo(results);
+  std::ranges::sort(addresses);
+  const auto duplicates = std::ranges::unique(addresses);
+  addresses.erase(duplicates.begin(), duplicates.end());
+  return addresses;
+}
+
+std::optional<std::string> local_address_towards(const std::string& address) {
+  sockaddr_in remote{};
+  remote.sin_family = AF_INET;
+  remote.sin_port = htons(9);
+  if (inet_pton(AF_INET, address.c_str(), &remote.sin_addr) != 1) {
+    return std::nullopt;
+  }
+  // Connecting a datagram socket sends nothing; it only makes the kernel choose the route.
+  const int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+  if (fd < 0) {
+    return std::nullopt;
+  }
+  std::optional<std::string> local;
+  sockaddr_in chosen{};
+  socklen_t length = sizeof chosen;
+  std::array<char, INET_ADDRSTRLEN> text{};
+  if (connect(fd, reinterpret_cast<const sockaddr*>(&remote), sizeof remote) == 0 &&
+      getsockname(fd, reinterpret_cast<sockaddr*>(&chosen), &length) == 0 &&
+      inet_ntop(AF_INET, &chosen.sin_addr, text.data(), text.size()) != nullptr) {
+    local = text.data();
+  }
+  close(fd);
+  return local;
+}
+
+ParticipantOptions ParticipantOptions::from(const Config& config) {
+  ParticipantOptions options;
+  options.domain_id = config.domain_id;
+  options.discovery = config.discovery;
+  options.name = config.node_name;
+  options.interfaces = config.dds_interfaces;
+  options.max_message = config.dds_max_message;
+  options.transport = config.dds_transport;
+  return options;
+}
+
+std::optional<DiscoveryServerOptions> DiscoveryServerOptions::from(const Config& config) {
+  if (!config.discovery_server) {
+    return std::nullopt;
+  }
+  DiscoveryServerOptions options;
+  options.domain_id = config.domain_id;
+  options.listen = *config.discovery_server;
+  options.name = config.node_name + ".discovery";
+  options.interfaces = config.dds_interfaces;
+  options.max_message = config.dds_max_message;
+  options.transport = config.dds_transport;
+  return options;
+}
+
+// --- Participant ---------------------------------------------------------------
+
+struct Participant::State : fdds::DomainParticipantListener {
+  ParticipantOptions options;
+  fdds::DomainParticipant* participant = nullptr;
+  Gauge* servers_gauge = nullptr;
+  Gauge* peers_gauge = nullptr;
+
+  std::mutex mutex;
+  /// Every participant known now, and whether it is a discovery server.
+  std::map<rtps::GUID_t, bool> known;
+  std::map<std::string, fdds::Topic*, std::less<>> topics;
+  std::uint64_t filters = 0;
+  std::atomic<std::uint32_t> servers{0};
+  std::atomic<std::uint32_t> peers{0};
+
+  /// The addresses each entry of `options.discovery` last resolved to.
+  std::vector<std::vector<std::string>> resolved;
+  std::jthread resolver;
+
+  void on_participant_discovery(fdds::DomainParticipant* /*participant*/,
+                                rtps::ParticipantDiscoveryStatus status,
+                                const rtps::ParticipantBuiltinTopicData& info,
+                                bool& should_be_ignored) override {
+    should_be_ignored = false;
+    const std::scoped_lock lock(mutex);
+    switch (status) {
+      case rtps::ParticipantDiscoveryStatus::DISCOVERED_PARTICIPANT:
+        known.insert_or_assign(info.guid, is_discovery_server(info));
+        break;
+      case rtps::ParticipantDiscoveryStatus::REMOVED_PARTICIPANT:
+      case rtps::ParticipantDiscoveryStatus::DROPPED_PARTICIPANT:
+        known.erase(info.guid);
+        break;
+      case rtps::ParticipantDiscoveryStatus::CHANGED_QOS_PARTICIPANT:
+      case rtps::ParticipantDiscoveryStatus::IGNORED_PARTICIPANT:
+        return;
+    }
+    const auto server_count = static_cast<std::uint32_t>(
+        std::ranges::count_if(known, [](const auto& entry) { return entry.second; }));
+    const auto peer_count = static_cast<std::uint32_t>(known.size()) - server_count;
+    servers.store(server_count, std::memory_order_relaxed);
+    peers.store(peer_count, std::memory_order_relaxed);
+    if (servers_gauge != nullptr) {
+      servers_gauge->set(server_count);
+      peers_gauge->set(peer_count);
+    }
+  }
+
+  /// Resolves every discovery address again; an entry that does not resolve
+  /// now keeps the addresses it had.
+  rtps::LocatorList_t resolve_servers() {
+    rtps::LocatorList_t locators;
+    resolved.resize(options.discovery.size());
+    for (std::size_t i = 0; i < options.discovery.size(); ++i) {
+      if (auto addresses = options.resolver(options.discovery[i].host); !addresses.empty()) {
+        resolved[i] = std::move(addresses);
+      }
+      for (const std::string& address : resolved[i]) {
+        locators.push_back(locator_for(options.transport, address, options.discovery[i].port));
+      }
+    }
+    return locators;
+  }
+
+  /// Spec 03: addresses are resolved again whenever a server is unreachable,
+  /// which the lease (5 s) is what notices.
+  void follow_servers(const std::stop_token& stop) {
+    std::mutex wait_mutex;
+    std::condition_variable_any wake;
+    std::unique_lock lock(wait_mutex);
+    while (!wake.wait_for(lock, stop, kResolveInterval, [] { return false; }) &&
+           !stop.stop_requested()) {
+      if (servers.load(std::memory_order_relaxed) >= options.discovery.size()) {
+        continue;
+      }
+      fdds::DomainParticipantQos qos;
+      participant->get_qos(qos);
+      rtps::LocatorList_t locators = resolve_servers();
+      auto& current = qos.wire_protocol().builtin.discovery_config.m_DiscoveryServers;
+      if (locators == current) {
+        continue;
+      }
+      current = std::move(locators);
+      const bool updated = participant->set_qos(qos) == fdds::RETCODE_OK;
+      if (quill::Logger* const logger = log::logger(); logger != nullptr) {
+        if (updated) {
+          LOG_INFO(logger, "dds: discovery server addresses changed, now {} of them",
+                   current.size());
+        } else {
+          LOG_ERROR(logger, "dds: could not change the discovery server addresses");
+        }
+      }
+    }
+  }
+};
+
+Participant::Participant(std::unique_ptr<State> state) : state_(std::move(state)) {}
+
+std::expected<std::unique_ptr<Participant>, std::string> Participant::create(
+    ParticipantOptions options) {
+  if (options.discovery.empty()) {
+    return std::unexpected("dds: no discovery server address");
+  }
+  for (const SocketAddress& address : options.discovery) {
+    if (address.host.contains(':')) {
+      return std::unexpected(
+          std::format("dds: discovery server {} is not IPv4", to_string(address)));
+    }
+  }
+
+  auto state = std::make_unique<State>();
+  state->options = std::move(options);
+  const ParticipantOptions& settings = state->options;
+
+  fdds::DomainParticipantQos qos;
+  qos.name(settings.name);
+  auto& discovery = qos.wire_protocol().builtin.discovery_config;
+  discovery.discoveryProtocol = rtps::DiscoveryProtocol::CLIENT;
+  discovery.m_DiscoveryServers = state->resolve_servers();
+  set_discovery_times(discovery, settings.lease);
+
+  Network network{.interfaces = settings.interfaces,
+                  .max_message = settings.max_message,
+                  .transport = settings.transport,
+                  .shared_memory = settings.shared_memory,
+                  .drop_percent = settings.drop_percent};
+  if (network.interfaces.empty()) {
+    // The interfaces that reach the discovery servers; all of them when a
+    // server is on this host or its name does not resolve yet.
+    bool restrict = !state->resolved.empty();
+    for (const auto& addresses : state->resolved) {
+      restrict = restrict && !addresses.empty();
+      for (const std::string& address : addresses) {
+        const auto local = local_address_towards(address);
+        if (!local || local->starts_with(kLoopbackPrefix)) {
+          restrict = false;
+        } else if (!std::ranges::contains(network.interfaces, *local)) {
+          network.interfaces.push_back(*local);
+        }
+      }
+    }
+    if (!restrict) {
+      network.interfaces.clear();
+    }
+  }
+  set_transports(qos, network);
+
+  if (settings.metrics != nullptr) {
+    state->servers_gauge = &settings.metrics->gauge(
+        "dse_dds_discovery_servers", "Discovery servers this process is connected to");
+    state->peers_gauge = &settings.metrics->gauge(
+        "dse_dds_participants", "Other DDS participants this process has discovered");
+  }
+
+  state->participant = fdds::DomainParticipantFactory::get_instance()->create_participant(
+      settings.domain_id, qos, state.get(), fdds::StatusMask::none());
+  if (state->participant == nullptr) {
+    return std::unexpected(std::format("dds: could not join domain {}", settings.domain_id));
+  }
+  State* const raw = state.get();
+  state->resolver = std::jthread([raw](const std::stop_token& stop) { raw->follow_servers(stop); });
+  return std::unique_ptr<Participant>(new Participant(std::move(state)));
+}
+
+Participant::~Participant() {
+  state_->resolver.request_stop();
+  state_->resolver.join();
+  state_->participant->set_listener(nullptr);
+  state_->participant->delete_contained_entities();
+  fdds::DomainParticipantFactory::get_instance()->delete_participant(state_->participant);
+}
+
+std::uint32_t Participant::discovery_servers() const noexcept {
+  return state_->servers.load(std::memory_order_relaxed);
+}
+
+std::uint32_t Participant::peers() const noexcept {
+  return state_->peers.load(std::memory_order_relaxed);
+}
+
+namespace {
+
+/// The participant's topic of that name, created on first use.
+std::expected<fdds::Topic*, std::string> find_topic(
+    fdds::DomainParticipant& participant, std::map<std::string, fdds::Topic*, std::less<>>& topics,
+    const TopicDescription& description, fdds::TypeSupport& type) {
+  if (const auto found = topics.find(description.name); found != topics.end()) {
+    return found->second;
+  }
+  if (type.register_type(&participant) != fdds::RETCODE_OK) {
+    return std::unexpected(std::format("dds: could not register the type of {}", description.name));
+  }
+  fdds::Topic* const topic = participant.create_topic(
+      std::string(description.name), type.get_type_name(), fdds::TOPIC_QOS_DEFAULT);
+  if (topic == nullptr) {
+    return std::unexpected(std::format("dds: could not create topic {}", description.name));
+  }
+  topics.emplace(description.name, topic);
+  return topic;
+}
+
+}  // namespace
+
+std::expected<fdds::DataWriter*, std::string> Participant::make_writer(
+    const TopicDescription& topic, fdds::TypeSupport type, std::string_view partition) {
+  if (std::string error = partition_error(topic, !partition.empty()); !error.empty()) {
+    return std::unexpected(std::move(error));
+  }
+  const std::scoped_lock lock(state_->mutex);
+  const auto dds_topic = find_topic(*state_->participant, state_->topics, topic, type);
+  if (!dds_topic) {
+    return std::unexpected(dds_topic.error());
+  }
+  fdds::PublisherQos publisher_qos = fdds::PUBLISHER_QOS_DEFAULT;
+  if (!partition.empty()) {
+    publisher_qos.partition().push_back(std::string(partition).c_str());
+  }
+  fdds::Publisher* const publisher = state_->participant->create_publisher(publisher_qos);
+  fdds::DataWriter* const writer =
+      publisher == nullptr ? nullptr : publisher->create_datawriter(*dds_topic, writer_qos(topic));
+  if (writer == nullptr) {
+    return std::unexpected(std::format("dds: could not create a writer of {}", topic.name));
+  }
+  return writer;
+}
+
+std::expected<fdds::DataReader*, std::string> Participant::make_reader(
+    const TopicDescription& topic, fdds::TypeSupport type, std::span<const std::string> partitions,
+    const ContentFilter* filter) {
+  if (std::string error = partition_error(topic, !partitions.empty()); !error.empty()) {
+    return std::unexpected(std::move(error));
+  }
+  const std::scoped_lock lock(state_->mutex);
+  const auto dds_topic = find_topic(*state_->participant, state_->topics, topic, type);
+  if (!dds_topic) {
+    return std::unexpected(dds_topic.error());
+  }
+  fdds::TopicDescription* source = *dds_topic;
+  if (filter != nullptr) {
+    // A filtered topic is a local object; its name only has to be unique here.
+    source = state_->participant->create_contentfilteredtopic(
+        std::format("{}.filter{}", topic.name, state_->filters++), *dds_topic, filter->expression,
+        filter->parameters);
+    if (source == nullptr) {
+      return std::unexpected(
+          std::format("dds: {} cannot be filtered by '{}'", topic.name, filter->expression));
+    }
+  }
+  fdds::SubscriberQos subscriber_qos = fdds::SUBSCRIBER_QOS_DEFAULT;
+  for (const std::string& partition : partitions) {
+    subscriber_qos.partition().push_back(partition.c_str());
+  }
+  fdds::Subscriber* const subscriber = state_->participant->create_subscriber(subscriber_qos);
+  fdds::DataReader* const reader =
+      subscriber == nullptr ? nullptr : subscriber->create_datareader(source, reader_qos(topic));
+  if (reader == nullptr) {
+    return std::unexpected(std::format("dds: could not create a reader of {}", topic.name));
+  }
+  return reader;
+}
+
+// --- DiscoveryServer -------------------------------------------------------------
+
+struct DiscoveryServer::State {
+  fdds::DomainParticipant* participant = nullptr;
+};
+
+DiscoveryServer::DiscoveryServer(std::unique_ptr<State> state) : state_(std::move(state)) {}
+
+std::expected<std::unique_ptr<DiscoveryServer>, std::string> DiscoveryServer::start(
+    const DiscoveryServerOptions& options) {
+  const std::vector<std::string> addresses = resolve_host(options.listen.host);
+  if (addresses.empty()) {
+    return std::unexpected(std::format("dds: discovery server address {} is not an IPv4 address",
+                                       to_string(options.listen)));
+  }
+
+  fdds::DomainParticipantQos qos;
+  qos.name(options.name);
+  auto& builtin = qos.wire_protocol().builtin;
+  builtin.discovery_config.discoveryProtocol = rtps::DiscoveryProtocol::SERVER;
+  builtin.metatrafficUnicastLocatorList.push_back(
+      locator_for(options.transport, addresses.front(), options.listen.port));
+  set_discovery_times(builtin.discovery_config, options.lease);
+  // The server carries discovery only, and its clients find it by address:
+  // shared memory would add nothing.
+  set_transports(qos, {.interfaces = options.interfaces,
+                       .max_message = options.max_message,
+                       .transport = options.transport,
+                       .shared_memory = false,
+                       .tcp_port = options.listen.port});
+
+  auto state = std::make_unique<State>();
+  state->participant = fdds::DomainParticipantFactory::get_instance()->create_participant(
+      options.domain_id, qos, nullptr, fdds::StatusMask::none());
+  if (state->participant == nullptr) {
+    return std::unexpected(
+        std::format("dds: could not start a discovery server on {}", to_string(options.listen)));
+  }
+  return std::unique_ptr<DiscoveryServer>(new DiscoveryServer(std::move(state)));
+}
+
+DiscoveryServer::~DiscoveryServer() {
+  fdds::DomainParticipantFactory::get_instance()->delete_participant(state_->participant);
+}
+
+}  // namespace dse::dds
