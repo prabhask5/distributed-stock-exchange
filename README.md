@@ -15,6 +15,7 @@ A FIX 4.4 stock exchange built as three independently deployable C++ services th
   | [FIX gateway](fix-gateway/README.md) | `dse-fix-gateway` | The public entry point: FIX 4.4, the web API and terminal, pre-trade risk |
 
 - The messages the services will exchange ([idl/](idl/)) and the messaging layer under them: Fast DDS with a Discovery Server instead of multicast, so it works on Docker bridge and Swarm overlay networks, with every topic's quality of service set in code.
+- The matching core: price-time priority books with limit, market, stop and stop-limit orders, time in force, all-or-none, cancel/replace and self-trade prevention ([the rules](docs/spec/05-market-rules.md)), checked against a reference model on over a million random inputs and held to performance budgets. It is not connected to the services yet.
 - A pinned toolchain image and one command that runs everything CI runs.
 - The skeleton of the web terminal under [web/](web/).
 
@@ -26,6 +27,7 @@ Docker is the only requirement. The compiler, build tools and every dependency l
 scripts/build-toolchain.sh   # once, and again when the dependencies change
 scripts/ci.sh                # format, lint, build, tests, sanitizers, fuzzing
 scripts/ci.sh unit           # or only some stages
+scripts/ci.sh budgets        # the benchmarks, against budgets.toml
 ```
 
 The binaries land in `build/<preset>/`. To build by hand, start a shell in the toolchain image and use the CMake presets:

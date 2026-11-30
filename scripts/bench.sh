@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Runs the benchmarks of tests/bench on the release build and holds them to
+# budgets.toml (docs/spec/11-performance.md).
+#
+#   scripts/bench.sh            run and compare with the budgets
+#   scripts/bench.sh --report   run and print; do not fail on a budget
+#
+# Run it inside the toolchain image (`scripts/ci.sh budgets` does). Each
+# budgeted benchmark runs DSE_BENCH_RUNS times (default 5) and its median
+# counts, because a shared machine is noisy.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+report=0
+[[ "${1:-}" == "--report" ]] && report=1
+runs=${DSE_BENCH_RUNS:-5}
+
+cmake --preset release >/dev/null
+cmake --build --preset release --target dse-bench-engine dse-bench-bitmap
+
+results=build/release/bench-results.txt
+: >"$results"
+for run in $(seq 1 "$runs"); do
+  echo "engine benchmark, run $run of $runs" >&2
+  build/release/tests/dse-bench-engine >>"$results"
+done
+
+echo
+build/release/tests/dse-bench-bitmap --benchmark_min_time=0.2s
+echo
+if ((report == 1)); then
+  scripts/check-budgets.py "$results" || true
+else
+  scripts/check-budgets.py "$results"
+fi

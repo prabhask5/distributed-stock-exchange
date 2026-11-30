@@ -11,6 +11,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 - The web workspace skeleton under `web/`.
 - The message contracts between the services (`idl/`, version 1 of every topic) and the messaging layer on Fast DDS: Discovery Server instead of multicast, a discovery server whose address changes is found again, shared memory within a host and UDP or TCP between hosts.
 - Configuration: `DSE_DDS_INTERFACES`, `DSE_DDS_MAX_MESSAGE`, `DSE_DDS_TRANSPORT`.
+- The matching core (not yet connected to the services): price-time priority, limit, market, stop and stop-limit orders, day, GTC, GTD, IOC and FOK, all-or-none, cancel/replace priority rules, four self-trade prevention modes, mass cancel, with benchmarks held to `budgets.toml`.
 
 ### Changed
 

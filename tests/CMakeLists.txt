@@ -71,3 +71,42 @@ gtest_discover_tests(
 # The stand-in for the services on DDS that tests/deploy and tests/compat run as processes.
 add_executable(dse-dds-probe probe/dds_probe.cpp)
 target_link_libraries(dse-dds-probe PRIVATE dse_dds dse_warnings)
+
+# The matching engine against its rule tables and its reference model (specs 04 and 05), label
+# `unit`: tests/engine/rules/*.toml, random streams, and the engine's own data structures.
+find_package(tomlplusplus CONFIG REQUIRED)
+add_library(dse_test_engine STATIC engine/model/model.cpp engine/support/outputs.cpp)
+target_include_directories(dse_test_engine PUBLIC engine/model engine/support)
+target_link_libraries(
+  dse_test_engine
+  PUBLIC dse_engine
+  PRIVATE dse_warnings)
+
+add_executable(
+  dse_engine_tests engine/differential_test.cpp engine/market_test.cpp engine/rules_test.cpp
+                   unit/engine/bitmap_test.cpp unit/engine/book_test.cpp)
+target_compile_definitions(dse_engine_tests PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+if(DSE_SANITIZER)
+  # Fewer random streams where each input costs ten times as much.
+  target_compile_definitions(dse_engine_tests PRIVATE DSE_SANITIZED)
+endif()
+target_link_libraries(
+  dse_engine_tests PRIVATE dse_test_engine dse_warnings tomlplusplus::tomlplusplus GTest::gmock
+                           GTest::gtest_main)
+gtest_discover_tests(
+  dse_engine_tests
+  PROPERTIES LABELS unit
+  TIMEOUT 600)
+
+# Benchmarks (spec 11): scripts/bench.sh runs them on the release build against budgets.toml. Not in
+# a sanitizer build: the engine benchmark replaces operator new to count allocations, which is the
+# sanitizers' to replace, and nothing is measured there anyway.
+if(NOT DSE_SANITIZER)
+  find_package(benchmark CONFIG REQUIRED)
+  find_package(hdr_histogram CONFIG REQUIRED)
+  add_executable(dse-bench-engine bench/engine_bench.cpp)
+  target_link_libraries(dse-bench-engine PRIVATE dse_engine dse_warnings
+                                                 hdr_histogram::hdr_histogram_static)
+  add_executable(dse-bench-bitmap bench/bitmap_bench.cpp)
+  target_link_libraries(dse-bench-bitmap PRIVATE dse_engine dse_warnings benchmark::benchmark)
+endif()

@@ -1,0 +1,7 @@
+# A fill-or-kill order whose instruction is decrement-and-cancel meets its own
+# resting order and, after the decrement, could fill what is left of itself.
+# It must count as unable to fill completely and be cancelled untouched: the
+# first reading of the rule had the model go ahead and the engine not.
+new 1 1 sell 30 ACME @10.00
+new 2 2 sell 70 ACME @10.00
+new 1 3 buy 100 ACME @10.00 fok stp=decrement

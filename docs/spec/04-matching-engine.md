@@ -17,7 +17,7 @@ DDS listener ─► SPSC ring ─► sequencer/journal ─► SPSC ring ─► e
 
 ## Sequencer and journal
 
-- Every input (order request, timer, administrative command) gets a `market_seq` and a session timestamp from the sequencer, the only place that reads the clock.
+- Every input (order request, timer, administrative command) gets an `input_seq` (counting the market's inputs from 1) and a session timestamp from the sequencer, the only place that reads the clock. Outputs are numbered separately, by `market_seq` (spec 03); both are a function of the journal.
 - The journal is an append-only file per engine in `DSE_DATA_DIR/journal/`: fixed-size binary records with a CRC32C each, segment files of 256 MB, written with `pwrite` from a pre-allocated buffer.
 - **Group commit:** records are made durable with `fdatasync` in batches (`DSE_JOURNAL_SYNC=batch` default: at most every 1 ms or 4,096 records, whichever comes first). Outputs for an input are released to the publisher only after its batch is durable, which is what "acknowledged means journaled" requires. `DSE_JOURNAL_SYNC=none` exists for benchmarks and previews and is logged loudly.
 - **Snapshots:** at every session close (and every `DSE_SNAPSHOT_RECORDS`, default 5,000,000 records) the engine writes a snapshot of all books and order state; journal segments older than the previous snapshot are deleted.
@@ -26,20 +26,27 @@ DDS listener ─► SPSC ring ─► sequencer/journal ─► SPSC ring ─► e
 
 ## Book data structures
 
-Per symbol:
+The matching core is the library `dse_engine` (`matching-engine/include/dse/engine/`): `types.hpp` (inputs and outputs), `bitmap.hpp`, `book.hpp` (pool, indexes, ladder) and `market.hpp` (the rules). It knows nothing of messaging or of the clock. Per symbol:
 
-- **Price ladder.** Valid limit prices are bounded by the price bands (spec 05), so each side is a dense array of price levels indexed by `(price − ladder_base) / tick`, covering the band plus a margin, re-centred when the bands move (a rare O(levels) operation). Prices outside the ladder (only possible for resting GTC orders after a big move) live in a small sorted overflow structure.
-- **Occupancy bitmap** per side, one bit per level; the best price is found with `std::countr_zero`/`countl_zero` over 64-bit words, and the next non-empty level by scanning words, with an AVX2 (and SSE2 fallback) path that tests 256 levels per instruction. A two-level summary bitmap keeps the scan short on sparse books.
-- **Level** = aggregate quantity, order count, and an intrusive doubly-linked FIFO of orders (head and tail indexes).
-- **Orders** live in a per-engine pool (struct-of-arrays where it helps the matching loop) indexed by a 32-bit handle; an open-addressing hash map from 64-bit exchange order id to handle gives O(1) cancel and replace. No per-order heap allocation after start-up; pool capacity `DSE_MAX_ORDERS` (default 4,000,000) is pre-faulted.
-- **Stop orders** sit in per-side ladders keyed by stop price and are triggered by the last trade price (spec 05), in price then time order.
-- All-or-none orders that cannot fill rest in the book but are skipped by the matching sweep, tracked in a per-side list so the sweep does not rescan them needlessly.
+- **Price ladder.** Each side is a dense array of price levels, the *window*, indexed by the price's position on the instrument's tick grid (every valid price is one position from the next, across a change of tick size too) minus the window's base. The window has 4,096 levels by default (a multiple of 4,096), centred on the reference price; it is re-centred when the bands move (spec 05). Prices outside the window live in two lists per side, one below and one above, sorted by price then arrival; inserting there walks the list, which is acceptable because such prices are far from the market.
+- **Occupancy bitmap** per side, one bit per level, with a summary bit per 64 levels: the next occupied level is found in the level's own word, then in its summary word, then by scanning the summary words. That scan has a scalar kernel, an AVX2 one (x86-64) and a NEON one (arm64); one binary carries those of its architecture and picks at start what the processor has. An SSE2 kernel was written and dropped: on the CI runner it took 34 ns for 64 summary words against 25 ns for the scalar loop and 10 ns for AVX2. With the default window the summary is a single word and no kernel runs; they matter for windows of many thousands of levels. `dse-bench-bitmap` measures them.
+- **Level** = aggregate quantity, order count, and an intrusive doubly-linked FIFO of orders (head and tail handles).
+- **Orders** live in a per-market pool of 128-byte records (two cache lines; what a sweep reads is in the first) indexed by a 32-bit handle. No per-order heap allocation after start-up; pool capacity `DSE_MAX_ORDERS` (default 4,000,000) is allocated and touched at start. A new order when the pool is full is rejected with `exchange busy`.
+- **Indexes** are open-addressing hash tables of handles (four bytes a slot, never more than half full, linear probing, deletion by shifting back); the keys are read from the pool. One by exchange order id; one by (gateway, the gateway's order id), which is how a cancel sent right behind its order finds it; one by account, holding the oldest of the account's open orders, which are linked in a ring in the order they were accepted (mass cancel, cancel on disconnect).
+- **Stop orders** wait on per-side ladders of the same kind keyed by stop price.
+- **All-or-none** orders rest in their level's FIFO like any other and are passed over by a sweep that cannot fill them entirely.
 
 ## Outputs
 
-For each input the engine emits, in order: execution reports (new, partial fill, fill, cancelled, replaced, rejected, expired, trade-break if ever needed), then market-data updates (level changes with new aggregate quantity and count, trade prints, statistics, phase and imbalance messages). A trade produces one report per side, with the passive side's price as the execution price.
+The engine emits what an input causes in the order it happens, execution reports and market data interleaved; `market_seq` numbers them in that order:
 
-Order identity: the gateway's `(gateway_id, client_order_id)` maps to a 64-bit exchange order id that the engine assigns (market id in the high bits, a per-market counter below), so ids are unique across engines and stable across replay.
+- A fill is three outputs: the resting order's report, the incoming order's report, the trade print. The execution price is the resting order's.
+- A price level's update (its new aggregate quantity and order count; quantity 0 removes it) follows the event that changed it. A sweep reports each level once, when it has finished with that level.
+- An order that rests is reported by its level; it has no report beyond its acceptance.
+- Statistics come once, last, when the input traded.
+- Stops that the input's trades reach enter after everything above, one after the other, each with its own fills and levels; statistics still come last.
+
+Order identity: the engine assigns each accepted order a 64-bit exchange order id (the market id in the 16 high bits, a per-market counter from 1 below), so ids are unique across engines and stable across replay. Execution ids and trade ids count from 1 per market. A cancel or replace names its order by the gateway's id for it, or by the exchange's id when the request carries one (an order placed through another gateway); the account and the symbol must match, or the order is unknown. A request by exchange id for an id that was issued but is no longer open is `too late to cancel`; anything else that is not found is `unknown order`. The answer to a cancel goes to the gateway that asked.
 
 ## Administrative commands
 
@@ -47,9 +54,9 @@ Delivered on the orders topic from an authenticated operator tool (`dse-matching
 
 ## Acceptance criteria
 
-- [ ] **Model-based test:** a deliberately simple reference matcher (`tests/engine/model`, plain `std::map`, obviously correct) and the engine process the same random streams (millions of operations across all order types, TIFs, replaces, cancels, phases and halts) and must emit identical outputs. Failing seeds are minimized and saved as regression cases.
-- [ ] Invariant checks after every operation in debug builds: no crossed book outside auctions, level aggregates equal the sum of their orders, bitmaps match levels, every resting order reachable from the id map.
+- [ ] **Model-based test:** a deliberately simple reference matcher (`tests/engine/model`, plain `std::map`, obviously correct) and the engine process the same random streams (millions of operations across all order types, TIFs, replaces, cancels, phases and halts) and must emit identical outputs. Failing seeds are minimized and saved as regression cases. Done for continuous trading: `Differential.EngineAndModelAgreeOnRandomStreams` (1,280,000 inputs by default, with a check that every kind of outcome occurred), `Differential.SavedFailingStreamsAgreeNow` (`tests/engine/regressions/*.inputs`). Phases and halts come with them.
+- [x] Invariant checks after every operation in debug builds: no crossed book outside auctions (all-or-none orders apart, which may rest across the spread), level aggregates equal the sum of their orders, bitmaps match levels, every resting order reachable from the id maps and its account. `Market::check_invariants`, run after every input in the `debug` preset and by the rule and differential tests.
 - [ ] Journal: kill the process at random points (including mid-write) in a loop; recovery always reaches the last durable state and replay is byte-identical.
-- [ ] No allocation on the hot path: a test allocator hook fails the benchmark run if the engine thread allocates after warm-up.
+- [x] No allocation on the hot path: a test allocator hook fails the benchmark run if the engine thread allocates after warm-up. `dse-bench-engine` counts allocations while it measures; `engine.allocations` in `budgets.toml` is 0.
 - [ ] `adaptive` idle uses under 1 % of a core when no orders arrive (measured in the performance job).
 - [ ] Benchmarks in `budgets.toml` (spec 11) pass.

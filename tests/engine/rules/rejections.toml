@@ -1,0 +1,77 @@
+# Spec 05, "Rejections", as far as the engine decides them.
+
+[[case]]
+name = "an order for a symbol this market does not trade"
+when = ["new 1 1 buy 100 NOPE @10.00"]
+then = ["rejected cl=1 buy 100 NOPE @10.00 reason=unknown_symbol"]
+
+[[case]]
+name = "a quantity below one share, or above the largest order"
+when = [
+  "new 1 1 buy 0 ACME @10.00",
+  "new 1 2 buy 1000000001 ACME @10.00",
+]
+then = [
+  "rejected cl=1 buy 0 ACME @10.00 reason=invalid_quantity",
+  "rejected cl=2 buy 1000000001 ACME @10.00 reason=invalid_quantity",
+]
+
+[[case]]
+name = "a price or a stop price that is not on the tick, or not positive"
+when = [
+  "new 1 1 buy 100 ACME @10.005",
+  "new 1 2 buy 100 ACME stop 10.005",
+  "new 1 3 buy 100 ACME stop 10.00 @0.00",
+  "new 1 4 buy 100 BIG @500.0001",
+]
+then = [
+  "rejected cl=1 buy 100 ACME @10.005 reason=invalid_price_increment",
+  "rejected cl=2 buy 100 ACME stop 10.005 reason=invalid_price_increment",
+  "rejected cl=3 buy 100 ACME stop 10.00 @0.00 reason=invalid_price_increment",
+  "rejected cl=4 buy 100 BIG @500.0001 reason=invalid_price_increment",
+]
+
+[[case]]
+name = "an at-the-open or at-the-close order during continuous trading"
+when = [
+  "new 1 1 buy 100 ACME @10.00 ato",
+  "new 1 2 buy 100 ACME @10.00 atc",
+]
+then = [
+  "rejected cl=1 buy 100 ACME @10.00 ato reason=tif_not_valid_in_phase",
+  "rejected cl=2 buy 100 ACME @10.00 atc reason=tif_not_valid_in_phase",
+]
+
+[[case]]
+name = "an id that one of the gateway's open orders already has; another gateway may use it"
+setup = ["new 1 1 buy 100 ACME @9.99"]
+when = [
+  "new 2 1 buy 100 ACME @9.98",
+  "new 2 1 buy 100 ACME @9.98 gw=2",
+]
+then = [
+  "rejected cl=1 buy 100 ACME @9.98 reason=duplicate_client_order_id",
+  "accepted cl=1 order=2 buy 100 ACME @9.98 leaves=100 open gw=2",
+  "level ACME bid 9.98 100 1",
+]
+
+[[case]]
+name = "the first reason in the order symbol, quantity, price, time in force, id decides"
+setup = ["new 1 1 buy 100 ACME @9.99"]
+when = [
+  "new 1 1 buy 0 NOPE @9.995 ato",
+  "new 1 1 buy 0 ACME @9.995 ato",
+  "new 1 1 buy 100 ACME @9.995 ato",
+  "new 1 1 buy 100 ACME @9.99 ato",
+]
+then = [
+  "rejected cl=1 buy 0 NOPE @9.995 ato reason=unknown_symbol",
+  "rejected cl=1 buy 0 ACME @9.995 ato reason=invalid_quantity",
+  "rejected cl=1 buy 100 ACME @9.995 ato reason=invalid_price_increment",
+  "rejected cl=1 buy 100 ACME @9.99 ato reason=tif_not_valid_in_phase",
+]
+
+[[case]]
+name = "a mass cancel for a symbol this market does not trade"
+when = ["masscancel 1 1 NOPE"]
+then = ["cancel_rejected cl=1 reason=unknown_symbol"]

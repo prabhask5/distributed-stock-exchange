@@ -1,0 +1,527 @@
+#pragma once
+
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+#include "dse/engine/bitmap.hpp"
+#include "dse/engine/types.hpp"
+
+/// The data structures of a book (spec 04): the order pool, the indexes into
+/// it, and the price ladder of one side. Nothing here allocates after it is
+/// constructed, and nothing here decides anything about matching.
+namespace dse::engine {
+
+/// An order's place in the pool; 0 is no order.
+using Handle = std::uint32_t;
+inline constexpr Handle kNone = 0;
+
+/// Where on its ladder an order's price is.
+enum class Zone : std::uint8_t { window, below, above };
+
+/// An open order: two cache lines, the first holding what a sweep reads.
+struct Order {
+  Quantity leaves = 0;
+  std::uint64_t account_id = 0;
+  /// The price that orders it on its ladder: the stop price while a stop waits.
+  Price price = 0;
+  /// The neighbours at the same price (and, outside the window, of the sorted list).
+  Handle next = kNone;
+  Handle prev = kNone;
+  /// The level of the ladder's window, when `zone` is `window`.
+  std::uint32_t slot = 0;
+  /// Which of the market's books.
+  std::uint16_t book = 0;
+  Side side = Side::buy;
+  Zone zone = Zone::window;
+  bool all_or_none = false;
+  /// A stop that has not been triggered: on a stop ladder, unseen.
+  bool waiting_stop = false;
+  SelfTradePrevention self_trade_prevention = SelfTradePrevention::cancel_newest;
+  OrderType type = OrderType::limit;
+  TimeInForce time_in_force = TimeInForce::day;
+  std::uint64_t order_id = 0;
+  Quantity quantity = 0;
+  Quantity cumulative_quantity = 0;
+
+  std::uint64_t gateway_id = 0;
+  std::uint64_t client_order_id = 0;
+  std::int64_t cumulative_notional = 0;
+  Price limit_price = 0;
+  Price stop_price = 0;
+  std::int64_t expire_time = 0;
+  /// The account's other orders, oldest first, in a ring.
+  Handle account_next = kNone;
+  Handle account_prev = kNone;
+};
+static_assert(sizeof(Order) == 128);
+
+/// Every order of an engine, allocated once (spec 04: no heap allocation per order).
+class OrderPool {
+ public:
+  explicit OrderPool(std::uint32_t capacity) : orders_(std::size_t{capacity} + 1) {
+    for (Handle handle = capacity; handle >= 1; --handle) {
+      orders_[handle].next = free_;
+      free_ = handle;
+    }
+  }
+
+  [[nodiscard]] std::uint32_t capacity() const noexcept {
+    return static_cast<std::uint32_t>(orders_.size() - 1);
+  }
+  [[nodiscard]] std::uint32_t live() const noexcept { return live_; }
+
+  /// A fresh order, or `kNone` when the pool is full.
+  [[nodiscard]] Handle allocate() noexcept {
+    const Handle handle = free_;
+    if (handle != kNone) {
+      free_ = orders_[handle].next;
+      orders_[handle] = Order{};
+      ++live_;
+    }
+    return handle;
+  }
+
+  void release(Handle handle) noexcept {
+    orders_[handle].next = free_;
+    orders_[handle].order_id = 0;
+    free_ = handle;
+    --live_;
+  }
+
+  [[nodiscard]] Order& operator[](Handle handle) noexcept { return orders_[handle]; }
+  [[nodiscard]] const Order& operator[](Handle handle) const noexcept { return orders_[handle]; }
+
+ private:
+  std::vector<Order> orders_;
+  Handle free_ = kNone;
+  std::uint32_t live_ = 0;
+};
+
+/// 64 bits to 64 well-mixed bits (the finalizer of MurmurHash3).
+[[nodiscard]] constexpr std::uint64_t mix(std::uint64_t value) noexcept {
+  value ^= value >> 33U;
+  value *= 0xff51afd7ed558ccdULL;
+  value ^= value >> 33U;
+  value *= 0xc4ceb9fe1a85ec53ULL;
+  value ^= value >> 33U;
+  return value;
+}
+
+struct ByOrderId {
+  using Key = std::uint64_t;
+  [[nodiscard]] static Key key(const Order& order) noexcept { return order.order_id; }
+  [[nodiscard]] static std::uint64_t hash(Key key) noexcept { return mix(key); }
+};
+
+struct ClientKey {
+  std::uint64_t gateway_id = 0;
+  std::uint64_t client_order_id = 0;
+  friend bool operator==(const ClientKey&, const ClientKey&) = default;
+};
+
+struct ByClientOrderId {
+  using Key = ClientKey;
+  [[nodiscard]] static Key key(const Order& order) noexcept {
+    return {order.gateway_id, order.client_order_id};
+  }
+  [[nodiscard]] static std::uint64_t hash(const Key& key) noexcept {
+    return mix(mix(key.gateway_id) ^ key.client_order_id);
+  }
+};
+
+/// Keyed by account, holding the account's oldest order.
+struct ByAccount {
+  using Key = std::uint64_t;
+  [[nodiscard]] static Key key(const Order& order) noexcept { return order.account_id; }
+  [[nodiscard]] static std::uint64_t hash(Key key) noexcept { return mix(key); }
+};
+
+/// An open-addressing hash table from a key that the order itself holds to
+/// the order's handle (spec 04). A slot is four bytes; keys are read from the
+/// pool. Linear probing, deletion by shifting back, never more than half full.
+template <class Index>
+class HandleTable {
+ public:
+  using Key = typename Index::Key;
+
+  /// For up to `capacity` entries.
+  HandleTable(const OrderPool& pool, std::uint32_t capacity)
+      : pool_(&pool), slots_(std::bit_ceil((std::size_t{capacity} * 2) + 2), kNone) {}
+
+  [[nodiscard]] Handle find(const Key& key) const noexcept {
+    for (std::size_t slot = home(key);; slot = (slot + 1) & mask()) {
+      const Handle handle = slots_[slot];
+      if (handle == kNone || Index::key((*pool_)[handle]) == key) {
+        return handle;
+      }
+    }
+  }
+
+  /// The order's key must not be in the table.
+  void insert(Handle handle) noexcept {
+    std::size_t slot = home(Index::key((*pool_)[handle]));
+    while (slots_[slot] != kNone) {
+      slot = (slot + 1) & mask();
+    }
+    slots_[slot] = handle;
+  }
+
+  /// Puts `replacement`, which has the same key, where `handle` is.
+  void replace(Handle handle, Handle replacement) noexcept {
+    slots_[slot_of(handle)] = replacement;
+  }
+
+  /// The order must be in the table, and still hold the key it was inserted with.
+  void erase(Handle handle) noexcept {
+    std::size_t hole = slot_of(handle);
+    for (std::size_t slot = (hole + 1) & mask(); slots_[slot] != kNone;
+         slot = (slot + 1) & mask()) {
+      // An entry may move back into the hole unless its home lies after the hole on its way here.
+      const std::size_t wanted = home(Index::key((*pool_)[slots_[slot]]));
+      if (((slot - wanted) & mask()) >= ((slot - hole) & mask())) {
+        slots_[hole] = slots_[slot];
+        hole = slot;
+      }
+    }
+    slots_[hole] = kNone;
+  }
+
+ private:
+  [[nodiscard]] std::size_t mask() const noexcept { return slots_.size() - 1; }
+  [[nodiscard]] std::size_t home(const Key& key) const noexcept {
+    return static_cast<std::size_t>(Index::hash(key)) & mask();
+  }
+  [[nodiscard]] std::size_t slot_of(Handle handle) const noexcept {
+    std::size_t slot = home(Index::key((*pool_)[handle]));
+    while (slots_[slot] != handle) {
+      slot = (slot + 1) & mask();
+    }
+    return slot;
+  }
+
+  const OrderPool* pool_;
+  std::vector<Handle> slots_;
+};
+
+/// Prices to positions on a ladder and back, by the instrument's tick table:
+/// each valid price is one step from the next.
+class TickGrid {
+ public:
+  explicit TickGrid(const Instrument& instrument) noexcept : rules_(instrument.tick_rules) {
+    std::int64_t first = 0;
+    for (std::size_t i = 0; i < rules_; ++i) {
+      from_.at(i) = instrument.tick_table.at(i).from_price;
+      tick_.at(i) = instrument.tick_table.at(i).tick;
+      first_.at(i) = first;
+      if (i + 1 < rules_) {
+        first += (instrument.tick_table.at(i + 1).from_price - from_.at(i)) / tick_.at(i);
+      }
+    }
+  }
+
+  /// The position of `price`, or nothing when it is not a valid price.
+  [[nodiscard]] std::optional<std::int64_t> index(Price price) const noexcept {
+    if (price <= 0 || price > kMaxPrice) {
+      return std::nullopt;
+    }
+    const std::size_t rule = rule_of(price);
+    const Price offset = price - from_.at(rule);
+    if (offset % tick_.at(rule) != 0) {
+      return std::nullopt;
+    }
+    return first_.at(rule) + (offset / tick_.at(rule));
+  }
+
+  /// The position of the highest valid price at or below `price`: of `price`
+  /// itself when it is valid.
+  [[nodiscard]] std::int64_t index_at_or_below(Price price) const noexcept {
+    const std::size_t rule = rule_of(price);
+    return first_.at(rule) + ((price - from_.at(rule)) / tick_.at(rule));
+  }
+
+ private:
+  [[nodiscard]] std::size_t rule_of(Price price) const noexcept {
+    std::size_t rule = 0;
+    while (rule + 1 < rules_ && price >= from_.at(rule + 1)) {
+      ++rule;
+    }
+    return rule;
+  }
+
+  std::size_t rules_;
+  std::array<Price, kMaxTickRules> from_{};
+  std::array<Price, kMaxTickRules> tick_{};
+  std::array<std::int64_t, kMaxTickRules> first_{};
+};
+
+/// What a price level holds.
+struct Aggregate {
+  Quantity quantity = 0;
+  std::uint32_t count = 0;
+};
+
+/// One side of a book, or the waiting stops of one side (spec 04).
+///
+/// Prices near the market are a dense array of levels, the *window*, with a
+/// bit per level saying whether it holds orders; each level is a first-in
+/// first-out list of its orders. The few prices outside the window are two
+/// lists sorted by price, then by arrival.
+///
+/// The ladder knows which end is best: the lowest price for offers and for
+/// buy stops (`best_is_lowest`), the highest for bids and for sell stops.
+class Ladder {
+ public:
+  /// `levels` is rounded up to a multiple of 4,096. The window starts at grid position `base`.
+  Ladder(bool best_is_lowest, std::size_t levels, std::int64_t base)
+      : best_is_lowest_(best_is_lowest),
+        base_(base),
+        occupied_(levels),
+        levels_(occupied_.size()) {}
+
+  [[nodiscard]] bool empty() const noexcept { return count_ == 0; }
+
+  /// Adds the order behind every order at its price. `position` is the grid
+  /// position of `order.price`. Returns what the level holds now.
+  Aggregate push(OrderPool& pool, Handle handle, std::int64_t position) noexcept {
+    Order& order = pool[handle];
+    ++count_;
+    if (position < base_) {
+      order.zone = Zone::below;
+      return insert_sorted(pool, handle, below_head_, below_tail_);
+    }
+    if (position >= base_ + static_cast<std::int64_t>(levels_.size())) {
+      order.zone = Zone::above;
+      return insert_sorted(pool, handle, above_head_, above_tail_);
+    }
+    order.zone = Zone::window;
+    order.slot = static_cast<std::uint32_t>(position - base_);
+    Level& level = levels_[order.slot];
+    order.prev = level.tail;
+    order.next = kNone;
+    if (level.tail != kNone) {
+      pool[level.tail].next = handle;
+    } else {
+      level.head = handle;
+      occupied_.set(order.slot);
+    }
+    level.tail = handle;
+    level.quantity += order.leaves;
+    ++level.count;
+    return {level.quantity, level.count};
+  }
+
+  /// Takes the order out. Returns what its level holds now.
+  Aggregate remove(OrderPool& pool, Handle handle) noexcept {
+    Order& order = pool[handle];
+    --count_;
+    if (order.zone != Zone::window) {
+      Handle& head = order.zone == Zone::below ? below_head_ : above_head_;
+      Handle& tail = order.zone == Zone::below ? below_tail_ : above_tail_;
+      unlink(pool, order, head, tail);
+      return outside(pool, order.zone == Zone::below ? below_head_ : above_head_, order.price);
+    }
+    Level& level = levels_[order.slot];
+    unlink(pool, order, level.head, level.tail);
+    level.quantity -= order.leaves;
+    --level.count;
+    if (level.head == kNone) {
+      occupied_.clear(order.slot);
+    }
+    return {level.quantity, level.count};
+  }
+
+  /// Tells the level that the order's `leaves` has just been reduced by `by`.
+  Aggregate reduced(const OrderPool& pool, Handle handle, Quantity by) noexcept {
+    const Order& order = pool[handle];
+    if (order.zone != Zone::window) {
+      return outside(pool, order.zone == Zone::below ? below_head_ : above_head_, order.price);
+    }
+    Level& level = levels_[order.slot];
+    level.quantity -= by;
+    return {level.quantity, level.count};
+  }
+
+  /// The first order in priority, or `kNone`.
+  [[nodiscard]] Handle best(const OrderPool& pool) const noexcept {
+    if (best_is_lowest_) {
+      if (below_head_ != kNone) {
+        return below_head_;
+      }
+      const std::size_t slot = occupied_.next_at_or_above(0);
+      return slot != OccupancyBitmap::npos ? levels_[slot].head : above_head_;
+    }
+    if (above_tail_ != kNone) {
+      return group_head(pool, above_tail_);
+    }
+    const std::size_t slot = occupied_.prev_at_or_below(levels_.size() - 1);
+    if (slot != OccupancyBitmap::npos) {
+      return levels_[slot].head;
+    }
+    return below_tail_ != kNone ? group_head(pool, below_tail_) : kNone;
+  }
+
+  /// The order after `handle` in priority, or `kNone`.
+  [[nodiscard]] Handle after(const OrderPool& pool, Handle handle) const noexcept {
+    const Order& order = pool[handle];
+    if (order.zone == Zone::window) {
+      if (order.next != kNone) {
+        return order.next;
+      }
+      return best_is_lowest_ ? from_window_up(std::size_t{order.slot} + 1)
+                             : from_window_down(pool, order.slot);
+    }
+    if (best_is_lowest_) {
+      if (order.next != kNone) {
+        return order.next;
+      }
+      return order.zone == Zone::below ? from_window_up(0) : kNone;
+    }
+    if (order.next != kNone && pool[order.next].price == order.price) {
+      return order.next;
+    }
+    // The end of this price: the price before it in the list is the next worse one.
+    const Handle before = pool[group_head(pool, handle)].prev;
+    if (before != kNone) {
+      return group_head(pool, before);
+    }
+    return order.zone == Zone::above ? from_window_down(pool, levels_.size()) : kNone;
+  }
+
+  /// Whether the window, its bitmap and the lists agree, and hold `count()` orders in order.
+  [[nodiscard]] bool consistent(const OrderPool& pool) const {
+    std::size_t orders = 0;
+    for (std::size_t slot = 0; slot < levels_.size(); ++slot) {
+      const Level& level = levels_[slot];
+      Aggregate sum;
+      Handle previous = kNone;
+      for (Handle handle = level.head; handle != kNone; handle = pool[handle].next) {
+        const Order& order = pool[handle];
+        if (order.zone != Zone::window || order.slot != slot || order.prev != previous) {
+          return false;
+        }
+        sum.quantity += order.leaves;
+        ++sum.count;
+        previous = handle;
+      }
+      if (previous != level.tail || sum.quantity != level.quantity || sum.count != level.count ||
+          occupied_.test(slot) != (sum.count != 0)) {
+        return false;
+      }
+      orders += sum.count;
+    }
+    for (const Zone zone : {Zone::below, Zone::above}) {
+      Handle previous = kNone;
+      for (Handle handle = zone == Zone::below ? below_head_ : above_head_; handle != kNone;
+           handle = pool[handle].next) {
+        const Order& order = pool[handle];
+        if (order.zone != zone || order.prev != previous ||
+            (previous != kNone && pool[previous].price > order.price)) {
+          return false;
+        }
+        previous = handle;
+        ++orders;
+      }
+      if (previous != (zone == Zone::below ? below_tail_ : above_tail_)) {
+        return false;
+      }
+    }
+    return orders == count_ && occupied_.consistent();
+  }
+
+ private:
+  struct Level {
+    Quantity quantity = 0;
+    Handle head = kNone;
+    Handle tail = kNone;
+    std::uint32_t count = 0;
+  };
+
+  static void unlink(OrderPool& pool, const Order& order, Handle& head, Handle& tail) noexcept {
+    if (order.prev != kNone) {
+      pool[order.prev].next = order.next;
+    } else {
+      head = order.next;
+    }
+    if (order.next != kNone) {
+      pool[order.next].prev = order.prev;
+    } else {
+      tail = order.prev;
+    }
+  }
+
+  /// Into a list sorted by price: after every order at its price or below.
+  static Aggregate insert_sorted(OrderPool& pool, Handle handle, Handle& head,
+                                 Handle& tail) noexcept {
+    Order& order = pool[handle];
+    Handle before = tail;
+    while (before != kNone && pool[before].price > order.price) {
+      before = pool[before].prev;
+    }
+    order.prev = before;
+    order.next = before != kNone ? pool[before].next : head;
+    if (before != kNone) {
+      pool[before].next = handle;
+    } else {
+      head = handle;
+    }
+    if (order.next != kNone) {
+      pool[order.next].prev = handle;
+    } else {
+      tail = handle;
+    }
+    return outside(pool, head, order.price);
+  }
+
+  /// What a price outside the window holds: the list is short, so it is counted.
+  [[nodiscard]] static Aggregate outside(const OrderPool& pool, Handle head, Price price) noexcept {
+    Aggregate sum;
+    for (Handle handle = head; handle != kNone && pool[handle].price <= price;
+         handle = pool[handle].next) {
+      if (pool[handle].price == price) {
+        sum.quantity += pool[handle].leaves;
+        ++sum.count;
+      }
+    }
+    return sum;
+  }
+
+  /// The first order at the price of `handle`, in a sorted list.
+  [[nodiscard]] static Handle group_head(const OrderPool& pool, Handle handle) noexcept {
+    const Price price = pool[handle].price;
+    while (pool[handle].prev != kNone && pool[pool[handle].prev].price == price) {
+      handle = pool[handle].prev;
+    }
+    return handle;
+  }
+
+  /// The best order at window level `slot` or above, then of the list above.
+  [[nodiscard]] Handle from_window_up(std::size_t slot) const noexcept {
+    const std::size_t next = occupied_.next_at_or_above(slot);
+    return next != OccupancyBitmap::npos ? levels_[next].head : above_head_;
+  }
+
+  /// The best order below window level `slot`, then of the list below.
+  [[nodiscard]] Handle from_window_down(const OrderPool& pool, std::size_t slot) const noexcept {
+    const std::size_t next =
+        slot == 0 ? OccupancyBitmap::npos : occupied_.prev_at_or_below(slot - 1);
+    if (next != OccupancyBitmap::npos) {
+      return levels_[next].head;
+    }
+    return below_tail_ != kNone ? group_head(pool, below_tail_) : kNone;
+  }
+
+  bool best_is_lowest_;
+  std::int64_t base_;
+  std::size_t count_ = 0;
+  OccupancyBitmap occupied_;
+  std::vector<Level> levels_;
+  Handle below_head_ = kNone;
+  Handle below_tail_ = kNone;
+  Handle above_head_ = kNone;
+  Handle above_tail_ = kNone;
+};
+
+}  // namespace dse::engine

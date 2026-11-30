@@ -1,0 +1,203 @@
+# Spec 05, "Priority and matching": cancel and cancel/replace.
+
+[[case]]
+name = "a cancel removes the order and its quantity from the level"
+setup = [
+  "new 1 1 buy 100 ACME @9.99",
+  "new 2 2 buy 50 ACME @9.99",
+]
+when = ["cancel 1 3 1 ACME"]
+then = [
+  "canceled cl=3 orig=1 order=1 buy 100 ACME @9.99 leaves=0 canceled",
+  "level ACME bid 9.99 50 1",
+]
+
+[[case]]
+name = "a cancel sent right behind its order finds it by the gateway's id"
+when = [
+  "new 1 1 buy 100 ACME @9.99 gw=2",
+  "cancel 1 2 1 ACME gw=2",
+]
+then = [
+  "accepted cl=1 order=1 buy 100 ACME @9.99 leaves=100 open gw=2",
+  "level ACME bid 9.99 100 1",
+  "canceled cl=2 orig=1 order=1 buy 100 ACME @9.99 leaves=0 canceled gw=2",
+  "level ACME bid 9.99 0 0",
+]
+
+[[case]]
+name = "another gateway cancels an order by the exchange's id, and gets the answer"
+setup = ["new 1 1 buy 100 ACME @9.99 gw=2"]
+when = ["cancel 1 9 0 ACME order=1 gw=3"]
+then = [
+  "canceled cl=9 orig=1 order=1 buy 100 ACME @9.99 leaves=0 canceled gw=3",
+  "level ACME bid 9.99 0 0",
+]
+
+[[case]]
+name = "a cancel of an order that never existed is refused as unknown"
+when = [
+  "cancel 1 5 4 ACME",
+  "cancel 1 6 0 ACME order=77",
+]
+then = [
+  "cancel_rejected cl=5 orig=4 reason=unknown_order",
+  "cancel_rejected cl=6 order=77 reason=unknown_order",
+]
+
+[[case]]
+name = "a cancel by exchange id of an order that is already filled is too late"
+setup = [
+  "new 1 1 sell 100 ACME @10.00",
+  "new 2 2 buy 100 ACME @10.00",
+]
+when = ["cancel 1 3 0 ACME order=1"]
+then = ["cancel_rejected cl=3 order=1 reason=too_late_to_cancel"]
+
+[[case]]
+name = "nobody cancels another account's order, or an order under another symbol"
+setup = ["new 1 1 buy 100 ACME @9.99"]
+when = [
+  "cancel 2 2 1 ACME",
+  "cancel 1 3 1 BIG",
+]
+then = [
+  "cancel_rejected cl=2 orig=1 reason=unknown_order",
+  "cancel_rejected cl=3 orig=1 reason=unknown_order",
+]
+
+[[case]]
+name = "a replace that only lowers the quantity keeps its place in the queue"
+setup = [
+  "new 1 1 buy 100 ACME @10.00",
+  "new 2 2 buy 100 ACME @10.00",
+  "replace 1 3 1 ACME 60 @10.00",
+]
+when = ["new 3 4 sell 60 ACME @10.00"]
+then = [
+  "accepted cl=4 order=3 sell 60 ACME @10.00 leaves=60 open",
+  "trade cl=3 order=1 buy 60 ACME @10.00 leaves=0 cum=60 notional=600.00 filled 60@10.00 trade=1",
+  "trade cl=4 order=3 sell 60 ACME @10.00 leaves=0 cum=60 notional=600.00 filled 60@10.00 trade=1 aggressor",
+  "print ACME 60@10.00 sell trade=1",
+  "level ACME bid 10.00 100 1",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=60 notional=600.00",
+]
+
+[[case]]
+name = "a replace that raises the quantity goes to the back of the queue"
+setup = [
+  "new 1 1 buy 100 ACME @10.00",
+  "new 2 2 buy 100 ACME @10.00",
+  "replace 1 3 1 ACME 150 @10.00",
+]
+when = ["new 3 4 sell 60 ACME @10.00"]
+then = [
+  "accepted cl=4 order=3 sell 60 ACME @10.00 leaves=60 open",
+  "trade cl=2 order=2 buy 100 ACME @10.00 leaves=40 cum=60 notional=600.00 partial 60@10.00 trade=1",
+  "trade cl=4 order=3 sell 60 ACME @10.00 leaves=0 cum=60 notional=600.00 filled 60@10.00 trade=1 aggressor",
+  "print ACME 60@10.00 sell trade=1",
+  "level ACME bid 10.00 190 2",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=60 notional=600.00",
+]
+
+[[case]]
+name = "a replace to another price moves the order, reports both levels, and may trade"
+setup = [
+  "new 1 1 buy 100 ACME @9.98",
+  "new 2 2 sell 40 ACME @10.00",
+]
+when = ["replace 1 3 1 ACME 100 @10.00"]
+then = [
+  "replaced cl=3 orig=1 order=1 buy 100 ACME @10.00 leaves=100 open",
+  "level ACME bid 9.98 0 0",
+  "trade cl=2 order=2 sell 40 ACME @10.00 leaves=0 cum=40 notional=400.00 filled 40@10.00 trade=1",
+  "trade cl=3 order=1 buy 100 ACME @10.00 leaves=60 cum=40 notional=400.00 partial 40@10.00 trade=1 aggressor",
+  "print ACME 40@10.00 buy trade=1",
+  "level ACME ask 10.00 0 0",
+  "level ACME bid 10.00 60 1",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=40 notional=400.00",
+]
+
+[[case]]
+name = "a replace to a quantity at or below what has filled cancels what is left"
+setup = [
+  "new 1 1 buy 100 ACME @10.00",
+  "new 2 2 sell 40 ACME @10.00",
+]
+when = ["replace 1 3 1 ACME 40 @10.00"]
+then = [
+  "canceled cl=3 orig=1 order=1 buy 100 ACME @10.00 leaves=0 cum=40 notional=400.00 canceled",
+  "level ACME bid 10.00 0 0",
+]
+
+[[case]]
+name = "the order is known by the replace's id afterwards, and no longer by the old one"
+setup = [
+  "new 1 1 buy 100 ACME @9.99",
+  "replace 1 2 1 ACME 80 @9.99",
+]
+when = [
+  "cancel 1 3 1 ACME",
+  "cancel 1 4 2 ACME",
+]
+then = [
+  "cancel_rejected cl=3 orig=1 reason=unknown_order",
+  "canceled cl=4 orig=2 order=1 buy 80 ACME @9.99 leaves=0 canceled",
+  "level ACME bid 9.99 0 0",
+]
+
+[[case]]
+name = "a replace is refused for a bad quantity, an off-tick price, or an id already in use"
+setup = [
+  "new 1 1 buy 100 ACME @9.99",
+  "new 1 2 buy 100 ACME @9.98",
+]
+when = [
+  "replace 1 3 1 ACME 0 @9.99",
+  "replace 1 4 1 ACME 100 @9.995",
+  "replace 1 2 1 ACME 100 @9.99",
+]
+then = [
+  "cancel_rejected cl=3 orig=1 reason=invalid_quantity",
+  "cancel_rejected cl=4 orig=1 reason=invalid_price_increment",
+  "cancel_rejected cl=2 orig=1 reason=duplicate_client_order_id",
+]
+
+[[case]]
+name = "a mass cancel ends the account's orders in one symbol, oldest first, stops included"
+setup = [
+  "new 1 1 buy 100 ACME @9.99",
+  "new 2 2 buy 100 ACME @9.99",
+  "new 1 3 sell 10 ACME stop 9.50",
+  "new 1 4 buy 100 BIG @499.00",
+  "new 1 5 sell 100 ACME @10.05",
+]
+when = ["masscancel 1 6 ACME"]
+then = [
+  "canceled cl=6 orig=1 order=1 buy 100 ACME @9.99 leaves=0 canceled",
+  "level ACME bid 9.99 100 1",
+  "canceled cl=6 orig=3 order=3 sell 10 ACME stop 9.50 leaves=0 canceled",
+  "canceled cl=6 orig=5 order=5 sell 100 ACME @10.05 leaves=0 canceled",
+  "level ACME ask 10.05 0 0",
+  "mass_cancel_done cl=6 affected=3",
+]
+
+[[case]]
+name = "a mass cancel without a symbol ends the account's orders in every symbol"
+setup = [
+  "new 1 1 buy 100 ACME @9.99",
+  "new 1 2 buy 100 BIG @499.00",
+  "new 2 3 buy 100 BIG @499.00",
+]
+when = [
+  "masscancel 1 4",
+  "masscancel 1 5",
+]
+then = [
+  "canceled cl=4 orig=1 order=1 buy 100 ACME @9.99 leaves=0 canceled",
+  "level ACME bid 9.99 0 0",
+  "canceled cl=4 orig=2 order=2 buy 100 BIG @499.00 leaves=0 canceled",
+  "level BIG bid 499.00 100 1",
+  "mass_cancel_done cl=4 affected=2",
+  "mass_cancel_done cl=5 affected=0",
+]

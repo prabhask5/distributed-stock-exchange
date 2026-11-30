@@ -7,8 +7,8 @@ The original project had no tests. Every behaviour in this specification has one
 | Layer | Where | Tools | What |
 |---|---|---|---|
 | Unit | `tests/unit/<component>/`, `tests/web/`, `tests/scripts/` | GoogleTest; Vitest for the web app; shell for the repository's own check scripts, each run against a fixture repository | Pure functions and single classes |
-| Property and model-based | `tests/engine/`, `tests/property/` | RapidCheck + the reference matcher | Engine vs model, risk invariants, idempotency, candles, leases |
-| Rules | `tests/engine/rules/*.yaml` | data-driven GoogleTest | Spec 05, one case per rule |
+| Property and model-based | `tests/engine/`, `tests/property/` | RapidCheck; the reference matcher (`tests/engine/model`) on seeded random streams, with failing streams cut down and kept in `tests/engine/regressions/` | Engine vs model, risk invariants, idempotency, candles, leases |
+| Rules | `tests/engine/rules/*.toml` | data-driven GoogleTest; the cases are lines of the text form in `tests/engine/support/outputs.hpp` | Spec 05, one case per rule |
 | Replay and recovery | `tests/engine/replay/`, `tests/recovery/` | GoogleTest + process harness | Byte-identical replay; kill -9 loops for the engine and data service |
 | Integration | `tests/integration/` | GoogleTest + a process harness that starts real binaries on real FastDDS (loopback) | Topologies, discovery orders, gaps, leases, compatibility |
 | FIX | `tests/fix/` | Python (`simplefix`, `pytest`) and QuickFIX/J | Session and application conformance, golden messages |
