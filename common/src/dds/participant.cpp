@@ -225,6 +225,20 @@ std::vector<std::string> resolve_host(const std::string& host) {
   return addresses;
 }
 
+std::vector<std::string> resolve_discovery_host(const std::string& host, const Resolver& lookup) {
+  in_addr numeric{};
+  if (inet_pton(AF_INET, host.c_str(), &numeric) != 1) {
+    if (std::vector<std::string> tasks = lookup("tasks." + host); !tasks.empty()) {
+      return tasks;
+    }
+  }
+  return lookup(host);
+}
+
+std::vector<std::string> resolve_discovery_host(const std::string& host) {
+  return resolve_discovery_host(host, resolve_host);
+}
+
 std::optional<std::string> local_address_towards(const std::string& address) {
   sockaddr_in remote{};
   remote.sin_family = AF_INET;

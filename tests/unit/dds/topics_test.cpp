@@ -89,6 +89,38 @@ TEST(Resolve, ANameWithoutAnAddressResolvesToNothing) {
   EXPECT_TRUE(resolve_host("no-such-host.invalid").empty());
 }
 
+TEST(Resolve, ASwarmServicesTasksArePreferredToItsVirtualAddress) {
+  std::vector<std::string> asked;
+  const Resolver swarm = [&asked](const std::string& host) -> std::vector<std::string> {
+    asked.push_back(host);
+    if (host == "tasks.discovery") {
+      return {"10.0.1.7", "10.0.1.9"};
+    }
+    return host == "discovery" ? std::vector<std::string>{"10.0.1.2"} : std::vector<std::string>{};
+  };
+  EXPECT_THAT(resolve_discovery_host("discovery", swarm), ElementsAre("10.0.1.7", "10.0.1.9"));
+  EXPECT_THAT(asked, ElementsAre("tasks.discovery"));
+}
+
+TEST(Resolve, ANameWithoutTasksResolvesAsItIs) {
+  const Resolver plain = [](const std::string& host) -> std::vector<std::string> {
+    return host == "discovery" ? std::vector<std::string>{"172.18.0.2"}
+                               : std::vector<std::string>{};
+  };
+  EXPECT_THAT(resolve_discovery_host("discovery", plain), ElementsAre("172.18.0.2"));
+  EXPECT_TRUE(resolve_discovery_host("elsewhere", plain).empty());
+}
+
+TEST(Resolve, ANumericAddressIsNotLookedUpAsAService) {
+  std::vector<std::string> asked;
+  const Resolver recording = [&asked](const std::string& host) -> std::vector<std::string> {
+    asked.push_back(host);
+    return {host};
+  };
+  EXPECT_THAT(resolve_discovery_host("10.0.1.2", recording), ElementsAre("10.0.1.2"));
+  EXPECT_THAT(asked, ElementsAre("10.0.1.2"));
+}
+
 TEST(Resolve, LoopbackIsReachedFromLoopback) {
   EXPECT_EQ(local_address_towards("127.0.0.1"), "127.0.0.1");
 }

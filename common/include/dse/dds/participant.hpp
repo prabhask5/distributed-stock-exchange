@@ -38,6 +38,17 @@ using Resolver = std::function<std::vector<std::string>(const std::string& host)
 /// The system's resolver; a numeric address resolves to itself.
 [[nodiscard]] std::vector<std::string> resolve_host(const std::string& host);
 
+/// The addresses of a discovery server named `host`, looked up with `lookup`.
+/// In a Swarm, `tasks.<service>` names the service's containers themselves,
+/// and those are preferred to the service's virtual address: a datagram flow
+/// to a virtual address stays bound to the container it first reached, even
+/// after that container is gone (spec 03).
+[[nodiscard]] std::vector<std::string> resolve_discovery_host(const std::string& host,
+                                                              const Resolver& lookup);
+
+/// `resolve_discovery_host` with the system's resolver.
+[[nodiscard]] std::vector<std::string> resolve_discovery_host(const std::string& host);
+
 /// The address of the local interface that traffic to `address` leaves by,
 /// or nothing when there is no route to it.
 [[nodiscard]] std::optional<std::string> local_address_towards(const std::string& address);
@@ -56,7 +67,7 @@ struct ParticipantOptions {
   DdsTransport transport = DdsTransport::udp;
   /// How long a silent peer, or discovery server, is still taken to be there.
   std::chrono::milliseconds lease{5000};
-  Resolver resolver = resolve_host;
+  Resolver resolver = [](const std::string& host) { return resolve_discovery_host(host); };
   /// Where `dse_dds_discovery_servers` and `dse_dds_participants` are registered, if anywhere.
   MetricsRegistry* metrics = nullptr;
   /// Shared memory carries traffic between participants on one host; tests
