@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string_view>
+#include <type_traits>
 
 /// The vocabulary of the matching engine (specs 04 and 05): what goes into a
 /// market and what comes out of it. Everything here is a fixed-size, trivially
@@ -107,7 +108,14 @@ struct Symbol {
   friend constexpr bool operator==(Symbol, Symbol) = default;
 };
 
-enum class InputKind : std::uint8_t { new_order, cancel, replace, mass_cancel };
+enum class InputKind : std::uint8_t {
+  new_order,
+  cancel,
+  replace,
+  mass_cancel,
+  /// A timer the market asked for has come due (spec 04): `client_order_id` is the timer's id.
+  timer,
+};
 
 /// One input to a market, as the sequencer stamped it: the journal's record.
 struct Input {
@@ -135,9 +143,14 @@ struct Input {
   SelfTradePrevention self_trade_prevention = SelfTradePrevention::account_default;
   MassCancelScope scope = MassCancelScope::symbol_orders;
   bool all_or_none = false;
+  /// Makes the record whole words with no bytes left undefined: it is written to the journal as it
+  /// is.
+  std::uint8_t reserved = 0;
 
   friend bool operator==(const Input&, const Input&) = default;
 };
+static_assert(sizeof(Input) == 104);
+static_assert(std::has_unique_object_representations_v<Input>);
 
 /// An execution report: what happened to one order because of one input.
 struct Report {

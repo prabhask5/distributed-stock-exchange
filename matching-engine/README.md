@@ -2,7 +2,7 @@
 
 `dse-matching-engine`. Owns one or more markets: it will sequence, journal and match their orders, run auctions, price bands and halts, and publish execution reports and market data. Specified in [docs/spec/04-matching-engine.md](../docs/spec/04-matching-engine.md) and [docs/spec/05-market-rules.md](../docs/spec/05-market-rules.md).
 
-The matching core is the library `dse_engine` under `include/dse/engine/`: books, order types and the matching rules of spec 05, with no messaging and no clock. It is tested against a reference model (`tests/engine/`) and benchmarked (`scripts/bench.sh`), and not yet wired into the binary.
+The matching core is the library `dse_engine` under `include/dse/engine/`: books, order types and the matching rules of spec 05, with no messaging and no clock. Around it, also in the library: the sequencer that stamps inputs and journals them in group commits, the journal with its snapshots and recovery, the rings between threads and the idle strategy. All of it is tested against a reference model and by replay and kill tests (`tests/engine/`, `tests/recovery/`), benchmarked (`scripts/bench.sh`), and not yet wired into the binary.
 
 Today the binary is a process skeleton: it reads its configuration ([docs/configuration.md](../docs/configuration.md)), serves `/health` and `/metrics` on `DSE_HEALTH_ADDR`, and stops cleanly on `SIGTERM` or `SIGINT`.
 

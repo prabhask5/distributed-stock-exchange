@@ -324,7 +324,11 @@ std::optional<Input> parse_input(std::string_view line, std::string& error) {
     }
     return input;
   }
-  return fail("starts with new, cancel, replace or masscancel");
+  if (words[0] == "timer") {
+    input.kind = InputKind::timer;
+    return input;
+  }
+  return fail("starts with new, cancel, replace, masscancel or timer");
 }
 
 std::string to_text(const Input& input) {
@@ -360,6 +364,9 @@ std::string to_text(const Input& input) {
       if (input.scope == MassCancelScope::symbol_orders) {
         text += " " + symbol;
       }
+      break;
+    case InputKind::timer:
+      text = std::format("timer {} {}", input.account_id, input.client_order_id);
       break;
   }
   if (input.order_id != 0) {

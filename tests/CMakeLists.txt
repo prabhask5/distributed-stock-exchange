@@ -45,15 +45,23 @@ target_link_libraries(
   PRIVATE dse_warnings)
 
 add_executable(dse_integration integration/dds_test.cpp integration/process.cpp
-                               integration/service_test.cpp)
+                               integration/service_test.cpp recovery/journal_kill_test.cpp)
+
+# What the recovery test kills: a process that journals as fast as it can.
+add_executable(dse-journal-writer probe/journal_writer.cpp)
+target_include_directories(dse-journal-writer PRIVATE recovery)
+target_link_libraries(dse-journal-writer PRIVATE dse_engine dse_warnings)
 target_compile_definitions(
   dse_integration
   PRIVATE DSE_MATCHING_ENGINE_BINARY="$<TARGET_FILE:dse-matching-engine>"
           DSE_DATA_SERVICE_BINARY="$<TARGET_FILE:dse-data-service>"
-          DSE_FIX_GATEWAY_BINARY="$<TARGET_FILE:dse-fix-gateway>")
-target_link_libraries(dse_integration PRIVATE dse_common dse_test_dds dse_warnings GTest::gmock
-                                              GTest::gtest_main)
-add_dependencies(dse_integration dse-matching-engine dse-data-service dse-fix-gateway)
+          DSE_FIX_GATEWAY_BINARY="$<TARGET_FILE:dse-fix-gateway>"
+          DSE_JOURNAL_WRITER_BINARY="$<TARGET_FILE:dse-journal-writer>")
+target_include_directories(dse_integration PRIVATE integration)
+target_link_libraries(dse_integration PRIVATE dse_common dse_engine dse_test_dds dse_warnings
+                                              GTest::gmock GTest::gtest_main)
+add_dependencies(dse_integration dse-matching-engine dse-data-service dse-fix-gateway
+                 dse-journal-writer)
 gtest_discover_tests(dse_integration PROPERTIES LABELS integration)
 
 # Property tests, label `unit`: random cases against the real thing.
@@ -83,8 +91,16 @@ target_link_libraries(
   PRIVATE dse_warnings)
 
 add_executable(
-  dse_engine_tests engine/differential_test.cpp engine/market_test.cpp engine/rules_test.cpp
-                   unit/engine/bitmap_test.cpp unit/engine/book_test.cpp)
+  dse_engine_tests
+  engine/differential_test.cpp
+  engine/journal_test.cpp
+  engine/market_test.cpp
+  engine/replay/replay_test.cpp
+  engine/rules_test.cpp
+  engine/sequencer_test.cpp
+  unit/engine/bitmap_test.cpp
+  unit/engine/book_test.cpp
+  unit/engine/plumbing_test.cpp)
 target_compile_definitions(dse_engine_tests PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 if(DSE_SANITIZER)
   # Fewer random streams where each input costs ten times as much.

@@ -35,6 +35,8 @@ void Model::process(const Input& input) {
     case InputKind::mass_cancel:
       mass_cancel(input);
       break;
+    case InputKind::timer:
+      break;
   }
 }
 

@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <span>
 #include <utility>
 #include <vector>
@@ -74,6 +75,9 @@ class Market {
       case InputKind::mass_cancel:
         mass_cancel(input);
         break;
+      case InputKind::timer:
+        // TODO(M3): the trading day, band windows and expiries run on timers.
+        break;
     }
 #ifdef DSE_CHECK_INVARIANTS
     if (!check_invariants()) {
@@ -83,6 +87,124 @@ class Market {
   }
 
   [[nodiscard]] std::uint32_t open_orders() const noexcept { return pool_.live(); }
+  [[nodiscard]] std::uint16_t market_id() const noexcept { return market_id_; }
+
+  /// Appends everything a market with the same instruments needs to carry on
+  /// exactly as this one would (spec 04, snapshots). Only between inputs.
+  void save(std::vector<std::byte>& out) const {
+    put(out, kSnapshotVersion);
+    put(out, market_id_);
+    put(out, last_order_number_);
+    put(out, last_exec_id_);
+    put(out, last_trade_id_);
+    put(out, static_cast<std::uint32_t>(books_.size()));
+    for (const Book& book : books_) {
+      put(out, book.symbol.key);
+      put(out, book.statistics);
+      put(out, static_cast<std::uint8_t>(book.has_traded ? 1 : 0));
+      // Each ladder's orders in priority order: put back in this order, they queue as they did.
+      for (const Ladder* ladder : {&book.bids, &book.asks, &book.buy_stops, &book.sell_stops}) {
+        std::uint32_t count = 0;
+        for (Handle handle = ladder->best(pool_); handle != kNone;
+             handle = ladder->after(pool_, handle)) {
+          ++count;
+        }
+        put(out, count);
+        for (Handle handle = ladder->best(pool_); handle != kNone;
+             handle = ladder->after(pool_, handle)) {
+          const Order& order = pool_[handle];
+          put(out, SavedOrder{.order_id = order.order_id,
+                              .account_id = order.account_id,
+                              .gateway_id = order.gateway_id,
+                              .client_order_id = order.client_order_id,
+                              .quantity = order.quantity,
+                              .leaves = order.leaves,
+                              .cumulative_quantity = order.cumulative_quantity,
+                              .cumulative_notional = order.cumulative_notional,
+                              .limit_price = order.limit_price,
+                              .stop_price = order.stop_price,
+                              .expire_time = order.expire_time,
+                              .side = order.side,
+                              .type = order.type,
+                              .time_in_force = order.time_in_force,
+                              .self_trade_prevention = order.self_trade_prevention,
+                              .all_or_none = static_cast<std::uint8_t>(order.all_or_none ? 1 : 0)});
+        }
+      }
+    }
+  }
+
+  /// Takes the state `save` wrote from the front of `in`, which is advanced
+  /// past it. The market must be new and have the instruments, in the order,
+  /// of the one that saved. False when `in` is not such a state: the market
+  /// is then not to be used.
+  [[nodiscard]] bool load(std::span<const std::byte>& in) {
+    std::uint32_t version = 0;
+    std::uint16_t market_id = 0;
+    std::uint32_t books = 0;
+    if (pool_.live() != 0 || !get(in, version) || version != kSnapshotVersion ||
+        !get(in, market_id) || market_id != market_id_ || !get(in, last_order_number_) ||
+        !get(in, last_exec_id_) || !get(in, last_trade_id_) || !get(in, books) ||
+        books != books_.size()) {
+      return false;
+    }
+    std::vector<Handle> loaded;
+    for (Book& book : books_) {
+      std::uint64_t symbol = 0;
+      std::uint8_t has_traded = 0;
+      if (!get(in, symbol) || symbol != book.symbol.key || !get(in, book.statistics) ||
+          !get(in, has_traded)) {
+        return false;
+      }
+      book.has_traded = has_traded != 0;
+      for (Ladder* ladder : {&book.bids, &book.asks, &book.buy_stops, &book.sell_stops}) {
+        const bool stops = ladder == &book.buy_stops || ladder == &book.sell_stops;
+        std::uint32_t count = 0;
+        if (!get(in, count)) {
+          return false;
+        }
+        for (std::uint32_t i = 0; i < count; ++i) {
+          SavedOrder saved;
+          const Handle handle = get(in, saved) ? pool_.allocate() : kNone;
+          if (handle == kNone) {
+            return false;
+          }
+          Order& order = pool_[handle];
+          order.order_id = saved.order_id;
+          order.account_id = saved.account_id;
+          order.gateway_id = saved.gateway_id;
+          order.client_order_id = saved.client_order_id;
+          order.quantity = saved.quantity;
+          order.leaves = saved.leaves;
+          order.cumulative_quantity = saved.cumulative_quantity;
+          order.cumulative_notional = saved.cumulative_notional;
+          order.limit_price = saved.limit_price;
+          order.stop_price = saved.stop_price;
+          order.expire_time = saved.expire_time;
+          order.side = saved.side;
+          order.type = saved.type;
+          order.time_in_force = saved.time_in_force;
+          order.self_trade_prevention = saved.self_trade_prevention;
+          order.all_or_none = saved.all_or_none != 0;
+          order.waiting_stop = stops;
+          order.book = static_cast<std::uint16_t>(&book - books_.data());
+          order.price = stops ? order.stop_price : order.limit_price;
+          const auto position = book.grid.index(order.price);
+          if (!position || order.leaves < 1) {
+            return false;
+          }
+          ladder->push(pool_, handle, *position);
+          loaded.push_back(handle);
+        }
+      }
+    }
+    // An account's orders are linked oldest first, whatever book they are in.
+    std::ranges::sort(loaded, {}, [this](Handle handle) { return pool_[handle].order_id; });
+    for (const Handle handle : loaded) {
+      index(handle);
+    }
+    return check_invariants();
+  }
 
   /// Whether the books are whole (spec 04): every ladder agrees with its
   /// bitmap and its orders, every open order is found by its ids and through
@@ -120,6 +242,46 @@ class Market {
  private:
   static constexpr std::uint16_t kNoBook = 0xFFFF;
   static constexpr unsigned kOrderIdBits = 48;
+  static constexpr std::uint32_t kSnapshotVersion = 1;
+
+  /// An open order as a snapshot holds it: what cannot be worked out again.
+  struct SavedOrder {
+    std::uint64_t order_id = 0;
+    std::uint64_t account_id = 0;
+    std::uint64_t gateway_id = 0;
+    std::uint64_t client_order_id = 0;
+    Quantity quantity = 0;
+    Quantity leaves = 0;
+    Quantity cumulative_quantity = 0;
+    std::int64_t cumulative_notional = 0;
+    Price limit_price = 0;
+    Price stop_price = 0;
+    std::int64_t expire_time = 0;
+    Side side = Side::buy;
+    OrderType type = OrderType::limit;
+    TimeInForce time_in_force = TimeInForce::day;
+    SelfTradePrevention self_trade_prevention = SelfTradePrevention::cancel_newest;
+    std::uint8_t all_or_none = 0;
+    std::array<std::uint8_t, 3> reserved{};
+  };
+  static_assert(std::has_unique_object_representations_v<SavedOrder>);
+
+  template <class Value>
+  static void put(std::vector<std::byte>& out, const Value& value) {
+    static_assert(std::has_unique_object_representations_v<Value>);
+    const auto bytes = std::as_bytes(std::span(&value, 1));
+    out.insert(out.end(), bytes.begin(), bytes.end());
+  }
+
+  template <class Value>
+  [[nodiscard]] static bool get(std::span<const std::byte>& in, Value& value) {
+    if (in.size() < sizeof(Value)) {
+      return false;
+    }
+    std::memcpy(&value, in.data(), sizeof(Value));
+    in = in.subspan(sizeof(Value));
+    return true;
+  }
 
   struct Book {
     Book(const Instrument& instrument, std::size_t levels)

@@ -46,6 +46,7 @@ struct Recorder {
 ///   replace <account> <id> <id of the order> <symbol> <quantity> [@<price>] [stop <stop price>]
 ///       [order=<order id>] [gw=<gateway>]
 ///   masscancel <account> <id> [<symbol>] [gw=<gateway>]
+///   timer <market's 0> <timer id>
 ///
 /// Prices are dollars. Nothing when the line is not understood; `error` then says why.
 [[nodiscard]] std::optional<Input> parse_input(std::string_view line, std::string& error);

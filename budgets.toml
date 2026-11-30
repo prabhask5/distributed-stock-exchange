@@ -25,6 +25,18 @@ min = 5000000
 what = "Engine throughput, single thread, no journal"
 
 [[budget]]
+name = "engine.journal.throughput"
+unit = "ops/s"
+min = 1000000
+what = "Engine throughput with the journal: every batch on disk (fdatasync) before it is matched"
+
+[[budget]]
+name = "engine.replay"
+unit = "records/s"
+min = 2000000
+what = "Journal replay into a fresh market"
+
+[[budget]]
 name = "engine.allocations"
 unit = "count"
 max = 0

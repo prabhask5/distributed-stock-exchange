@@ -18,6 +18,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
+#include <format>
 #include <new>
 #include <print>
 #include <random>
@@ -29,7 +31,11 @@
 #include <x86intrin.h>
 #endif
 
+#include <unistd.h>
+
+#include "dse/engine/journal.hpp"
 #include "dse/engine/market.hpp"
+#include "dse/engine/sequencer.hpp"
 
 namespace {
 
@@ -296,11 +302,86 @@ int run() {
     outputs += sink.last_report.exec_id + sink.last_level.order_count;
   }
 
+  // With the journal: the same inputs through a sequencer that commits each
+  // batch to disk (fdatasync) before the market sees it, in one thread. Then
+  // the journal replayed into a fresh market.
+  double journaled_per_second = 0;
+  double replayed_per_second = 0;
+  {
+    // NOLINTNEXTLINE(concurrency-mt-unsafe): nothing changes the environment while this runs
+    const char* const chosen = std::getenv("DSE_BENCH_DIR");
+    const std::filesystem::path directory =
+        (chosen != nullptr ? std::filesystem::path(chosen)
+                           : std::filesystem::temp_directory_path()) /
+        std::format("dse-bench-journal-{}", ::getpid());
+    std::filesystem::remove_all(directory);
+    const JournalConfig config{.directory = directory,
+                               .sync = JournalSync::batch,
+                               .segment_records = std::uint64_t{1} << 20U};
+    {
+      auto journal = Journal::open(config, 0, [](const JournalRecord&) {}).value();
+      CountingSink sink;
+      Market<CountingSink> market({.market_id = 1, .max_orders = kPoolSize}, symbols, sink);
+      SpscRing<Routed> from_gateway(Journal::kMaxBatch);
+      SpscRing<Routed> to_engine(Journal::kMaxBatch);
+      TimerQueue timers(1);
+      std::int64_t now = 0;
+      Sequencer sequencer(*journal, {{.market_id = 1, .to_engine = &to_engine}}, {&from_gateway},
+                          nullptr, timers, [&now] { return ++now; });
+      const auto pump = [&](std::size_t begin, std::size_t end) {
+        std::size_t next = begin;
+        Routed routed{.market_id = 1};
+        while (next < end || !sequencer.settled()) {
+          for (; next < end; ++next) {
+            routed.input = stream[next];
+            if (!from_gateway.try_push(routed)) {
+              break;
+            }
+          }
+          sequencer.poll();
+          while (to_engine.try_pop(routed)) {
+            market.process(routed.input);
+          }
+        }
+      };
+      pump(0, kWarmUpInputs);
+      const auto start = std::chrono::steady_clock::now();
+      pump(kWarmUpInputs, stream.size());
+      const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+      journaled_per_second = static_cast<double>(kMeasuredInputs) / elapsed.count();
+      outputs += sink.last_report.exec_id;
+      if (!sequencer.error().empty()) {
+        std::println(stderr, "{}", sequencer.error());
+        return 1;
+      }
+    }
+    {
+      CountingSink sink;
+      Market<CountingSink> market({.market_id = 1, .max_orders = kPoolSize}, symbols, sink);
+      std::uint64_t records = 0;
+      const auto start = std::chrono::steady_clock::now();
+      const auto journal = Journal::open(config, 0, [&](const JournalRecord& record) {
+        market.process(record.input);
+        ++records;
+      });
+      const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+      if (!journal || records != stream.size()) {
+        std::println(stderr, "replay read {} of {} records", records, stream.size());
+        return 1;
+      }
+      replayed_per_second = static_cast<double>(records) / elapsed.count();
+      outputs += sink.last_report.exec_id;
+    }
+    std::filesystem::remove_all(directory);
+  }
+
   std::println("engine.mixed.p50 {} ns", hdr_value_at_percentile(histogram, 50.0));
   std::println("engine.mixed.p99 {} ns", hdr_value_at_percentile(histogram, 99.0));
   std::println("engine.mixed.p999 {} ns", hdr_value_at_percentile(histogram, 99.9));
   std::println("engine.mixed.max {} ns", hdr_max(histogram));
   std::println("engine.throughput {:.0f} ops/s", per_second);
+  std::println("engine.journal.throughput {:.0f} ops/s", journaled_per_second);
+  std::println("engine.replay {:.0f} records/s", replayed_per_second);
   std::println("engine.allocations {} count", allocations);
   std::println("clock.resolution {:.0f} ns", resolution);
   std::println(stderr,
