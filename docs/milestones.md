@@ -1,0 +1,135 @@
+# Milestones
+
+Ordered. Each milestone names the spec sections it implements; their acceptance criteria are the definition of done. Tick a box only when its test exists and passes, and name the test next to it.
+
+**The goal is a public, solo-maintained open-source repository with no artifacts of how it was built** ([spec 16](spec/16-public-readiness.md)). **Every milestone ends clean** — the last box of each is the same cleanup pass, mostly enforced by `scripts/check-hygiene.sh`:
+- remove any stub, shim, fallback or compatibility path the milestone superseded, and the parts of `reference/original/` that are now fully ported;
+- no debug output, commented-out code, or untracked to-dos (allowed only as `TODO(M<n>)`, removed by that milestone);
+- spikes and decisions: the conclusion is written into the spec **as fact**; scratch code and notes deleted;
+- no unused code, files or dependencies; new dependencies listed in spec 15;
+- fixtures minimal and anonymized; examples use `example.com`;
+- docs updated for what shipped (README for users, spec for behaviour), nothing describing behaviour that does not exist.
+
+**Order rationale:** toolchain and contracts first so everything after builds on solid ground; the engine early because it is the heart and the hardest to get right; then the services around it, so that by M5 a real exchange runs end to end over FIX; deployment right after, so every later milestone ships through auto-deploy and gets preview deployments for review (the UI design review in M8 happens on a preview); then the public web layer, the simulator, a dedicated performance pass, and release. Benchmarks and budgets start in M2 and every milestone after must keep them green.
+
+## M0 — Repository scaffold and toolchain
+Specs: CLAUDE.md, 12 (toolchain image), 14, 15, 16
+- [ ] Move the current code to `reference/original/` (with a short `reference/README.md` mapping old files to the spec sections that replace them); delete the committed database, `build.sh`, `env.sh` references and the Python generator from the live tree
+- [ ] New layout (CLAUDE.md §2); CMake with presets (`dev`, `debug`, `release`, `asan`, `tsan`, `fuzz`), vcpkg manifest with pinned baseline, C++23, project warning set, `.clang-format`, `.clang-tidy`
+- [ ] `deploy/toolchain.Dockerfile`, `toolchain.yml` workflow publishing to GHCR and pinning `deploy/toolchain.ref`; `scripts/build-toolchain.sh`
+- [ ] Three binaries that start, read config (all-errors validation, exit 2), serve `/health` and `/metrics`, handle `SIGTERM`, and have a `healthcheck` subcommand; `common/` config, logging (quill), metrics, health server
+- [ ] `web/` pnpm workspace skeleton (Preact + Vite + TS), lint and format configs
+- [ ] `scripts/ci.sh` and the full CI from spec 14 (jobs with nothing to test yet pass trivially), `required` job, Dependabot, Actions pinned by commit
+- [ ] `check-hygiene.sh` (normal and `--release` modes, tested against a fixture repo), `check-tests-location.sh`, `check-generated.sh`, docs link check
+- [ ] `LICENSE` (MIT), `SECURITY.md`, `CHANGELOG.md`; README rewritten to say what exists so far
+- [ ] Repo settings per spec 16 (owner); confirm the ruleset gates the M0 pull request
+- [ ] Cleanup pass; `check-hygiene.sh` green
+
+## M1 — Messaging and contracts
+Specs: 03, 02 (configuration, health)
+- [ ] `idl/` v1 for every topic in spec 03, `scripts/gen.sh` with pinned `fastddsgen`, generated code committed and checked
+- [ ] Round-trip and golden-CDR tests for every type and union branch
+- [ ] `common/dds`: participant factory (Discovery Server client and embedded server, DNS re-resolution, interface allowlist, shared memory + UDP, optional TCP), QoS per topic in code, partitions by market, writer-side content filter helper, sequence tracking and gap detection
+- [ ] Discovery tests on a Docker bridge and a single-node Swarm overlay network (CI `images` job)
+- [ ] Cancel-never-overtakes-order property test on real FastDDS
+- [ ] Compatibility harness (`tests/compat`) able to run any two builds against each other (activates for real once a release exists)
+- [ ] Cleanup pass
+
+## M2 — Matching engine core
+Specs: 04, 05 (order types, TIF, priority, cancel/replace, STP), 11 (engine rows)
+- [ ] Book: ladder, bitmaps (scalar, SSE2, AVX2, NEON with run-time dispatch), level FIFOs, order pool, id map, stop ladders, AON handling
+- [ ] Order types, TIFs (except auction TIFs), cancel/replace priority rules, self-trade prevention (4 modes), rejections with fixed reasons
+- [ ] Reference model matcher and the differential test; invariant checks in debug builds; minimized failing seeds kept as regressions
+- [ ] Sequencer, SPSC rings, idle strategies, timer inputs
+- [ ] Journal (segments, CRC, group commit, snapshots, recovery, torn-write handling) and byte-identical replay; kill -9 recovery loop
+- [ ] Publisher with `market_seq`/`stream_seq` and retransmission ring
+- [ ] Benchmarks and `budgets.toml` engine rows; no-allocation check
+- [ ] Cleanup pass
+
+## M3 — Market structure
+Specs: 05 (trading day, auctions, bands, halts, market data), 04 (administrative commands)
+- [ ] Schedules (compressed and real, holiday calendar), session clock, phase transitions as journaled timers
+- [ ] Opening, closing and reopening crosses with all tie-breaks; indicative messages; at-the-open/at-the-close TIFs; Day/GTC/GTD expiry
+- [ ] Price bands (reference price, tiers, doubling), re-pricing, market-order collars, limit state, pauses, administrative halts
+- [ ] Statistics and full market data stream; book snapshots
+- [ ] Rules test table complete for spec 05; model matcher extended to all phases
+- [ ] Cleanup pass
+
+## M4 — Data service
+Specs: 06, 03 (RPC)
+- [ ] SQLite store (WAL, writer thread, batching), migrations, seed loading from `deploy/seed/` (fictional instruments, checked by search)
+- [ ] Reference data publication, engine seeding, accounts, balances and positions from executions (idempotent), `rebuild`
+- [ ] Credentials (argon2id), leases with kick, history, candles, order status, leaderboard
+- [ ] Embedded discovery server
+- [ ] Crash-loop durability test, migration tests, idempotency and lease property tests, candle exactness
+- [ ] Cleanup pass
+
+## M5 — FIX gateway and the exchange end to end
+Specs: 07, 02 (topology, recovery), 13 (FIX limits)
+- [ ] Internal session API; risk (reservations, limits), leases, rate limits, cancel on disconnect
+- [ ] QuickFIX acceptor with dynamic sessions, credential logon, every supported message, optional built-in TLS
+- [ ] Market-data book cache with gap recovery; fan-out with conflation
+- [ ] FIX conformance suites (Python and QuickFIX/J), FIX fuzzing
+- [ ] `deploy/compose.yml` and `deploy/compose.topology.yml`; integration tests for every topology criterion in spec 02
+- [ ] `dse-loadgen` and the end-to-end latency budget rows
+- [ ] Cleanup pass
+
+## M6 — Deployment on Dokploy
+Specs: 12, 13 (surfaces, hardening)
+- [ ] Component Dockerfiles, runtime images, `dse-all-in-one`, gateway drain, `check-image.sh`
+- [ ] Single-node Swarm test: deploy, failing update with automatic rollback, `start-first` gateway update under load
+- [ ] `docs/deploy-dokploy.md`, `docs/deploy-docker.md`, `deploy/traefik/dse-fix.yml`
+- [ ] **Spike with the owner on the real Dokploy** (spec 12 "to verify"): watch paths and previews, preview-only variables, GitHub Deployments reporting; conclusions written into spec 12 as fact
+- [ ] Owner creates the three applications; production deploys from `main`; a labelled pull request gets a working preview; each component rolled back once through the registry
+- [ ] FIX over TLS through Traefik works from outside
+- [ ] Cleanup pass
+
+## M7 — Web API and accounts
+Specs: 08, 13 (web limits, authorization), 06 (sessions)
+- [ ] uWebSockets server, static file serving with precompressed assets and security headers
+- [ ] glaze structs, JSON Schema, generated TypeScript types, generated `docs/websocket-api.md`
+- [ ] Guest accounts (optional Turnstile), GitHub OAuth with PKCE against the fake provider, merge flow, session cookies, API tokens, CSRF and Origin checks
+- [ ] Every HTTP endpoint and WebSocket message; conflation and gap handling; kick
+- [ ] API tests, authorization tests, fuzzing; 10,000-client test within budget
+- [ ] Cleanup pass
+
+## M8 — Web UI design
+Specs: 09 (design)
+- [ ] Two or three design directions as working screens (trade screen desktop and phone, markets) on a preview deployment, with screenshots in the pull request
+- [ ] **Owner picks a direction**; tokens and component primitives built in that direction
+- [ ] App shell, routing, the Web Worker data layer, welcome overlay and guest creation
+- [ ] Visual baselines for the approved screens
+- [ ] Cleanup pass
+
+## M9 — Web UI features
+Specs: 09, 01
+- [ ] Trade screen complete (header, chart, ladder, tape, ticket with every order type and TIF, blotter with cancel, replace and mass cancel)
+- [ ] Markets, Portfolio (with reset and CSV export), Leaderboard, Developers, How it works, Rules
+- [ ] GitHub sign-in and merge in the UI; kick handling; reconnect
+- [ ] Playwright suites in three browsers and phone layouts; visual baselines for every screen and state; axe; bundle and performance budgets
+- [ ] Production: the public instance is usable end to end at the real domain
+- [ ] Cleanup pass
+
+## M10 — Simulator
+Specs: 10
+- [ ] Fair-value model with sector factor and jumps; market makers, noise traders, momentum traders; bot accounts
+- [ ] Determinism test; simulated-week soak criteria (two-sided books, spreads, limit states)
+- [ ] Enabled on the public instance and in previews and all-in-one
+- [ ] Cleanup pass
+
+## M11 — Performance and hardening
+Specs: 11, 13, 03 (zero-copy decision)
+- [ ] Profile-guided optimization for release images; profile the hot paths and fix what the flame graphs show
+- [ ] Decide `@appendable` vs `@final` + zero-copy for hot topics by measurement; write the decision into spec 03
+- [ ] Every budget met and tightened where measurements allow; `docs/performance.md` with real numbers
+- [ ] Nightly soak, long fuzzing, full clang-tidy all green for a week
+- [ ] Chaos scenarios on the Swarm test stack: kill each component during trading, restart in random orders; no acknowledged order or fill lost
+- [ ] Security review against spec 13; port scan test
+- [ ] Cleanup pass
+
+## M12 — Release
+Specs: 16
+- [ ] Remove everything spec 16 lists as gone; specs rewritten in the present tense with every box naming its test
+- [ ] README with screenshots, architecture diagram and numbers; every guide in `docs/` complete
+- [ ] `check-hygiene.sh --release` green; fresh-clone check
+- [ ] `v1.0.0`: multi-arch images, attestations, release notes

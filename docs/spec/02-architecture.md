@@ -1,0 +1,74 @@
+# 02 — Architecture
+
+## Topology
+
+```
+              browsers ── HTTPS/WSS ─┐        FIX clients ── FIX over TLS ─┐
+                                      ▼                                     ▼
+                      ┌──────────────── fix-gateway (1..n) ────────────────┐
+                      │ web API · static UI · FIX acceptor · risk · bots   │
+                      └───────┬──────────────────────────────▲─────────────┘
+          orders, cancels     │ DDS partition = market        │ exec reports, market data
+                              ▼                               │
+                 ┌──── matching-engine (1..n) ────┐           │
+                 │ owns markets; sequencer,       │───────────┤
+                 │ journal, books, auctions       │           │
+                 └──────────────┬─────────────────┘           │
+         exec reports, trades,  │                             │ reference data, history,
+         market data, snapshots ▼                             │ order status, leases
+                 ┌──── data-service (1..n) ───────┐───────────┘
+                 │ SQLite (WAL) · accounts ·      │
+                 │ instruments · history          │
+                 └────────────────────────────────┘
+      all three join one DDS domain through a Discovery Server
+```
+
+- **Markets** are the unit of partitioning. A market is a named set of symbols with its own session schedule. Each market is owned by exactly one engine at a time; an engine may own several. Ownership comes from the engine's configuration and is announced on the `engine.status` topic; the data service rejects a second engine claiming the same market (the second one exits with a clear error).
+- **Data services** may be sharded by account (`hash(account_id) mod n`, each instance configured with its shard index and count) and each keeps a full copy of reference data. The default deployment has one.
+- **Gateways** are stateless apart from the sessions connected to them and in-memory caches; any number can run. An account's sessions are leased to one gateway at a time (spec 07).
+
+## Order path
+
+1. A client sends an order to a gateway (FIX `35=D`, WebSocket `order.new`, or a bot call). The gateway validates it, checks risk, assigns a gateway-local id, and publishes `OrderNew` on the `orders` topic in the DDS partition of the symbol's market.
+2. The owning engine's sequencer stamps it (market sequence number, session timestamp), appends it to the journal, and the engine thread matches it.
+3. The engine publishes `ExecutionReport`s (to the originating gateway's partition and to data services) and market-data increments (book changes, trades, statistics, phase changes) on the market's partition.
+4. The gateway translates reports back to the client protocol and updates risk state. Data services persist reports, trades and candles.
+
+Acknowledgement means "journaled": no report leaves the engine for an input that is not in the journal (group commit keeps this cheap, spec 04).
+
+## Start-up and recovery
+
+- The data service starts first in the dependency sense but nothing requires ordering: every component retries discovery and requests what it needs until it gets it, and reports `starting` on its health endpoint until then.
+- An engine on start: loads its journal snapshot and replays the journal tail (spec 04); if it has no journal, requests reference data and last prices for its markets from the data service. It reports `ready` when its markets are loaded.
+- Consumers (gateways, data services) track the per-market sequence number of everything they receive. On a gap they request a retransmission from the engine (bounded in-memory window) and fall back to a book snapshot.
+
+## Configuration
+
+Every component is configured by environment variables (Dokploy-friendly), optionally overlaid by a TOML file named in `DSE_CONFIG`. The full list with defaults lives in `docs/configuration.md` and is generated from the code's config structs, with a test that the document matches. The shared ones:
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `DSE_DOMAIN_ID` | DDS domain | `0` |
+| `DSE_DISCOVERY` | Discovery Server address list (`host:port,…`) this process connects to | `127.0.0.1:11811` |
+| `DSE_DISCOVERY_SERVER` | Also run an embedded discovery server on this `host:port`; `off` to disable | data service: `0.0.0.0:11811`; others: `off` |
+| `DSE_NODE_NAME` | Unique node name, shown on the topology page | hostname |
+| `DSE_HEALTH_ADDR` | Health and metrics HTTP listener | `0.0.0.0:8081` |
+| `DSE_LOG_LEVEL` | `trace`…`error` | `info` |
+| `DSE_DATA_DIR` | Persistent state (journal, database) | `/var/lib/dse` |
+
+Component-specific variables are in specs 04, 06 and 07. Invalid configuration prints every error at once and exits with status 2.
+
+## Health and metrics
+
+Each component serves, on `DSE_HEALTH_ADDR` (internal network only):
+
+- `GET /health` → `200 ok` when ready, `503 starting: <what>` or `503 degraded: <why>` otherwise; strings held by golden tests. Used by Docker's health check (through the binary's `healthcheck` subcommand, so images need no `curl`) and by Dokploy's automatic rollback.
+- `GET /metrics` → Prometheus text: message rates, queue depths, latency histograms (HDR), journal lag, DDS discovery state.
+
+## Acceptance criteria
+
+- [ ] Integration test: 2 gateways, 3 engines owning 3 markets, 1 data service, real FastDDS on localhost; orders for every market from both gateways match and report correctly.
+- [ ] A second engine configured with an owned market exits with status 2 and a message naming the owner.
+- [ ] Components start in every order (all 6 permutations) and reach `ready`.
+- [ ] Killing a consumer's subscription for N messages triggers gap recovery and ends with an identical book view.
+- [ ] `docs/configuration.md` is generated and checked in CI.
