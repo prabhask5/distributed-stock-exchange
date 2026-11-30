@@ -1,0 +1,360 @@
+#include "dse/common/config.hpp"
+
+#include <unistd.h>
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <charconv>
+#include <format>
+#include <fstream>
+#include <iterator>
+
+#include <toml++/toml.hpp>
+
+extern char** environ;  // NOLINT(readability-redundant-declaration): POSIX leaves the declaration
+                        // to the program
+
+namespace dse {
+
+namespace {
+
+constexpr std::string_view kPrefix = "DSE_";
+constexpr std::string_view kConfigVariable = "DSE_CONFIG";
+constexpr std::uint32_t kMaxDomainId = 232;  // the highest DDS domain id whose ports fit in 16 bits
+constexpr std::size_t kMaxNodeNameLength = 63;
+
+using Error = std::optional<std::string>;
+
+struct Option {
+  std::string_view variable;
+  std::string_view meaning;
+  /// The default as configuration text; empty means "computed", described by `computed_default`.
+  std::string_view (*default_for)(Component);
+  std::string_view computed_default;
+  Error (*apply)(Config&, std::string_view);
+};
+
+std::string_view trim(std::string_view text) {
+  while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front())) != 0) {
+    text.remove_prefix(1);
+  }
+  while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back())) != 0) {
+    text.remove_suffix(1);
+  }
+  return text;
+}
+
+Error apply_domain_id(Config& config, std::string_view text) {
+  std::uint32_t value = 0;
+  const auto* const end = text.data() + text.size();
+  const auto [parsed_end, error] = std::from_chars(text.data(), end, value);
+  if (text.empty() || error != std::errc{} || parsed_end != end || value > kMaxDomainId) {
+    return std::format("'{}' is not a DDS domain id (0 to {})", text, kMaxDomainId);
+  }
+  config.domain_id = value;
+  return std::nullopt;
+}
+
+Error apply_discovery(Config& config, std::string_view text) {
+  std::vector<SocketAddress> addresses;
+  while (true) {
+    const auto comma = text.find(',');
+    auto address = parse_socket_address(trim(text.substr(0, comma)));
+    if (!address) {
+      return std::move(address).error();
+    }
+    addresses.push_back(std::move(*address));
+    if (comma == std::string_view::npos) {
+      break;
+    }
+    text.remove_prefix(comma + 1);
+  }
+  config.discovery = std::move(addresses);
+  return std::nullopt;
+}
+
+Error apply_discovery_server(Config& config, std::string_view text) {
+  if (text == "off") {
+    config.discovery_server.reset();
+    return std::nullopt;
+  }
+  auto address = parse_socket_address(text);
+  if (!address) {
+    return std::format("{}, and is not 'off'", address.error());
+  }
+  config.discovery_server = std::move(*address);
+  return std::nullopt;
+}
+
+Error apply_node_name(Config& config, std::string_view text) {
+  const auto valid_char = [](char c) {
+    return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '.' || c == '-' || c == '_';
+  };
+  if (text.empty() || text.size() > kMaxNodeNameLength || !std::ranges::all_of(text, valid_char)) {
+    return std::format("'{}' is not a node name (1 to {} letters, digits, '.', '-' or '_')", text,
+                       kMaxNodeNameLength);
+  }
+  config.node_name = text;
+  return std::nullopt;
+}
+
+Error apply_health_addr(Config& config, std::string_view text) {
+  auto address = parse_socket_address(text);
+  if (!address) {
+    return std::move(address).error();
+  }
+  config.health_addr = std::move(*address);
+  return std::nullopt;
+}
+
+Error apply_log_level(Config& config, std::string_view text) {
+  constexpr std::array<std::pair<std::string_view, LogLevel>, 5> levels{{
+      {"trace", LogLevel::trace},
+      {"debug", LogLevel::debug},
+      {"info", LogLevel::info},
+      {"warn", LogLevel::warn},
+      {"error", LogLevel::error},
+  }};
+  for (const auto& [name, level] : levels) {
+    if (text == name) {
+      config.log_level = level;
+      return std::nullopt;
+    }
+  }
+  return std::format("'{}' is not one of trace, debug, info, warn, error", text);
+}
+
+Error apply_data_dir(Config& config, std::string_view text) {
+  if (!text.starts_with('/')) {
+    return std::format("'{}' is not an absolute path", text);
+  }
+  config.data_dir = text;
+  return std::nullopt;
+}
+
+std::string hostname() {
+  std::array<char, 256> buffer{};
+  if (gethostname(buffer.data(), buffer.size() - 1) != 0) {
+    return "localhost";
+  }
+  std::string name(buffer.data());
+  // A host name may be longer or use other characters than a node name allows.
+  std::ranges::replace_if(
+      name,
+      [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) == 0 && c != '.' && c != '-' && c != '_';
+      },
+      '-');
+  name.resize(std::min(name.size(), kMaxNodeNameLength));
+  return name.empty() ? "localhost" : name;
+}
+
+constexpr std::array<Option, 7> kOptions{{
+    {.variable = "DSE_DOMAIN_ID",
+     .meaning = "DDS domain",
+     .default_for = [](Component) -> std::string_view { return "0"; },
+     .computed_default = {},
+     .apply = apply_domain_id},
+    {.variable = "DSE_DISCOVERY",
+     .meaning = "Discovery Server address list (`host:port,…`) this process connects to",
+     .default_for = [](Component) -> std::string_view { return "127.0.0.1:11811"; },
+     .computed_default = {},
+     .apply = apply_discovery},
+    {.variable = "DSE_DISCOVERY_SERVER",
+     .meaning = "Also run an embedded discovery server on this `host:port`; `off` to disable",
+     .default_for = [](Component component) -> std::string_view {
+       return component == Component::data_service ? "0.0.0.0:11811" : "off";
+     },
+     .computed_default = {},
+     .apply = apply_discovery_server},
+    {.variable = "DSE_NODE_NAME",
+     .meaning = "Unique node name, shown on the topology page",
+     .default_for = [](Component) -> std::string_view { return {}; },
+     .computed_default = "the host name",
+     .apply = apply_node_name},
+    {.variable = "DSE_HEALTH_ADDR",
+     .meaning = "Health and metrics HTTP listener",
+     .default_for = [](Component) -> std::string_view { return "0.0.0.0:8081"; },
+     .computed_default = {},
+     .apply = apply_health_addr},
+    {.variable = "DSE_LOG_LEVEL",
+     .meaning = "`trace`, `debug`, `info`, `warn` or `error`",
+     .default_for = [](Component) -> std::string_view { return "info"; },
+     .computed_default = {},
+     .apply = apply_log_level},
+    {.variable = "DSE_DATA_DIR",
+     .meaning = "Persistent state (journal, database)",
+     .default_for = [](Component) -> std::string_view { return "/var/lib/dse"; },
+     .computed_default = {},
+     .apply = apply_data_dir},
+}};
+
+/// `DSE_HEALTH_ADDR` → `health_addr`.
+std::string toml_key(std::string_view variable) {
+  std::string key(variable.substr(kPrefix.size()));
+  std::ranges::transform(key, key.begin(),
+                         [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return key;
+}
+
+const Option* find_option_by_key(std::string_view key) {
+  const auto* const found = std::ranges::find_if(
+      kOptions, [&](const Option& option) { return toml_key(option.variable) == key; });
+  return found == kOptions.end() ? nullptr : found;
+}
+
+void apply_toml(Config& config, std::string_view text, std::string_view name,
+                std::vector<std::string>& errors) {
+  toml::table table;
+  try {
+    table = toml::parse(text, name);
+  } catch (const toml::parse_error& error) {
+    errors.push_back(
+        std::format("{}: line {}: {}", name, error.source().begin.line, error.description()));
+    return;
+  }
+  for (const auto& [key, value] : table) {
+    const Option* const option = find_option_by_key(key.str());
+    if (option == nullptr) {
+      errors.push_back(std::format("{}: unknown key '{}'", name, key.str()));
+      continue;
+    }
+    // The type is checked before the value is read: toml++ converts between
+    // numeric types on request, and a float out of range of an integer is
+    // undefined behaviour there.
+    std::string value_text;
+    if (value.is_string()) {
+      value_text = value.value_or(std::string{});
+    } else if (value.is_integer()) {
+      value_text = std::to_string(value.value_or(std::int64_t{0}));
+    } else {
+      errors.push_back(std::format("{}: {}: must be a string or an integer", name, key.str()));
+      continue;
+    }
+    if (auto error = option->apply(config, value_text)) {
+      errors.push_back(std::format("{}: {}: {}", name, key.str(), *error));
+    }
+  }
+}
+
+std::expected<LoadedConfig, std::vector<std::string>> load(Component component,
+                                                           const Environment& environment,
+                                                           const std::string* toml_text,
+                                                           std::string_view toml_name) {
+  LoadedConfig loaded;
+  std::vector<std::string> errors;
+
+  for (const Option& option : kOptions) {
+    if (const auto text = option.default_for(component); !text.empty()) {
+      [[maybe_unused]] const auto error = option.apply(loaded.config, text);
+    }
+  }
+  loaded.config.node_name = hostname();
+
+  if (toml_text != nullptr) {
+    apply_toml(loaded.config, *toml_text, toml_name, errors);
+  }
+
+  for (const auto& [variable, value] : environment) {
+    if (!variable.starts_with(kPrefix) || variable == kConfigVariable) {
+      continue;
+    }
+    const auto* const option = std::ranges::find(kOptions, variable, &Option::variable);
+    if (option == kOptions.end()) {
+      loaded.warnings.push_back(std::format("{}: unknown variable, ignored", variable));
+      continue;
+    }
+    if (auto error = option->apply(loaded.config, value)) {
+      errors.push_back(std::format("{}: {}", variable, *error));
+    }
+  }
+
+  if (!errors.empty()) {
+    return std::unexpected(std::move(errors));
+  }
+  return loaded;
+}
+
+}  // namespace
+
+std::string_view component_name(Component component) {
+  switch (component) {
+    case Component::matching_engine:
+      return "matching-engine";
+    case Component::data_service:
+      return "data-service";
+    case Component::fix_gateway:
+      return "fix-gateway";
+  }
+  return "unknown";
+}
+
+Environment process_environment() {
+  Environment environment;
+  for (char** entry = environ; entry != nullptr && *entry != nullptr; ++entry) {
+    const std::string_view text(*entry);
+    const auto equals = text.find('=');
+    if (equals != std::string_view::npos) {
+      environment.emplace(text.substr(0, equals), text.substr(equals + 1));
+    }
+  }
+  return environment;
+}
+
+std::expected<LoadedConfig, std::vector<std::string>> load_config(Component component,
+                                                                  const Environment& environment) {
+  const auto file = environment.find(kConfigVariable);
+  if (file == environment.end()) {
+    return load(component, environment, nullptr, {});
+  }
+  std::ifstream stream(file->second, std::ios::binary);
+  if (!stream) {
+    return std::unexpected(
+        std::vector{std::format("{}: cannot read '{}'", kConfigVariable, file->second)});
+  }
+  const std::string text((std::istreambuf_iterator<char>(stream)),
+                         std::istreambuf_iterator<char>());
+  return load(component, environment, &text, file->second);
+}
+
+std::expected<LoadedConfig, std::vector<std::string>> load_config(Component component,
+                                                                  const Environment& environment,
+                                                                  std::string_view toml_text,
+                                                                  std::string_view toml_name) {
+  const std::string text(toml_text);
+  return load(component, environment, &text, toml_name);
+}
+
+std::string configuration_document() {
+  std::string document =
+      "# Configuration\n"
+      "\n"
+      "<!-- Generated by scripts/gen.sh from common/src/config.cpp. Do not edit. -->\n"
+      "\n"
+      "Every component is configured by environment variables. `DSE_CONFIG` may name a TOML "
+      "file that sets the same options; its keys are the variable names in lower case without "
+      "the `DSE_` prefix (`DSE_HEALTH_ADDR` is `health_addr`), and its values are strings or "
+      "integers. A value in the environment wins over the file, and the file wins over the "
+      "default.\n"
+      "\n"
+      "A component given an invalid configuration prints every error at once and exits with "
+      "status 2. A `DSE_` variable it does not know is logged as a warning and ignored; an "
+      "unknown key in the file is an error.\n";
+  for (const Component component :
+       {Component::matching_engine, Component::data_service, Component::fix_gateway}) {
+    document += std::format(
+        "\n## dse-{}\n\n| Variable | Meaning | Default |\n|---|---|---|\n"
+        "| `{}` | TOML file overlaid on the defaults | none |\n",
+        component_name(component), kConfigVariable);
+    for (const Option& option : kOptions) {
+      const auto default_text = option.default_for(component);
+      document += std::format("| `{}` | {} | {} |\n", option.variable, option.meaning,
+                              default_text.empty() ? std::string(option.computed_default)
+                                                   : std::format("`{}`", default_text));
+    }
+  }
+  return document;
+}
+
+}  // namespace dse

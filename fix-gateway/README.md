@@ -1,9 +1,14 @@
-# FIX Gateway
+# FIX gateway
 
-The FIX Gateway is the portal to external users to take stock exchange requests through the FIX protocol. It is responsible for handling the frontend of authentication requests, creating new FIX sessions and socket connections via QuickFIX, accepting different kinds of requests related to the stock exchange from external users and converting them into DDS messages and sending them to the matching engine/data service via FastDDS for processing.
+`dse-fix-gateway`. The only public entry point: it will accept FIX 4.4 sessions, serve the web API and the terminal, check pre-trade risk and fan out market data. Specified in [docs/spec/07-fix-gateway.md](../docs/spec/07-fix-gateway.md) and [docs/spec/08-web-api.md](../docs/spec/08-web-api.md).
 
-## Features
-- Manages FIX socket connections to external users to allow fast FIX communication via QuickFIX, also ties socket connections to FIX sessions.
-- Accepts log on requests from external users and defers to data service to manage authentication workflow, managing pending socket connections.
-- Accepts new order single, order cancel, order mass cancel, security list, market data, order mass status requests from external users, translates to DDS messages via a separate translator service thread, and routes to either the matching engine or data service for processing via FastDDS.
-- Accepts responses from the matching engine and data service, translates into FIX, and surfaces to the end user.
+Today the binary is a process skeleton: it reads its configuration ([docs/configuration.md](../docs/configuration.md)), serves `/health` and `/metrics` on `DSE_HEALTH_ADDR`, and stops cleanly on `SIGTERM` or `SIGINT`.
+
+```
+dse-fix-gateway               run until stopped
+dse-fix-gateway healthcheck   exit 0 if the running instance answers /health with 200
+dse-fix-gateway config-doc    print docs/configuration.md
+dse-fix-gateway version       print the version
+```
+
+Exit status: 0 after a clean stop, 1 for a failure at run time (for example the health address is in use), 2 for invalid arguments or configuration.

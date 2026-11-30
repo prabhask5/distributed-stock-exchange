@@ -56,14 +56,21 @@ Every component is configured by environment variables (Dokploy-friendly), optio
 | `DSE_LOG_LEVEL` | `trace`…`error` | `info` |
 | `DSE_DATA_DIR` | Persistent state (journal, database) | `/var/lib/dse` |
 
-Component-specific variables are in specs 04, 06 and 07. Invalid configuration prints every error at once and exits with status 2.
+Component-specific variables are in specs 04, 06 and 07.
+
+- **Precedence:** a value in the environment wins over the file, and the file wins over the default, so a variable set in Dokploy always takes effect.
+- **The file:** its keys are the variable names in lower case without the `DSE_` prefix (`DSE_HEALTH_ADDR` is `health_addr`); values are strings or integers. An unknown key is an error.
+- **Unknown variables:** a `DSE_` variable the component does not know is logged as a warning and ignored, not an error, because in the all-in-one image the three components share one environment.
+- **Errors:** invalid configuration prints every error at once to standard error, one per line, and exits with status 2. So do invalid command-line arguments. A failure at run time (for example the health address is in use) exits with status 1.
+- Addresses are `host:port`, with IPv6 literals in brackets (`[::1]:8081`).
 
 ## Health and metrics
 
 Each component serves, on `DSE_HEALTH_ADDR` (internal network only):
 
-- `GET /health` → `200 ok` when ready, `503 starting: <what>` or `503 degraded: <why>` otherwise; strings held by golden tests. Used by Docker's health check (through the binary's `healthcheck` subcommand, so images need no `curl`) and by Dokploy's automatic rollback.
-- `GET /metrics` → Prometheus text: message rates, queue depths, latency histograms (HDR), journal lag, DDS discovery state.
+- `GET /health` → `200 ok` when ready, `503 starting: <what>` or `503 degraded: <why>` otherwise; the body is that text and a newline, as `text/plain`; strings held by golden tests. Used by Docker's health check (through the binary's `healthcheck` subcommand, so images need no `curl`) and by Dokploy's automatic rollback. `healthcheck` reads the same configuration, asks `/health` on `DSE_HEALTH_ADDR` (through loopback when that is a wildcard address), prints the body, and exits 0 only for `200`.
+- `GET /metrics` → Prometheus text: message rates, queue depths, latency histograms (HDR), journal lag, DDS discovery state. Every component exports `dse_build_info{component,version}` and `dse_start_time_seconds`.
+- Anything else: another path is `404`, another method on those two paths is `405`, a malformed request is `400`, and a request head over 4 KB is `431`. The listener answers one connection at a time and gives a client 2 s to send its request.
 
 ## Acceptance criteria
 
@@ -71,4 +78,4 @@ Each component serves, on `DSE_HEALTH_ADDR` (internal network only):
 - [ ] A second engine configured with an owned market exits with status 2 and a message naming the owner.
 - [ ] Components start in every order (all 6 permutations) and reach `ready`.
 - [ ] Killing a consumer's subscription for N messages triggers gap recovery and ends with an identical book view.
-- [ ] `docs/configuration.md` is generated and checked in CI.
+- [x] `docs/configuration.md` is generated and checked in CI. Tests: `ConfigurationDocument.CommittedFileMatchesTheCode`, `scripts/check-generated.sh` in the `static` stage.

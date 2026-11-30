@@ -6,7 +6,7 @@ The original project had no tests. Every behaviour in this specification has one
 
 | Layer | Where | Tools | What |
 |---|---|---|---|
-| Unit | `tests/unit/<component>/` | GoogleTest | Pure functions and single classes |
+| Unit | `tests/unit/<component>/`, `tests/web/`, `tests/scripts/` | GoogleTest; Vitest for the web app; shell for the repository's own check scripts, each run against a fixture repository | Pure functions and single classes |
 | Property and model-based | `tests/engine/`, `tests/property/` | RapidCheck + the reference matcher | Engine vs model, risk invariants, idempotency, candles, leases |
 | Rules | `tests/engine/rules/*.yaml` | data-driven GoogleTest | Spec 05, one case per rule |
 | Replay and recovery | `tests/engine/replay/`, `tests/recovery/` | GoogleTest + process harness | Byte-identical replay; kill -9 loops for the engine and data service |
@@ -18,7 +18,9 @@ The original project had no tests. Every behaviour in this specification has one
 | Benchmarks | `tests/bench/` | Google Benchmark, `dse-loadgen` | Spec 11 |
 | Deployment | `tests/deploy/` | shell + Docker | Image checks, single-node Swarm, rollback, port scan |
 
-Fakes: `tests/fakes/github` (OAuth), a fake clock injected through the sequencer and the gateway's timers, a fake data service for engine tests, and a DDS loopback harness. No test touches the network outside the machine or the real system of the machine (no host Docker daemon except in the `deploy` and `e2e` jobs, which run on throwaway CI runners).
+Fakes: `tests/fakes/github` (OAuth), a fake clock injected through the sequencer and the gateway's timers, a fake data service for engine tests, and a DDS loopback harness. No test touches the network outside the machine or the real system of the machine (no host Docker daemon except in the `images` and `e2e` jobs, which run on throwaway CI runners). Starting the toolchain container to build and test inside it is not a test touching the daemon: it is how `scripts/ci.sh` runs anywhere.
+
+C++ tests are registered with CTest and labelled by layer (`unit`, `integration`, …); a stage runs its labels. The web tests live in `tests/web/`, outside the pnpm workspace, so Vitest runs with the repository as its root and its API as globals. A skipped or focused test carries `reason: …` on the same line (`check-hygiene.sh`).
 
 Coverage is reported (llvm-cov) on every pull request; the engine and the gateway's risk code must stay at or above 90 % line coverage.
 
@@ -44,7 +46,11 @@ Modelled on the owner's other public projects: one workflow, small focused jobs,
 
 Other workflows: `toolchain.yml` (build, push and pin the toolchain image when its inputs change), `nightly.yml` (soak, long fuzzing, full clang-tidy, full compatibility), `release.yml` (on `v*`: multi-arch images, attestations, GitHub release with notes from the changelog), Dependabot.
 
-`scripts/ci.sh [stage…]` runs the same stages locally inside the toolchain image.
+`scripts/ci.sh [stage…]` runs the same stages locally; each CI job runs one stage. The stages that compile or run the code execute inside the toolchain image (the script starts the container itself when it is not already inside one); `e2e` and `images` drive Docker themselves and run on the host. A stage whose subject does not exist yet says so and passes.
+
+CMake presets: `dev` (optimized, assertions on, debug information; the everyday build and the one the `unit` and `integration` stages test), `debug` (unoptimized), `release` (what the images ship: `-O3`, link-time optimization), `asan` (AddressSanitizer and UndefinedBehaviorSanitizer), `tsan`, and `fuzz` (libFuzzer targets only). Sanitizer findings abort, so they fail the test that hit them.
+
+clang-tidy runs with warnings as errors on the files changed since `main` (every file nightly, or with `DSE_TIDY=full`). The check set is in `.clang-tidy`: the `bugprone`, `clang-analyzer`, `concurrency`, `cppcoreguidelines`, `misc`, `modernize`, `performance`, `portability` and `readability` groups, minus the checks listed there with the reason (aliases, checks that fight POSIX socket code or test macros, and checks that take minutes per file).
 
 ## Acceptance criteria
 

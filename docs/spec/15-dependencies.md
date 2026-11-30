@@ -1,6 +1,6 @@
 # 15 — Dependencies
 
-Every dependency has a line here saying why; adding one means adding its line in the same pull request. C++ dependencies come from the vcpkg manifest (`vcpkg.json`, baseline pinned) and are baked into the toolchain image.
+Every dependency has a line here saying why; adding one means adding its line in the same pull request. C++ dependencies come from the vcpkg manifest (`vcpkg.json`, baseline pinned) and are baked into the toolchain image. A dependency enters `vcpkg.json` in the change that first uses it, so the manifest never lists one that nothing links.
 
 ## C++
 
@@ -24,7 +24,11 @@ Removed: Boost (program options and property tree no longer needed), log4cxx, AP
 
 ## Web (`web/`)
 
-Preact, `@preact/signals`, Vite, TypeScript, TradingView Lightweight Charts, Vitest, Playwright, `@axe-core/playwright`, eslint, prettier, knip, `json-schema-to-typescript` (generation only). Nothing else without a line here.
+Preact, `@preact/signals`, Vite with `@preact/preset-vite` (JSX transform and fast refresh for Preact), TypeScript, TradingView Lightweight Charts, Vitest, Playwright, `@axe-core/playwright`, eslint with `@eslint/js` and `typescript-eslint` (its rule sets and the TypeScript parser), prettier, knip, `json-schema-to-typescript` (generation only). Nothing else without a line here.
+
+## Toolchain image
+
+Tools, not linked into anything: clang, lld, clang-tidy and clang-format 19; CMake, Ninja, ccache; vcpkg; cmake-format; shellcheck (the scripts are code too); Python 3 (the link check, and later the FIX tests); Node and pnpm. Versions are pinned by the image (spec 12).
 
 ## Test-only
 

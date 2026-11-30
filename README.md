@@ -1,56 +1,72 @@
 # Distributed Stock Exchange
 
-An implementation of a FIX protocol-based distributed stock exchange trading system that uses FastDDS for inter-node communication. This project creates three modular component systems to an overall high level distributed system, the matching engine, the FIX gateway, and the data service. This project makes it easy to configure your own custom distributed stock exchange by customizing the different amounts of each system to have in the overall distributed system, and with the input of your own custom data into the in-memory SQLite database.
+A FIX 4.4 stock exchange built as three independently deployable C++ services that talk over FastDDS, with a public web trading terminal: a matching engine, a data service and a FIX gateway, in any topology.
 
-## Components
-- [FIX Gateway](https://github.com/prabhask5/distributed-stock-exchange/tree/main/fix-gateway): The portal to external users to take stock exchange requests through the FIX protocol. It is responsible for handling the frontend of authentication requests, creating new FIX sessions and socket connections via QuickFIX, accepting different kinds of requests related to the stock exchange from external users and converting them into DDS messages and sending them to the matching engine/data service via FastDDS for processing.
-- [Matching Engine](https://github.com/prabhask5/distributed-stock-exchange/tree/main/matching-engine): Handles all of the order and order book logic within the distributed stock exchange. It is responsible for efficiently pairing buy and sell orders to facilitate trades. In the context of the distributed stock exchange project, the matching engine serves as the core mechanism that ensures fair and swift trade execution, maintaining market integrity and liquidity.
-- [Data Service](https://github.com/prabhask5/distributed-stock-exchange/tree/main/data-service): Manages a connection to an in-memory SQLite database to manage persistent data from the matching engine, alongside additional hard coded information related to the overall metadata of the stock exchange, including authentication information, financial security information (i.e what lists of stocks are in the stock exchange, which users can access each stock).
+**The exchange is being rebuilt from a written specification, and most of it does not exist yet.** This page describes what is in the repository today; [docs/spec/](docs/spec/README.md) describes what it is becoming.
 
-## High Level Data Flow Throughout the Different Component Systems
+## What exists
 
-|FIX Message|DDS Topic|Source|Destination|Content Description|
-|-----------|---|------|--------------------------|-----------|
-|Login Request|LOGON_TOPIC|fix_gateway|data_service|External FIX Login Request (New FIX Session)|
-|Login Response|LOGON_TOPIC|data_service|fix_gateway|Successful Authentication of FIX Session by Data Service|
-|Logout Response|LOGOUT_TOPIC|data_service|fix_gateway|Unsuccessful Authentication of FIX Session by Data Service|
-|NewOrderSingle Request|NEW_ORDER_SINGLE_TOPIC|fix_gateway|matching_engine|External FIX New Order Single Request|
-|OrderCancel Request|ORDER_CANCEL_REQUEST_TOPIC|fix_gateway|matching_engine|External FIX Order Cancel Request|
-|OrderCancelReject Response|ORDER_CANCEL_REJECT_TOPIC|matching_engine|fix_gateway|If Order Can't Be Cancelled For Some Reason|
-|OrderMassCancel Request|ORDER_MASS_CANCEL_REQUEST_TOPIC|fix_gateway|matching_engine|External FIX OrderMassCancel Request or FIX Client Logout/Disconnect|
-|OrderMassCancel Response|ORDER_MASS_CANCEL_REPORT_TOPIC|matching_engine|fix_gateway|Results of Mass Cancel Request|
-|SecurityList Request|SECURITY_LIST_REQUEST_TOPIC|fix_gateway|data_service|External FIX SecurityList Request|
-|SecurityList Response|SECURITY_LIST_TOPIC|data_service|fix_gateway|Contains List of Financial Securities and Related Metadata for Stock Exchange|
-|MarketData Request|MARKET_DATA_REQUEST_TOPIC|fix_gateway|data_service|External FIX Market Data Request|
-|MarketDataSnapshotFullRefresh Response|MARKET_DATA_SNAPSHOT_FULL_REFRESH_TOPIC|data_service|fix_gateway|Current Market Data Snapshot (Top 5 levels)|
-|OrderMassStatus Request|ORDER_MASS_STATUS_REQUEST_TOPIC|fix_gateway|data_service|External FIX Order Mass Status Request|
-|ExecutionReport Response|EXECUTION_REPORT_TOPIC|data_service|fix_gateway|All Execution Reports for Orders Tied to Client (Response to Order Mass Status Request)|
-|SecurityList Request|SECURITY_LIST_REQUEST_TOPIC|matching_engine|data_service|Security List Request for Matching Engine Initialization|
-|SecurityList Response|SECURITY_LIST_TOPIC|data_service|matching_engine|Contains List of Financial Securities and Related Metadata for Stock Exchange|
-|MarketData Request|MARKET_DATA_REQUEST_TOPIC|matching_engine|data_service|Market Data Request for Matching Engine Initialization|
-|MarketDataSnapshotFullRefresh Response|MARKET_DATA_SNAPSHOT_FULL_REFRESH_TOPIC|data_service|matching_engine|Contains Opening Prices|
-|ExecutionReport Data|EXECUTION_REPORT_TOPIC|matching_engine|data_service|Execution Report to Be Stored to Service Order Mass Status Requests|
-|MarketDataIncrementalRefresh Data|MARKET_DATA_SNAPSHOT_FULL_REFRESH_TOPIC|matching_engine|fix_gateway|Incremental Market Data to Surface to FIX Client|
-|MarketDataIncrementalRefresh Data|MARKET_DATA_SNAPSHOT_FULL_REFRESH_TOPIC|matching_engine|data_service|Incremental Refresh Data to Be Stored to Service Market Data Requests|
+- Three services that start, read their configuration, report their health and stop cleanly. They do not trade yet.
 
-## Getting Started
+  | Service | Binary | What it will do |
+  |---|---|---|
+  | [Matching engine](matching-engine/README.md) | `dse-matching-engine` | Sequence, journal and match orders; run auctions, price bands and halts; publish execution reports and market data |
+  | [Data service](data-service/README.md) | `dse-data-service` | Keep accounts, instruments, executions, trades and candles; serve reference data and history |
+  | [FIX gateway](fix-gateway/README.md) | `dse-fix-gateway` | The public entry point: FIX 4.4, the web API and terminal, pre-trade risk |
 
-To download and build all necessary dependencies and build the binaries for each of the components of the distributed stock exchange, use the provided script:
+- A pinned toolchain image and one command that runs everything CI runs.
+- The skeleton of the web terminal under [web/](web/).
 
-[build.sh](https://github.com/prabhask5/distributed-stock-exchange/blob/main/build.sh)
+## Build and run
 
-To initialize a new SQLite database file, use the provided script:
-
-[create_database.sh](https://github.com/prabhask5/distributed-stock-exchange/blob/main/create_database.sh)
-
-### Development
-
-This project uses custom githooks to format .cpp/.hpp files, to change the folder used to run githook scripts from use the following commands:
+Docker is the only requirement. The compiler, build tools and every dependency live in a toolchain image.
 
 ```bash
-# Install dependency clang-format
-brew install clang-format
-
-chmod +x .githooks/pre-commit
-git config --local core.hooksPath .githooks/
+scripts/build-toolchain.sh   # once, and again when the dependencies change
+scripts/ci.sh                # format, lint, build, tests, sanitizers, fuzzing
+scripts/ci.sh unit           # or only some stages
 ```
+
+The binaries land in `build/<preset>/`. To build by hand, start a shell in the toolchain image and use the CMake presets:
+
+```bash
+docker run --rm -it -v "$PWD":/src -w /src "dse-toolchain:$(scripts/build-toolchain.sh --print-hash)" bash
+cmake --preset dev && cmake --build --preset dev && ctest --preset dev
+```
+
+Run a service and ask for its health:
+
+```bash
+DSE_HEALTH_ADDR=127.0.0.1:8081 build/dev/matching-engine/dse-matching-engine &
+DSE_HEALTH_ADDR=127.0.0.1:8081 build/dev/matching-engine/dse-matching-engine healthcheck   # prints "ok"
+```
+
+Each service is configured by environment variables, optionally overlaid on a TOML file; [docs/configuration.md](docs/configuration.md) lists them. A service given an invalid configuration prints every error and exits with status 2.
+
+| Endpoint (on `DSE_HEALTH_ADDR`) | Answer |
+|---|---|
+| `GET /health` | `200 ok` when ready, otherwise `503 starting: <what>` or `503 degraded: <why>` |
+| `GET /metrics` | Prometheus text |
+
+## Repository
+
+```
+fix-gateway/  matching-engine/  data-service/   the three services
+common/       code they share: configuration, logging, metrics, the health listener
+web/          the web terminal (pnpm workspace)
+deploy/       the toolchain image
+tests/        every test and fuzz target
+scripts/      ci.sh and its checks
+docs/         the specification and guides
+reference/    the previous implementation, kept while it is ported
+```
+
+## Development
+
+Read [CLAUDE.md](CLAUDE.md) for the architecture and the rules, [docs/spec/](docs/spec/README.md) for the required behaviour, and [docs/milestones.md](docs/milestones.md) for the order of work. Every change comes with its tests, and `scripts/ci.sh` is green before it is pushed.
+
+Vulnerabilities: see [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)

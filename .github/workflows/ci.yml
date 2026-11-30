@@ -1,0 +1,90 @@
+# One workflow, small jobs, and a final `required` job that the ruleset on
+# main requires (spec 14). Every job runs a stage of scripts/ci.sh.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  toolchain:
+    uses: ./.github/workflows/toolchain.yml
+    permissions:
+      contents: write
+      packages: write
+      actions: write
+
+  # The stages that compile or run the code, inside the toolchain image.
+  stage:
+    name: ${{ matrix.stage }}
+    needs: toolchain
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: [static, build, unit, sanitizers, fuzz, integration, compat, fix, api, budgets]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ${{ needs.toolchain.outputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/.ccache
+            build/.pnpm-store
+          key: ${{ matrix.stage }}-${{ needs.toolchain.outputs.image }}-${{ github.sha }}
+          restore-keys: |
+            ${{ matrix.stage }}-${{ needs.toolchain.outputs.image }}-
+      - run: scripts/ci.sh ${{ matrix.stage }}
+      - if: failure() && matrix.stage == 'fuzz'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-artifacts
+          path: build/fuzz/artifacts
+          if-no-files-found: ignore
+
+  # The stages that drive Docker themselves, on the runner.
+  host-stage:
+    name: ${{ matrix.stage }}
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: [e2e, images]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/ci.sh ${{ matrix.stage }}
+
+  required:
+    if: always()
+    needs: [toolchain, stage, host-stage]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job succeeded or was legitimately skipped
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          if grep -qE '"(failure|cancelled)"' <<<"$RESULTS"; then
+            exit 1
+          fi

@@ -1,0 +1,59 @@
+#pragma once
+
+#include <cstdint>
+#include <expected>
+#include <filesystem>
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "dse/common/net.hpp"
+
+namespace dse {
+
+enum class Component : std::uint8_t { matching_engine, data_service, fix_gateway };
+
+/// `matching-engine`, `data-service` or `fix-gateway`; the binary is `dse-<name>`.
+[[nodiscard]] std::string_view component_name(Component component);
+
+enum class LogLevel : std::uint8_t { trace, debug, info, warn, error };
+
+/// The configuration every component shares (spec 02).
+struct Config {
+  std::uint32_t domain_id = 0;
+  std::vector<SocketAddress> discovery;
+  std::optional<SocketAddress> discovery_server;
+  std::string node_name;
+  SocketAddress health_addr;
+  LogLevel log_level = LogLevel::info;
+  std::filesystem::path data_dir;
+};
+
+using Environment = std::map<std::string, std::string, std::less<>>;
+
+/// The environment of this process.
+[[nodiscard]] Environment process_environment();
+
+struct LoadedConfig {
+  Config config;
+  /// Things worth telling the operator that do not stop the start.
+  std::vector<std::string> warnings;
+};
+
+/// Builds the configuration: defaults, overlaid by the TOML file named in
+/// `DSE_CONFIG`, overlaid by the environment. Returns every error found, never
+/// only the first.
+[[nodiscard]] std::expected<LoadedConfig, std::vector<std::string>> load_config(
+    Component component, const Environment& environment);
+
+/// The same, with the TOML text given directly instead of read from a file.
+[[nodiscard]] std::expected<LoadedConfig, std::vector<std::string>> load_config(
+    Component component, const Environment& environment, std::string_view toml_text,
+    std::string_view toml_name);
+
+/// The full text of `docs/configuration.md`.
+[[nodiscard]] std::string configuration_document();
+
+}  // namespace dse
