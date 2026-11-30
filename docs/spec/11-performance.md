@@ -1,0 +1,43 @@
+# 11 — Performance
+
+Efficiency is the first tie-breaker after correctness. Everything below is measured, and `budgets.toml` holds the numbers that CI enforces.
+
+## Techniques expected
+
+- **Engine:** the ladder, bitmaps and pools of spec 04; SIMD bitmap scans (AVX2 and SSE2 on x86-64, NEON on arm64) chosen at run time with function multiversioning, so one image runs on any CPU of its architecture; hot fields packed into one cache line per order; branch layout from profiles; no virtual calls in the matching loop (the original's `virtual on_fill`/`on_trade` hooks become a static output sink).
+- **Messaging:** fixed-size wire types; SPSC rings between threads; batching of DDS writes per input; writer-side content filters so gateways receive only their execution reports.
+- **Gateway:** glaze for JSON; market-data fan-out encodes an update once and sends the same bytes to every subscriber; conflation for slow clients; precompressed static files.
+- **Build:** `-O3`, LTO, profile-guided optimization from the benchmark workloads for release images, `-fno-plt`, frame pointers kept for profiling. Release images are built for `linux/amd64` and `linux/arm64`.
+- **Allocation:** mimalloc for the services as a whole; no allocation on the hot path at all (spec 04 test).
+
+## Budgets (CI runner: GitHub `ubuntu-24.04`, 4 vCPU; numbers are maxima unless stated)
+
+| Measure | Budget |
+|---|---|
+| Engine, in process, mixed workload (add 60 %, cancel 30 %, replace 5 %, marketable 5 %), per operation | p50 ≤ 150 ns, p99 ≤ 1 µs |
+| Engine throughput, single thread, journal `none` | ≥ 5,000,000 operations/s |
+| Engine throughput, journal `batch` | ≥ 1,000,000 operations/s |
+| Order to acknowledgement, session API → engine → session, shared memory, journal `none`, 10,000 orders/s | p50 ≤ 50 µs, p99 ≤ 250 µs |
+| Same over UDP between two containers | p50 ≤ 150 µs, p99 ≤ 1 ms |
+| Same with journal `batch` | p99 ≤ 3 ms |
+| FIX `D` to `8` round trip, loopback, journal `none` | p50 ≤ 150 µs |
+| Journal replay | ≥ 2,000,000 records/s |
+| Start to `ready`, empty journal | ≤ 2 s |
+| Idle CPU per service (simulator off), `adaptive` | ≤ 1 % of one core |
+| Idle memory: engine (1,000,000 order pool) / data service / gateway | ≤ 150 MB / 100 MB / 150 MB |
+| Gateway with 10,000 WebSocket clients on books | ≤ 400 MB, fan-out p99 ≤ 20 ms |
+| Whole public deployment with the simulator at default rate | ≤ 1 core average, ≤ 1 GB total memory |
+| Images (compressed): gateway / engine / data service | ≤ 150 / 100 / 100 MB |
+| Warm image build of one component on a 6-core server (toolchain image cached) | ≤ 5 min |
+
+Latency is recorded with HDR histograms using `rdtsc`-calibrated timestamps (or `clock_gettime` on arm64) and reported as p50/p99/p99.9/max. CI numbers are noisy: the budget job runs each benchmark several times and takes the median, and a separate informational report compares with the last `main` run and comments on the pull request when anything moves by more than 10 %.
+
+## Tools
+
+`tests/bench/` (Google Benchmark for micro, a load generator for end-to-end: `dse-loadgen` drives the session API, FIX or WebSocket at a fixed rate and records latency without coordinated omission), `scripts/bench.sh`, `scripts/profile.sh` (perf + flame graph), and `docs/performance.md` with current numbers and how to reproduce them on your own machine.
+
+## Acceptance criteria
+
+- [ ] Every row has a benchmark wired into `scripts/bench.sh` and `budgets.toml`; the `budgets` CI job fails when one is exceeded.
+- [ ] `docs/performance.md` shows the measured numbers from the release build, with hardware and commands.
+- [ ] A 5-hour soak (nightly workflow, within the hosted runners' 6-hour job limit; compressed schedule shortened to 30-minute days so it covers ten trading days, simulator plus synthetic human load) shows flat memory, no budget regressions and no errors.

@@ -1,0 +1,43 @@
+# 13 — Security
+
+The public instance invites anonymous, possibly hostile visitors. There is no real money, so the assets are availability, the integrity of the game (nobody trades on another's account or escapes the rules), the owner's server, and the few personal data held (GitHub logins).
+
+## Surfaces
+
+- **Public:** HTTPS on the gateway (UI, API, WebSocket) and FIX over TLS. Nothing else. DDS, health and metrics ports bind to internal networks only, and the images expose only the gateway's 8080 and 9878.
+- **Internal:** DDS traffic is unauthenticated inside the deployment's network (FastDDS security plugins are not used); this is acceptable because no outside party can reach it, and `docs/security.md` says so. Self-hosters on shared networks are told to enable DDS Security, which is supported by configuration but not by the default deployment.
+
+## Authentication
+
+- Session cookies and API tokens as in spec 08; FIX credentials as in spec 07. Every secret is stored only as a hash (argon2id for passwords and FIX credentials, SHA-256 for high-entropy tokens) and shown once.
+- GitHub OAuth with state and PKCE, no scopes, nothing stored beyond id, login and avatar URL.
+- `DSE_SESSION_SECRET` is required in production mode (startup fails without it); previews and all-in-one generate an ephemeral one.
+
+## Abuse limits (defaults, all configurable)
+
+| Limit | Default |
+|---|---|
+| Guest creation | 5 per source address per hour, 50 per /24 per hour; optional Turnstile |
+| FIX logon attempts | 10 per address per minute, then 15-minute block |
+| Messages per session | FIX 50/s (burst 100); web 20/s (burst 40); guests 10/s |
+| Open orders per account | 500 |
+| WebSocket connections | 5 per account, 20 per source address |
+| Message size | FIX 4 KB, WebSocket 16 KB, HTTP body 64 KB |
+| Idle WebSocket | closed after 2 minutes without a ping |
+
+Source addresses come from `X-Forwarded-For` only when the request comes from a trusted proxy (`DSE_TRUSTED_PROXIES`), never otherwise. Display names are generated for guests; GitHub logins are shown as-is; there is no free-text user content anywhere, which removes most moderation and XSS risk.
+
+## Hardening
+
+- Security headers: strict CSP (no inline script, `connect-src` self), HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors 'none'`.
+- Containers run as non-root with read-only root file systems where possible, no capabilities, `no-new-privileges`.
+- Parsers facing the internet (FIX, JSON, WebSocket frames, HTTP) are fuzzed in CI (spec 14); sanitizers run on every pull request.
+- Dependencies scanned (OSV for vcpkg ports via the SBOM, `pnpm audit --prod`), Dependabot for Actions, npm and Docker base images; Actions pinned by commit.
+- `SECURITY.md` with private vulnerability reporting.
+
+## Acceptance criteria
+
+- [ ] Every limit above has a test that crosses it.
+- [ ] Port scan test of the deployed Swarm test stack from outside its network: only 8080 and 9878 on the gateway answer.
+- [ ] Headers checked by an end-to-end test; CSP violations fail the browser tests.
+- [ ] A session cannot act on another account through any API (authorization tests over every endpoint and message type).

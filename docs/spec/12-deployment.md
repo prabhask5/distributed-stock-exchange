@@ -1,0 +1,61 @@
+# 12 — Deployment
+
+Three Dokploy **Applications**, one per component, all built from this repository by Dokploy's GitHub integration. Applications (not a Compose stack) because Dokploy offers preview deployments and rollbacks only for Applications; Swarm services also give health-checked updates with automatic rollback.
+
+## Images
+
+- `deploy/toolchain.Dockerfile` builds the **toolchain image**: compiler, CMake, Ninja, `fastddsgen`, and every C++ dependency built from the vcpkg manifest. CI publishes it to GHCR as a public package tagged with the hash of its inputs, and pins its digest in `deploy/toolchain.ref`. When a pull request changes `vcpkg.json` or the toolchain Dockerfile, CI builds and pushes the new toolchain and commits the new digest to the pull request, which triggers the preview rebuild with it. `scripts/build-toolchain.sh` builds it locally for anyone without network access to GHCR.
+- `fix-gateway/Dockerfile`, `matching-engine/Dockerfile`, `data-service/Dockerfile` (build context: repository root) start `FROM` the pinned toolchain, build with the `release` preset (BuildKit cache mounts for ccache), and copy the result into a `debian:trixie-slim` runtime with `tini`, a non-root user (uid 10001), and nothing else. The binary's `healthcheck` subcommand is the Docker health check, so no `curl`.
+- The **gateway image also contains the engine and data-service binaries** and `dse-all-in-one`, a small supervisor that starts the three with a private DDS domain (discovery server on loopback, interfaces limited to loopback, random domain id) and exits if any exits. This is how previews run, and it lets anyone try the whole exchange with one `docker run`.
+- Release tags (`v*`) also publish multi-arch images (`linux/amd64`, `linux/arm64`) to GHCR with build attestations, for self-hosters who do not build from source.
+
+## Dokploy applications
+
+Written step by step in `docs/deploy-dokploy.md`. For all three: provider GitHub (Dokploy's GitHub App), branch `main`, build type Dockerfile with the component's Dockerfile path and context `.`, **Auto Deploy on**, **watch paths** as below, one replica, Swarm health check on the `healthcheck` subcommand, update config with `failure_action: rollback`, and registry-based rollback enabled with a GHCR registry.
+
+| Application | Watch paths | Volume | Update order | Domain |
+|---|---|---|---|---|
+| data service | `data-service/**`, `common/**`, `idl/**`, `deploy/seed/**`, `deploy/toolchain.ref`, `vcpkg.json`, `CMakeLists.txt`, `CMakePresets.json` | `/var/lib/dse` (database) | `stop-first` (one SQLite writer) | none |
+| matching engine | `matching-engine/**`, `common/**`, `idl/**`, `deploy/toolchain.ref`, `vcpkg.json`, `CMakeLists.txt`, `CMakePresets.json` | `/var/lib/dse` (journal) | `stop-first` (one journal writer) | none |
+| fix gateway | `fix-gateway/**`, `web/**`, `common/**`, `idl/**`, `deploy/all-in-one/**`, `deploy/toolchain.ref`, `vcpkg.json`, `CMakeLists.txt`, `CMakePresets.json` | none | `start-first` (stateless; drains, below) | `exchange.example.com` → port 8080 |
+
+- The engine and data service find each other and the gateway through `DSE_DISCOVERY=<data-service app name>:11811`, the Swarm service name on Dokploy's network.
+- **Gateway drain:** on `SIGTERM` the gateway stops accepting sessions, sends WebSocket clients a `reconnect` message and FIX clients a `Logout` with `gateway restarting`, releases its leases, and exits within 10 s. Each gateway process picks a random instance id at start, so an old and a new instance overlapping during a `start-first` update never receive each other's execution reports; reports missed during a handover are reconciled from the data service when the account is loaded.
+- **Rollback safety for stateful components:** database migrations are additive and journal-format changes stay readable by the previous release (specs 04, 06), tested by the compatibility job, so rolling back one component never needs the others or a data restore.
+
+## Preview deployments
+
+- Enabled **on the gateway application only**, with a label filter (`preview`) because the repository is public and Dokploy warns that anyone could otherwise trigger builds on the server; the owner adds the label to pull requests that should get one. Limit 3.
+- Preview environment: `DSE_MODE=all-in-one`, `DSE_SEED=reset`, `DSE_JOURNAL_SYNC=none`, `DSE_SIM=on`, no GitHub OAuth (GitHub OAuth apps accept one callback host, so previews offer guest accounts only), `DSE_ALLOWED_ORIGINS=${{DOKPLOY_DEPLOY_URL}}`.
+- A preview therefore runs all three components built from the pull request, fully isolated from production, at a wildcard domain (`*.preview.example.com`, which Dokploy turns into `preview-<app>-<id>.preview.example.com`).
+- **To verify against Dokploy** (spike in the deployment milestone, conclusion written here): whether watch paths gate preview builds (if they do, a pull request touching only the engine gets no preview; the fallback is to widen the gateway's watch paths to all source directories and accept that engine-only merges also redeploy the gateway), how preview-only environment variables are set in the current Dokploy version, and whether Dokploy reports deployments to GitHub's Deployments UI or only comments on the pull request.
+
+## FIX over TLS
+
+FIX is raw TCP, so it cannot go through an HTTP proxy or Cloudflare's free proxy. The gateway's FIX port is published through Traefik as a **TCP router**: a dynamic configuration file (Dokploy → Traefik → File System) with `HostSNI(fix.exchange.example.com)` on the `websecure` entrypoint, TLS from the existing certificate resolver, forwarding to the gateway service on port 9878. The DNS record for the FIX host must be DNS-only (not proxied). This shares port 443, so no extra port forward is needed. `deploy/traefik/dse-fix.yml` is the template; `docs/deploy-dokploy.md` explains it, including that clients must send SNI (QuickFIX/J does with `SocketUseSSL=Y`; `stunnel` for clients that cannot).
+
+## Local and self-hosted
+
+- `docker run -p 8080:8080 ghcr.io/<owner>/dse-fix-gateway` — the all-in-one exchange.
+- `deploy/compose.yml` — one of each component plus the simulator, built from source.
+- `deploy/compose.topology.yml` — the original project's mock topology (3 gateways, 3 engines with 3 markets, 2 data services) as a demonstration of configuration.
+- Generic Docker Swarm and plain Docker hosts are documented in `docs/deploy-docker.md`.
+
+## Monitoring
+
+`GET /api/v1/status` on the public domain for an uptime monitor; `/metrics` on each component's internal health port for Prometheus.
+
+## Owner steps (once)
+
+1. GitHub: install Dokploy's GitHub App on the repository (if not already); create a GitHub OAuth app for the production domain; create a GHCR token with `write:packages` for Dokploy's registry.
+2. DNS: `exchange` (proxied or not), `fix.exchange` (DNS-only), `*.preview` (DNS-only, wildcard) pointing at the server.
+3. Dokploy: create the three applications per `docs/deploy-dokploy.md`; add the GHCR registry and enable rollbacks; add the Traefik TCP file; set secrets (`DSE_SESSION_SECRET`, `DSE_GITHUB_CLIENT_ID`/`SECRET`, optional `DSE_TURNSTILE_SECRET`).
+4. Repository: label `preview`; ruleset requiring `required` (spec 16).
+
+## Acceptance criteria
+
+- [ ] `scripts/check-image.sh` builds the three images in CI, checks sizes (spec 11), non-root user, health check, and that the runtime images contain no compiler or package manager caches.
+- [ ] All-in-one image passes the end-to-end suite (`docker run` only, nothing else).
+- [ ] Swarm test in CI (single-node `docker swarm init`): deploy the three services as Dokploy would (overlay network, service names, volumes), run the end-to-end scenario, perform a failing update and observe automatic rollback, perform a `start-first` gateway update under load without a lost acknowledged order.
+- [ ] The Dokploy spike's conclusions are written into this section, and the production deployment works: push to `main` deploys only the components whose watch paths changed; a labelled pull request gets a working preview; a registry rollback of each component works.
+- [ ] A FIX client completes a TLS session through Traefik to the public instance.
