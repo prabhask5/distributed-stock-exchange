@@ -110,10 +110,14 @@ class OrderPool {
   return value;
 }
 
+/// Order ids count up, and the open orders are mostly the recent ones: hashed
+/// by the number itself they sit side by side in the table, in a stretch a
+/// few times the size of the book, instead of all over a table sized for the
+/// most orders the engine can hold. No two ids share a slot.
 struct ByOrderId {
   using Key = std::uint64_t;
   [[nodiscard]] static Key key(const Order& order) noexcept { return order.order_id; }
-  [[nodiscard]] static std::uint64_t hash(Key key) noexcept { return mix(key); }
+  [[nodiscard]] static std::uint64_t hash(Key key) noexcept { return key; }
 };
 
 struct ClientKey {
@@ -127,8 +131,10 @@ struct ByClientOrderId {
   [[nodiscard]] static Key key(const Order& order) noexcept {
     return {order.gateway_id, order.client_order_id};
   }
+  /// A gateway's ids count up too: each gateway's orders are a stretch of
+  /// their own, starting where the gateway's id scatters it.
   [[nodiscard]] static std::uint64_t hash(const Key& key) noexcept {
-    return mix(mix(key.gateway_id) ^ key.client_order_id);
+    return mix(key.gateway_id) + key.client_order_id;
   }
 };
 
