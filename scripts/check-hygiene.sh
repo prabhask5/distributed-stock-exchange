@@ -105,11 +105,11 @@ done
 
 # --- debug output -----------------------------------------------------------
 # common/src/service.cpp is the one place in the services that writes command
-# output and configuration errors to the standard streams; the test probe is a
-# command whose output the test scripts read.
+# output and configuration errors to the standard streams; the test probe and
+# the benchmarks are commands whose output scripts read.
 report debug-output "writes to a standard stream; log through dse::log instead" < <(
   search 'std::(cout|cerr|clog|print|println)\b|\b(printf|fprintf|puts|fputs|perror)[[:space:]]*\(|\bstd(out|err)\b' \
-    '*.cpp' '*.hpp' ':!common/src/service.cpp' ':!tests/probe/'
+    '*.cpp' '*.hpp' ':!common/src/service.cpp' ':!tests/probe/' ':!tests/bench/'
 )
 report debug-output "console output or a debugger statement" < <(
   search 'console\.(log|debug|trace)\b|\bdebugger\b' '*.ts' '*.tsx' '*.js' '*.mjs'

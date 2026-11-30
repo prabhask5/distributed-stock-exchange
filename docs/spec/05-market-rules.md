@@ -2,10 +2,12 @@
 
 How the exchange behaves, modelled on US equities venues (Nasdaq and NYSE Arca rulebooks, Reg NMS tick sizes, the Limit Up–Limit Down plan), simplified where a single venue makes a rule meaningless. Every rule here has tests in `tests/engine/rules/`, and `docs/market-rules.md` explains them for users.
 
+The rule tests are tables (`tests/engine/rules/*.toml`, TOML because the project already reads it): each case sets a book up, gives it inputs, and lists exactly what they must put out. The engine and the reference model must each match the table, so the table is what decides.
+
 ## Prices and quantities
 
 - Prices are integers in 1/10,000 dollar. **Tick size:** $0.01 for prices at or above $1.00, $0.0001 below. Instruments may override with their own tick table in the seed data. Off-tick prices are rejected (`invalid price increment`).
-- Quantities are whole shares, minimum 1. The round lot is 100 (shown in the UI); odd lots trade normally.
+- Quantities are whole shares, minimum 1 and at most 1,000,000,000 (`invalid quantity` beyond; gateway limits are far lower). The round lot is 100 (shown in the UI); odd lots trade normally. Prices are positive and at most $100,000,000.
 - Gateway limits (spec 07) cap order size and notional before an order reaches the engine.
 
 ## Order types and instructions
@@ -27,15 +29,20 @@ How the exchange behaves, modelled on US equities venues (Nasdaq and NYSE Arca r
 | GTD | `6` | As GTC, but expires at `ExpireTime` (`126`, session time) |
 | At the close | `7` | Only participates in the closing cross. Accepted until the closing call cutoff |
 
-- **All-or-none** (`18=G`): never partially filled. A resting AON order is skipped by sweeps that cannot fill it entirely and does not block orders behind it; an incoming AON is matched only if its whole quantity is available within its limit. The original project supported AON; real lit venues mostly do not, which the docs mention.
-- Stops trigger in price then time order; orders triggered by one trade enter after that trade's input is fully processed, in trigger order (no recursion inside a sweep). Stops trigger on auction prints too.
+- **All-or-none** (`18=G`): never partially filled. A resting AON order is skipped by sweeps that cannot fill it entirely and does not block orders behind it; an incoming AON is matched only if its whole quantity is available within its limit, and otherwise rests untouched (or is cancelled, if its type or time in force does not rest). A resting AON order is only filled by an incoming order large enough; it may rest across the spread, and orders that arrive later on its own side do not add up against it. The original project supported AON; real lit venues mostly do not, which the docs mention.
+- **Whether an order can fill completely** (fill-or-kill, incoming all-or-none) is decided by walking the book exactly as the sweep would: best price first, passing over all-or-none orders too large for what is still needed at that point. Meeting an order of its own account counts as not being able to, unless the instruction is cancel oldest (that order would be cancelled and the walk goes on).
+- **Stops.** A stop whose price the last trade has already reached when it arrives (or when a replace moves it there) enters at once. Otherwise it waits, and after each input the stops reached by that input's trades enter: buy stops at or below the highest of those trades, from the lowest stop price up, then sell stops at or above the lowest, from the highest down; first come first at one price. They enter one after the other after the input is fully processed (no recursion inside a sweep), and the trades they make can reach further stops. A triggered stop is not reported as such: its fills, or the cancel of what a stop market order could not fill, say so. Stops trigger on auction prints too.
+- **Until the crosses exist** an at-the-open or at-the-close order is rejected (`TIF not valid in this phase`).
 
 ## Priority and matching
 
 - **Price, then time.** Within a level, first in first out by sequencer stamp. Executions happen at the resting order's price.
 - An incoming order sweeps levels best-first until filled, until its limit, or until the band.
 - **Cancel/replace** (`35=G`): keeps time priority only when the quantity is decreased and the price is unchanged; a price change or a quantity increase loses priority (re-queued at the back). Replacing to a quantity at or below the filled quantity cancels the remainder. Side, symbol and order type cannot change (rejected). A replace of an order that is fully filled or unknown gets `OrderCancelReject` with `102=1` (unknown order) or `102=0` (too late).
-- **Self-trade prevention:** two orders of the same account never trade. Default *cancel newest* (the incoming order's remaining quantity is cancelled); accounts may choose *cancel oldest*, *cancel both*, or *decrement and cancel* in settings or per order with tag `7928` (values `N`, `O`, `B`, `D`). Bots use cancel oldest.
+- **Self-trade prevention:** two orders of the same account never trade. Default *cancel newest* (the incoming order's remaining quantity is cancelled); accounts may choose *cancel oldest*, *cancel both*, or *decrement and cancel* in settings or per order with tag `7928` (values `N`, `O`, `B`, `D`). Bots use cancel oldest. The incoming order's instruction decides; the gateway fills in the account's setting when the order carries none, and the engine reads "none" as cancel newest. *Decrement and cancel* takes the smaller order's remaining quantity off both orders' quantities: the smaller is cancelled, the larger is reported `restated` with what is left and carries on (a resting one keeps its place); two equal orders are both cancelled. Fills made before the orders met stand.
+- **Mass cancel** (`35=q`): an account's open orders in one symbol or in all, waiting stops included, oldest first, each with its own cancel report; then one report with the count.
+- **What is checked first.** A new order is rejected for the first of: unknown symbol, invalid quantity, invalid price increment (limit and stop prices), time in force not valid in this phase, an id that one of the same gateway's open orders already has (`duplicate client order id`; the gateway itself refuses the reuse of a `ClOrdID` within the day), no room (`exchange busy`). A replace is refused for the first of: order not found, invalid quantity, invalid price increment, id in use.
+- **Cancel/replace, in full.** The new quantity is the order's total quantity; what is left is that less what has filled. After a replace the order is known by the replace's id. The order keeps its place only if no price changed (limit, and the stop price of a waiting stop) and nothing more is left to fill than before; otherwise it enters as if new, at the back, and may trade at once.
 
 ## The trading day
 
@@ -73,9 +80,9 @@ Reasons are an enumeration with fixed text (golden-tested), shared by FIX `58`/`
 
 ## Acceptance criteria
 
-- [ ] A rule test per row and bullet above, written as a table of input streams and expected outputs (`tests/engine/rules/*.yaml`, run by one data-driven test).
+- [ ] A rule test per row and bullet above, written as a table of input streams and expected outputs (`tests/engine/rules/*.toml`, run by one data-driven test, `Spec05/Rules.EngineAndModelDoWhatTheTableSays`). So far: `priority.toml`, `orders.toml`, `cancel-replace.toml`, `self-trade.toml`, `rejections.toml` (50 cases: everything up to "The trading day").
 - [ ] Auction tests cover every tie-break, market-order priority, and empty or one-sided books; the indicative price published in the last second equals the cross price when nothing changes.
 - [ ] Limit state and pause timings verified with a fake clock across band doublings.
-- [ ] Cancel/replace priority rules verified with a book where priority decides who fills.
-- [ ] All four self-trade prevention modes, including partial fills.
+- [x] Cancel/replace priority rules verified with a book where priority decides who fills. `tests/engine/rules/cancel-replace.toml` ("a replace that only lowers the quantity keeps its place in the queue", "a replace that raises the quantity goes to the back of the queue", and twelve more).
+- [x] All four self-trade prevention modes, including partial fills. `tests/engine/rules/self-trade.toml` (seven cases).
 - [ ] The model matcher (spec 04) implements these rules independently, and the differential test covers all phases.

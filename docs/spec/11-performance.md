@@ -30,11 +30,15 @@ Efficiency is the first tie-breaker after correctness. Everything below is measu
 | Images (compressed): gateway / engine / data service | ≤ 150 / 100 / 100 MB |
 | Warm image build of one component on a 6-core server (toolchain image cached) | ≤ 5 min |
 
-Latency is recorded with HDR histograms using `rdtsc`-calibrated timestamps (or `clock_gettime` on arm64) and reported as p50/p99/p99.9/max. CI numbers are noisy: the budget job runs each benchmark several times and takes the median, and a separate informational report compares with the last `main` run and comments on the pull request when anything moves by more than 10 %.
+The engine rows are measured by `dse-bench-engine` on a steady book: 16 symbols holding about 20,000 resting orders, the orders added leaving again by the cancels and by the marketable orders, which take about six resting orders each. Two million inputs are timed one by one after a warm-up; the throughput row is the same stream with no clock in the loop.
+
+Latency is recorded with HDR histograms using `rdtsc`-calibrated timestamps (or `clock_gettime` on arm64) and reported as p50/p99/p99.9/max. No latency is known more finely than the clock's step, so the benchmarks print it (`clock.resolution`) and a nanosecond budget counts as exceeded only by more than one step: a fraction of a nanosecond on the CI runner, about 40 ns in a virtual machine on Apple hardware, where the counter runs at 24 MHz. CI numbers are noisy: the budget job runs each benchmark several times and takes the median, and a separate informational report compares with the last `main` run and comments on the pull request when anything moves by more than 10 %.
 
 ## Tools
 
 `tests/bench/` (Google Benchmark for micro, a load generator for end-to-end: `dse-loadgen` drives the session API, FIX or WebSocket at a fixed rate and records latency without coordinated omission), `scripts/bench.sh`, `scripts/profile.sh` (perf + flame graph), and `docs/performance.md` with current numbers and how to reproduce them on your own machine.
+
+A benchmark prints one measurement per line, `<name> <value> <unit>`. `scripts/bench.sh` builds the release preset, runs each budgeted benchmark five times (`DSE_BENCH_RUNS`), and `scripts/check-budgets.py` compares the medians with `budgets.toml`, where each budget is a `max` or a `min`; a budget without a measurement fails too. `scripts/ci.sh budgets` is that.
 
 ## Acceptance criteria
 

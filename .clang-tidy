@@ -1,7 +1,8 @@
 # Warnings are errors. A check is disabled here only with its reason:
 # aliases of checks already on, checks that fight POSIX socket code or the
-# test framework's macros, and checks that cost minutes per file on the
-# standard library headers for little return.
+# test framework's macros, checks that cost minutes per file on the
+# standard library headers for little return, and the check against chained
+# conditional operators, which clang-format lays out as the tables they are.
 Checks: >
   -*,
   bugprone-*,
@@ -38,6 +39,7 @@ Checks: >
   -modernize-use-designated-initializers,
   -modernize-use-std-numbers,
   -modernize-use-trailing-return-type,
+  -readability-avoid-nested-conditional-operator,
   -readability-function-cognitive-complexity,
   -readability-identifier-length,
   -readability-magic-numbers,

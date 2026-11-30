@@ -160,9 +160,8 @@ stage_api() {
   echo "api: the gateway has no web API yet"
 }
 
-# TODO(M2): benchmarks against budgets.toml.
 stage_budgets() {
-  echo "budgets: no benchmarks yet"
+  scripts/bench.sh
 }
 
 # TODO(M5): Playwright against deploy/compose.yml.

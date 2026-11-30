@@ -1,0 +1,111 @@
+# Spec 05, "Self-trade prevention": two orders of one account never trade.
+
+[[case]]
+name = "cancel newest, the default: the incoming order's remainder is cancelled and the resting order stays"
+setup = [
+  "new 2 1 sell 30 ACME @10.00",
+  "new 1 2 sell 50 ACME @10.00",
+]
+when = ["new 1 3 buy 100 ACME @10.00"]
+then = [
+  "accepted cl=3 order=3 buy 100 ACME @10.00 leaves=100 open",
+  "trade cl=1 order=1 sell 30 ACME @10.00 leaves=0 cum=30 notional=300.00 filled 30@10.00 trade=1",
+  "trade cl=3 order=3 buy 100 ACME @10.00 leaves=70 cum=30 notional=300.00 partial 30@10.00 trade=1 aggressor",
+  "print ACME 30@10.00 buy trade=1",
+  "level ACME ask 10.00 50 1",
+  "canceled cl=3 order=3 buy 100 ACME @10.00 leaves=0 cum=30 notional=300.00 canceled",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=30 notional=300.00",
+]
+
+[[case]]
+name = "cancel oldest: the resting order is cancelled and the incoming order goes on"
+setup = [
+  "new 1 1 sell 50 ACME @10.00",
+  "new 2 2 sell 30 ACME @10.00",
+]
+when = ["new 1 3 buy 100 ACME @10.00 stp=oldest"]
+then = [
+  "accepted cl=3 order=3 buy 100 ACME @10.00 leaves=100 open",
+  "canceled cl=1 order=1 sell 50 ACME @10.00 leaves=0 canceled",
+  "trade cl=2 order=2 sell 30 ACME @10.00 leaves=0 cum=30 notional=300.00 filled 30@10.00 trade=1",
+  "trade cl=3 order=3 buy 100 ACME @10.00 leaves=70 cum=30 notional=300.00 partial 30@10.00 trade=1 aggressor",
+  "print ACME 30@10.00 buy trade=1",
+  "level ACME ask 10.00 0 0",
+  "level ACME bid 10.00 70 1",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=30 notional=300.00",
+]
+
+[[case]]
+name = "cancel both: the resting order and the incoming order's remainder are cancelled"
+setup = [
+  "new 1 1 sell 50 ACME @10.00",
+  "new 2 2 sell 30 ACME @10.00",
+]
+when = ["new 1 3 buy 100 ACME @10.00 stp=both"]
+then = [
+  "accepted cl=3 order=3 buy 100 ACME @10.00 leaves=100 open",
+  "canceled cl=1 order=1 sell 50 ACME @10.00 leaves=0 canceled",
+  "level ACME ask 10.00 30 1",
+  "canceled cl=3 order=3 buy 100 ACME @10.00 leaves=0 canceled",
+]
+
+[[case]]
+name = "decrement and cancel: the smaller order is cancelled and the larger one loses that much and goes on"
+setup = [
+  "new 1 1 sell 30 ACME @10.00",
+  "new 2 2 sell 50 ACME @10.00",
+]
+when = ["new 1 3 buy 100 ACME @10.00 stp=decrement"]
+then = [
+  "accepted cl=3 order=3 buy 100 ACME @10.00 leaves=100 open",
+  "canceled cl=1 order=1 sell 0 ACME @10.00 leaves=0 canceled",
+  "restated cl=3 order=3 buy 70 ACME @10.00 leaves=70 open",
+  "trade cl=2 order=2 sell 50 ACME @10.00 leaves=0 cum=50 notional=500.00 filled 50@10.00 trade=1",
+  "trade cl=3 order=3 buy 70 ACME @10.00 leaves=20 cum=50 notional=500.00 partial 50@10.00 trade=1 aggressor",
+  "print ACME 50@10.00 buy trade=1",
+  "level ACME ask 10.00 0 0",
+  "level ACME bid 10.00 20 1",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=50 notional=500.00",
+]
+
+[[case]]
+name = "decrement and cancel: a larger resting order is restated and keeps its place"
+setup = ["new 1 1 sell 100 ACME @10.00"]
+when = ["new 1 2 buy 30 ACME @10.00 stp=decrement"]
+then = [
+  "accepted cl=2 order=2 buy 30 ACME @10.00 leaves=30 open",
+  "restated cl=1 order=1 sell 70 ACME @10.00 leaves=70 open",
+  "level ACME ask 10.00 70 1",
+  "canceled cl=2 order=2 buy 0 ACME @10.00 leaves=0 canceled",
+]
+
+[[case]]
+name = "self-trade prevention acts after a partial fill against another account"
+setup = [
+  "new 2 1 sell 40 ACME @10.00",
+  "new 1 2 sell 40 ACME @10.01",
+]
+when = ["new 1 3 buy 100 ACME @10.01 stp=both"]
+then = [
+  "accepted cl=3 order=3 buy 100 ACME @10.01 leaves=100 open",
+  "trade cl=1 order=1 sell 40 ACME @10.00 leaves=0 cum=40 notional=400.00 filled 40@10.00 trade=1",
+  "trade cl=3 order=3 buy 100 ACME @10.01 leaves=60 cum=40 notional=400.00 partial 40@10.00 trade=1 aggressor",
+  "print ACME 40@10.00 buy trade=1",
+  "level ACME ask 10.00 0 0",
+  "canceled cl=2 order=2 sell 40 ACME @10.01 leaves=0 canceled",
+  "level ACME ask 10.01 0 0",
+  "canceled cl=3 order=3 buy 100 ACME @10.01 leaves=0 cum=40 notional=400.00 canceled",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=40 notional=400.00",
+]
+
+[[case]]
+name = "a fill-or-kill order that would meet its own account's order is cancelled without touching it"
+setup = [
+  "new 1 1 sell 30 ACME @10.00",
+  "new 2 2 sell 70 ACME @10.00",
+]
+when = ["new 1 3 buy 100 ACME @10.00 fok stp=decrement"]
+then = [
+  "accepted cl=3 order=3 buy 100 ACME @10.00 fok leaves=100 open",
+  "canceled cl=3 order=3 buy 100 ACME @10.00 fok leaves=0 canceled",
+]
