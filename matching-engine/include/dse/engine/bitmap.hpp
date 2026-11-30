@@ -21,8 +21,9 @@ struct ScanKernel {
   std::size_t (*last_nonzero)(const std::uint64_t* words, std::size_t begin, std::size_t end);
 };
 
-/// Every kernel this processor can run: `scalar` always, then `sse2` and
-/// `avx2` on x86-64 or `neon` on arm64. Tests and benchmarks run each of them.
+/// Every kernel this processor can run: `scalar` always, then `avx2` on an
+/// x86-64 processor that has it, or `neon` on arm64. Tests and benchmarks run
+/// each of them.
 [[nodiscard]] std::span<const ScanKernel> scan_kernels() noexcept;
 
 /// The fastest kernel this processor can run, chosen once at start.

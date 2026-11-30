@@ -19,8 +19,7 @@ TEST(ScanKernels, TheScalarKernelIsAlwaysThereAndTheWidestIsChosen) {
 #if defined(__aarch64__)
   EXPECT_EQ(scan_kernel().name, "neon");
 #elif defined(__x86_64__)
-  // Every x86-64 processor has SSE2.
-  EXPECT_NE(scan_kernel().name, "scalar");
+  EXPECT_TRUE(scan_kernel().name == "avx2" || kernels.size() == 1);
 #endif
 }
 

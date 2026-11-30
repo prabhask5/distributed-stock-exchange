@@ -4,7 +4,7 @@ Efficiency is the first tie-breaker after correctness. Everything below is measu
 
 ## Techniques expected
 
-- **Engine:** the ladder, bitmaps and pools of spec 04; SIMD bitmap scans (AVX2 and SSE2 on x86-64, NEON on arm64) chosen at run time with function multiversioning, so one image runs on any CPU of its architecture; hot fields packed into one cache line per order; branch layout from profiles; no virtual calls in the matching loop (the original's `virtual on_fill`/`on_trade` hooks become a static output sink).
+- **Engine:** the ladder, bitmaps and pools of spec 04; SIMD bitmap scans (AVX2 on x86-64, NEON on arm64, a scalar loop otherwise) chosen at run time, so one image runs on any CPU of its architecture; hot fields packed into one cache line per order; branch layout from profiles; no virtual calls in the matching loop (the original's `virtual on_fill`/`on_trade` hooks become a static output sink).
 - **Messaging:** fixed-size wire types; SPSC rings between threads; batching of DDS writes per input; writer-side content filters so gateways receive only their execution reports.
 - **Gateway:** glaze for JSON; market-data fan-out encodes an update once and sends the same bytes to every subscriber; conflation for slow clients; precompressed static files.
 - **Build:** `-O3`, LTO, profile-guided optimization from the benchmark workloads for release images, `-fno-plt`, frame pointers kept for profiling. Release images are built for `linux/amd64` and `linux/arm64`.
