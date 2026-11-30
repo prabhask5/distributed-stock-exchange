@@ -44,10 +44,12 @@ Specs: 04, 05 (order types, TIF, priority, cancel/replace, STP), 11 (engine rows
 - [x] Reference model matcher and the differential test; invariant checks in debug builds; minimized failing seeds kept as regressions — `Differential.EngineAndModelAgreeOnRandomStreams`, `Differential.SavedFailingStreamsAgreeNow`, `Differential.AnInputSurvivesBeingWrittenAndReadBack`; `Market::check_invariants`
 - [x] Sequencer, SPSC rings, idle strategies, timer inputs — `Sequencer.*`, `SpscRing.*`, `Idler.*`, `TimerQueue.*`
 - [x] Journal (segments, CRC, group commit, snapshots, recovery, torn-write handling) and byte-identical replay; kill -9 recovery loop — `JournalTest.*`, `Crc32c.*`, `Replay.*`, integration `JournalRecovery.AfterEveryKillTheJournalHoldsAllThatWasSaidToBeDurable`
-- [ ] Publisher with `market_seq`/`stream_seq` and retransmission ring
+- [x] Publisher with `market_seq`/`stream_seq` and retransmission ring — `Outbox.*`, `RingSink.*`, `Wire.*` (the conversions), integration `Publisher.*` (5 tests on real Fast DDS)
 - [x] Benchmarks and `budgets.toml` rows for the engine in process (latency per operation, throughput without a journal); no-allocation check — `dse-bench-engine`, `dse-bench-bitmap`, `scripts/bench.sh`, the `budgets` stage
 - [x] `budgets.toml` rows for throughput with the journal and for replay (with the journal) — `engine.journal.throughput`, `engine.replay`
-- [ ] Cleanup pass
+- [x] Cleanup pass — `static` stage; the engine's book, matching and publishing are gone from `reference/original/`
+
+The engine is a library after this milestone: books, rules, sequencer, journal, recovery and publisher, each tested. The process around them is the first box of M4, because an engine cannot start without the instruments it trades.
 
 ## M3 — Market structure
 Specs: 05 (trading day, auctions, bands, halts, market data), 04 (administrative commands)
@@ -62,6 +64,7 @@ Specs: 05 (trading day, auctions, bands, halts, market data), 04 (administrative
 Specs: 06, 03 (RPC)
 - [ ] SQLite store (WAL, writer thread, batching), migrations, seed loading from `deploy/seed/` (fictional instruments, checked by search)
 - [ ] Reference data publication, engine seeding, accounts, balances and positions from executions (idempotent), `rebuild`
+- [ ] The engine process around the M2 library: its threads (order listener, sequencer, one per market group, publisher), `DSE_ENGINE_THREADS`, `DSE_IDLE`, `DSE_CPU_AFFINITY`, `DSE_JOURNAL_SYNC`, `DSE_MAX_ORDERS`, `DSE_RETRANSMIT_WINDOW`, `DSE_SNAPSHOT_RECORDS`, recovery at start, snapshots, `EngineStatus`, health; the idle-CPU budget row
 - [ ] Credentials (argon2id), leases with kick, history, candles, order status, leaderboard
 - [ ] Embedded discovery server
 - [ ] Crash-loop durability test, migration tests, idempotency and lease property tests, candle exactness

@@ -39,6 +39,8 @@ The matching core is the library `dse_engine` (`matching-engine/include/dse/engi
 
 ## Outputs
 
+A market's thread puts its outputs on a ring to the publisher's thread and never drops one: when that ring is full it waits, and the wait reaches the gateways as `exchange busy` through the rings behind it. The publisher (`publisher.hpp`) numbers each output, keeps the recent ones for retransmission (`Outbox`, whose memory is asked for zeroed and touched only as it fills, so the window costs an idle engine nothing), converts it to its wire type and writes it, with objects it reuses: publishing allocates nothing. `wire.hpp` converts both ways; the engine's enumerations have the wire's values, which is asserted at compile time.
+
 The engine emits what an input causes in the order it happens, execution reports and market data interleaved; `market_seq` numbers them in that order:
 
 - A fill is three outputs: the resting order's report, the incoming order's report, the trade print. The execution price is the resting order's.

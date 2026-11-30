@@ -44,8 +44,9 @@ target_link_libraries(
   PUBLIC dse_dds
   PRIVATE dse_warnings)
 
-add_executable(dse_integration integration/dds_test.cpp integration/process.cpp
-                               integration/service_test.cpp recovery/journal_kill_test.cpp)
+add_executable(
+  dse_integration integration/dds_test.cpp integration/process.cpp integration/publisher_test.cpp
+                  integration/service_test.cpp recovery/journal_kill_test.cpp)
 
 # What the recovery test kills: a process that journals as fast as it can.
 add_executable(dse-journal-writer probe/journal_writer.cpp)
@@ -58,7 +59,7 @@ target_compile_definitions(
           DSE_FIX_GATEWAY_BINARY="$<TARGET_FILE:dse-fix-gateway>"
           DSE_JOURNAL_WRITER_BINARY="$<TARGET_FILE:dse-journal-writer>")
 target_include_directories(dse_integration PRIVATE integration)
-target_link_libraries(dse_integration PRIVATE dse_common dse_engine dse_test_dds dse_warnings
+target_link_libraries(dse_integration PRIVATE dse_common dse_engine_io dse_test_dds dse_warnings
                                               GTest::gmock GTest::gtest_main)
 add_dependencies(dse_integration dse-matching-engine dse-data-service dse-fix-gateway
                  dse-journal-writer)
@@ -100,6 +101,7 @@ add_executable(
   engine/sequencer_test.cpp
   unit/engine/bitmap_test.cpp
   unit/engine/book_test.cpp
+  unit/engine/outbox_test.cpp
   unit/engine/plumbing_test.cpp)
 target_compile_definitions(dse_engine_tests PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 if(DSE_SANITIZER)
@@ -107,8 +109,8 @@ if(DSE_SANITIZER)
   target_compile_definitions(dse_engine_tests PRIVATE DSE_SANITIZED)
 endif()
 target_link_libraries(
-  dse_engine_tests PRIVATE dse_test_engine dse_warnings tomlplusplus::tomlplusplus GTest::gmock
-                           GTest::gtest_main)
+  dse_engine_tests PRIVATE dse_test_engine dse_engine_io dse_warnings tomlplusplus::tomlplusplus
+                           GTest::gmock GTest::gtest_main)
 gtest_discover_tests(
   dse_engine_tests
   PROPERTIES LABELS unit
