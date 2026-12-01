@@ -72,4 +72,4 @@ Vulnerabilities: see [SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE) © 2024–2026 Prabhas Kurapati
+[MIT](LICENSE) © 2024–2026 Claude Code
