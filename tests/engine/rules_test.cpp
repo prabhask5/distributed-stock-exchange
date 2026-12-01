@@ -116,6 +116,7 @@ TEST_P(Rules, EngineAndModelDoWhatTheTableSays) {
   std::vector<std::string> from_model;
   const auto collect = [&](const std::string& line, bool checked) {
     ASSERT_TRUE(pair.engine.check_invariants()) << "after: " << line;
+    ASSERT_TRUE(pair.view_is_the_book()) << "the market data up to: " << line;
     if (checked) {
       std::ranges::move(Pair::lines(pair.recorder.outputs), std::back_inserter(from_engine));
       std::ranges::move(Pair::lines(pair.model.outputs()), std::back_inserter(from_model));

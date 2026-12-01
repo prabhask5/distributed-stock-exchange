@@ -276,7 +276,8 @@ class Stream {
 constexpr std::uint32_t kGtcDays = 3;
 
 bool same(const Pair& pair) {
-  return pair.recorder.outputs == pair.model.outputs() && pair.engine.check_invariants();
+  return pair.recorder.outputs == pair.model.outputs() && pair.engine.check_invariants() &&
+         pair.view_is_the_book();
 }
 
 /// Whether engine and model disagree on `inputs`, each given at its time with
@@ -361,6 +362,9 @@ std::string describe(const std::vector<Input>& inputs) {
   if (!pair.engine.check_invariants()) {
     text += "the engine's invariants do not hold\n";
   }
+  if (!pair.view_is_the_book()) {
+    text += "the market data applied so far does not give the engine's books\n";
+  }
   return text;
 }
 
@@ -443,7 +447,8 @@ TEST(Differential, EngineAndModelAgreeOnRandomStreams) {
         agreed = pair.recorder.outputs == pair.model.outputs();
       }
       // The invariants cost a walk of every level: always at a difference, otherwise now and then.
-      if (!agreed || (i % 97 == 0 && !pair.engine.check_invariants())) {
+      if (!agreed ||
+          (i % 97 == 0 && !(pair.engine.check_invariants() && pair.view_is_the_book()))) {
         const std::vector<Input> smallest = minimize(inputs);
         save(smallest, seed);
         FAIL() << "seed " << seed << " differs at input " << i << "; the shortest stream that "
@@ -453,6 +458,7 @@ TEST(Differential, EngineAndModelAgreeOnRandomStreams) {
       count();
     }
     ASSERT_TRUE(pair.engine.check_invariants()) << "seed " << seed;
+    ASSERT_TRUE(pair.view_is_the_book()) << "seed " << seed;
   }
   // A stream in which nothing happens would agree too.
   EXPECT_GT(trades, streams * length / 20);

@@ -15,6 +15,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 - The engine's journal: every input is stamped, written with a checksum and made durable in a group commit before it is matched; snapshots; recovery that replays to the identical state and cuts off a batch torn by a crash.
 - The trading day in the matching core: closed, pre-open, continuous trading and closing call on a compressed or a real (US Eastern) schedule, opening and closing crosses with indicative prices, at-the-open and at-the-close orders, and the expiry of day, good-till-date and good-till-cancel orders.
 - Price bands in the matching core (Limit Up–Limit Down for one venue): a reference price that follows the trades, bands by price and tier that are wider at the start and end of continuous trading, re-pricing of limits beyond a band, market-order sweeps that stop at it, limit state, pauses that reopen with a cross, and the operator's commands (halt and resume a symbol or the market, a symbol's band percentage, cancel an account's orders, end the trading day).
+- Book snapshots: the engine's publisher follows each book as its market data describes it and publishes every symbol's book, statistics, phase and halt once in every snapshot interval, and at once for a consumer whose missed updates are no longer kept.
 - The engine's publisher: every output numbered per market and per stream, written to DDS, and kept so that a consumer that missed a range gets it again.
 
 ### Changed

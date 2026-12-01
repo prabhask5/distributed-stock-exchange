@@ -57,15 +57,15 @@ Specs: 05 (trading day, auctions, bands, halts, market data), 04 (administrative
 - [x] Opening and closing crosses with all tie-breaks; indicative messages; at-the-open/at-the-close TIFs; Day/GTC/GTD expiry — `tests/engine/rules/trading-day.toml` (18 cases); `Differential.EngineAndModelAgreeOnRandomStreams` across the phases
 - [x] The reopening cross (with the pauses below) — `tests/engine/rules/bands.toml`: "after fifteen session-seconds of limit state the symbol pauses for five session-minutes and reopens with a cross", "an administrative halt stops matching until an operator resumes the symbol, which reopens with a cross"
 - [x] Price bands (reference price, tiers, doubling), re-pricing, market-order collars, limit state, pauses, administrative halts and the other operator commands — `Bands.*`, `SessionTime.*`; `tests/engine/rules/bands.toml` (23 cases); `Differential.EngineAndModelAgreeOnRandomStreams` (operator commands in the streams); `Replay.AMarketSavedDuringAPauseAndAHaltReopensExactlyAsTheOneThatSavedIt`; `Wire.AnOperatorsCommandBecomesAnAdminInput`
-- [ ] Statistics and full market data stream; book snapshots
-- [ ] Rules test table complete for spec 05; model matcher extended to all phases
-- [ ] Cleanup pass
+- [x] Statistics and full market data stream; book snapshots — `View.*`, `SnapshotChunks.*`; `Publisher.EverySymbolsBookIsPublishedOnceInEveryIntervalOneSymbolAfterTheOther`, `Publisher.ASnapshotAndTheUpdatesAfterItAreTheBookOfAConsumerThatSawEveryUpdate`, `Publisher.MarketDataThatIsNoLongerKeptIsAnsweredWithEveryBookAtOnce`, `Publisher.ADeepBookGoesOutInChunksOfOneSnapshot`; the rule and differential tests check after every input that the market data applied so far is the engine's book (`Pair::view_is_the_book`)
+- [x] Rules test table complete for spec 05; model matcher extended to all phases — `Spec05/Rules.EngineAndModelDoWhatTheTableSays` (95 cases in seven tables); `Differential.EngineAndModelAgreeOnRandomStreams`
+- [x] Cleanup pass — the `TODO(M3)` markers are gone with what they waited for (operator commands, the statistics' bands); what is left of the engine in `reference/original/` is its process and its DDS listeners, for M4; `scripts/check-hygiene.sh` green
 
 ## M4 — Data service
 Specs: 06, 03 (RPC)
 - [ ] SQLite store (WAL, writer thread, batching), migrations, seed loading from `deploy/seed/` (fictional instruments, checked by search)
 - [ ] Reference data publication, engine seeding, accounts, balances and positions from executions (idempotent), `rebuild`
-- [ ] The engine process around the M2 library: its threads (order listener, sequencer, one per market group, publisher), `DSE_ENGINE_THREADS`, `DSE_IDLE`, `DSE_CPU_AFFINITY`, `DSE_JOURNAL_SYNC`, `DSE_MAX_ORDERS`, `DSE_RETRANSMIT_WINDOW`, `DSE_SNAPSHOT_RECORDS`, recovery at start, snapshots, `EngineStatus`, health; the idle-CPU budget row
+- [ ] The engine process around the M2 library: its threads (order listener, sequencer, one per market group, publisher), `DSE_ENGINE_THREADS`, `DSE_IDLE`, `DSE_CPU_AFFINITY`, `DSE_JOURNAL_SYNC`, `DSE_MAX_ORDERS`, `DSE_RETRANSMIT_WINDOW`, `DSE_SNAPSHOT_RECORDS`, `DSE_SNAPSHOT_INTERVAL` (the publisher's view seeded from each market, and `Publisher::snapshots` called with the clock), the order listener following each gateway's `gateway_seq` (a request seen before is dropped, a gap counted and passed over: spec 03), recovery at start, snapshots, `EngineStatus`, health; the idle-CPU budget row
 - [ ] Credentials (argon2id), leases with kick, history, candles, order status, leaderboard
 - [ ] Embedded discovery server
 - [ ] Crash-loop durability test, migration tests, idempotency and lease property tests, candle exactness
@@ -73,7 +73,7 @@ Specs: 06, 03 (RPC)
 
 ## M5 — FIX gateway and the exchange end to end
 Specs: 07, 02 (topology, recovery), 13 (FIX limits)
-- [ ] Internal session API; risk (reservations, limits), leases, rate limits, cancel on disconnect
+- [ ] Internal session API; risk (reservations, limits), leases, rate limits, cancel on disconnect; a request that gets no execution report is answered to its client (spec 03, the orders stream)
 - [ ] QuickFIX acceptor with dynamic sessions, credential logon, every supported message, optional built-in TLS
 - [ ] Market-data book cache with gap recovery; fan-out with conflation
 - [ ] FIX conformance suites (Python and QuickFIX/J), FIX fuzzing
@@ -133,7 +133,6 @@ Specs: 11, 13, 03 (zero-copy decision)
 - [ ] Chaos scenarios on the Swarm test stack: kill each component during trading, restart in random orders; no acknowledged order or fill lost
 - [ ] Security review against spec 13; port scan test
 - [ ] Cleanup pass
-- [ ] `OrderStream.ACancelNeverOvertakesItsOrder` failed once in a local run of the whole unit stage (the engine's reader was handed request 820 of a gateway after its request 824) and passed the next 35 times, alone, eight at once, and in five more runs of the stage. The test now says what failed first, before RapidCheck's shrinking; find the cause when it shows again, or show that it cannot happen
 
 ## M12 — Release
 Specs: 16

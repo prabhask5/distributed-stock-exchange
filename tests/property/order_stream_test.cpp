@@ -11,11 +11,18 @@
 
 #include "dds_loopback.hpp"
 #include "dse/dds/participant.hpp"
+#include "dse/dds/sequence.hpp"
 
 // Spec 03: a cancel published right after its order is never processed before
 // it. Every request of a gateway to a market is one stream on one topic, and
-// the reader must see each stream complete and in the order it was written,
+// the engine must see each stream complete and in the order it was written,
 // whatever the network loses and however the gateways' streams interleave.
+//
+// The engine follows each stream by its `gateway_seq` (`SequenceTracker`) and
+// drops a request it has already seen: Fast DDS hands a reader samples a
+// second time when it lost their writer and found it again before they were
+// acknowledged (spec 03). This test takes the stream the same way. What it
+// must never see is a request ahead of one that has not arrived.
 
 namespace dse::dds {
 namespace {
@@ -53,8 +60,9 @@ struct Exchange {
   /// Each gateway's stream so far: its next `gateway_seq` and the orders it has sent.
   std::array<std::uint64_t, kGateways> sent{};
   std::array<std::vector<std::uint64_t>, kGateways> orders;
-  /// What the engine has seen of each stream.
-  std::array<std::uint64_t, kGateways> received{};
+  /// What the engine has seen of each stream, and how many requests came a second time.
+  std::array<SequenceTracker, kGateways> streams;
+  std::uint64_t repeated = 0;
   std::array<std::set<std::uint64_t>, kGateways> known_orders;
   /// What went wrong first. The streams go on from one run of the property
   /// to the next, so once one has failed the smaller runs tried after it
@@ -65,7 +73,7 @@ struct Exchange {
     if (first_failure.empty()) {
       first_failure =
           std::format("{} (gateways have sent {} and {}, the engine has seen {} and {})", what,
-                      sent[0], sent[1], received[0], received[1]);
+                      sent[0], sent[1], streams[0].next() - 1, streams[1].next() - 1);
     }
   }
 
@@ -137,15 +145,20 @@ struct Exchange {
     return made;
   }
 
-  /// Checks one request the engine took against what it has seen of the stream.
-  void arrive(const wire::OrderRequest& request) {
+  /// Checks one request the engine took against what it has seen of the
+  /// stream. False for a request it had seen before, which it drops.
+  bool arrive(const wire::OrderRequest& request) {
     const auto gateway = static_cast<std::size_t>(request.gateway_id());
-    if (request.gateway_seq() != received.at(gateway) + 1) {
-      note(std::format("request {} of gateway {} arrived after its request {}",
-                       request.gateway_seq(), gateway, received.at(gateway)));
+    const SequenceTracker::Observation seen = streams.at(gateway).observe(request.gateway_seq());
+    if (seen.kind == SequenceTracker::Kind::duplicate) {
+      ++repeated;
+      return false;
     }
-    RC_ASSERT(request.gateway_seq() == received.at(gateway) + 1);
-    received.at(gateway) = request.gateway_seq();
+    if (seen.kind == SequenceTracker::Kind::gap) {
+      note(std::format("request {} of gateway {} arrived before its requests {} to {}",
+                       request.gateway_seq(), gateway, seen.first_missing, seen.last_missing));
+    }
+    RC_ASSERT(seen.kind == SequenceTracker::Kind::in_order);
     auto& known = known_orders.at(gateway);
     switch (request.body()._d()) {
       case wire::OrderRequestKind::NEW_ORDER:
@@ -162,6 +175,7 @@ struct Exchange {
       case wire::OrderRequestKind::ADMIN:
         break;
     }
+    return true;
   }
 };
 
@@ -202,7 +216,8 @@ TEST(OrderStream, ACancelNeverOvertakesItsOrder) {
         const auto steps = *rc::gen::container<std::vector<Step>>(step());
         std::size_t arrived = 0;
         const auto take = [&] {
-          arrived += exchange.reader.take([&](const wire::OrderRequest& r) { exchange.arrive(r); });
+          exchange.reader.take(
+              [&](const wire::OrderRequest& r) { arrived += exchange.arrive(r) ? 1 : 0; });
         };
         for (const Step& step : steps) {
           const bool written = exchange.writers.at(step.gateway).write(exchange.request(step));
@@ -231,6 +246,7 @@ TEST(OrderStream, ACancelNeverOvertakesItsOrder) {
   EXPECT_TRUE(held) << "what failed first: " << exchange.first_failure;
   // The property is empty if nothing was ever lost and repaired on the way.
   EXPECT_GT(exchange.sent[0] + exchange.sent[1], 500U);
+  RecordProperty("requests_delivered_twice", std::to_string(exchange.repeated));
 }
 
 }  // namespace

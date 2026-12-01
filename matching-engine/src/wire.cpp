@@ -1,5 +1,7 @@
 #include "dse/engine/wire.hpp"
 
+#include <algorithm>
+
 #include <string_view>
 
 namespace dse::engine {
@@ -84,6 +86,20 @@ To as(From value) noexcept {
 template <class Text>
 Symbol symbol_of(const Text& text) noexcept {
   return Symbol(std::string_view(text.c_str(), text.size()));
+}
+
+void fill(const Statistics& statistics, wire::Statistics& made) {
+  made.previous_close(statistics.previous_close);
+  made.open(statistics.open);
+  made.high(statistics.high);
+  made.low(statistics.low);
+  made.last(statistics.last);
+  made.volume(statistics.volume);
+  made.notional(statistics.notional);
+  made.reference_price(statistics.reference_price);
+  made.lower_band(statistics.lower_band);
+  made.upper_band(statistics.upper_band);
+  made.limit_state(statistics.limit_state != 0);
 }
 
 }  // namespace
@@ -224,17 +240,7 @@ void to_wire(const Numbered& numbered, wire::MarketDataUpdate& update) {
     void operator()(const Statistics& statistics) const {
       update->symbol(statistics.symbol.text().data());
       wire::Statistics made;
-      made.previous_close(statistics.previous_close);
-      made.open(statistics.open);
-      made.high(statistics.high);
-      made.low(statistics.low);
-      made.last(statistics.last);
-      made.volume(statistics.volume);
-      made.notional(statistics.notional);
-      made.reference_price(statistics.reference_price);
-      made.lower_band(statistics.lower_band);
-      made.upper_band(statistics.upper_band);
-      made.limit_state(statistics.limit_state != 0);
+      fill(statistics, made);
       update->body().statistics(made);
     }
     void operator()(const HaltUpdate& halt) const {
@@ -264,6 +270,43 @@ void to_wire(const Numbered& numbered, wire::MarketDataUpdate& update) {
     }
   };
   std::visit(Visitor{&update}, numbered.output.body);
+}
+
+std::uint32_t snapshot_chunks(const BookView& book) noexcept {
+  const std::size_t levels = book.bids.size() + book.asks.size();
+  const std::size_t chunks =
+      (levels + wire::SNAPSHOT_LEVELS_PER_CHUNK - 1) / wire::SNAPSHOT_LEVELS_PER_CHUNK;
+  return static_cast<std::uint32_t>(std::max<std::size_t>(chunks, 1));
+}
+
+void to_wire(const MarketView& view, const BookView& book, const SnapshotStamp& stamp,
+             std::uint32_t chunk, wire::BookSnapshot& snapshot) {
+  snapshot.market_id(view.market_id());
+  snapshot.symbol(book.symbol.text().data());
+  snapshot.market_seq(stamp.market_seq);
+  snapshot.md_stream_seq(stamp.md_stream_seq);
+  snapshot.timestamp(view.timestamp());
+  snapshot.snapshot_id(stamp.snapshot_id);
+  snapshot.chunk(chunk);
+  snapshot.chunk_count(snapshot_chunks(book));
+  snapshot.request_id(stamp.request_id);
+  snapshot.phase(as<wire::Phase>(view.phase()));
+  snapshot.halt_reason(as<wire::HaltReason>(book.halt));
+  fill(book.statistics, snapshot.statistics());
+  auto& levels = snapshot.levels();
+  levels.clear();
+  const std::size_t first = std::size_t{chunk} * wire::SNAPSHOT_LEVELS_PER_CHUNK;
+  const std::size_t all = book.bids.size() + book.asks.size();
+  for (std::size_t i = first; i < all && i < first + wire::SNAPSHOT_LEVELS_PER_CHUNK; ++i) {
+    const bool bid = i < book.bids.size();
+    const ViewLevel& level = bid ? book.bids[i] : book.asks[i - book.bids.size()];
+    wire::LevelChange change;
+    change.side(bid ? wire::Side::BUY : wire::Side::SELL);
+    change.price(level.price);
+    change.quantity(level.quantity);
+    change.order_count(level.order_count);
+    levels.push_back(change);
+  }
 }
 
 }  // namespace dse::engine

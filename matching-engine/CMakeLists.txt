@@ -8,7 +8,8 @@ add_library(
   src/journal.cpp
   src/outputs.cpp
   src/schedule.cpp
-  src/snapshot.cpp)
+  src/snapshot.cpp
+  src/view.cpp)
 target_include_directories(dse_engine PUBLIC include)
 target_link_libraries(dse_engine PRIVATE dse_warnings)
 # The engine's ends on DDS: its inputs from the wire types, its outputs to them and out.

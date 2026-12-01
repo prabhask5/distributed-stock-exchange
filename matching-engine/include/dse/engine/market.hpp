@@ -122,6 +122,49 @@ class Market {
   [[nodiscard]] std::uint16_t market_id() const noexcept { return market_id_; }
   /// The phase the market is in; `closed` before its first input.
   [[nodiscard]] Phase phase() const noexcept { return phase_; }
+  /// When the phase is scheduled to end.
+  [[nodiscard]] std::int64_t phase_end() const noexcept { return window_.end; }
+  [[nodiscard]] std::size_t symbols() const noexcept { return books_.size(); }
+
+  /// What market data says of one symbol besides its levels.
+  struct Image {
+    Statistics statistics;
+    HaltReason halt = HaltReason::not_halted;
+    /// When a pause is due to end; 0 when nothing says.
+    std::int64_t reopen = 0;
+  };
+
+  /// One symbol's book as its market data describes it: `begin(symbol)`,
+  /// then `level(side, price, quantity, order_count)` for each price level,
+  /// bids from the highest and then offers from the lowest. Only between inputs.
+  template <class Begin, class Level>
+  [[nodiscard]] Image image(std::size_t index, Begin begin, Level level) const {
+    const Book& book = books_[index];
+    begin(book.symbol);
+    for (const Side side : {Side::buy, Side::sell}) {
+      const Ladder& ladder = side == Side::buy ? book.bids : book.asks;
+      Price price = 0;
+      Quantity quantity = 0;
+      std::uint32_t count = 0;
+      for (Handle handle = ladder.best(pool_); handle != kNone;
+           handle = ladder.after(pool_, handle)) {
+        const Order& order = pool_[handle];
+        if (count != 0 && order.price != price) {
+          level(side, price, quantity, count);
+          quantity = 0;
+          count = 0;
+        }
+        price = order.price;
+        quantity += order.leaves;
+        ++count;
+      }
+      if (count != 0) {
+        level(side, price, quantity, count);
+      }
+    }
+    return {.statistics = book.statistics, .halt = book.halt, .reopen = book.halt_due};
+  }
+
   /// The position on the symbol's tick grid at which the window of its ladders starts; -1 for a
   /// symbol the market does not have.
   [[nodiscard]] std::int64_t window_base(Symbol symbol) const noexcept {
