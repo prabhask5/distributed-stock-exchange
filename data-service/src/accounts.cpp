@@ -366,28 +366,53 @@ std::string guest_name(std::uint64_t from) {
                      kAnimals.at((from >> 8U) % kAnimals.size()), (from >> 16U) % 10'000);
 }
 
+std::expected<std::optional<KeyOutcome>, std::string> key_outcome(Database& database,
+                                                                  std::uint64_t key) {
+  auto row = database.prepare(
+      "SELECT action, account_id, existed, status FROM account_requests WHERE request_key = ?");
+  if (!row) {
+    return Error(std::move(row.error()));
+  }
+  const auto seen = row->bind(1, static_cast<std::int64_t>(key)).step();
+  if (!seen) {
+    return Error(seen.error());
+  }
+  if (!*seen) {
+    return std::nullopt;
+  }
+  return KeyOutcome{.action = row->integer(0),
+                    .account_id = row->integer(1),
+                    .existed = row->integer(2) != 0,
+                    .status = static_cast<ChangeStatus>(row->integer(3))};
+}
+
+std::expected<void, std::string> remember_key(Database& database, std::uint64_t key,
+                                              const KeyOutcome& outcome, std::int64_t now) {
+  return run(database,
+             "INSERT INTO account_requests (request_key, action, account_id, existed, time,"
+             " status) VALUES (?, ?, ?, ?, ?, ?)",
+             {static_cast<std::int64_t>(key), outcome.action, outcome.account_id,
+              std::int64_t{outcome.existed ? 1 : 0}, now,
+              std::int64_t{std::to_underlying(outcome.status)}});
+}
+
 std::expected<AccountChanged, std::string> change_account(Database& database,
                                                           const AccountChange& change,
                                                           std::int64_t now) {
   if (change.request_key == 0) {
     return AccountChanged{.status = ChangeStatus::invalid};
   }
-  const auto key = static_cast<std::int64_t>(change.request_key);
-  auto before = database.prepare(
-      "SELECT action, account_id, existed FROM account_requests WHERE request_key = ?");
-  if (!before) {
-    return Error(std::move(before.error()));
-  }
-  before->bind(1, key);
-  const auto seen = before->step();
+  const auto seen = key_outcome(database, change.request_key);
   if (!seen) {
     return Error(seen.error());
   }
-  if (*seen) {
-    if (before->integer(0) != std::to_underlying(change.action)) {
+  const auto action = std::int64_t{std::to_underlying(change.action)};
+  if (const std::optional<KeyOutcome>& before = *seen; before.has_value()) {
+    if (before->action != action) {
       return AccountChanged{.status = ChangeStatus::invalid};
     }
-    return AccountChanged{.account_id = before->integer(1), .existed = before->integer(2) != 0};
+    return AccountChanged{
+        .status = before->status, .account_id = before->account_id, .existed = before->existed};
   }
 
   std::expected<AccountChanged, std::string> changed = AccountChanged{};
@@ -408,21 +433,17 @@ std::expected<AccountChanged, std::string> change_account(Database& database,
       changed = merge(database, change, now);
       break;
   }
-  if (!changed || changed->status != ChangeStatus::done) {
+  if (!changed) {
     return changed;
   }
-  auto remember = database.prepare(
-      "INSERT INTO account_requests (request_key, action, account_id, existed, time)"
-      " VALUES (?, ?, ?, ?, ?)");
-  if (!remember) {
-    return Error(std::move(remember.error()));
-  }
-  remember->bind(1, key)
-      .bind(2, std::int64_t{std::to_underlying(change.action)})
-      .bind(3, changed->account_id)
-      .bind(4, std::int64_t{changed->existed ? 1 : 0})
-      .bind(5, now);
-  if (auto remembered = remember->run(); !remembered) {
+  // Refused or made, it is this key's outcome from now on.
+  if (auto remembered = remember_key(database, change.request_key,
+                                     {.action = action,
+                                      .account_id = changed->account_id,
+                                      .existed = changed->existed,
+                                      .status = changed->status},
+                                     now);
+      !remembered) {
     return Error(std::move(remembered.error()));
   }
   return changed;

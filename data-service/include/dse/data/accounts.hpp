@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -49,9 +50,28 @@ struct AccountChanged {
   friend bool operator==(const AccountChanged&, const AccountChanged&) = default;
 };
 
+/// What a key was used for and how that ended.
+struct KeyOutcome {
+  /// The action's number; a credential change's is from `kCredentialActions`.
+  std::int64_t action = 0;
+  std::int64_t account_id = 0;
+  bool existed = false;
+  ChangeStatus status = ChangeStatus::done;
+};
+inline constexpr std::int64_t kCredentialActions = 100;
+
+/// The outcome remembered for `key`, if it has been used.
+[[nodiscard]] std::expected<std::optional<KeyOutcome>, std::string> key_outcome(Database& database,
+                                                                                std::uint64_t key);
+/// Remembers how the change made with `key` ended, inside the change's transaction.
+[[nodiscard]] std::expected<void, std::string> remember_key(Database& database, std::uint64_t key,
+                                                            const KeyOutcome& outcome,
+                                                            std::int64_t now);
+
 /// Makes one change, inside a transaction of the caller's. A change whose
 /// key has been seen is answered as it was the first time and changes
-/// nothing. `now` is Unix nanoseconds. An error is the database's.
+/// nothing, also when it was refused the first time and could be made now. `now` is Unix
+/// nanoseconds. An error is the database's.
 [[nodiscard]] std::expected<AccountChanged, std::string> change_account(Database& database,
                                                                         const AccountChange& change,
                                                                         std::int64_t now);

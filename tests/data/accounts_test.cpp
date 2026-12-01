@@ -169,6 +169,37 @@ TEST(Accounts, TheSameKeyAgainIsTheSameChangeAndIsNotMadeTwice) {
   EXPECT_EQ(no_key->status, ChangeStatus::invalid);
 }
 
+// A request that arrives a second time long after the first (spec 03) must
+// not do then what it could not do before.
+TEST(Accounts, AChangeThatWasRefusedIsRefusedAgainThoughItCouldBeMadeNow) {
+  Books books;
+  const std::int64_t guest = books.guest();
+  const std::int64_t other = books.guest();
+  // A merge into an account that is still a guest: refused.
+  const AccountChange merge{.action = AccountAction::merge,
+                            .request_key = 700,
+                            .account_id = guest,
+                            .other_account_id = other,
+                            .keep = MergeKeep::both};
+  ASSERT_EQ(books.change(merge).status, ChangeStatus::invalid);
+  // The other signs in with GitHub: the same merge asked anew would now be made.
+  ASSERT_EQ(books.sign_in(583231, "octocat", other).account_id, other);
+  EXPECT_EQ(books.change(merge).status, ChangeStatus::invalid) << "the old request, again";
+  EXPECT_EQ(books.account(guest).kind, "guest");
+  EXPECT_EQ(books.cash(guest), 100'000 * kDollar);
+  AccountChange anew = merge;
+  anew.request_key = 701;
+  EXPECT_EQ(books.change(anew).status, ChangeStatus::done);
+
+  // The same for an account that was not there when it was asked for.
+  const AccountChange reset{
+      .action = AccountAction::reset, .request_key = 702, .account_id = kFirstAccountId + 2};
+  ASSERT_EQ(books.change(reset).status, ChangeStatus::not_found);
+  ASSERT_EQ(books.guest(), kFirstAccountId + 2);
+  EXPECT_EQ(books.change(reset).status, ChangeStatus::not_found);
+  EXPECT_EQ(books.number("SELECT COUNT(*) FROM account_events WHERE kind = 0"), 0);
+}
+
 TEST(Accounts, ResetTakesTheAccountBackToItsStartingBalanceWithNoPositions) {
   Books books;
   const std::int64_t account = books.guest();

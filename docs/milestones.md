@@ -73,7 +73,7 @@ Specs: 06, 03 (RPC)
 - [x] Leaderboard — `Leaderboard.*` (6), `Rpc.TheLeaderboardIsTheBoardAsLastWorkedOutWithTheAskersOwnPlace`, `DataServiceProcess.MakesAccountsTellsOfTheirChangesAndKeepsThem` (the service works it out by itself), `WireRpcRequest.Leaderboard`, `WireRpcReply.Leaderboard`
 - [x] Embedded discovery server — started by the data service unless `DSE_DISCOVERY_SERVER` is `off`; `DataServiceProcess.SeedsAnEmptyDatabasePublishesItAndAnswersAnEngine` reaches the service through it (the server itself: `Dds.*`, M1)
 - [ ] The data service keeps up with the engine's output rate without growing its input queue (spec 06's last criterion; measured at a few thousand reports a second against the tens of thousands a market can put out: the feed of `dse-exec-feeder` at 20,000 trades a second stalls on retransmissions)
-- [ ] Idempotency and lease property tests, candle exactness (the crash-loop durability test and the migration tests are with their boxes above)
+- [x] Idempotency and lease property tests, candle exactness (the crash-loop durability test and the migration tests are with their boxes above) — `RpcProperty.ARequestDeliveredAgainChangesNothingAndAChangeIsAnsweredAsBefore`, `Lease.HoweverTheMessagesAreDelayedOnlyOneGatewayAcceptsOrders`, `Candles.RandomTradeStreamsGiveExactlyTheCandlesOfTheTradeList`; `Accounts.AChangeThatWasRefusedIsRefusedAgainThoughItCouldBeMadeNow`, `Credentials.ACredentialThatWasRefusedIsRefusedAgainThoughItCouldBeMadeNow`
 - [ ] Cleanup pass
 
 ## M5 — FIX gateway and the exchange end to end
