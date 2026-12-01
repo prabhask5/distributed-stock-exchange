@@ -66,7 +66,7 @@ Seed many_instruments(int count) {
 
 TEST(ReferenceData, ARecordCarriesEveryFieldOfItsMarketOrInstrument) {
   const Seed seed = many_instruments(1);
-  const wire::ReferenceRecord market = to_wire(seed.markets[1]);
+  const wire::ReferenceRecord market = to_wire(seed.markets[1], 1);
   EXPECT_EQ(market.kind(), wire::ReferenceKind::MARKET_RECORD);
   EXPECT_STREQ(market.id().c_str(), "2");
   EXPECT_EQ(market.revision(), 1U);
@@ -74,6 +74,7 @@ TEST(ReferenceData, ARecordCarriesEveryFieldOfItsMarketOrInstrument) {
   EXPECT_EQ(night.market_id(), 2);
   EXPECT_STREQ(night.name().c_str(), "night");
   EXPECT_EQ(night.max_gtc_days(), 5U);
+  EXPECT_EQ(night.instruments(), 1U);
   EXPECT_EQ(night.schedule().kind(), wire::ScheduleKind::REAL);
   EXPECT_EQ(night.schedule().closed_seconds(), 100U);
   EXPECT_EQ(night.schedule().pre_open_seconds(), 20U);
@@ -82,7 +83,7 @@ TEST(ReferenceData, ARecordCarriesEveryFieldOfItsMarketOrInstrument) {
   EXPECT_EQ(night.schedule().closing_cutoff_seconds(), 10U);
   ASSERT_EQ(night.schedule().holidays().size(), 2U);
   EXPECT_EQ(night.schedule().holidays()[0], 2026'12'25U);
-  const wire::ReferenceRecord main_record = to_wire(seed.markets[0]);
+  const wire::ReferenceRecord main_record = to_wire(seed.markets[0], 40);
   EXPECT_EQ(main_record.body().market().schedule().kind(), wire::ScheduleKind::COMPRESSED);
 
   SeedInstrument changed = seed.instruments[1];

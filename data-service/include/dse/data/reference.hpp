@@ -12,8 +12,9 @@
 /// market and per instrument, kept for late joiners.
 namespace dse::data {
 
-/// A market as the wire carries it, schedule and holidays included.
-[[nodiscard]] wire::ReferenceRecord to_wire(const SeedMarket& market);
+/// A market as the wire carries it, schedule and holidays included, with how
+/// many instruments it has.
+[[nodiscard]] wire::ReferenceRecord to_wire(const SeedMarket& market, std::uint32_t instruments);
 
 /// An instrument as the wire carries it. One without a tick table of its own
 /// is published with the exchange's, so that no consumer has to know it.

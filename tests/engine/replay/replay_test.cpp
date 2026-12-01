@@ -140,7 +140,7 @@ FirstRun first_run(const JournalConfig& journal_config, const std::filesystem::p
   Sequencer sequencer(
       *journal,
       {{.market_id = 1, .to_engine = &to_engine}, {.market_id = 2, .to_engine = &to_engine}},
-      {&from_gateway}, &timer_requests, timers,
+      {&from_gateway}, {&timer_requests}, timers,
       [&now] { return now += 2 * kNanosecondsPerSecond; });
   const auto turn = [&] {
     sequencer.poll();

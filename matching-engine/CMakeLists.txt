@@ -22,5 +22,12 @@ target_link_libraries(
 # Spec 04: in a debug build a market checks its invariants after every input.
 target_compile_definitions(dse_engine PUBLIC $<$<CONFIG:Debug>:DSE_CHECK_INVARIANTS>)
 
+# The engine as a process: the parts on their threads, between DDS at both ends.
+add_library(dse_engine_process STATIC src/process.cpp)
+target_link_libraries(
+  dse_engine_process
+  PUBLIC dse_engine_io dse_common
+  PRIVATE dse_warnings)
+
 add_executable(dse-matching-engine src/main.cpp)
-target_link_libraries(dse-matching-engine PRIVATE dse_common dse_engine dse_warnings)
+target_link_libraries(dse-matching-engine PRIVATE dse_engine_process dse_warnings)

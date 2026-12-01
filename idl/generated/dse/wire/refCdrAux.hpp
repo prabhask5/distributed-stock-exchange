@@ -24,7 +24,7 @@
 
 #include "ref.hpp"
 
-constexpr uint32_t dse_wire_Market_max_cdr_typesize {340UL};
+constexpr uint32_t dse_wire_Market_max_cdr_typesize {344UL};
 constexpr uint32_t dse_wire_Market_max_key_cdr_typesize {0UL};
 
 

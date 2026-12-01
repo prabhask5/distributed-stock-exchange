@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <expected>
+#include <limits>
 #include <span>
 #include <string>
 #include <utility>
@@ -43,6 +44,11 @@ class TimerQueue {
     heap_.push_back({request, ++asked_});
     std::ranges::push_heap(heap_, later);
     return true;
+  }
+
+  /// When the soonest timer is due; the end of time when none waits.
+  [[nodiscard]] std::int64_t next_due() const noexcept {
+    return heap_.empty() ? std::numeric_limits<std::int64_t>::max() : heap_.front().request.due;
   }
 
   /// The soonest timer if it is due at `now`; it is taken out of the queue.
@@ -124,12 +130,12 @@ template <class Clock>
 class Sequencer {
  public:
   Sequencer(Journal& journal, std::vector<MarketRoute> routes,
-            std::vector<SpscRing<Routed>*> inputs, SpscRing<TimerRequest>* timer_requests,
-            TimerQueue& timers, Clock clock)
+            std::vector<SpscRing<Routed>*> inputs,
+            std::vector<SpscRing<TimerRequest>*> timer_requests, TimerQueue& timers, Clock clock)
       : journal_(&journal),
         routes_(std::move(routes)),
         inputs_(std::move(inputs)),
-        timer_requests_(timer_requests),
+        timer_requests_(std::move(timer_requests)),
         timers_(&timers),
         clock_(std::move(clock)) {
     outbox_.resize(Journal::kMaxBatch);
@@ -205,8 +211,10 @@ class Sequencer {
   /// is lost: the rest wait in their ring.
   void take_timer_requests() noexcept {
     TimerRequest request;
-    while (timer_requests_ != nullptr && !timers_->full() && timer_requests_->try_pop(request)) {
-      static_cast<void>(timers_->add(request));
+    for (SpscRing<TimerRequest>* const ring : timer_requests_) {
+      while (!timers_->full() && ring->try_pop(request)) {
+        static_cast<void>(timers_->add(request));
+      }
     }
   }
 
@@ -270,7 +278,8 @@ class Sequencer {
   Journal* journal_;
   std::vector<MarketRoute> routes_;
   std::vector<SpscRing<Routed>*> inputs_;
-  SpscRing<TimerRequest>* timer_requests_;
+  /// One from each matching thread.
+  std::vector<SpscRing<TimerRequest>*> timer_requests_;
   TimerQueue* timers_;
   Clock clock_;
   /// The records of the batches not yet handed on: [0, forwarded_) are with

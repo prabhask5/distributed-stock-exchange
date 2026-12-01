@@ -56,6 +56,11 @@ class Publisher {
   /// asked. Returns how many outputs and requests it handled.
   std::size_t poll();
 
+  /// Writes an execution report that belongs to no stream: its numbers are 0,
+  /// it is not kept, and it cannot be asked for again. For what the engine
+  /// says about a request that never reached a market (`exchange busy`).
+  void publish_unnumbered(const OutputRecord& report);
+
   /// Publishes the book snapshots that are due at `now` (nanoseconds of any
   /// clock that does not go back) and returns how many chunks it wrote. A
   /// market's symbols are spread over the interval, one after the other, so

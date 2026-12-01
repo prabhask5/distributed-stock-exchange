@@ -23,42 +23,64 @@ void relax() noexcept {
 
 }  // namespace
 
-void Idler::idle() noexcept {
+bool Idler::sleep_is_next() noexcept {
   switch (mode_) {
     case IdleMode::spin:
       relax();
-      return;
+      return false;
     case IdleMode::park:
-      park();
-      return;
+      return true;
     case IdleMode::adaptive:
       break;
   }
   ++misses_;
   if (misses_ <= kSpins) {
     relax();
-  } else if (misses_ <= kSpins + kYields) {
+    return false;
+  }
+  if (misses_ <= kSpins + kYields) {
     std::this_thread::yield();
-  } else {
+    return false;
+  }
+  return true;
+}
+
+void Idler::idle() noexcept {
+  if (sleep_is_next()) {
     park();
   }
 }
 
 void Idler::park() noexcept {
-  // Announce the sleep first: a producer that publishes after this sees it
-  // and wakes us; one that published before it is found by the caller's next
-  // look, which the time limit guarantees happens.
+  // A producer that publishes after the announcement sees it and wakes us.
+  // One that published before it is found by the caller's next look, which
+  // the time limit guarantees happens.
+  announce();
+  sleep(kParkLimit);
+}
+
+void Idler::announce() noexcept {
   sleeping_.store(1, std::memory_order_seq_cst);
+  // With the one in `notify`: whatever the producer published before its
+  // look at the word is seen by a look of ours after this, or it sees the word.
+  std::atomic_thread_fence(std::memory_order_seq_cst);
+}
+
+void Idler::retract() noexcept { sleeping_.store(0, std::memory_order_seq_cst); }
+
+void Idler::sleep(std::chrono::nanoseconds limit) noexcept {
   parks_.fetch_add(1, std::memory_order_relaxed);
-  timespec limit{};
-  limit.tv_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(kParkLimit).count();
+  timespec time{};
+  time.tv_sec = static_cast<time_t>(limit.count() / 1'000'000'000);
+  time.tv_nsec = static_cast<long>(limit.count() % 1'000'000'000);
   // Sleeps only while the word is still 1.
-  syscall(SYS_futex, reinterpret_cast<std::uint32_t*>(&sleeping_), FUTEX_WAIT_PRIVATE, 1U, &limit,
+  syscall(SYS_futex, reinterpret_cast<std::uint32_t*>(&sleeping_), FUTEX_WAIT_PRIVATE, 1U, &time,
           nullptr, 0);
   sleeping_.store(0, std::memory_order_relaxed);
 }
 
 void Idler::notify() noexcept {
+  std::atomic_thread_fence(std::memory_order_seq_cst);
   if (sleeping_.load(std::memory_order_seq_cst) != 0) {
     sleeping_.store(0, std::memory_order_seq_cst);
     syscall(SYS_futex, reinterpret_cast<std::uint32_t*>(&sleeping_), FUTEX_WAKE_PRIVATE, 1, nullptr,

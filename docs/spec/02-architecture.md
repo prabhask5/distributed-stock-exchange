@@ -23,7 +23,7 @@
       all three join one DDS domain through a Discovery Server
 ```
 
-- **Markets** are the unit of partitioning. A market is a named set of symbols with its own session schedule. Each market is owned by exactly one engine at a time; an engine may own several. Ownership comes from the engine's configuration and is announced on the `engine.status` topic; the data service rejects a second engine claiming the same market (the second one exits with a clear error).
+- **Markets** are the unit of partitioning. A market is a named set of symbols with its own session schedule. Each market is owned by exactly one engine at a time; an engine may own several. Ownership comes from the engine's configuration (`DSE_MARKETS`) and is announced on the `engine.status` topic. An engine says which markets it means to own before it takes them, as `starting`, and listens for 1.5 s: if an engine that is running has one of them it exits with status 2 and a message naming the market and the owner's node; of two that start together, the one with the greater engine id gives way. An engine that is running and hears another running engine claim one of its markets (two that could not hear each other when they started) reports `degraded` and logs it; which of them stops is the operator's decision.
 - **Data services** may be sharded by account (`hash(account_id) mod n`, each instance configured with its shard index and count) and each keeps a full copy of reference data. The default deployment has one.
 - **Gateways** are stateless apart from the sessions connected to them and in-memory caches; any number can run. An account's sessions are leased to one gateway at a time (spec 07).
 
@@ -39,7 +39,7 @@ Acknowledgement means "journaled": no report leaves the engine for an input that
 ## Start-up and recovery
 
 - The data service starts first in the dependency sense but nothing requires ordering: every component retries discovery and requests what it needs until it gets it, and reports `starting` on its health endpoint until then.
-- An engine on start: loads its journal snapshot and replays the journal tail (spec 04); if it has no journal, requests reference data and last prices for its markets from the data service. It reports `ready` when its markets are loaded.
+- An engine on start: waits for the reference data of its markets (their schedules, instruments and tick tables: it has no copy of its own), makes sure no other engine owns one of them, then loads its newest snapshot and replays the journal after it (spec 04); if it has neither, it asks the data service for its markets' last prices first and starts from those. It reports `ready` when its markets are loaded; until then `/health` says `starting: reference data`, `starting: market ownership`, `starting: prices` or `starting: recovery`.
 - Consumers (gateways, data services) track the per-market sequence number of everything they receive. On a gap they request a retransmission from the engine (bounded in-memory window) and fall back to a book snapshot.
 
 ## Configuration
@@ -78,7 +78,7 @@ Each component serves, on `DSE_HEALTH_ADDR` (internal network only):
 ## Acceptance criteria
 
 - [ ] Integration test: 2 gateways, 3 engines owning 3 markets, 1 data service, real FastDDS on localhost; orders for every market from both gateways match and report correctly.
-- [ ] A second engine configured with an owned market exits with status 2 and a message naming the owner.
+- [x] A second engine configured with an owned market exits with status 2 and a message naming the owner. `EngineProcess.AMarketHasOneEngine`, `EngineProcess.OfTwoThatStartTogetherForOneMarketOneGivesWay`.
 - [ ] Components start in every order (all 6 permutations) and reach `ready`.
 - [ ] Killing a consumer's subscription for N messages triggers gap recovery and ends with an identical book view.
 - [x] `docs/configuration.md` is generated and checked in CI. Tests: `ConfigurationDocument.CommittedFileMatchesTheCode`, `scripts/check-generated.sh` in the `static` stage.

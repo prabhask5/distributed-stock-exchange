@@ -195,6 +195,108 @@ Error apply_dds_transport(Config& config, std::string_view text) {
   return std::nullopt;
 }
 
+/// A whole number from `low` to `high`, with `what` to call it when it is not one.
+template <class Number>
+Error apply_number(Number& field, std::string_view text, Number low, Number high,
+                   std::string_view what) {
+  Number value = 0;
+  const auto* const end = text.data() + text.size();
+  const auto [parsed_end, error] = std::from_chars(text.data(), end, value);
+  if (text.empty() || error != std::errc{} || parsed_end != end || value < low || value > high) {
+    return std::format("'{}' is not {} ({} to {})", text, what, low, high);
+  }
+  field = value;
+  return std::nullopt;
+}
+
+Error apply_markets(Config& config, std::string_view text) {
+  std::vector<std::string> markets;
+  if (text != "all") {
+    while (true) {
+      const auto comma = text.find(',');
+      const std::string_view name = trim(text.substr(0, comma));
+      if (name.empty() || name.size() > 32 || !std::ranges::all_of(name, [](char c) {
+            return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '-' || c == '_';
+          })) {
+        return std::format("'{}' is not a market name (a comma-separated list, or 'all')", name);
+      }
+      markets.emplace_back(name);
+      if (comma == std::string_view::npos) {
+        break;
+      }
+      text.remove_prefix(comma + 1);
+    }
+  }
+  config.markets = std::move(markets);
+  return std::nullopt;
+}
+
+Error apply_engine_threads(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.engine_threads, text, 1, 64, "a number of threads");
+}
+
+Error apply_idle(Config& config, std::string_view text) {
+  if (text != "spin" && text != "adaptive" && text != "park") {
+    return std::format("'{}' is not one of spin, adaptive, park", text);
+  }
+  config.idle = text;
+  return std::nullopt;
+}
+
+Error apply_cpu_affinity(Config& config, std::string_view text) {
+  std::vector<std::uint32_t> processors;
+  if (text != "off") {
+    while (true) {
+      const auto comma = text.find(',');
+      std::uint32_t processor = 0;
+      if (auto error = apply_number<std::uint32_t>(processor, trim(text.substr(0, comma)), 0, 1023,
+                                                   "a processor number")) {
+        return std::format("{} (a comma-separated list, or 'off')", *error);
+      }
+      processors.push_back(processor);
+      if (comma == std::string_view::npos) {
+        break;
+      }
+      text.remove_prefix(comma + 1);
+    }
+  }
+  config.cpu_affinity = std::move(processors);
+  return std::nullopt;
+}
+
+Error apply_journal_sync(Config& config, std::string_view text) {
+  if (text != "batch" && text != "none") {
+    return std::format("'{}' is not one of batch, none", text);
+  }
+  config.journal_sync = text == "batch";
+  return std::nullopt;
+}
+
+Error apply_journal_segment(Config& config, std::string_view text) {
+  return apply_number<std::uint64_t>(config.journal_segment_records, text, 4'096, 16'777'216,
+                                     "a number of records");
+}
+
+Error apply_max_orders(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.max_orders, text, 1'000, 100'000'000,
+                                     "a number of orders");
+}
+
+Error apply_retransmit_window(Config& config, std::string_view text) {
+  return apply_number<std::uint64_t>(config.retransmit_window, text, 1'000, 100'000'000,
+                                     "a number of messages");
+}
+
+Error apply_snapshot_records(Config& config, std::string_view text) {
+  return apply_number<std::uint64_t>(config.snapshot_records, text, 1, 1'000'000'000'000,
+                                     "a number of records");
+}
+
+Error apply_snapshot_interval(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.snapshot_interval_ms, text, 0, 3'600'000,
+                                     "a number of milliseconds");
+}
+
 Error apply_seed(Config& config, std::string_view text) {
   if (text != "auto" && text != "reset") {
     return std::format("'{}' is not one of auto, reset", text);
@@ -240,7 +342,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 13> kOptions{{
+constexpr std::array<Option, 23> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -295,6 +397,76 @@ constexpr std::array<Option, 13> kOptions{{
      .default_for = [](Component) -> std::string_view { return "udp"; },
      .computed_default = {},
      .apply = apply_dds_transport},
+    {.variable = "DSE_MARKETS",
+     .meaning = "The markets this engine owns, by name (`main,growth`); `all` is every market "
+                "of the reference data. A market has one engine",
+     .default_for = [](Component) -> std::string_view { return "all"; },
+     .computed_default = {},
+     .apply = apply_markets,
+     .only = Component::matching_engine},
+    {.variable = "DSE_ENGINE_THREADS",
+     .meaning = "Matching threads; the owned markets are split among them",
+     .default_for = [](Component) -> std::string_view { return "1"; },
+     .computed_default = {},
+     .apply = apply_engine_threads,
+     .only = Component::matching_engine},
+    {.variable = "DSE_IDLE",
+     .meaning = "What a thread does with nothing to do: `spin` (lowest latency, a whole core "
+                "each), `adaptive` (looks a few times, then sleeps until woken) or `park`",
+     .default_for = [](Component) -> std::string_view { return "adaptive"; },
+     .computed_default = {},
+     .apply = apply_idle,
+     .only = Component::matching_engine},
+    {.variable = "DSE_CPU_AFFINITY",
+     .meaning = "Processors to pin the threads to (`2,3,4,5`: sequencer, matching threads, "
+                "publisher, listener, in that order, round again when there are fewer), or `off`",
+     .default_for = [](Component) -> std::string_view { return "off"; },
+     .computed_default = {},
+     .apply = apply_cpu_affinity,
+     .only = Component::matching_engine},
+    {.variable = "DSE_JOURNAL_SYNC",
+     .meaning = "`batch` makes every journal batch durable before its inputs are matched; "
+                "`none` does not (benchmarks and previews: a crash can lose acknowledged orders)",
+     .default_for = [](Component) -> std::string_view { return "batch"; },
+     .computed_default = {},
+     .apply = apply_journal_sync,
+     .only = Component::matching_engine},
+    {.variable = "DSE_JOURNAL_SEGMENT_RECORDS",
+     .meaning = "Records in one journal segment file, 128 bytes each (the default is 256 MB "
+                "files, taken whole when made). Smaller for a small disk; the same for the "
+                "life of a data directory",
+     .default_for = [](Component) -> std::string_view { return "2097152"; },
+     .computed_default = {},
+     .apply = apply_journal_segment,
+     .only = Component::matching_engine},
+    {.variable = "DSE_MAX_ORDERS",
+     .meaning = "Open orders a market can hold; the memory is taken at start",
+     .default_for = [](Component) -> std::string_view { return "4000000"; },
+     .computed_default = {},
+     .apply = apply_max_orders,
+     .only = Component::matching_engine},
+    {.variable = "DSE_RETRANSMIT_WINDOW",
+     .meaning = "Execution reports, and market-data updates, a market keeps for consumers "
+                "that missed some",
+     .default_for = [](Component) -> std::string_view { return "1000000"; },
+     .computed_default = {},
+     .apply = apply_retransmit_window,
+     .only = Component::matching_engine},
+    {.variable = "DSE_SNAPSHOT_RECORDS",
+     .meaning = "A snapshot of the markets is written every this many journal records, and "
+                "at every close of a trading day; a start replays only the journal after the "
+                "newest",
+     .default_for = [](Component) -> std::string_view { return "5000000"; },
+     .computed_default = {},
+     .apply = apply_snapshot_records,
+     .only = Component::matching_engine},
+    {.variable = "DSE_SNAPSHOT_INTERVAL",
+     .meaning = "Every symbol's book snapshot is published once in this many milliseconds; "
+                "`0` publishes none",
+     .default_for = [](Component) -> std::string_view { return "1000"; },
+     .computed_default = {},
+     .apply = apply_snapshot_interval,
+     .only = Component::matching_engine},
     {.variable = "DSE_SEED",
      .meaning = "`auto` loads the seed into a database that has no reference data; `reset` "
                 "empties the database first, at every start (previews)",

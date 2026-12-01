@@ -37,6 +37,8 @@ struct Market {
   string<32> name;
   Schedule schedule;
   uint32 max_gtc_days;
+  /// How many instruments the market has: a reader knows when it has them all.
+  uint32 instruments;
 };
 
 /// Prices at or above `from_price` move in steps of `tick`.

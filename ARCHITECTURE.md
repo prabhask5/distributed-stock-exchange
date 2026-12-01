@@ -79,7 +79,8 @@ All three binaries share one entry point, `dse::run_service` (`common/src/servic
 
 - **Configuration** (`common/src/config.cpp`) is one table of every environment variable, which also **generates `docs/configuration.md`** (a test fails when the committed file differs). Validation reports **every** error at once and exits with status 2.
 - **Health and metrics**: an HTTP listener serves `/health` (stable health strings, held by golden tests: they are an interface) and `/metrics`. Each binary has a `healthcheck` subcommand for Docker's `HEALTHCHECK`.
-- `SIGTERM` stops a service cleanly.
+- `SIGTERM` stops a service cleanly. A component that cannot start says why and with which exit status (`ServiceFailure`: 1, or 2 when its configuration cannot be right), and one that cannot go on once it runs ends the process the same way through `ServiceStop`.
+- **The log** is written by Quill's thread, which is told to look for messages every 25 ms: its default of 100 µs was 6 % of a processor in a service with nothing to say.
 
 ## Messaging
 
@@ -114,6 +115,13 @@ The library `dse_engine` (`matching-engine/include/dse/engine/`) knows nothing o
 
 **Correct by test**: a **reference model** matcher (`tests/engine/model`), written for clarity rather than speed, runs beside the engine on random order streams across every phase (`Differential.EngineAndModelAgreeOnRandomStreams`); minimized failing streams are kept as regressions. The rule tables in `tests/engine/rules/*.toml` (95 cases in seven tables) give both an input and the exact outputs spec 05 requires. After every input, the market data published so far must rebuild the engine's own book.
 
+**The process** (`process.hpp`, spec 04 "The process") is what `dse-matching-engine` adds to the library, handed to `run_service` as its start function:
+
+- **It starts from the data service.** It has no copy of the markets: it waits on `dse.ref.v1` for the markets of `DSE_MARKETS` and all their instruments, checks that no other engine owns one of them (`dse.engine.v1`: it announces its claim, listens for 1.5 s, and exits with status 2 if a running engine has the market), and in an empty data directory asks for the last prices and writes what its markets then are as snapshot 0. Every later start is snapshot plus journal, never the prices of the day.
+- **Four kinds of thread.** The listener takes order requests off DDS (one reader over the partitions of its markets), drops what it has seen by `gateway_seq`, and answers `exchange busy` when the ring to the sequencer is full. The sequencer journals. The matching threads (`DSE_ENGINE_THREADS`; the markets are dealt to them in turn) match. The publisher numbers and writes the outputs, publishes book snapshots, answers retransmission requests, and says `EngineStatus` once a second.
+- **Sleeping without losing a wake** (`idle.hpp`). A thread announces its sleep, looks once more, then sleeps on a futex; whoever gives it work looks for the announcement after the work is there. With a full barrier on each side one of the two sees the other, so sleeps can be long (the sequencer's lasts until its next timer). An idle engine with three markets uses under 1 % of a processor, which `budgets.toml` holds it to (`engine.idle.cpu`).
+- **A snapshot while it runs** is taken by the sequencer's thread at a moment it makes still: it hands on what it stamped and stops taking inputs, each matching thread reports when it has matched everything, then the publisher when it has numbered everything. The file holds the markets, the waiting timers and the numbers the outputs have reached, so a restart from it continues every stream where it was.
+
 ## Journal, snapshots and recovery
 
 "Never lose an acknowledged order" is held here (spec 04 "Sequencer and journal"):
@@ -121,7 +129,7 @@ The library `dse_engine` (`matching-engine/include/dse/engine/`) knows nothing o
 - The sequencer is the **only place that reads the clock**. Every input gets an `input_seq` and a session timestamp; the engine's output is a pure function of its journaled input.
 - The journal is append-only 128-byte records (CRC32C with the processor's instructions, a magic number, the market, `journal_seq`, the input as in memory) in 256 MB segment files allocated whole, written with `pwrite` from one buffer.
 - **Group commit**: each turn, everything that has arrived (up to 4,096 records) is written and made durable with one `fdatasync`. **An input reaches its market's thread only after its batch is durable**, so nothing can be reported for an input that isn't in the journal.
-- **Snapshots** at every session close (and every 5,000,000 records) hold every market's counters, phase, bands, pauses and open orders in queue order, and the waiting timers, written under a temporary name, synced and renamed. The two newest are kept; older journal segments are deleted.
+- **Snapshots** at the close of every market's trading day (and every 5,000,000 records, `DSE_SNAPSHOT_RECORDS`) hold every market's counters, phase, bands, pauses and open orders in queue order, and the waiting timers, written under a temporary name, synced and renamed. The two newest are kept; older journal segments are deleted.
 - **Recovery** loads the newest valid snapshot and replays the journal after it, checking `journal_seq` and `input_seq` continuity. A torn final batch (none of which was acknowledged) is wiped; a bad record with intact records a batch further on means durable data was damaged, and start-up stops naming the file and offset.
 - **Replay is exact**: the same outputs one for one, and a state that saves to the same bytes (`tests/engine/replay`). A kill -9 loop (`JournalRecovery.AfterEveryKillTheJournalHoldsAllThatWasSaidToBeDurable`) holds the durability claim against a real process.
 
@@ -182,7 +190,7 @@ The full list with reasons is in CLAUDE.md §4. The ones that shape what is buil
 
 ## What comes next
 
-In order ([`docs/milestones.md`](docs/milestones.md)): the rest of the data service (accounts, credentials, leases, history) and the engine's process around the library (M4); the FIX gateway and the exchange end to end (M5); deployment on Dokploy (M6); then the web API, the terminal, the simulator, and hardening for the public instance. This document gains a section for each as it ships.
+In order ([`docs/milestones.md`](docs/milestones.md)): the rest of the data service (accounts, credentials, leases, history) (M4); the FIX gateway and the exchange end to end (M5); deployment on Dokploy (M6); then the web API, the terminal, the simulator, and hardening for the public instance. This document gains a section for each as it ships.
 
 ## Glossary
 

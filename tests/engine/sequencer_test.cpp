@@ -38,7 +38,7 @@ struct Rig {
     return Sequencer(*journal,
                      {{.market_id = 1, .to_engine = &to_engine},
                       {.market_id = 2, .next_input_seq = 50, .to_engine = &to_engine}},
-                     {&from_gateway_a, &from_gateway_b}, &timer_requests, timers,
+                     {&from_gateway_a, &from_gateway_b}, {&timer_requests}, timers,
                      [this] { return now; });
   }
 
@@ -108,8 +108,8 @@ TEST(Sequencer, AnInputReachesItsMarketOnlyAfterItsBatchIsInTheJournal) {
 TEST(Sequencer, ABatchIsClosedWhenItIsFullEvenWhileInputsKeepComing) {
   Rig rig(16384);
   SpscRing<Routed> busy(8192);
-  Sequencer sequencer(*rig.journal, {{.market_id = 1, .to_engine = &rig.to_engine}}, {&busy},
-                      nullptr, rig.timers, [&rig] { return rig.now; });
+  Sequencer sequencer(*rig.journal, {{.market_id = 1, .to_engine = &rig.to_engine}}, {&busy}, {},
+                      rig.timers, [&rig] { return rig.now; });
   for (std::uint64_t i = 1; i <= 5000; ++i) {
     ASSERT_TRUE(busy.try_push(Rig::order(1, i)));
   }
