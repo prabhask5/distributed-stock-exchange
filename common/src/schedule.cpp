@@ -1,9 +1,9 @@
-#include "dse/engine/schedule.hpp"
+#include "dse/common/schedule.hpp"
 
 #include <algorithm>
 #include <chrono>
 
-namespace dse::engine {
+namespace dse::trading {
 
 namespace {
 
@@ -149,4 +149,4 @@ PhaseWindow phase_at(const Schedule& schedule, std::int64_t time) noexcept {
   return window;
 }
 
-}  // namespace dse::engine
+}  // namespace dse::trading

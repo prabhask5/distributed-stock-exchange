@@ -18,6 +18,12 @@ target_link_libraries(
   PRIVATE tomlplusplus::tomlplusplus dse_warnings)
 
 # The exchange's use of Fast DDS (spec 03), apart so that what needs no messaging does not link it.
+# The trading day's schedule: shared by the engine, which runs by it, and the data service, which
+# tells a trade's trading day by it. On its own, so that the matching core needs no more.
+add_library(dse_schedule STATIC src/schedule.cpp)
+target_include_directories(dse_schedule PUBLIC include)
+target_link_libraries(dse_schedule PRIVATE dse_warnings)
+
 add_library(dse_dds STATIC src/dds/participant.cpp)
 target_link_libraries(
   dse_dds

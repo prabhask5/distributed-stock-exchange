@@ -158,8 +158,10 @@ gtest_discover_tests(
 add_executable(
   dse_data_tests
   data/accounts_test.cpp
+  data/candles_test.cpp
   data/credentials_test.cpp
   data/database_test.cpp
+  data/history_test.cpp
   data/leases_test.cpp
   data/ledger_test.cpp
   data/migrations_test.cpp

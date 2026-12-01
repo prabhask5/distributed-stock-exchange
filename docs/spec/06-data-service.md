@@ -41,9 +41,9 @@ On `SIGTERM` it stops answering, leaves DDS, commits what is queued and closes t
 | `orders`, `executions` | Every order's latest state and every execution report, for order status, history and audit |
 | `last_prices` | Per symbol, the last trade and the previous close from the market's statistics: what an engine starts from |
 | `trades` | Every print, with conditions |
-| `candles` | OHLCV per symbol at 1 s, 1 m, 5 m, 1 h, 1 day, built incrementally from trades; 1 s candles are kept for 2 trading days |
+| `candles` | Open, high, low, close, volume and notional per symbol at 1 s, 1 m, 5 m and 1 h, built incrementally from the prints; 1 s candles are kept for 2 trading days |
 | `leases` | Which gateway holds each active account, with expiry, and the gateway that has asked for it meanwhile |
-| `day_stats` | Per symbol per trading day: open, high, low, close, volume, VWAP |
+| `day_stats` | Per symbol per trading day: when the day starts, open, high, low, close, volume, notional (the VWAP is the notional over the volume) |
 
 Retention: executions and orders of guest accounts idle for 30 days are deleted with the account; trades and candles are kept (bounded by `DSE_RETENTION_DAYS`, default 365 trading days).
 
@@ -100,6 +100,17 @@ Requests from one gateway arrive in the order it sent them and so do the answers
 
 Limits on wrong attempts per address are the gateway's (spec 13).
 
+## History
+
+`history.hpp`, read on the reader connections. `HISTORY` and `ORDER_STATUS` answer 64 rows to a page.
+
+- **Candles** are built as each print is recorded, in the print's transaction, and a print already recorded is not counted again. Intervals of 1, 60, 300 and 3,600 seconds, counted from the Unix epoch: a candle is the open (the first print), high, low, close (the last), volume and notional of the prints in [start, start + interval). An interval without prints has no candle. Any other interval asked for is `RPC_INVALID`.
+- **Day statistics** are the same for a symbol's prints of one trading day, asked for as `DAY_STATS`. The trading day of a print is the one its market's schedule puts its time in, by the same reckoning as the engine's (`dse/common/schedule.hpp`, shared by the two): the number of the cycle under a compressed schedule, the Eastern date under a real one. A day's `start_time` is the start of its cycle, or 00:00 UTC of its date.
+- **Prints** (`TRADES`) of a symbol.
+- **Executions** of an account, with those of the guests merged into it, of one symbol or of all.
+- **Order of rows and pages.** All four are newest first, within [`from_time`, `to_time`), where a `to_time` of 0 is no upper bound. Candles and days are in the order of their start, prints of their trade id, and executions of their time, with the later market and `report_seq` first among those of one moment. A page that has more after it gives a `next_cursor` to ask the next with: the start of its last candle, the id of its last print, or its last report's market (in the high 16 bits) and `report_seq`; rows recorded meanwhile do not shift the pages.
+- **Order status** is the latest state of an account's orders (and of its merged guests'), each as the last execution report that changed it, by order id from the lowest; of its open orders only, or of all. The cursor is the last order id of the page before.
+
 ## Recording the engines' output
 
 - **What is kept** (`ledger.hpp`). Every execution report as published. An order's row is brought up to date by each report about it (accepted, trade, cancelled, replaced, expired, restated); a rejected new order has no order, and the answers to cancels and mass cancels change none. A trade moves cash (price × quantity) and shares between nothing and the account: a buy pays and receives, a sale the reverse, a broken trade undoes its trade; a position that comes to 0 has no row. An account nobody created (a test's) counts from nothing. Prints are kept once by trade id; a symbol's last price and previous close follow its statistics, a statistics message without a trade (the end of a day) leaving the last price as it is.
@@ -114,5 +125,5 @@ Limits on wrong attempts per address are the gateway's (spec 13).
 - [x] Migration tests: empty → latest; each N-1 → N; N-1 binary on an N database. `Migrations.AnEmptyDatabaseGetsEveryMigrationInOrderAndRecordsThem`, `Migrations.EachVersionIsBroughtToTheNextAndADatabaseUpToDateIsLeftAlone`, `Migrations.AnOlderBinaryRunsOnANewerDatabaseOnlyIfWhatWasAddedAllowsIt`, `Migrations.AFailingMigrationLeavesTheDatabaseAsItWas`, `Migrations.TheBuiltInOnesApplyToAnEmptyDatabase`, `Store.ADatabaseFromANewerServiceThatNeedsItIsRefused`.
 - [ ] Every RPC is idempotent under duplicate delivery (property test).
 - [x] Lease handover between two gateways never lets both accept orders for the account (fake clock, randomized timings). `Lease.HoweverTheMessagesAreDelayedOnlyOneGatewayAcceptsOrders`: three gateways acquiring, renewing and releasing at random over 60,000 steps, requests and answers late by up to 8 s; it fails (391 moments of two holders) when a lease is taken to end 2 s early. `Lease.*` (7).
-- [ ] Candle building is exact against a reference built from the trade list for random trade streams.
+- [x] Candle building is exact against a reference built from the trade list for random trade streams. `Candles.RandomTradeStreamsGiveExactlyTheCandlesOfTheTradeList` (three streams of 4,000 trades in bursts and gaps, one print in ten delivered twice; every interval's candles and the day statistics equal the reference), `Candles.APrintOpensItsCandlesAndTheNextAddsToThem`, `Candles.ADaysStatisticsAreOfTheTradingDayItsMarketsScheduleGives`.
 - [ ] Sustains the engine benchmark's output rate (spec 11) without growing its input queue.

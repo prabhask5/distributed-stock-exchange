@@ -259,6 +259,23 @@ struct Exchange {
     return request;
   }
 
+  static wire::ServiceRequest history(wire::HistoryKind kind, const std::string& symbol,
+                                      std::uint32_t interval = 0, std::uint64_t account = 0,
+                                      std::uint64_t cursor = 0) {
+    wire::HistoryRequest body;
+    body.kind(kind);
+    body.symbol(symbol);
+    body.interval_seconds(interval);
+    body.account_id(account);
+    body.cursor(cursor);
+    wire::ServiceRequest request;
+    request.protocol_version(wire::PROTOCOL_VERSION);
+    request.requester_id(77);
+    request.correlation_id(5);
+    request.body().history(body);
+    return request;
+  }
+
   static wire::ServiceRequest account_load(std::uint64_t account, const std::string& after = "") {
     wire::AccountLoadRequest body;
     body.account_id(account);
@@ -658,6 +675,122 @@ TEST(Rpc, CredentialsAreMadeCheckedListedAndRevoked) {
                                                  5, password))
                 .status(),
             wire::RpcStatus::RPC_NOT_FOUND);
+}
+
+// --- history ---------------------------------------------------------------------------
+
+TEST(Rpc, HistoryAndOrderStatusAreServedNewestFirstInPages) {
+  constexpr std::int64_t kStart = 1'800'000'000'000'000'000;
+  constexpr std::int64_t kMinute = 60'000'000'000;
+  Exchange exchange(2);
+  // 100 prints of S000, one a minute, and 70 orders of account 42, each accepted.
+  ASSERT_TRUE(
+      exchange.store->write_now([&](Database& database) -> std::expected<void, std::string> {
+        auto ledger = Ledger::on(database);
+        if (!ledger) {
+          return std::unexpected(ledger.error());
+        }
+        for (std::int64_t i = 1; i <= 100; ++i) {
+          if (auto applied = ledger->apply(Print{.market_id = 1,
+                                                 .stream_seq = i,
+                                                 .trade_id = i,
+                                                 .symbol = "S000",
+                                                 .time = kStart + (i * kMinute),
+                                                 .price = 100'000 + (i * 100),
+                                                 .quantity = 10,
+                                                 .aggressor = 1,
+                                                 .condition = 1});
+              !applied) {
+            return applied;
+          }
+        }
+        for (std::int64_t i = 1; i <= 70; ++i) {
+          Execution e;
+          e.market_id = 1;
+          e.report_seq = i;
+          e.time = kStart + i;
+          e.gateway_id = 9;
+          e.account_id = 42;
+          e.client_order_id = 1000 + i;
+          e.order_id = i;
+          e.exec_type = code::kOrderAccepted;
+          e.symbol = "S000";
+          e.price = 100'000;
+          e.quantity = 5;
+          e.leaves_quantity = 5;
+          if (auto applied = ledger->apply(e); !applied) {
+            return std::unexpected(applied.error());
+          }
+        }
+        return {};
+      }));
+
+  // Candles of a minute: the newest 64, then the rest.
+  wire::ServiceReply reply =
+      exchange.ask(Exchange::history(wire::HistoryKind::CANDLES, "S000", 60));
+  ASSERT_EQ(reply.status(), wire::RpcStatus::RPC_OK);
+  ASSERT_EQ(reply.body().history().rows()._d(), wire::HistoryKind::CANDLES);
+  ASSERT_EQ(reply.body().history().rows().candles().size(), 64U);
+  EXPECT_EQ(reply.body().history().rows().candles()[0].start_time(), kStart + (100 * kMinute));
+  EXPECT_EQ(reply.body().history().rows().candles()[0].close(), 110'000);
+  EXPECT_EQ(reply.body().history().rows().candles()[0].volume(), 10);
+  const std::uint64_t next = reply.body().history().next_cursor();
+  ASSERT_NE(next, 0U);
+  reply = exchange.ask(Exchange::history(wire::HistoryKind::CANDLES, "S000", 60, 0, next));
+  EXPECT_EQ(reply.body().history().rows().candles().size(), 36U);
+  EXPECT_EQ(reply.body().history().next_cursor(), 0U);
+  EXPECT_EQ(exchange.ask(Exchange::history(wire::HistoryKind::CANDLES, "S000", 7)).status(),
+            wire::RpcStatus::RPC_INVALID)
+      << "not an interval that is kept";
+
+  // Trading days are candles too, under their own kind.
+  reply = exchange.ask(Exchange::history(wire::HistoryKind::DAY_STATS, "S000"));
+  ASSERT_EQ(reply.status(), wire::RpcStatus::RPC_OK);
+  EXPECT_EQ(reply.body().history().rows()._d(), wire::HistoryKind::DAY_STATS);
+  ASSERT_FALSE(reply.body().history().rows().candles().empty());
+  std::int64_t volume = 0;
+  for (const wire::Candle& day : reply.body().history().rows().candles()) {
+    volume += day.volume();
+  }
+  EXPECT_EQ(volume, 1000);
+
+  reply = exchange.ask(Exchange::history(wire::HistoryKind::TRADES, "S000"));
+  ASSERT_EQ(reply.body().history().rows().trades().size(), 64U);
+  EXPECT_EQ(reply.body().history().rows().trades()[0].trade_id(), 100U);
+  EXPECT_EQ(reply.body().history().rows().trades()[0].aggressor(), wire::Side::SELL);
+  EXPECT_EQ(reply.body().history().rows().trades()[0].condition(),
+            wire::TradeCondition::OPENING_CROSS);
+  EXPECT_EQ(reply.body().history().next_cursor(), 37U);
+
+  // An account's executions, a full page of them in one reply, and its orders.
+  reply = exchange.ask(Exchange::history(wire::HistoryKind::EXECUTIONS, "", 0, 42));
+  ASSERT_EQ(reply.status(), wire::RpcStatus::RPC_OK);
+  ASSERT_EQ(reply.body().history().rows().executions().size(), 64U);
+  const wire::ExecutionReport& newest = reply.body().history().rows().executions()[0];
+  EXPECT_EQ(newest.report_seq(), 70U);
+  EXPECT_EQ(newest.account_id(), 42U);
+  EXPECT_EQ(newest.client_order_id(), 1070U);
+  EXPECT_EQ(newest.leaves_quantity(), 5);
+  EXPECT_STREQ(newest.symbol().c_str(), "S000");
+  EXPECT_EQ(exchange.ask(Exchange::history(wire::HistoryKind::EXECUTIONS, "")).status(),
+            wire::RpcStatus::RPC_INVALID)
+      << "executions are an account's";
+
+  wire::OrderStatusRequest orders;
+  orders.account_id(42);
+  orders.open_only(true);
+  wire::ServiceRequest status = Exchange::account_load(42);
+  status.body().order_status(orders);
+  reply = exchange.ask(status);
+  ASSERT_EQ(reply.status(), wire::RpcStatus::RPC_OK);
+  ASSERT_EQ(reply.body().order_status().orders().size(), 64U);
+  EXPECT_EQ(reply.body().order_status().orders()[0].order_id(), 1U);
+  EXPECT_EQ(reply.body().order_status().next_cursor(), 64U);
+  orders.cursor(64);
+  status.body().order_status(orders);
+  reply = exchange.ask(status);
+  EXPECT_EQ(reply.body().order_status().orders().size(), 6U);
+  EXPECT_EQ(reply.body().order_status().next_cursor(), 0U);
 }
 
 // --- the process -------------------------------------------------------------------

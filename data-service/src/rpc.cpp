@@ -5,6 +5,7 @@
 
 #include "dse/data/accounts.hpp"
 #include "dse/data/credentials.hpp"
+#include "dse/data/history.hpp"
 #include "dse/data/leases.hpp"
 
 #include "dse/dds/topics.hpp"
@@ -89,6 +90,156 @@ void empty_body(wire::RpcKind kind, wire::RpcReplyBody& body) {
       body.credentials(wire::CredentialPage{});
       break;
   }
+}
+
+/// An execution report as it was published.
+wire::ExecutionReport to_wire(const Execution& e) {
+  const auto number = [](std::int64_t value) { return static_cast<std::uint64_t>(value); };
+  const auto small = [](std::int64_t value) { return static_cast<std::uint32_t>(value); };
+  wire::ExecutionReport report;
+  report.market_id(static_cast<std::uint16_t>(e.market_id));
+  report.report_seq(number(e.report_seq));
+  report.market_seq(number(e.market_seq));
+  report.stream_seq(number(e.stream_seq));
+  report.timestamp(e.time);
+  report.gateway_id(number(e.gateway_id));
+  report.account_id(number(e.account_id));
+  report.client_order_id(number(e.client_order_id));
+  report.original_client_order_id(number(e.original_client_order_id));
+  report.order_id(number(e.order_id));
+  report.exec_id(number(e.exec_id));
+  report.exec_type(static_cast<wire::ExecType>(small(e.exec_type)));
+  report.order_status(static_cast<wire::OrderStatus>(small(e.order_status)));
+  report.reject_reason(static_cast<wire::RejectReason>(small(e.reject_reason)));
+  report.symbol(e.symbol);
+  report.side(static_cast<wire::Side>(small(e.side)));
+  report.type(static_cast<wire::OrderType>(small(e.type)));
+  report.time_in_force(static_cast<wire::TimeInForce>(small(e.time_in_force)));
+  report.price(e.price);
+  report.stop_price(e.stop_price);
+  report.quantity(e.quantity);
+  report.last_price(e.last_price);
+  report.last_quantity(e.last_quantity);
+  report.cumulative_quantity(e.cumulative_quantity);
+  report.leaves_quantity(e.leaves_quantity);
+  report.cumulative_notional(e.cumulative_notional);
+  report.trade_id(number(e.trade_id));
+  report.aggressor(e.aggressor != 0);
+  report.trade_condition(static_cast<wire::TradeCondition>(small(e.trade_condition)));
+  report.affected_orders(small(e.affected_orders));
+  return report;
+}
+
+wire::Candle to_wire(const CandleRow& row) {
+  wire::Candle candle;
+  candle.start_time(row.start_time);
+  candle.open(row.open);
+  candle.high(row.high);
+  candle.low(row.low);
+  candle.close(row.close);
+  candle.volume(row.volume);
+  candle.notional(row.notional);
+  return candle;
+}
+
+/// A page of history, newest first. The rows are of the kind asked, also when there are none.
+wire::RpcStatus history_page(Store& store, const wire::HistoryRequest& request,
+                             wire::HistoryPage& page) {
+  const Window window{
+      .from_time = request.from_time(), .to_time = request.to_time(), .cursor = request.cursor()};
+  const std::string symbol = request.symbol().c_str();
+  if (window.from_time < 0 || window.to_time < 0) {
+    return wire::RpcStatus::RPC_INVALID;
+  }
+  return store.read([&](Database& database) {
+    switch (request.kind()) {
+      case wire::HistoryKind::CANDLES:
+      case wire::HistoryKind::DAY_STATS: {
+        const bool days = request.kind() == wire::HistoryKind::DAY_STATS;
+        if (!days && !is_candle_interval(request.interval_seconds())) {
+          return wire::RpcStatus::RPC_INVALID;
+        }
+        const auto rows = days ? day_stats(database, symbol, window, wire::RPC_PAGE_ROWS)
+                               : candles(database, symbol, request.interval_seconds(), window,
+                                         wire::RPC_PAGE_ROWS);
+        if (!rows) {
+          return wire::RpcStatus::RPC_BUSY;
+        }
+        std::vector<wire::Candle> bars;
+        bars.reserve(rows->rows.size());
+        for (const CandleRow& row : rows->rows) {
+          bars.push_back(to_wire(row));
+        }
+        // The discriminator is the kind asked: both kinds are candles on the wire.
+        page.rows().candles(bars);
+        page.rows()._d(request.kind());
+        page.next_cursor(rows->next_cursor);
+        return wire::RpcStatus::RPC_OK;
+      }
+      case wire::HistoryKind::TRADES: {
+        const auto rows = trades(database, symbol, window, wire::RPC_PAGE_ROWS);
+        if (!rows) {
+          return wire::RpcStatus::RPC_BUSY;
+        }
+        std::vector<wire::TradeRecord> prints;
+        prints.reserve(rows->rows.size());
+        for (const TradeRow& row : rows->rows) {
+          wire::TradeRecord print;
+          print.trade_id(static_cast<std::uint64_t>(row.trade_id));
+          print.time(row.time);
+          print.price(row.price);
+          print.quantity(row.quantity);
+          print.aggressor(static_cast<wire::Side>(static_cast<std::uint32_t>(row.aggressor)));
+          print.condition(
+              static_cast<wire::TradeCondition>(static_cast<std::uint32_t>(row.condition)));
+          prints.push_back(print);
+        }
+        page.rows().trades(prints);
+        page.next_cursor(rows->next_cursor);
+        return wire::RpcStatus::RPC_OK;
+      }
+      case wire::HistoryKind::EXECUTIONS: {
+        if (request.account_id() == 0) {
+          return wire::RpcStatus::RPC_INVALID;
+        }
+        const auto rows = executions(database, static_cast<std::int64_t>(request.account_id()),
+                                     symbol, window, wire::RPC_PAGE_ROWS);
+        if (!rows) {
+          return wire::RpcStatus::RPC_BUSY;
+        }
+        std::vector<wire::ExecutionReport> reports;
+        reports.reserve(rows->rows.size());
+        for (const Execution& row : rows->rows) {
+          reports.push_back(to_wire(row));
+        }
+        page.rows().executions(reports);
+        page.next_cursor(rows->next_cursor);
+        return wire::RpcStatus::RPC_OK;
+      }
+    }
+    // A kind of a later version of the contract.
+    return wire::RpcStatus::RPC_INVALID;
+  });
+}
+
+/// The latest state of an account's orders, by order id.
+wire::RpcStatus order_status_page(Store& store, const wire::OrderStatusRequest& request,
+                                  wire::OrderStatusPage& page) {
+  if (request.account_id() == 0) {
+    return wire::RpcStatus::RPC_INVALID;
+  }
+  return store.read([&](Database& database) {
+    const auto rows = order_status(database, static_cast<std::int64_t>(request.account_id()),
+                                   request.open_only(), request.cursor(), wire::RPC_PAGE_ROWS);
+    if (!rows) {
+      return wire::RpcStatus::RPC_BUSY;
+    }
+    for (const Execution& row : rows->rows) {
+      page.orders().push_back(to_wire(row));
+    }
+    page.next_cursor(rows->next_cursor);
+    return wire::RpcStatus::RPC_OK;
+  });
 }
 
 wire::RpcStatus status_of(ChangeStatus status) {
@@ -422,8 +573,24 @@ wire::ServiceReply answer(Store& store, const wire::ServiceRequest& request, std
       }
       break;
     }
-    case wire::RpcKind::HISTORY:
-    case wire::RpcKind::ORDER_STATUS:
+    case wire::RpcKind::HISTORY: {
+      wire::HistoryPage page;
+      reply.status(history_page(store, request.body().history(), page));
+      if (reply.status() == wire::RpcStatus::RPC_OK) {
+        reply.body().history(page);
+      }
+      break;
+    }
+    case wire::RpcKind::ORDER_STATUS: {
+      wire::OrderStatusPage page;
+      reply.status(order_status_page(store, request.body().order_status(), page));
+      if (reply.status() == wire::RpcStatus::RPC_OK) {
+        reply.body().order_status(page);
+      }
+      break;
+    }
+    default:
+      // A kind of a later version of the contract.
       reply.status(wire::RpcStatus::RPC_INVALID);
       break;
   }
