@@ -52,6 +52,7 @@ add_executable(
   integration/process.cpp
   integration/publisher_test.cpp
   integration/recorder_test.cpp
+  integration/rpc_property_test.cpp
   integration/service_test.cpp
   recovery/data_service_kill_test.cpp
   recovery/journal_kill_test.cpp)

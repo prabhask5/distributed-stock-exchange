@@ -180,6 +180,34 @@ TEST(Credentials, TheSameKeyAgainIsTheSameCredential) {
   EXPECT_EQ(books.change(as_token).status, ChangeStatus::invalid);
 }
 
+TEST(Credentials, ACredentialThatWasRefusedIsRefusedAgainThoughItCouldBeMadeNow) {
+  Books books;
+  std::vector<std::int64_t> ids;
+  ids.reserve(kMaxCredentials);
+  for (int i = 0; i < kMaxCredentials; ++i) {
+    ids.push_back(books.token(std::format("dse_FAKE{:04}_0123456789abcdefghijklmnopqrstuv", i))
+                      .credential_id);
+  }
+  // One too many: refused. Its maker has thrown the password away.
+  const CredentialChange one_more{
+      .action = CredentialAction::create_fix, .request_key = 900, .secret = kPassword};
+  ASSERT_EQ(books.change(one_more).status, ChangeStatus::invalid);
+  // Room is made; the old request arrives again and is still refused.
+  ASSERT_EQ(books.change({.action = CredentialAction::revoke, .credential_id = ids[0]}).status,
+            ChangeStatus::done);
+  EXPECT_EQ(books.change(one_more).status, ChangeStatus::invalid);
+  EXPECT_EQ(books.text("SELECT COUNT(*) FROM credentials WHERE kind = 'fix'"), "0");
+  // A key is one change's, whichever kind of change.
+  EXPECT_EQ(change_account(books.database,
+                           {.action = AccountAction::create_guest, .request_key = 900}, kNow)
+                .value()
+                .status,
+            ChangeStatus::invalid);
+  CredentialChange anew = one_more;
+  anew.request_key = 901;
+  EXPECT_EQ(books.change(anew).status, ChangeStatus::done);
+}
+
 TEST(Credentials, ARevokedCredentialIsGoodForNothingAtOnce) {
   Books books;
   const Credential made = books.fix();

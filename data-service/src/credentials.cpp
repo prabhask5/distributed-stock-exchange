@@ -234,7 +234,31 @@ std::expected<CredentialChanged, std::string> change_credential(Database& databa
   if (change.request_key == 0) {
     return CredentialChanged{.status = ChangeStatus::invalid};
   }
-  return create(database, change, now);
+  // A key that was refused is refused again; one that was an account change's is not this one's.
+  const auto action = kCredentialActions + std::int64_t{std::to_underlying(change.action)};
+  const auto seen = key_outcome(database, change.request_key);
+  if (!seen) {
+    return Error(seen.error());
+  }
+  if (const std::optional<KeyOutcome>& before = *seen; before.has_value()) {
+    return CredentialChanged{.status =
+                                 before->action == action ? before->status : ChangeStatus::invalid};
+  }
+  const auto made =
+      find(database, "request_key = ?", static_cast<std::int64_t>(change.request_key), "");
+  if (!made) {
+    return Error(made.error());
+  }
+  auto changed = create(database, change, now);
+  // What made a credential is remembered by the credential; what was refused, here.
+  if (changed && changed->status != ChangeStatus::done && !made->has_value()) {
+    if (auto remembered = remember_key(database, change.request_key,
+                                       {.action = action, .status = changed->status}, now);
+        !remembered) {
+      return Error(std::move(remembered.error()));
+    }
+  }
+  return changed;
 }
 
 std::expected<std::vector<Credential>, std::string> list_credentials(
