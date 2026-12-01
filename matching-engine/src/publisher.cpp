@@ -154,6 +154,15 @@ std::size_t Publisher::snapshots(std::int64_t now) {
   return written;
 }
 
+void Publisher::publish_unnumbered(const OutputRecord& report) {
+  MarketOut* const out = state_->market(report.market_id);
+  if (out == nullptr || !std::holds_alternative<Report>(report.body)) {
+    return;
+  }
+  to_wire(Numbered{.output = report}, state_->report);
+  state_->refused_writes += out->reports.write(state_->report) ? 0 : 1;
+}
+
 MarketView* Publisher::view(std::uint16_t market_id) noexcept {
   MarketOut* const out = state_->market(market_id);
   return out != nullptr ? &out->view : nullptr;

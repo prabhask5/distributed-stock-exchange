@@ -516,6 +516,36 @@ void register_Market_type_identifier(
             CompleteStructMember member_max_gtc_days = TypeObjectUtils::build_complete_struct_member(common_max_gtc_days, detail_max_gtc_days);
             TypeObjectUtils::add_complete_struct_member(member_seq_Market, member_max_gtc_days);
         }
+        {
+            TypeIdentifierPair type_ids_instruments;
+            ReturnCode_t return_code_instruments {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_instruments =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint32_t", type_ids_instruments);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_instruments)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "instruments Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_instruments = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_instruments = 0x00000004;
+            bool common_instruments_ec {false};
+            CommonStructMember common_instruments {TypeObjectUtils::build_common_struct_member(member_id_instruments, member_flags_instruments, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_instruments, common_instruments_ec))};
+            if (!common_instruments_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure instruments member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_instruments = "instruments";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_instruments;
+            ann_custom_Market.reset();
+            CompleteMemberDetail detail_instruments = TypeObjectUtils::build_complete_member_detail(name_instruments, member_ann_builtin_instruments, ann_custom_Market);
+            CompleteStructMember member_instruments = TypeObjectUtils::build_complete_struct_member(common_instruments, detail_instruments);
+            TypeObjectUtils::add_complete_struct_member(member_seq_Market, member_instruments);
+        }
         CompleteStructType struct_type_Market = TypeObjectUtils::build_complete_struct_type(struct_flags_Market, header_Market, member_seq_Market);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
                 TypeObjectUtils::build_and_register_struct_type_object(struct_type_Market, type_name_Market.to_string(), type_ids_Market))

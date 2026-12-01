@@ -37,6 +37,25 @@ struct Config {
   std::uint32_t dds_max_message = 0;
   DdsTransport dds_transport = DdsTransport::udp;
 
+  // The matching engine's own (spec 04).
+  /// The names of the markets this engine owns; empty is every market there is.
+  std::vector<std::string> markets;
+  /// `spin`, `adaptive` or `park`.
+  std::string idle;
+  /// The processors its threads are pinned to, in the order they are started; empty for none.
+  std::vector<std::uint32_t> cpu_affinity;
+  /// Records in a journal segment file.
+  std::uint64_t journal_segment_records = 0;
+  std::uint64_t retransmit_window = 0;
+  /// A snapshot is written when the journal has this many records more than at the last one.
+  std::uint64_t snapshot_records = 0;
+  std::uint32_t engine_threads = 1;
+  std::uint32_t max_orders = 0;
+  /// Every symbol's book snapshot is published once in this many milliseconds; 0 for none.
+  std::uint32_t snapshot_interval_ms = 0;
+  /// Whether a journal batch is made durable before its inputs are matched.
+  bool journal_sync = true;
+
   // The data service's own (spec 06).
   /// Where the seed files are, read when the database has no reference data.
   std::filesystem::path seed_dir;

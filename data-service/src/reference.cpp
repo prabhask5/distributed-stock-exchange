@@ -1,10 +1,11 @@
 #include "dse/data/reference.hpp"
 
+#include <algorithm>
 #include <format>
 
 namespace dse::data {
 
-wire::ReferenceRecord to_wire(const SeedMarket& market) {
+wire::ReferenceRecord to_wire(const SeedMarket& market, std::uint32_t instruments) {
   wire::Schedule schedule;
   schedule.kind(market.schedule_kind == "real" ? wire::ScheduleKind::REAL
                                                : wire::ScheduleKind::COMPRESSED);
@@ -21,6 +22,8 @@ wire::ReferenceRecord to_wire(const SeedMarket& market) {
   made.name(market.name);
   made.schedule(schedule);
   made.max_gtc_days(static_cast<std::uint32_t>(market.max_gtc_days));
+
+  made.instruments(instruments);
 
   wire::ReferenceRecord record;
   record.kind(wire::ReferenceKind::MARKET_RECORD);
@@ -66,7 +69,9 @@ std::expected<std::size_t, std::string> publish_reference_data(
     dds::Writer<wire::ReferenceRecord>& writer, const Seed& reference) {
   std::size_t written = 0;
   for (const SeedMarket& market : reference.markets) {
-    if (!writer.write(to_wire(market))) {
+    const auto its =
+        std::ranges::count(reference.instruments, market.market_id, &SeedInstrument::market_id);
+    if (!writer.write(to_wire(market, static_cast<std::uint32_t>(its)))) {
       return std::unexpected(std::format("market {} was not taken", market.market_id));
     }
     ++written;

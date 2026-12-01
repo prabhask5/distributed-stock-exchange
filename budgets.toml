@@ -37,6 +37,12 @@ min = 2000000
 what = "Journal replay into a fresh market"
 
 [[budget]]
+name = "engine.idle.cpu"
+unit = "permille"
+max = 10
+what = "The engine process with every seeded market and no orders, `DSE_IDLE=adaptive`: thousandths of one processor over 10 s"
+
+[[budget]]
 name = "engine.allocations"
 unit = "count"
 max = 0

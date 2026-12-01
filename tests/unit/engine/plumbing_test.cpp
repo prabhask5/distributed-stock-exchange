@@ -172,6 +172,56 @@ TEST(Idler, NotifyWakesASleeperLongBeforeItsLimit) {
   EXPECT_GT(turns.load(), 1000U);
 }
 
+// A waiter that looks again once its sleep is announced misses no wake, so
+// its sleeps may be long: 20,000 pieces of work handed over one at a time,
+// each of which would cost a second if its wake were lost.
+TEST(Idler, AWaiterThatLooksAgainBeforeItSleepsMissesNoWake) {
+  constexpr std::uint64_t kHandovers = 20'000;
+  Idler idler(IdleMode::park);
+  std::atomic<std::uint64_t> made{0};
+  std::atomic<std::uint64_t> taken{0};
+  std::jthread waiter([&] {
+    while (taken.load() < kHandovers) {
+      if (made.load() > taken.load()) {
+        taken.fetch_add(1);
+        idler.worked();
+      } else {
+        idler.idle(std::chrono::seconds(1), [&] { return made.load() > taken.load(); });
+      }
+    }
+  });
+  const auto start = std::chrono::steady_clock::now();
+  for (std::uint64_t i = 1; i <= kHandovers; ++i) {
+    made.store(i);
+    idler.notify();
+    while (taken.load() < i) {
+      std::this_thread::yield();
+    }
+  }
+  waiter.join();
+  EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(20));
+}
+
+TEST(Idler, ALongSleepEndsAtItsLimitAndIsNotBegunWhenThereIsWork) {
+  Idler idler(IdleMode::park);
+  const auto start = std::chrono::steady_clock::now();
+  idler.idle(std::chrono::milliseconds(50), [] { return false; });
+  EXPECT_GE(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(40));
+  EXPECT_EQ(idler.parks(), 1U);
+  idler.idle(std::chrono::seconds(10), [] { return true; });
+  idler.idle(std::chrono::seconds(0), [] { return false; });
+  EXPECT_EQ(idler.parks(), 1U);
+  EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(5));
+}
+
+TEST(TimerQueue, SaysWhenItsSoonestTimerIsDue) {
+  TimerQueue queue(8);
+  EXPECT_EQ(queue.next_due(), std::numeric_limits<std::int64_t>::max());
+  ASSERT_TRUE(queue.add({.due = 5000, .timer_id = 1, .market_id = 1}));
+  ASSERT_TRUE(queue.add({.due = 3000, .timer_id = 2, .market_id = 1}));
+  EXPECT_EQ(queue.next_due(), 3000);
+}
+
 TimerRequest timer(std::int64_t due, std::uint64_t id, std::uint16_t market = 1) {
   return {.due = due, .timer_id = id, .market_id = market};
 }

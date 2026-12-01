@@ -210,6 +210,9 @@ eProsima_user_DllExport size_t calculate_serialized_size(
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(3),
                 data.max_gtc_days(), current_alignment);
 
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(4),
+                data.instruments(), current_alignment);
+
 
     calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
 
@@ -234,6 +237,7 @@ eProsima_user_DllExport void serialize(
         << eprosima::fastcdr::MemberId(1) << data.name()
         << eprosima::fastcdr::MemberId(2) << data.schedule()
         << eprosima::fastcdr::MemberId(3) << data.max_gtc_days()
+        << eprosima::fastcdr::MemberId(4) << data.instruments()
 ;
     scdr.end_serialize_type(current_state);
 }
@@ -269,6 +273,10 @@ eProsima_user_DllExport void deserialize(
                                                 dcdr >> data.max_gtc_days();
                                             break;
 
+                                        case 4:
+                                                dcdr >> data.instruments();
+                                            break;
+
                     default:
                         ret_value = false;
                         break;
@@ -288,6 +296,7 @@ void serialize_key(
 
 
 
+
     static_cast<void>(scdr);
     static_cast<void>(data);
                         scdr << data.market_id();
@@ -297,6 +306,8 @@ void serialize_key(
                         serialize_key(scdr, data.schedule());
 
                         scdr << data.max_gtc_days();
+
+                        scdr << data.instruments();
 
 }
 

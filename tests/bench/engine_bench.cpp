@@ -337,7 +337,7 @@ int run() {
       // The sequencer's clock: in the continuous trading of the first day.
       std::int64_t now = 3600 * kNanosecondsPerSecond;
       Sequencer sequencer(*journal, {{.market_id = 1, .to_engine = &to_engine}}, {&from_gateway},
-                          nullptr, timers, [&now] { return ++now; });
+                          {}, timers, [&now] { return ++now; });
       const auto pump = [&](std::size_t begin, std::size_t end) {
         std::size_t next = begin;
         Routed routed{.market_id = 1};

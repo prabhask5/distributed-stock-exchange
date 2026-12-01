@@ -462,6 +462,8 @@ public:
 
                     m_max_gtc_days = x.m_max_gtc_days;
 
+                    m_instruments = x.m_instruments;
+
     }
 
     /*!
@@ -475,6 +477,7 @@ public:
         m_name = std::move(x.m_name);
         m_schedule = std::move(x.m_schedule);
         m_max_gtc_days = x.m_max_gtc_days;
+        m_instruments = x.m_instruments;
     }
 
     /*!
@@ -493,6 +496,8 @@ public:
 
                     m_max_gtc_days = x.m_max_gtc_days;
 
+                    m_instruments = x.m_instruments;
+
         return *this;
     }
 
@@ -508,6 +513,7 @@ public:
         m_name = std::move(x.m_name);
         m_schedule = std::move(x.m_schedule);
         m_max_gtc_days = x.m_max_gtc_days;
+        m_instruments = x.m_instruments;
         return *this;
     }
 
@@ -521,7 +527,8 @@ public:
         return (m_market_id == x.m_market_id &&
            m_name == x.m_name &&
            m_schedule == x.m_schedule &&
-           m_max_gtc_days == x.m_max_gtc_days);
+           m_max_gtc_days == x.m_max_gtc_days &&
+           m_instruments == x.m_instruments);
     }
 
     /*!
@@ -670,6 +677,35 @@ public:
     }
 
 
+    /*!
+     * @brief This function sets a value in member instruments
+     * @param _instruments New value for member instruments
+     */
+    eProsima_user_DllExport void instruments(
+            uint32_t _instruments)
+    {
+        m_instruments = _instruments;
+    }
+
+    /*!
+     * @brief This function returns the value of member instruments
+     * @return Value of member instruments
+     */
+    eProsima_user_DllExport uint32_t instruments() const
+    {
+        return m_instruments;
+    }
+
+    /*!
+     * @brief This function returns a reference to member instruments
+     * @return Reference to member instruments
+     */
+    eProsima_user_DllExport uint32_t& instruments()
+    {
+        return m_instruments;
+    }
+
+
 
 private:
 
@@ -677,6 +713,7 @@ private:
     eprosima::fastcdr::fixed_string<32> m_name;
     Schedule m_schedule;
     uint32_t m_max_gtc_days{0};
+    uint32_t m_instruments{0};
 
 };
 /*!

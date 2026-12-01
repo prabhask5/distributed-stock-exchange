@@ -16,13 +16,19 @@ report=0
 runs=${DSE_BENCH_RUNS:-5}
 
 cmake --preset release >/dev/null
-cmake --build --preset release --target dse-bench-engine dse-bench-bitmap
+cmake --build --preset release --target dse-bench-engine dse-bench-bitmap dse-matching-engine \
+  dse-data-service
 
 results=build/release/bench-results.txt
 : >"$results"
 for run in $(seq 1 "$runs"); do
   echo "engine benchmark, run $run of $runs" >&2
   build/release/tests/dse-bench-engine >>"$results"
+done
+
+for run in 1 2 3; do
+  echo "idle engine, run $run of 3" >&2
+  tests/bench/idle_cpu.sh build/release >>"$results"
 done
 
 echo

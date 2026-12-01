@@ -2,6 +2,7 @@
 
 #include <ctime>
 
+#include <chrono>
 #include <string>
 
 #include <quill/Backend.h>
@@ -32,13 +33,21 @@ quill::LogLevel to_quill(LogLevel level) {
 
 }  // namespace
 
+/// How long the thread that writes the log sleeps when there is nothing to write.
+constexpr std::chrono::milliseconds kBackendSleep{25};
+
 void start(std::string_view component, LogLevel level) {
   // The C library reads the time zone the first time a thread converts a
   // time, and keeps it in memory it replaces later. Done here, before any
   // other thread exists, that first reading is not the backend thread's to
   // make while another thread asks for the local time.
   tzset();
-  quill::Backend::start();
+  // Quill's thread looks for messages every 100 microseconds unless told
+  // otherwise: 6 % of a processor for a service with nothing to say. Messages
+  // are written at most this much later; `stop` writes what is left.
+  quill::BackendOptions options;
+  options.sleep_duration = kBackendSleep;
+  quill::Backend::start(options);
   g_logger = quill::Frontend::create_or_get_logger(
       std::string(component), quill::Frontend::create_or_get_sink<quill::ConsoleSink>("console"),
       quill::PatternFormatterOptions{"%(time) %(log_level) %(logger): %(message)",

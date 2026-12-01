@@ -206,11 +206,11 @@ int rebuild_command(const Config& config, std::string& output, std::string& erro
   return 0;
 }
 
-std::expected<std::unique_ptr<RunningService>, std::string> start_data_service(
+std::expected<std::unique_ptr<RunningService>, ServiceFailure> start_data_service(
     const ServiceContext& context) {
   auto service = std::make_unique<DataService>();
   if (auto started = service->start(context); !started) {
-    return std::unexpected(std::move(started.error()));
+    return std::unexpected(ServiceFailure(std::move(started.error())));
   }
   return service;
 }

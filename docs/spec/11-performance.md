@@ -38,7 +38,7 @@ Latency is recorded with HDR histograms using `rdtsc`-calibrated timestamps (or 
 
 `tests/bench/` (Google Benchmark for micro, a load generator for end-to-end: `dse-loadgen` drives the session API, FIX or WebSocket at a fixed rate and records latency without coordinated omission), `scripts/bench.sh`, `scripts/profile.sh` (perf + flame graph), and `docs/performance.md` with current numbers and how to reproduce them on your own machine.
 
-A benchmark prints one measurement per line, `<name> <value> <unit>`. `scripts/bench.sh` builds the release preset, runs each budgeted benchmark five times (`DSE_BENCH_RUNS`), and `scripts/check-budgets.py` compares the medians with `budgets.toml`, where each budget is a `max` or a `min`; a budget without a measurement fails too. `scripts/ci.sh budgets` is that.
+A benchmark prints one measurement per line, `<name> <value> <unit>`. `tests/bench/idle_cpu.sh` is one that runs the release services themselves: `engine.idle.cpu`, in thousandths of one processor. `scripts/bench.sh` builds the release preset, runs each budgeted benchmark five times (`DSE_BENCH_RUNS`), and `scripts/check-budgets.py` compares the medians with `budgets.toml`, where each budget is a `max` or a `min`; a budget without a measurement fails too. `scripts/ci.sh budgets` is that.
 
 ## Acceptance criteria
 

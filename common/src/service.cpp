@@ -1,5 +1,6 @@
 #include "dse/common/service.hpp"
 
+#include <unistd.h>
 #include <algorithm>
 #include <csignal>
 #include <cstdio>
@@ -40,6 +41,27 @@ int healthcheck(const Config& config) {
   return response->status == 200 ? kExitOk : kExitFailure;
 }
 
+}  // namespace
+
+void ServiceStop::fail(ServiceFailure failure) {
+  {
+    const std::scoped_lock lock(mutex_);
+    if (failure_) {
+      return;
+    }
+    failure_ = std::move(failure);
+  }
+  // The main thread waits for a signal: this is the one it stops for.
+  ::kill(::getpid(), SIGTERM);
+}
+
+std::optional<ServiceFailure> ServiceStop::failure() const {
+  const std::scoped_lock lock(mutex_);
+  return failure_;
+}
+
+namespace {
+
 int serve(Component component, const LoadedConfig& loaded, StartService start) {
   const Config& config = loaded.config;
 
@@ -77,28 +99,40 @@ int serve(Component component, const LoadedConfig& loaded, StartService start) {
   LOG_INFO(logger, "dse-{} {} node {} serving health and metrics on port {}",
            component_name(component), DSE_VERSION, config.node_name, (*server)->port());
 
+  ServiceStop stop;
   std::unique_ptr<RunningService> running;
   if (start == nullptr) {
     health.set_ready();
     LOG_INFO(logger, "ready");
   } else {
-    auto started = start(ServiceContext{.config = config, .health = health, .metrics = metrics});
+    auto started =
+        start(ServiceContext{.config = config, .health = health, .metrics = metrics, .stop = stop});
     if (!started) {
-      LOG_ERROR(logger, "{}", started.error());
+      LOG_ERROR(logger, "{}", started.error().message);
       server->reset();
       log::stop();
-      write_error(std::format("dse-{}: {}\n", component_name(component), started.error()));
-      return kExitFailure;
+      write_error(std::format("dse-{}: {}\n", component_name(component), started.error().message));
+      return started.error().exit_status;
     }
     running = std::move(*started);
   }
 
   int signal_number = 0;
   sigwait(&signals, &signal_number);
-  LOG_INFO(logger, "received signal {}, stopping", signal_number);
+  const std::optional<ServiceFailure> failure = stop.failure();
+  if (failure) {
+    LOG_ERROR(logger, "{}", failure->message);
+  } else {
+    LOG_INFO(logger, "received signal {}, stopping", signal_number);
+  }
 
   running.reset();
   server->reset();
+  if (failure) {
+    log::stop();
+    write_error(std::format("dse-{}: {}\n", component_name(component), failure->message));
+    return failure->exit_status;
+  }
   log::stop();
   return kExitOk;
 }

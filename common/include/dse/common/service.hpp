@@ -2,9 +2,12 @@
 
 #include <expected>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "dse/common/config.hpp"
 #include "dse/common/health.hpp"
@@ -12,12 +15,41 @@
 
 namespace dse {
 
-/// What a component is given to start with: its configuration, and where it
-/// says how it is doing.
+/// Why a component could not start, or cannot go on, and the exit status
+/// that goes with it: 1 for a failure at run time, 2 when its configuration
+/// cannot be right (an engine told to own a market that another engine owns).
+struct ServiceFailure {
+  // NOLINTNEXTLINE(google-explicit-constructor): most failures are just their reason
+  ServiceFailure(std::string reason, int status = 1)
+      : message(std::move(reason)), exit_status(status) {}
+
+  std::string message;
+  int exit_status;
+};
+
+/// How a component that is already running ends its process: for what goes
+/// wrong after `start` has returned, on a thread of the component's own.
+class ServiceStop {
+ public:
+  /// Stops the process as a signal would; it exits with the failure's status
+  /// after saying why. The first failure counts.
+  void fail(ServiceFailure failure);
+
+  /// The failure the process is stopping for, if it is.
+  [[nodiscard]] std::optional<ServiceFailure> failure() const;
+
+ private:
+  mutable std::mutex mutex_;
+  std::optional<ServiceFailure> failure_;
+};
+
+/// What a component is given to start with: its configuration, where it
+/// says how it is doing, and how it ends the process if it must.
 struct ServiceContext {
   const Config& config;
   HealthState& health;
   MetricsRegistry& metrics;
+  ServiceStop& stop;
 };
 
 /// A component's own part, running. Destroying it stops it.
@@ -35,7 +67,7 @@ class RunningService {
 /// health at `starting`; the component sets it ready when it is, at once or
 /// later from a thread of its own.
 using StartService =
-    std::expected<std::unique_ptr<RunningService>, std::string> (*)(const ServiceContext&);
+    std::expected<std::unique_ptr<RunningService>, ServiceFailure> (*)(const ServiceContext&);
 
 /// A command of a component's own, beside `healthcheck`, `config-doc` and
 /// `version`: `run` is given the configuration and returns the exit status.

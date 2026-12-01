@@ -10,7 +10,7 @@ namespace dse::data {
 /// reference data, answers requests, and records every market's execution
 /// reports and market data. Health is ready when all of that is up, and
 /// `degraded` from the moment an execution report is found to be lost for good.
-[[nodiscard]] std::expected<std::unique_ptr<RunningService>, std::string> start_data_service(
+[[nodiscard]] std::expected<std::unique_ptr<RunningService>, ServiceFailure> start_data_service(
     const ServiceContext& context);
 
 /// `dse-data-service rebuild`: checks the balances and positions against the

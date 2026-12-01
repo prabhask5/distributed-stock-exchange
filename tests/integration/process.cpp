@@ -132,18 +132,23 @@ std::uint16_t free_port() {
   static int next = static_cast<int>(::getpid()) * 37;
   for (int tries = 0; tries < kPorts; ++tries) {
     const auto port = static_cast<std::uint16_t>(kFirst + (next++ % kPorts));
-    const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if (fd < 0) {
-      break;
+    // Free for TCP and for UDP: a health listener takes the one, a discovery
+    // server the other, and a test beside this one may hold either.
+    bool is_free = true;
+    for (const int type : {SOCK_STREAM, SOCK_DGRAM}) {
+      const int fd = ::socket(AF_INET, type | SOCK_CLOEXEC, 0);
+      if (fd < 0) {
+        throw std::runtime_error("cannot find a free port");
+      }
+      // On every interface: a service may be told to listen on all of them.
+      sockaddr_in address{};
+      address.sin_family = AF_INET;
+      address.sin_addr.s_addr = htonl(INADDR_ANY);
+      address.sin_port = htons(port);
+      is_free =
+          is_free && ::bind(fd, reinterpret_cast<const sockaddr*>(&address), sizeof address) == 0;
+      ::close(fd);
     }
-    // On every interface: a service may be told to listen on all of them.
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_ANY);
-    address.sin_port = htons(port);
-    const bool is_free =
-        ::bind(fd, reinterpret_cast<const sockaddr*>(&address), sizeof address) == 0;
-    ::close(fd);
     if (is_free) {
       return port;
     }
