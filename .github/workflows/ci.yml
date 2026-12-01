@@ -1,102 +1,44 @@
-# One workflow, small jobs, and a final `required` job that the ruleset on
-# main requires (spec 14). Every job runs a stage of scripts/ci.sh.
+# Managed by prabhask5/standards (reconcile). The pipeline lives there; this repository's stages
+# are in tests/ci.toml. Edit that file, not this one.
 name: CI
+run-name: ${{ startsWith(github.ref, 'refs/tags/') && format('Release {0}', github.ref_name) || '' }}
 
 on:
   pull_request:
   push:
     branches: [main]
+    tags: ["*"]
+  schedule:
+    - cron: "23 7 * * *" # nightly stages, if tests/ci.toml has any
   workflow_dispatch:
+    inputs:
+      mode:
+        description: What to run
+        type: choice
+        options: [ci, nightly, deploy]
+        default: ci
+      args:
+        description: Passed to every stage as CI_ARGS
+        type: string
+        default: ""
 
 concurrency:
-  group: ci-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}-${{ github.event_name == 'schedule' && 'nightly' || 'run' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  contents: read
+  contents: write
+  packages: write
+  id-token: write
+  attestations: write
+  deployments: write
+  pull-requests: read
+  actions: read
 
 jobs:
-  toolchain:
-    uses: ./.github/workflows/toolchain.yml
-    permissions:
-      contents: write
-      packages: write
-      actions: write
-
-  # The stages that compile or run the code, inside the toolchain image.
-  stage:
-    name: ${{ matrix.stage }}
-    needs: toolchain
-    strategy:
-      fail-fast: false
-      matrix:
-        stage: [static, build, unit, sanitizers, fuzz, integration, compat, fix, api, budgets]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      packages: read
-    container:
-      image: ${{ needs.toolchain.outputs.image }}
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            build/.ccache
-            build/.pnpm-store
-          key: ${{ matrix.stage }}-${{ needs.toolchain.outputs.image }}-${{ github.sha }}
-          restore-keys: |
-            ${{ matrix.stage }}-${{ needs.toolchain.outputs.image }}-
-      - run: scripts/ci.sh ${{ matrix.stage }}
-      - if: failure() && matrix.stage == 'fuzz'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: fuzz-artifacts
-          path: build/fuzz/artifacts
-          if-no-files-found: ignore
-
-  # The stages that drive Docker themselves, on the runner.
-  host-stage:
-    name: ${{ matrix.stage }}
-    strategy:
-      fail-fast: false
-      matrix:
-        stage: [e2e, images]
-    needs: toolchain
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      packages: read
-    env:
-      DSE_TOOLCHAIN_IMAGE: ${{ needs.toolchain.outputs.image }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # These stages build what they test in the toolchain image, then drive Docker themselves.
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - run: scripts/ci.sh ${{ matrix.stage }}
-
-  required:
-    if: always()
-    needs: [toolchain, stage, host-stage]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Every job succeeded or was legitimately skipped
-        env:
-          RESULTS: ${{ toJSON(needs.*.result) }}
-        run: |
-          echo "$RESULTS"
-          if grep -qE '"(failure|cancelled)"' <<<"$RESULTS"; then
-            exit 1
-          fi
+  ci:
+    uses: prabhask5/standards/.github/workflows/pipeline.yml@main
+    secrets: inherit
+    with:
+      mode: ${{ inputs.mode || 'auto' }}
+      args: ${{ inputs.args || '' }}
