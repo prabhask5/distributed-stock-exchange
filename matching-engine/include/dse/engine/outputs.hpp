@@ -23,7 +23,7 @@ struct OutputRecord {
   /// The session time of the input that caused it.
   std::int64_t timestamp = 0;
   std::uint16_t market_id = 0;
-  std::variant<Report, Trade, LevelUpdate, Statistics, PhaseUpdate, Indicative> body;
+  std::variant<Report, Trade, LevelUpdate, Statistics, PhaseUpdate, Indicative, HaltUpdate> body;
 };
 static_assert(std::is_trivially_copyable_v<OutputRecord>);
 
@@ -49,6 +49,7 @@ class RingSink {
   void statistics(const Statistics& statistics) noexcept { push(statistics); }
   void phase(const PhaseUpdate& phase) noexcept { push(phase); }
   void indicative(const Indicative& indicative) noexcept { push(indicative); }
+  void halt(const HaltUpdate& halt) noexcept { push(halt); }
   void timer(const TimerRequest& request) noexcept {
     while (!timers_->try_push(request)) {
       std::this_thread::yield();

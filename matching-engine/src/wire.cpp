@@ -63,6 +63,16 @@ static_assert(same(Phase::closed, wire::Phase::CLOSED) &&
               same(Phase::continuous, wire::Phase::CONTINUOUS) &&
               same(Phase::closing_call, wire::Phase::CLOSING_CALL) &&
               same(Phase::paused, wire::Phase::PAUSED) && same(Phase::halted, wire::Phase::HALTED));
+static_assert(same(AdminAction::halt_symbol, wire::AdminAction::HALT_SYMBOL) &&
+              same(AdminAction::resume_symbol, wire::AdminAction::RESUME_SYMBOL) &&
+              same(AdminAction::halt_market, wire::AdminAction::HALT_MARKET) &&
+              same(AdminAction::resume_market, wire::AdminAction::RESUME_MARKET) &&
+              same(AdminAction::set_band_percent, wire::AdminAction::SET_BAND_PERCENT) &&
+              same(AdminAction::cancel_account_orders, wire::AdminAction::CANCEL_ACCOUNT_ORDERS) &&
+              same(AdminAction::end_trading_day, wire::AdminAction::END_TRADING_DAY));
+static_assert(same(HaltReason::not_halted, wire::HaltReason::NOT_HALTED) &&
+              same(HaltReason::limit_state_pause, wire::HaltReason::LIMIT_STATE_PAUSE) &&
+              same(HaltReason::administrative, wire::HaltReason::ADMINISTRATIVE));
 static_assert(same(MassCancelScope::symbol_orders, wire::MassCancelScope::SYMBOL_ORDERS) &&
               same(MassCancelScope::all_orders, wire::MassCancelScope::ALL_ORDERS));
 
@@ -137,9 +147,15 @@ bool from_wire(const wire::OrderRequest& request, Routed& routed) {
       input.symbol = symbol_of(mass_cancel.symbol());
       return input.scope <= MassCancelScope::all_orders;
     }
-    case wire::OrderRequestKind::ADMIN:
-      // TODO(M3): halts, band parameters and the end of the trading day are inputs too.
-      return false;
+    case wire::OrderRequestKind::ADMIN: {
+      const wire::AdminCommand& admin = body.admin();
+      input.kind = InputKind::admin;
+      input.admin_action = as<AdminAction>(admin.action());
+      input.symbol = symbol_of(admin.symbol());
+      input.account_id = admin.account_id();
+      input.quantity = admin.value();
+      return input.admin_action <= AdminAction::end_trading_day;
+    }
   }
   return false;
 }
@@ -215,8 +231,18 @@ void to_wire(const Numbered& numbered, wire::MarketDataUpdate& update) {
       made.last(statistics.last);
       made.volume(statistics.volume);
       made.notional(statistics.notional);
-      // TODO(M3): the reference price and the bands.
+      made.reference_price(statistics.reference_price);
+      made.lower_band(statistics.lower_band);
+      made.upper_band(statistics.upper_band);
+      made.limit_state(statistics.limit_state != 0);
       update->body().statistics(made);
+    }
+    void operator()(const HaltUpdate& halt) const {
+      update->symbol(halt.symbol.text().data());
+      wire::HaltChange change;
+      change.reason(as<wire::HaltReason>(halt.reason));
+      change.scheduled_reopen(halt.scheduled_reopen);
+      update->body().halt(change);
     }
     void operator()(const PhaseUpdate& phase) const {
       // No symbol: the whole market.

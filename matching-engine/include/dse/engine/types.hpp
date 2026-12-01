@@ -119,7 +119,26 @@ enum class InputKind : std::uint8_t {
   mass_cancel,
   /// A timer the market asked for has come due (spec 04): `client_order_id` is the timer's id.
   timer,
+  /// An operator's command (spec 04): `admin_action` says which, about `symbol`
+  /// or `account_id`; `quantity` is its parameter.
+  admin,
 };
+
+/// What an operator can tell a market to do (spec 04).
+enum class AdminAction : std::uint8_t {
+  halt_symbol,
+  resume_symbol,
+  /// Every symbol of the market, as if each were halted or resumed.
+  halt_market,
+  resume_market,
+  /// `quantity` is the symbol's band percentage in hundredths of a percent; 0 for the rule's.
+  set_band_percent,
+  cancel_account_orders,
+  end_trading_day,
+};
+
+/// Why a symbol is not trading while its market is.
+enum class HaltReason : std::uint8_t { not_halted, limit_state_pause, administrative };
 
 /// One input to a market, as the sequencer stamped it: the journal's record.
 struct Input {
@@ -147,9 +166,9 @@ struct Input {
   SelfTradePrevention self_trade_prevention = SelfTradePrevention::account_default;
   MassCancelScope scope = MassCancelScope::symbol_orders;
   bool all_or_none = false;
-  /// Makes the record whole words with no bytes left undefined: it is written to the journal as it
-  /// is.
-  std::uint8_t reserved = 0;
+  /// Which command an `admin` input is. With it the record is whole words with no bytes left
+  /// undefined: it is written to the journal as it is.
+  AdminAction admin_action = AdminAction::halt_symbol;
 
   friend bool operator==(const Input&, const Input&) = default;
 };
@@ -213,7 +232,7 @@ struct LevelUpdate {
   friend bool operator==(const LevelUpdate&, const LevelUpdate&) = default;
 };
 
-/// A symbol's statistics after an input that traded.
+/// A symbol's statistics after an input that changed any of them.
 struct Statistics {
   Symbol symbol;
   /// The last trade of the trading day before; the instrument's reference price before any.
@@ -224,11 +243,29 @@ struct Statistics {
   Price last = 0;
   Quantity volume = 0;
   std::int64_t notional = 0;
+  /// What the price bands are around, and the bands: nothing trades outside them (spec 05).
+  Price reference_price = 0;
+  Price lower_band = 0;
+  Price upper_band = 0;
+  /// 1 while the best bid is at the upper band or the best offer at the lower.
+  std::uint8_t limit_state = 0;
+  std::array<std::uint8_t, 7> reserved{};
 
   friend bool operator==(const Statistics&, const Statistics&) = default;
 };
 
-/// The market, or one symbol when `symbol` is set, has entered a phase.
+/// A symbol has stopped trading while its market trades, or trades again
+/// (`not_halted`).
+struct HaltUpdate {
+  Symbol symbol;
+  /// When a pause is due to end with its reopening cross; 0 when nothing says.
+  std::int64_t scheduled_reopen = 0;
+  HaltReason reason = HaltReason::not_halted;
+
+  friend bool operator==(const HaltUpdate&, const HaltUpdate&) = default;
+};
+
+/// The market has entered a phase.
 struct PhaseUpdate {
   Symbol symbol;
   /// When the phase is due to end; 0 when nothing says.
@@ -254,9 +291,9 @@ struct Indicative {
 };
 
 /// What a market's timers are for (spec 04). A timer's id says which, for
-/// which of the market's books (0 for the market), and in which generation:
-/// a timer whose generation is no longer the current one is stale and its
-/// input is ignored.
+/// which of the market's books (0 when it is for the market), and in which
+/// generation of the market's phases or of that book's halts: a timer whose
+/// generation is no longer the current one is stale and its input is ignored.
 enum class TimerKind : std::uint8_t {
   /// Sent once by the engine to a market that has just started.
   wake,
@@ -264,6 +301,14 @@ enum class TimerKind : std::uint8_t {
   phase_end,
   /// A second has passed in a call: publish the indicative prices.
   indicative,
+  /// The bands narrow after the start of continuous trading, or widen before its end.
+  bands,
+  /// A symbol has been in limit state for 15 session-seconds.
+  limit_state,
+  /// A symbol's pause is due to end.
+  reopen,
+  /// A second has passed for a symbol that waits for its reopening cross.
+  symbol_indicative,
 };
 
 [[nodiscard]] constexpr std::uint64_t timer_id(TimerKind kind, std::uint16_t book,
@@ -275,6 +320,9 @@ enum class TimerKind : std::uint8_t {
 }
 [[nodiscard]] constexpr std::uint32_t timer_generation(std::uint64_t id) noexcept {
   return static_cast<std::uint32_t>(id);
+}
+[[nodiscard]] constexpr std::uint16_t timer_book(std::uint64_t id) noexcept {
+  return static_cast<std::uint16_t>(id >> 32U);
 }
 
 /// A market's request to be given a `timer` input at session time `due`.
@@ -310,6 +358,8 @@ struct Instrument {
   /// Ascending by `from_price`, the first starting at 0; `tick_rules` of them are used.
   std::array<TickRule, kMaxTickRules> tick_table{};
   std::size_t tick_rules = 0;
+  /// The Limit Up–Limit Down tier, 1 or 2: how wide the bands are above $3 (spec 05).
+  std::uint8_t tier = 1;
 };
 
 /// The default tick table: $0.0001 below $1.00 and $0.01 from there.

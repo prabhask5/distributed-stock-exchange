@@ -331,6 +331,13 @@ class Ladder {
 
   [[nodiscard]] bool empty() const noexcept { return count_ == 0; }
 
+  /// The grid position the window starts at, and how many levels it has.
+  [[nodiscard]] std::int64_t base() const noexcept { return base_; }
+  [[nodiscard]] std::size_t window() const noexcept { return levels_.size(); }
+
+  /// Moves the window of a ladder that holds no orders.
+  void rebase(std::int64_t base) noexcept { base_ = base; }
+
   /// Adds the order behind every order at its price. `position` is the grid
   /// position of `order.price`. Returns what the level holds now.
   Aggregate push(OrderPool& pool, Handle handle, std::int64_t position) noexcept {

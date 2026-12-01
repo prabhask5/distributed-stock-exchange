@@ -89,6 +89,7 @@ struct CountingSink {
   void statistics(const Statistics& /*made*/) {}
   void phase(const PhaseUpdate& /*made*/) {}
   void indicative(const Indicative& /*made*/) {}
+  void halt(const HaltUpdate& /*made*/) {}
   void timer(const TimerRequest& /*made*/) {}
 };
 
@@ -132,6 +133,7 @@ struct LearningSink {
   void statistics(const Statistics& /*made*/) {}
   void phase(const PhaseUpdate& /*made*/) {}
   void indicative(const Indicative& /*made*/) {}
+  void halt(const HaltUpdate& /*made*/) {}
   void timer(const TimerRequest& /*made*/) {}
 };
 

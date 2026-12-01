@@ -69,7 +69,9 @@ class Stream {
     input.timestamp = (time_ += static_cast<std::int64_t>(pick(0, 120'000'000)));
 
     const std::uint64_t roll = pick(1, 100);
-    if (open_orders > kCrowded || (roll > 99 && chance(60))) {
+    if (chance(1) && chance(40)) {
+      admin(input);
+    } else if (open_orders > kCrowded || (roll > 99 && chance(60))) {
       input.kind = InputKind::mass_cancel;
       input.scope = chance(50) ? MassCancelScope::all_orders : MassCancelScope::symbol_orders;
       input.symbol = symbol();
@@ -199,6 +201,39 @@ class Stream {
       const Known& other = known_.at(pick(0, known_.size() - 1));
       input.gateway_id = other.gateway_id;
       input.client_order_id = other.client_order_id;
+    }
+  }
+
+  /// An operator's command: mostly halts and resumptions, of one symbol or of all.
+  void admin(Input& input) {
+    const std::int64_t time = input.timestamp;
+    input = Input{};
+    input.timestamp = time;
+    input.kind = InputKind::admin;
+    const std::uint64_t what = pick(1, 100);
+    // Resumed more often than halted, so that symbols trade most of the time.
+    input.admin_action = what <= 8    ? AdminAction::halt_symbol
+                         : what <= 48 ? AdminAction::resume_symbol
+                         : what <= 50 ? AdminAction::halt_market
+                         : what <= 60 ? AdminAction::resume_market
+                         : what <= 88 ? AdminAction::set_band_percent
+                         : what <= 98 ? AdminAction::cancel_account_orders
+                                      : AdminAction::end_trading_day;
+    if (input.admin_action == AdminAction::halt_symbol ||
+        input.admin_action == AdminAction::resume_symbol ||
+        input.admin_action == AdminAction::set_band_percent) {
+      input.symbol = symbol();
+    }
+    if (input.admin_action == AdminAction::set_band_percent) {
+      // The rule's again, a narrow or a wide one, or one that is not allowed.
+      // Often narrow enough for ordinary orders to reach the bands.
+      input.quantity = chance(25)   ? 0
+                       : chance(60) ? static_cast<Quantity>(pick(1, 8)) * 25
+                       : chance(80) ? static_cast<Quantity>(pick(1, 60)) * 25
+                                    : static_cast<Quantity>(pick(5'001, 9'000));
+    }
+    if (input.admin_action == AdminAction::cancel_account_orders) {
+      input.account_id = pick(1, 7);
     }
   }
 
@@ -355,6 +390,10 @@ TEST(Differential, EngineAndModelAgreeOnRandomStreams) {
     std::uint64_t phases = 0;
     std::uint64_t indicatives = 0;
     std::uint64_t cross_trades = 0;
+    std::uint64_t reopening_trades = 0;
+    std::uint64_t limit_states = 0;
+    std::uint64_t reference_moves = 0;
+    std::array<std::uint64_t, 3> halts{};
   } seen;
   for (std::uint64_t seed = first_seed; seed < first_seed + streams; ++seed) {
     Stream stream(seed);
@@ -380,6 +419,12 @@ TEST(Differential, EngineAndModelAgreeOnRandomStreams) {
           seen.indicatives += indicative->has_price ? 1 : 0;
         } else if (const Trade* const trade = std::get_if<Trade>(&output)) {
           seen.cross_trades += trade->condition != TradeCondition::regular ? 1 : 0;
+          seen.reopening_trades += trade->condition == TradeCondition::reopening_cross ? 1 : 0;
+        } else if (const HaltUpdate* const halt = std::get_if<HaltUpdate>(&output)) {
+          ++seen.halts.at(static_cast<std::size_t>(halt->reason));
+        } else if (const Statistics* const statistics = std::get_if<Statistics>(&output)) {
+          seen.limit_states += statistics->limit_state;
+          seen.reference_moves += statistics->reference_price != statistics->previous_close ? 1 : 0;
         }
       }
       seen.deepest_book = std::max(seen.deepest_book, pair.engine.open_orders());
@@ -425,7 +470,8 @@ TEST(Differential, EngineAndModelAgreeOnRandomStreams) {
          {RejectReason::unknown_symbol, RejectReason::market_closed,
           RejectReason::invalid_price_increment, RejectReason::invalid_quantity,
           RejectReason::tif_not_valid_in_phase, RejectReason::duplicate_client_order_id,
-          RejectReason::unknown_order, RejectReason::too_late_to_cancel}) {
+          RejectReason::unknown_order, RejectReason::too_late_to_cancel,
+          RejectReason::symbol_halted, RejectReason::price_outside_bands}) {
       EXPECT_GT(seen.reasons.at(static_cast<std::size_t>(happened)), 1000U)
           << "reject reason " << static_cast<int>(happened);
     }
@@ -436,9 +482,26 @@ TEST(Differential, EngineAndModelAgreeOnRandomStreams) {
     EXPECT_GT(seen.phases, streams * 12);
     EXPECT_GT(seen.indicatives, 1000U);
     EXPECT_GT(seen.cross_trades, 1000U);
+    // Bands: limit states, the pauses some of them become, operators' halts, reopening crosses.
+    // These are rarer: a few in every stream.
+    EXPECT_GT(seen.limit_states, 300U);
+    EXPECT_GT(seen.reference_moves, 1000U);
+    EXPECT_GT(seen.halts.at(static_cast<std::size_t>(HaltReason::limit_state_pause)), 300U);
+    EXPECT_GT(seen.halts.at(static_cast<std::size_t>(HaltReason::administrative)), 300U);
+    EXPECT_GT(seen.reopening_trades, 1000U);
   }
   RecordProperty("inputs", std::to_string(streams * length));
   RecordProperty("trades", std::to_string(trades));
+  RecordProperty("pauses", std::to_string(seen.halts.at(1)));
+  RecordProperty("halts", std::to_string(seen.halts.at(2)));
+  RecordProperty("limit_states", std::to_string(seen.limit_states));
+  RecordProperty("reference_moves", std::to_string(seen.reference_moves));
+  RecordProperty("reopening_trades", std::to_string(seen.reopening_trades));
+  RecordProperty("cross_trades", std::to_string(seen.cross_trades));
+  RecordProperty("symbol_halted", std::to_string(seen.reasons.at(3)));
+  RecordProperty("price_outside_bands", std::to_string(seen.reasons.at(6)));
+  RecordProperty("restated", std::to_string(seen.exec_types.at(6)));
+  RecordProperty("expired", std::to_string(seen.exec_types.at(5)));
 }
 
 // Streams that once made the engine and the model differ, each cut down to

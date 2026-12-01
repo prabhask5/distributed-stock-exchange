@@ -14,7 +14,7 @@ then = [
   "print ACME 30@10.00 buy trade=1",
   "level ACME ask 10.00 50 1",
   "canceled cl=3 order=3 buy 100 ACME @10.00 leaves=0 cum=30 notional=300.00 canceled",
-  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=30 notional=300.00",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=30 notional=300.00 bands=9.50..10.50",
 ]
 
 [[case]]
@@ -32,7 +32,7 @@ then = [
   "print ACME 30@10.00 buy trade=1",
   "level ACME ask 10.00 0 0",
   "level ACME bid 10.00 70 1",
-  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=30 notional=300.00",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=30 notional=300.00 bands=9.50..10.50",
 ]
 
 [[case]]
@@ -65,7 +65,7 @@ then = [
   "print ACME 50@10.00 buy trade=1",
   "level ACME ask 10.00 0 0",
   "level ACME bid 10.00 20 1",
-  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=50 notional=500.00",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=50 notional=500.00 bands=9.50..10.50",
 ]
 
 [[case]]
@@ -95,7 +95,7 @@ then = [
   "canceled cl=2 order=2 sell 40 ACME @10.01 leaves=0 canceled",
   "level ACME ask 10.01 0 0",
   "canceled cl=3 order=3 buy 100 ACME @10.01 leaves=0 cum=40 notional=400.00 canceled",
-  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=40 notional=400.00",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=40 notional=400.00 bands=9.50..10.50",
 ]
 
 [[case]]

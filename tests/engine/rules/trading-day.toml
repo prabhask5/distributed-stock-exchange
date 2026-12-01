@@ -96,7 +96,9 @@ then = [
   "level ACME ask 10.02 10 1",
   "phase * continuous until=570",
   "timer phase_end at=570",
-  "statistics ACME open=10.02 high=10.02 low=10.02 last=10.02 volume=190 notional=1903.80",
+  "timer bands at=398.076923076",
+  "timer bands at=556.538461539",
+  "statistics ACME open=10.02 high=10.02 low=10.02 last=10.02 volume=190 notional=1903.80 bands=9.00..11.00",
 ]
 
 [[case]]
@@ -167,7 +169,9 @@ then = [
   "level ACME ask 10.00 0 0",
   "phase * continuous until=570",
   "timer phase_end at=570",
-  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=120 notional=1200.00",
+  "timer bands at=398.076923076",
+  "timer bands at=556.538461539",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=120 notional=1200.00 bands=9.00..11.00",
 ]
 
 [[case]]
@@ -185,6 +189,8 @@ then = [
   "canceled cl=3 order=3 buy 50 ACME market leaves=0 canceled",
   "phase * continuous until=570",
   "timer phase_end at=570",
+  "timer bands at=398.076923076",
+  "timer bands at=556.538461539",
 ]
 
 [[case]]
@@ -199,6 +205,8 @@ when = ["at {open}"]
 then = [
   "phase * continuous until=570",
   "timer phase_end at=570",
+  "timer bands at=398.076923076",
+  "timer bands at=556.538461539",
 ]
 
 [[case]]
@@ -219,7 +227,9 @@ then = [
   "level ACME ask 10.00 40 1",
   "phase * continuous until=570",
   "timer phase_end at=570",
-  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=60 notional=600.00",
+  "timer bands at=398.076923076",
+  "timer bands at=556.538461539",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=60 notional=600.00 bands=9.00..11.00",
 ]
 
 [[case]]
@@ -278,10 +288,13 @@ then = [
   "canceled cl=1 order=1 sell 100 ACME @10.00 atc leaves=0 cum=60 notional=600.00 canceled",
   "phase * closed until=630",
   "timer phase_end at=630",
-  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=60 notional=600.00",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=60 notional=600.00 bands=9.00..11.00",
   "expired cl=4 order=4 sell 50 ACME @10.05 gtd leaves=0 expired",
   "level ACME ask 10.05 0 0",
   "expired cl=5 order=5 sell 10 ACME stop 9.50 leaves=0 expired",
+  "statistics ACME open=0.00 high=0.00 low=0.00 last=0.00 volume=0 notional=0.00 bands=9.00..11.00",
+  "statistics PENNY open=0.00 high=0.00 low=0.00 last=0.00 volume=0 notional=0.00 bands=0.20..0.80",
+  "statistics BIG open=0.00 high=0.00 low=0.00 last=0.00 volume=0 notional=0.00 bands=450.00..550.00",
 ]
 
 [[case]]
@@ -298,6 +311,9 @@ then = [
   "timer phase_end at=930",
   "expired cl=1 order=1 buy 70 ACME @9.99 gtc leaves=0 expired",
   "level ACME bid 9.99 0 0",
+  "statistics ACME open=0.00 high=0.00 low=0.00 last=0.00 volume=0 notional=0.00 bands=9.00..11.00",
+  "statistics PENNY open=0.00 high=0.00 low=0.00 last=0.00 volume=0 notional=0.00 bands=0.20..0.80",
+  "statistics BIG open=0.00 high=0.00 low=0.00 last=0.00 volume=0 notional=0.00 bands=450.00..550.00",
 ]
 
 [[case]]
@@ -315,7 +331,7 @@ then = [
   "trade cl=4 order=4 buy 10 ACME @10.08 leaves=0 cum=10 notional=100.80 filled 10@10.08 trade=2 aggressor",
   "print ACME 10@10.08 buy trade=2",
   "level ACME ask 10.08 0 0",
-  "statistics ACME previous_close=10.04 open=10.08 high=10.08 low=10.08 last=10.08 volume=10 notional=100.80",
+  "statistics ACME previous_close=10.04 open=10.08 high=10.08 low=10.08 last=10.08 volume=10 notional=100.80 bands=9.54..10.54",
 ]
 
 [[case]]
@@ -337,11 +353,13 @@ then = [
   "level ACME ask 10.02 0 0",
   "phase * continuous until=570",
   "timer phase_end at=570",
+  "timer bands at=398.076923076",
+  "timer bands at=556.538461539",
   "trade cl=3 order=3 sell 20 ACME @10.03 leaves=0 cum=20 notional=200.60 filled 20@10.03 trade=2",
   "trade cl=4 order=4 buy 20 ACME stop 10.02 leaves=0 cum=20 notional=200.60 filled 20@10.03 trade=2 aggressor",
   "print ACME 20@10.03 buy trade=2",
   "level ACME ask 10.03 0 0",
-  "statistics ACME open=10.02 high=10.03 low=10.02 last=10.03 volume=70 notional=701.60",
+  "statistics ACME open=10.02 high=10.03 low=10.02 last=10.03 volume=70 notional=701.60 bands=9.00..11.00",
 ]
 
 [[case]]

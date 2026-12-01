@@ -291,8 +291,31 @@ TEST(Wire, ARequestWithAValueTheEngineDoesNotKnowIsNotTaken) {
   Routed routed;
   EXPECT_FALSE(from_wire(request, routed));
 
-  request.body().admin(wire::AdminCommand{});
-  EXPECT_FALSE(from_wire(request, routed)) << "operator commands are not inputs yet";
+  wire::AdminCommand command;
+  // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
+  command.action(static_cast<wire::AdminAction>(7));
+  request.body().admin(command);
+  EXPECT_FALSE(from_wire(request, routed));
+}
+
+TEST(Wire, AnOperatorsCommandBecomesAnAdminInput) {
+  wire::AdminCommand command;
+  command.action(wire::AdminAction::SET_BAND_PERCENT);
+  command.symbol("ACME");
+  command.account_id(9);
+  command.value(250);
+  wire::OrderRequest request;
+  request.market_id(3);
+  request.gateway_id(0);
+  request.body().admin(command);
+  Routed routed;
+  ASSERT_TRUE(from_wire(request, routed));
+  EXPECT_EQ(routed.market_id, 3);
+  EXPECT_EQ(routed.input.kind, InputKind::admin);
+  EXPECT_EQ(routed.input.admin_action, AdminAction::set_band_percent);
+  EXPECT_EQ(routed.input.symbol, Symbol("ACME"));
+  EXPECT_EQ(routed.input.account_id, 9U);
+  EXPECT_EQ(routed.input.quantity, 250);
 }
 
 TEST(Wire, AnExecutionReportCarriesEveryFieldAndItsNumbers) {

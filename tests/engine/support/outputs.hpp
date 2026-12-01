@@ -13,8 +13,8 @@
 /// the rule tables (tests/engine/rules) and saved failing cases are written.
 namespace dse::engine::test {
 
-using Output =
-    std::variant<Report, Trade, LevelUpdate, Statistics, PhaseUpdate, Indicative, TimerRequest>;
+using Output = std::variant<Report, Trade, LevelUpdate, Statistics, PhaseUpdate, Indicative,
+                            TimerRequest, HaltUpdate>;
 
 /// A `Market` sink that keeps everything in the order it was emitted.
 struct Recorder {
@@ -26,6 +26,7 @@ struct Recorder {
   void statistics(const Statistics& statistics) { outputs.emplace_back(statistics); }
   void phase(const PhaseUpdate& phase) { outputs.emplace_back(phase); }
   void indicative(const Indicative& indicative) { outputs.emplace_back(indicative); }
+  void halt(const HaltUpdate& halt) { outputs.emplace_back(halt); }
   /// A market's timer requests are outputs like any other to a test: it
   /// compares them, and it plays the sequencer that makes them come due.
   void timer(const TimerRequest& request) { outputs.emplace_back(request); }
@@ -38,14 +39,18 @@ struct Recorder {
 ///   trade cl=3 order=2 buy 100 ACME @10.02 leaves=0 cum=100 filled 100@10.01 trade=1 aggressor
 ///   print ACME 100@10.01 buy trade=1
 ///   level ACME ask 10.01 0 0
-///   statistics ACME open=10.01 high=10.01 low=10.01 last=10.01 volume=100
+///   statistics ACME open=10.01 high=10.01 low=10.01 last=10.01 volume=100 bands=9.50..10.50
 ///   phase * pre_open until=30
 ///   indicative ACME 10.02 matched=300 imbalance=100 buy
+///   halt ACME limit_state_pause until=402.5
 ///   timer phase_end at=30
+///   timer reopen ACME at=402.5
 ///
 /// Times are seconds, with a fraction when there is one. A trade made by a
 /// cross says which (`opening`, `closing`, `reopening`); statistics show the
-/// previous close when it is not the instrument's reference price.
+/// previous close when it is not the instrument's reference price, the
+/// bands' reference price (`ref=`) when it is not the previous close, and
+/// `limit` in limit state. A symbol's timer names the symbol.
 /// Order ids are shown without the market's high bits.
 [[nodiscard]] std::string to_text(const Output& output);
 
@@ -59,6 +64,10 @@ struct Recorder {
 ///       [order=<order id>] [gw=<gateway>]
 ///   masscancel <account> <id> [<symbol>] [gw=<gateway>]
 ///   timer <market's 0> <timer id>
+///   admin halt|resume <symbol>
+///   admin halt_market|resume_market|end_day
+///   admin band <symbol> <hundredths of a percent>
+///   admin cancel_account <account>
 ///
 /// Prices are dollars. Nothing when the line is not understood; `error` then says why.
 [[nodiscard]] std::optional<Input> parse_input(std::string_view line, std::string& error);
