@@ -24,27 +24,27 @@ C++ tests are registered with CTest and labelled by layer (`unit`, `integration`
 
 Coverage is reported (llvm-cov) on every pull request; the engine and the gateway's risk code must stay at or above 90 % line coverage.
 
-## CI (`.github/workflows/ci.yml`)
+## CI (the shared pipeline, `tests/ci.toml`)
 
-Modelled on the owner's other public projects: one workflow, small focused jobs, and a final **`required`** job that the branch ruleset requires.
+CI is the owner's shared pipeline ([prabhask5/standards](https://github.com/prabhask5/standards)), called by `.github/workflows/ci.yml` on pull requests and pushes to `main`. Its stages are in `tests/ci.toml`, one per stage of `scripts/ci.sh`, and its **`ci / required`** check, which fails unless every stage succeeded, is the one check the branch ruleset requires. The pipeline also fails when a test file is outside `tests/` or no stage covers it (`[sync]` names what counts as a test here: `*_test.cpp`, `*-test.sh`, `*.test.ts(x)`, `*_fuzz.cpp`), reports a stage that passed on its retry as flaky, and notifies the owner.
 
-| Job | Runs |
+| Stage | Runs |
 |---|---|
-| `static` | clang-format, clang-tidy (on changed files; full nightly), cmake-format, eslint, prettier, knip, `check-generated.sh` (IDL, API types, configuration doc), `check-tests-location.sh`, `check-hygiene.sh`, docs link check, Actions pinned |
-| `build` | toolchain image pull, `release` and `debug` presets, uploads binaries for later jobs |
+| `static` | clang-format, clang-tidy (on changed files; full nightly), cmake-format, eslint, prettier, knip, `check-generated.sh` (IDL, API types, configuration doc), `check-tests-location.sh`, `check-hygiene.sh`, docs link check, Actions pinned, the toolchain pin |
+| `build` | the `release` and `debug` presets |
 | `unit` | unit, property, rules, replay |
 | `sanitizers` | ASan+UBSan build running unit, property and integration; TSan build running the threaded tests |
-| `fuzz` | each fuzz target for 60 s from the committed corpus |
+| `fuzz` | each fuzz target for 60 s from the committed corpus; new crashes uploaded |
 | `integration` | real FastDDS topologies, recovery loops |
-| `compat` | N-1 ↔ N (when `idl/`, the journal or migrations change, and nightly) |
+| `compat` | N-1 ↔ N |
 | `fix` | FIX conformance against the built gateway |
 | `api` | web API tests |
-| `e2e` | matrix of browsers, Playwright against docker compose; uploads traces and the HTML report |
+| `e2e` | Playwright against docker compose |
 | `images` | discovery on a Docker bridge and a Swarm overlay network (`tests/deploy/discovery-test.sh`); builds the three images, `check-image.sh`, all-in-one smoke, single-node Swarm deployment and rollback tests |
-| `budgets` | benchmarks against `budgets.toml`; posts the comparison comment |
-| `required` | succeeds only if every job above succeeded or was legitimately skipped |
+| `budgets` | benchmarks against `budgets.toml` |
+| nightly | clang-tidy on every file (`static-full`), 30 minutes of fuzzing per target (`fuzz-long`), the soak, and the full compatibility run |
 
-Other workflows: `toolchain.yml` (build, push and pin the toolchain image when its inputs change), `nightly.yml` (soak, long fuzzing, full clang-tidy, full compatibility), `release.yml` (on `v*`: multi-arch images, attestations, GitHub release with notes from the changelog), Dependabot.
+Other workflows: `toolchain.yml` (when an input of the toolchain image changes: build, push and pin it, then run CI on the new commit), `release.yml` (on `v*`: multi-arch images, attestations, GitHub release with notes from the changelog), Dependabot. Each stage pulls the toolchain image `deploy/toolchain.ref` pins from GHCR.
 
 `scripts/ci.sh [stage…]` runs the same stages locally; each CI job runs one stage. The stages that compile or run the code execute inside the toolchain image (the script starts the container itself when it is not already inside one); `e2e` and `images` drive Docker themselves and run on the host, building what they test in the toolchain image first. A stage whose subject does not exist yet says so and passes.
 
@@ -54,6 +54,6 @@ clang-tidy runs with warnings as errors on the files changed since `main` (every
 
 ## Acceptance criteria
 
-- [ ] All jobs exist and the `required` job gates merges (verified on the first pull request after the ruleset is set).
+- [ ] All stages exist and `ci / required` gates merges (verified on the first pull request after the ruleset is set).
 - [ ] A deliberately broken change for each category (format, generated drift, failing rule, sanitizer error, fuzz crash, budget overrun, image too large) fails the matching job (checked once with throwaway branches, recorded in the pull request).
 - [ ] CI wall time for a typical pull request ≤ 20 minutes with caches warm.

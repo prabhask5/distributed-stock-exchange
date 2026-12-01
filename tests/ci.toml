@@ -1,0 +1,106 @@
+# CI stages for the shared pipeline (github.com/prabhask5/standards, README "tests/ci.toml").
+# Every stage is a stage of scripts/ci.sh (spec 14), so what CI runs is what you run locally.
+# The stages that compile or run the code execute inside the toolchain image: scripts/ci.sh starts
+# the container itself, pulling the image deploy/toolchain.ref pins from GHCR. That image is
+# built and pinned by .github/workflows/toolchain.yml when its inputs change; until the new pin
+# lands on the branch, `static` fails its pin check, and the toolchain workflow then runs CI again.
+version = 1
+
+[defaults]
+setup = ["ghcr"]
+# `static` lints the files changed since origin/main, and `compat` builds the previous release's
+# tag, so the stages see the whole history.
+fetch-depth = 0
+timeout = 45
+
+[quick]
+# What needs no toolchain image: the repository's own checks.
+run = ["scripts/check-hygiene.sh", "scripts/check-tests-location.sh", "scripts/check-links.py"]
+
+[sync]
+test-files = ["*_test.cpp", "*-test.sh", "*.test.ts", "*.test.tsx", "*_fuzz.cpp"]
+
+[[stage]]
+name = "static"
+retry = 0
+run = "scripts/ci.sh static"
+
+[[stage]]
+name = "build"
+retry = 0
+run = "scripts/ci.sh build"
+
+[[stage]]
+name = "unit"
+run = "scripts/ci.sh unit"
+covers = [
+  "tests/unit/**/*_test.cpp",
+  "tests/engine/**/*_test.cpp",
+  "tests/property/*_test.cpp",
+  "tests/scripts/*-test.sh",
+  "tests/web/*.test.tsx",
+]
+
+[[stage]]
+name = "sanitizers"
+run = "scripts/ci.sh sanitizers"
+
+[[stage]]
+name = "fuzz"
+retry = 0
+run = "scripts/ci.sh fuzz"
+upload = { name = "fuzz-artifacts", path = "build/fuzz/artifacts", when = "failure" }
+covers = ["tests/fuzz/*_fuzz.cpp"]
+
+[[stage]]
+name = "integration"
+run = "scripts/ci.sh integration"
+covers = ["tests/integration/*_test.cpp", "tests/recovery/*_test.cpp"]
+
+[[stage]]
+name = "compat"
+run = "scripts/ci.sh compat"
+
+[[stage]]
+name = "fix"
+run = "scripts/ci.sh fix"
+
+[[stage]]
+name = "api"
+run = "scripts/ci.sh api"
+
+[[stage]]
+name = "budgets"
+retry = 0
+run = "scripts/ci.sh budgets"
+
+# Host stages: they drive Docker themselves, building what they test in the toolchain image.
+[[stage]]
+name = "e2e"
+fetch-depth = 1
+run = "scripts/ci.sh e2e"
+
+[[stage]]
+name = "images"
+fetch-depth = 1
+run = "scripts/ci.sh images"
+covers = ["tests/deploy/discovery-test.sh"]
+
+# Nightly (spec 14): clang-tidy on every file, and long fuzzing. TODO(M5): full compatibility run.
+# TODO(M11): the soak.
+[[stage]]
+name = "static-full"
+on = ["nightly"]
+retry = 0
+timeout = 120
+env = { DSE_TIDY = "full" }
+run = "scripts/ci.sh static"
+
+[[stage]]
+name = "fuzz-long"
+on = ["nightly"]
+retry = 0
+timeout = 120
+env = { DSE_FUZZ_SECONDS = "1800" }
+run = "scripts/ci.sh fuzz"
+upload = { name = "fuzz-long-artifacts", path = "build/fuzz/artifacts", when = "failure" }

@@ -50,10 +50,10 @@ mapfile -t tracked < <(git ls-files)
 
 # --- unexpected top-level paths -------------------------------------------
 allowed_top_level=(
-  README.md CLAUDE.md LICENSE SECURITY.md CHANGELOG.md CMakeLists.txt CMakePresets.json
+  README.md CLAUDE.md ARCHITECTURE.md LICENSE SECURITY.md CHANGELOG.md CMakeLists.txt CMakePresets.json
   vcpkg.json vcpkg-configuration.json budgets.toml common idl fix-gateway matching-engine data-service web deploy docs
   scripts tests .github .clang-format .clang-tidy .cmake-format.yaml .dockerignore .editorconfig
-  .gitattributes .gitignore .node-version
+  .gitattributes .gitignore .node-version .githooks
 )
 if ((release == 0)); then
   allowed_top_level+=(reference .claude)
@@ -144,6 +144,8 @@ report skipped-test "a skipped or focused test needs 'reason: …' on the same l
 while IFS= read -r match; do
   [[ -z "$match" ]] && continue
   action=$(sed -E 's/.*uses:[[:space:]]*//; s/[[:space:]]+#.*$//; s/^["'\'']//; s/["'\'']$//' <<<"$match")
+  # The shared CI pipeline (prabhask5/standards) is followed at main by design.
+  [[ "$action" == prabhask5/standards/.github/workflows/pipeline.yml@main ]] && continue
   if [[ ! "$action" =~ ^\./ && ! "$action" =~ @[0-9a-f]{40}$ && ! "$action" =~ @sha256:[0-9a-f]{64}$ ]]; then
     fail "unpinned-action: $(cut -d: -f1,2 <<<"$match"): '$action' is not pinned by commit"
   fi
@@ -164,10 +166,10 @@ if ((release == 1)); then
     [[ -e "$path" ]] && fail "release: $path: removed at release"
   done
   required=(
-    README.md CLAUDE.md LICENSE SECURITY.md CHANGELOG.md CMakeLists.txt CMakePresets.json
+    README.md CLAUDE.md ARCHITECTURE.md LICENSE SECURITY.md CHANGELOG.md CMakeLists.txt CMakePresets.json
     vcpkg.json budgets.toml .clang-format .clang-tidy .github common idl fix-gateway
     matching-engine data-service web deploy docs scripts tests
-    docs/architecture.md docs/market-rules.md docs/fix-api.md docs/websocket-api.md
+    docs/market-rules.md docs/fix-api.md docs/websocket-api.md
     docs/configuration.md docs/deploy-dokploy.md docs/deploy-docker.md docs/performance.md
     docs/security.md docs/development.md
     fix-gateway/README.md matching-engine/README.md data-service/README.md

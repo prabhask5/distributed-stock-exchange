@@ -7,7 +7,7 @@ The overhaul is built milestone by milestone by an AI coding agent (Claude Code)
 1. Read `CLAUDE.md`, `docs/milestones.md`, and the spec files the current milestone names. Read `reference/original/` only for the parts you are porting; it shows which features existed, not how they must behave (the spec decides that).
 2. Work on **one milestone (or one coherent part of it) per branch**: `m<N>-<short-name>`.
 3. **Tests first:** turn the acceptance criteria into failing tests in `tests/`, then implement until they pass. Keep the end-to-end and benchmark suites growing with each milestone.
-4. Run `scripts/ci.sh` before every push; never push red. Merges need the `required` check.
+4. Run `scripts/ci.sh` before every push; never push red. Merges need the `ci / required` check.
 5. If the spec is wrong, ambiguous or missing something: decide, then update the spec (and `CLAUDE.md` if architecture changes) **in the same pull request**, and say so in its description. For market behaviour, follow what a major US equities venue does and cite it in the spec.
 6. **Cleanup pass** before the pull request (top of `docs/milestones.md`); `scripts/check-hygiene.sh` green. The repository must be publishable after every pull request.
 7. Open a pull request: what changed, which acceptance criteria are covered (with test names), measured budget numbers when performance-relevant, anything deferred (as unchecked boxes in `docs/milestones.md`), spec changes. Tick the boxes you completed. Add the `preview` label when the change is visible in the browser (from M6 on).

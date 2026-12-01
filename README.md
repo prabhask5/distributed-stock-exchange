@@ -67,10 +67,10 @@ reference/    the previous implementation, kept while it is ported
 
 ## Development
 
-Read [CLAUDE.md](CLAUDE.md) for the architecture and the rules, [docs/spec/](docs/spec/README.md) for the required behaviour, and [docs/milestones.md](docs/milestones.md) for the order of work. Every change comes with its tests, and `scripts/ci.sh` is green before it is pushed.
+[docs/development.md](docs/development.md) has every command; [ARCHITECTURE.md](ARCHITECTURE.md) explains how what is built works; [CLAUDE.md](CLAUDE.md) holds the rules; [docs/spec/](docs/spec/README.md) is the required behaviour, and [docs/milestones.md](docs/milestones.md) the order of work. Every change comes with its tests, and `scripts/ci.sh` is green before it is pushed.
 
 Vulnerabilities: see [SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) © 2024–2026 Prabhas Kurapati
