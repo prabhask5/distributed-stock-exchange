@@ -1,0 +1,403 @@
+// dse.rpc.request.v1 (gateway or engine → data service) and dse.rpc.reply.v1
+// (back), partition = shard. A request repeated with the same correlation id
+// gets the same answer.
+
+#ifndef DSE_IDL_RPC_IDL
+#define DSE_IDL_RPC_IDL
+
+#include "exec.idl"
+
+module dse {
+module wire {
+
+const uint32 RPC_PAGE_ROWS = 64;
+
+@appendable
+struct LastPricesRequest {
+  uint16 market_id;
+  /// Symbols after this one, in symbol order; empty for the first page.
+  Symbol after_symbol;
+};
+
+@appendable
+struct LastPrice {
+  Symbol symbol;
+  int64 last;
+  int64 previous_close;
+};
+
+@appendable
+struct LastPricesPage {
+  sequence<LastPrice, RPC_PAGE_ROWS> prices;
+  boolean last_page;
+};
+
+enum HistoryKind {
+  CANDLES,
+  TRADES,
+  DAY_STATS,
+  EXECUTIONS
+};
+
+@appendable
+struct HistoryRequest {
+  HistoryKind kind;
+  Symbol symbol;
+  /// Executions of this account; 0 for market history.
+  uint64 account_id;
+  /// Candle length in seconds.
+  uint32 interval_seconds;
+  /// Rows with a time in [from_time, to_time), newest first, in Unix nanoseconds.
+  int64 from_time;
+  int64 to_time;
+  /// The cursor of the previous page; 0 for the first.
+  uint64 cursor;
+};
+
+@appendable
+struct Candle {
+  int64 start_time;
+  int64 open;
+  int64 high;
+  int64 low;
+  int64 close;
+  int64 volume;
+  int64 notional;
+};
+
+@appendable
+struct TradeRecord {
+  uint64 trade_id;
+  int64 time;
+  int64 price;
+  int64 quantity;
+  Side aggressor;
+  TradeCondition condition;
+};
+
+@appendable
+union HistoryRows switch (HistoryKind) {
+  case CANDLES:
+  case DAY_STATS:
+    sequence<Candle, RPC_PAGE_ROWS> candles;
+  case TRADES:
+    sequence<TradeRecord, RPC_PAGE_ROWS> trades;
+  case EXECUTIONS:
+    sequence<ExecutionReport, RPC_PAGE_ROWS> executions;
+};
+
+@appendable
+struct HistoryPage {
+  HistoryRows rows;
+  /// Pass back to get the next page; 0 when this is the last.
+  uint64 next_cursor;
+};
+
+/// The latest state of an account's orders, as execution reports.
+@appendable
+struct OrderStatusRequest {
+  uint64 account_id;
+  boolean open_only;
+  uint64 cursor;
+};
+
+@appendable
+struct OrderStatusPage {
+  sequence<ExecutionReport, RPC_PAGE_ROWS> orders;
+  uint64 next_cursor;
+};
+
+@appendable
+struct AccountLoadRequest {
+  uint64 account_id;
+  /// Positions after this symbol; empty for the first page.
+  Symbol after_symbol;
+};
+
+enum AccountKind {
+  GUEST,
+  GITHUB,
+  BOT
+};
+
+@appendable
+struct Position {
+  Symbol symbol;
+  int64 quantity;
+};
+
+@appendable
+struct AccountPage {
+  uint64 account_id;
+  AccountKind kind;
+  string<64> display_name;
+  SelfTradePrevention self_trade_prevention;
+  int64 cash;
+  sequence<Position, RPC_PAGE_ROWS> positions;
+  boolean last_page;
+};
+
+enum AccountAction {
+  /// A new guest account with the starting balance.
+  CREATE_GUEST,
+  /// A GitHub user signs in: their account, the guest `account_id` made
+  /// theirs when they have none, or a new one.
+  SIGN_IN_GITHUB,
+  /// Cash back to the starting balance and no positions.
+  RESET,
+  /// Guest `account_id` ends and GitHub account `other_account_id` goes on, with what `keep` says.
+  MERGE
+};
+
+enum MergeKeep {
+  /// The GitHub account takes over what the guest has, in place of its own.
+  KEEP_GUEST,
+  /// The guest account is closed and nothing of it is kept.
+  KEEP_GITHUB,
+  /// The GitHub account has what both had.
+  KEEP_BOTH
+};
+
+@appendable
+struct AccountChangeRequest {
+  AccountAction action;
+  /// Chosen at random by the asker for this change: the same key again is the
+  /// same change, answered as before and not made twice.
+  uint64 request_key;
+  uint64 account_id;
+  uint64 other_account_id;
+  uint64 github_id;
+  string<39> github_login;
+  MergeKeep keep;
+};
+
+@appendable
+struct AccountChangeReply {
+  /// The account that the asker goes on with.
+  uint64 account_id;
+  /// For a sign-in: whether the GitHub user had an account before it.
+  boolean existed;
+};
+
+enum LeaseAction {
+  ACQUIRE,
+  RENEW,
+  RELEASE
+};
+
+@appendable
+struct LeaseRequest {
+  LeaseAction action;
+  uint64 account_id;
+  uint64 gateway_id;
+};
+
+@appendable
+struct LeaseReply {
+  boolean granted;
+  /// The gateway holding the lease now; 0 if nobody does.
+  uint64 holder_gateway_id;
+  /// Unix nanoseconds at which the lease expires unless renewed.
+  int64 expires_at;
+};
+
+enum CredentialKind {
+  FIX_LOGON,
+  API_TOKEN
+};
+
+@appendable
+struct CredentialCheckRequest {
+  CredentialKind kind;
+  /// The SenderCompID of a FIX credential; empty for a token.
+  string<64> identity;
+  string<128> secret;
+};
+
+enum TokenScope {
+  /// Market data, the account, its orders and history.
+  SCOPE_READ,
+  /// And placing, replacing and cancelling orders.
+  SCOPE_TRADE
+};
+
+@appendable
+struct CredentialCheckReply {
+  boolean valid;
+  uint64 account_id;
+  uint64 credential_id;
+  boolean cancel_on_disconnect;
+  /// What an API token may do; a FIX credential trades.
+  TokenScope scope;
+};
+
+enum CredentialAction {
+  /// A FIX credential with `secret` as its password; the answer has its SenderCompID.
+  CREATE_FIX_CREDENTIAL,
+  /// An API token: `secret` is the whole token, which its maker shows once.
+  CREATE_API_TOKEN,
+  /// The account's credentials after `credential_id`, oldest first.
+  LIST_CREDENTIALS,
+  /// `credential_id` is good for nothing from now on.
+  REVOKE_CREDENTIAL
+};
+
+@appendable
+struct CredentialChangeRequest {
+  CredentialAction action;
+  /// As an account change's key: the same key again is the same credential.
+  uint64 request_key;
+  uint64 account_id;
+  uint64 credential_id;
+  string<128> secret;
+  /// The owner's name for it.
+  string<64> label;
+  TokenScope scope;
+  boolean cancel_on_disconnect;
+};
+
+@appendable
+struct CredentialInfo {
+  uint64 credential_id;
+  CredentialKind kind;
+  /// A FIX credential's SenderCompID; of a token, its first characters.
+  string<64> identity;
+  string<64> label;
+  TokenScope scope;
+  boolean cancel_on_disconnect;
+  int64 created_at;
+  /// 0 if never.
+  int64 last_used_at;
+  boolean revoked;
+};
+
+@appendable
+struct CredentialPage {
+  /// The one made or revoked, or a page of a list.
+  sequence<CredentialInfo, RPC_PAGE_ROWS> credentials;
+  boolean last_page;
+};
+
+enum LeaderboardPeriod {
+  /// Since the start of the current trading day.
+  PERIOD_DAY,
+  /// Since the account was made.
+  PERIOD_ALL
+};
+
+@appendable
+struct LeaderboardRequest {
+  LeaderboardPeriod period;
+  /// The asker's account, to be told its own place; 0 for none.
+  uint64 account_id;
+};
+
+@appendable
+struct LeaderboardRow {
+  /// From 1; 0 in `own` for an account that is not on the board.
+  uint32 rank;
+  uint64 account_id;
+  string<64> display_name;
+  AccountKind kind;
+  /// Cash and positions at their last prices.
+  int64 equity;
+  /// The return over the period in hundredths of a percent.
+  int64 return_bp;
+};
+
+@appendable
+struct LeaderboardPage {
+  /// The first 64, best first.
+  sequence<LeaderboardRow, RPC_PAGE_ROWS> rows;
+  LeaderboardRow own;
+  /// How many accounts are on the board, and when it was worked out (Unix nanoseconds).
+  uint32 accounts;
+  int64 computed_at;
+};
+
+enum RpcKind {
+  LAST_PRICES,
+  HISTORY,
+  ORDER_STATUS,
+  ACCOUNT_LOAD,
+  LEASE,
+  CREDENTIAL_CHECK,
+  ACCOUNT_CHANGE,
+  CREDENTIAL_CHANGE,
+  LEADERBOARD
+};
+
+@appendable
+union RpcRequestBody switch (RpcKind) {
+  case LAST_PRICES:
+    LastPricesRequest last_prices;
+  case HISTORY:
+    HistoryRequest history;
+  case ORDER_STATUS:
+    OrderStatusRequest order_status;
+  case ACCOUNT_LOAD:
+    AccountLoadRequest account_load;
+  case LEASE:
+    LeaseRequest lease;
+  case CREDENTIAL_CHECK:
+    CredentialCheckRequest credential_check;
+  case ACCOUNT_CHANGE:
+    AccountChangeRequest account_change;
+  case CREDENTIAL_CHANGE:
+    CredentialChangeRequest credential_change;
+  case LEADERBOARD:
+    LeaderboardRequest leaderboard;
+};
+
+@appendable
+struct ServiceRequest {
+  uint32 protocol_version;
+  /// The participant asking; the reply carries it back.
+  uint64 requester_id;
+  uint64 correlation_id;
+  RpcRequestBody body;
+};
+
+enum RpcStatus {
+  RPC_OK,
+  RPC_NOT_FOUND,
+  RPC_INVALID,
+  RPC_BUSY,
+  RPC_VERSION_MISMATCH
+};
+
+@appendable
+union RpcReplyBody switch (RpcKind) {
+  case LAST_PRICES:
+    LastPricesPage last_prices;
+  case HISTORY:
+    HistoryPage history;
+  case ORDER_STATUS:
+    OrderStatusPage order_status;
+  case ACCOUNT_LOAD:
+    AccountPage account;
+  case LEASE:
+    LeaseReply lease;
+  case CREDENTIAL_CHECK:
+    CredentialCheckReply credential_check;
+  case ACCOUNT_CHANGE:
+    AccountChangeReply account_change;
+  case CREDENTIAL_CHANGE:
+    CredentialPage credentials;
+  case LEADERBOARD:
+    LeaderboardPage leaderboard;
+};
+
+@appendable
+struct ServiceReply {
+  uint32 protocol_version;
+  uint64 requester_id;
+  uint64 correlation_id;
+  RpcStatus status;
+  RpcReplyBody body;
+};
+
+};
+};
+
+#endif

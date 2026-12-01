@@ -1,0 +1,18 @@
+# Data races ThreadSanitizer reports inside Fast DDS 3.6.2, with no frame of
+# ours in the racing accesses. Each entry names one function of the library;
+# nothing wider, so that a race of our own under a Fast DDS callback is still
+# reported. Remove an entry when the library is updated and the report is gone.
+
+# The sender's thread reads a payload in SharedMemTransport::send while
+# another thread of the same process writes or frees the block: a reader's
+# receive thread copying into it (SerializedPayload_t::copy, seen in
+# Recorder.MoreThanOneAnswerHoldsIsFetchedAnswerByAnswer on the CI runner),
+# or a participant being deleted (TopicPayloadPool::release_history, the same
+# test on a laptop).
+race:eprosima::fastdds::rtps::SharedMemTransport::send
+
+# One discovery thread compares a writer's or a reader's proxy data in
+# EDP::valid_matching while another assigns it (WriterProxyData::operator=,
+# seen in EngineProcess.AMarketHasOneEngine on the CI runner;
+# ReaderProxyData::operator=, in a Recorder test on a laptop).
+race:eprosima::fastdds::rtps::EDP::valid_matching

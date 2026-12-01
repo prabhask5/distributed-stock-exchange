@@ -1,0 +1,379 @@
+# Spec 05, "The trading day". The day of these cases: closed from 300 s,
+# pre-open from 330, continuous from the opening cross (a little before 390),
+# closing call from 570 with the at-the-close cutoff at 590, closed again at 600.
+
+[[case]]
+name = "while the market is closed new orders are refused, and the pre-open begins on time"
+start = 305
+when = [
+  "new 1 1 buy 100 ACME @10.00",
+  "cancel 1 2 9 ACME",
+  "at 330",
+]
+then = [
+  "rejected cl=1 buy 100 ACME @10.00 reason=market_closed",
+  "cancel_rejected cl=2 orig=9 reason=unknown_order",
+  "phase * pre_open until=390",
+  "timer phase_end at={open}",
+  "timer indicative at=331",
+]
+
+[[case]]
+name = "in the pre-open orders rest without matching, a market order waits for the cross, and what cannot wait is cancelled"
+start = 340
+when = [
+  "new 1 1 sell 100 ACME @10.00",
+  "new 2 2 buy 100 ACME @10.05",
+  "new 3 3 buy 50 ACME market",
+  "new 4 4 buy 50 ACME @10.05 ioc",
+  "new 5 5 buy 50 ACME @10.05 fok",
+]
+then = [
+  "accepted cl=1 order=1 sell 100 ACME @10.00 leaves=100 open",
+  "level ACME ask 10.00 100 1",
+  "accepted cl=2 order=2 buy 100 ACME @10.05 leaves=100 open",
+  "level ACME bid 10.05 100 1",
+  "accepted cl=3 order=3 buy 50 ACME market leaves=50 open",
+  "accepted cl=4 order=4 buy 50 ACME @10.05 ioc leaves=50 open",
+  "canceled cl=4 order=4 buy 50 ACME @10.05 ioc leaves=0 canceled",
+  "accepted cl=5 order=5 buy 50 ACME @10.05 fok leaves=50 open",
+  "canceled cl=5 order=5 buy 50 ACME @10.05 fok leaves=0 canceled",
+]
+
+[[case]]
+name = "during a call the indicative price and imbalance are published each second that they change"
+start = 340
+setup = [
+  "new 1 1 sell 100 ACME @10.00",
+  "new 2 2 buy 60 ACME @10.02",
+]
+when = [
+  "at 341",
+  "at 342",
+  "new 3 3 buy 80 ACME @10.02",
+  "at 343",
+  "cancel 1 4 1 ACME",
+  "at 344",
+]
+then = [
+  "indicative ACME 10.00 matched=60 imbalance=40 sell",
+  "timer indicative at=342",
+  "timer indicative at=343",
+  "accepted cl=3 order=3 buy 80 ACME @10.02 leaves=80 open",
+  "level ACME bid 10.02 140 2",
+  "indicative ACME 10.00 matched=100 imbalance=40 buy",
+  "timer indicative at=344",
+  "canceled cl=4 orig=1 order=1 sell 100 ACME @10.00 leaves=0 canceled",
+  "level ACME ask 10.00 0 0",
+  "indicative ACME none",
+  "timer indicative at=345",
+]
+
+[[case]]
+name = "the opening cross trades everything it can at the one price that trades the most, then continuous trading begins"
+start = 340
+setup = [
+  "new 1 1 sell 100 ACME @10.00",
+  "new 2 2 sell 100 ACME @10.02",
+  "new 3 3 buy 150 ACME @10.02",
+  "new 4 4 buy 30 ACME @9.98",
+  "new 5 5 buy 40 ACME market ato",
+  "at {before-open}",
+]
+when = ["at {open}"]
+then = [
+  "trade cl=5 order=5 buy 40 ACME market ato leaves=0 cum=40 notional=400.80 filled 40@10.02 trade=1 opening",
+  "trade cl=1 order=1 sell 100 ACME @10.00 leaves=60 cum=40 notional=400.80 partial 40@10.02 trade=1 opening",
+  "print ACME 40@10.02 buy trade=1 opening",
+  "trade cl=3 order=3 buy 150 ACME @10.02 leaves=90 cum=60 notional=601.20 partial 60@10.02 trade=2 opening",
+  "trade cl=1 order=1 sell 100 ACME @10.00 leaves=0 cum=100 notional=1002.00 filled 60@10.02 trade=2 opening",
+  "print ACME 60@10.02 buy trade=2 opening",
+  "trade cl=3 order=3 buy 150 ACME @10.02 leaves=0 cum=150 notional=1503.00 filled 90@10.02 trade=3 opening",
+  "trade cl=2 order=2 sell 100 ACME @10.02 leaves=10 cum=90 notional=901.80 partial 90@10.02 trade=3 opening",
+  "print ACME 90@10.02 buy trade=3 opening",
+  "level ACME bid 10.02 0 0",
+  "level ACME ask 10.00 0 0",
+  "level ACME ask 10.02 10 1",
+  "phase * continuous until=570",
+  "timer phase_end at=570",
+  "timer bands at=398.076923076",
+  "timer bands at=556.538461539",
+  "statistics ACME open=10.02 high=10.02 low=10.02 last=10.02 volume=190 notional=1903.80 bands=9.00..11.00",
+]
+
+[[case]]
+name = "among prices that trade the same, the cross takes the one that leaves the least unmatched"
+start = 340
+setup = [
+  "new 1 1 sell 100 ACME @10.00",
+  "new 2 2 sell 50 ACME @10.04",
+  "new 3 3 buy 100 ACME @10.04",
+  "new 4 4 buy 30 ACME @10.00",
+]
+# At 10.00: 130 wanted, 100 offered (30 unmatched). At 10.04: 100 wanted, 150 offered (50 unmatched).
+when = ["at 341"]
+then = [
+  "indicative ACME 10.00 matched=100 imbalance=30 buy",
+  "timer indicative at=342",
+]
+
+[[case]]
+name = "among prices that trade the same and leave the same, the cross takes the one closest to the previous close"
+start = 340
+setup = [
+  "new 1 1 sell 100 ACME @9.90",
+  "new 2 2 buy 100 ACME @10.06",
+]
+# 9.90 and 10.06 both trade 100 and leave nothing; the previous close is 10.00.
+when = ["at 341"]
+then = [
+  "indicative ACME 10.06 matched=100",
+  "timer indicative at=342",
+]
+
+[[case]]
+name = "and among those equally close, the higher"
+start = 340
+setup = [
+  "new 1 1 sell 100 ACME @9.95",
+  "new 2 2 buy 100 ACME @10.05",
+]
+when = ["at 341"]
+then = [
+  "indicative ACME 10.05 matched=100",
+  "timer indicative at=342",
+]
+
+[[case]]
+name = "in a cross market and at-the-open orders are filled before limit orders at the same price"
+start = 340
+setup = [
+  "new 1 1 buy 50 ACME @10.00",
+  "new 2 2 buy 50 ACME @10.00 ato",
+  "new 3 3 buy 50 ACME market",
+  "new 4 4 sell 120 ACME @10.00",
+  "at {before-open}",
+]
+when = ["at {open}"]
+then = [
+  "trade cl=3 order=3 buy 50 ACME market leaves=0 cum=50 notional=500.00 filled 50@10.00 trade=1 opening",
+  "trade cl=4 order=4 sell 120 ACME @10.00 leaves=70 cum=50 notional=500.00 partial 50@10.00 trade=1 opening",
+  "print ACME 50@10.00 buy trade=1 opening",
+  "trade cl=2 order=2 buy 50 ACME @10.00 ato leaves=0 cum=50 notional=500.00 filled 50@10.00 trade=2 opening",
+  "trade cl=4 order=4 sell 120 ACME @10.00 leaves=20 cum=100 notional=1000.00 partial 50@10.00 trade=2 opening",
+  "print ACME 50@10.00 buy trade=2 opening",
+  "trade cl=1 order=1 buy 50 ACME @10.00 leaves=30 cum=20 notional=200.00 partial 20@10.00 trade=3 opening",
+  "trade cl=4 order=4 sell 120 ACME @10.00 leaves=0 cum=120 notional=1200.00 filled 20@10.00 trade=3 opening",
+  "print ACME 20@10.00 buy trade=3 opening",
+  "level ACME bid 10.00 30 1",
+  "level ACME ask 10.00 0 0",
+  "phase * continuous until=570",
+  "timer phase_end at=570",
+  "timer bands at=398.076923076",
+  "timer bands at=556.538461539",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=120 notional=1200.00 bands=9.00..11.00",
+]
+
+[[case]]
+name = "with one side only there is no cross: market and at-the-open orders are cancelled and limit orders stay"
+start = 340
+setup = [
+  "new 1 1 buy 50 ACME @10.00",
+  "new 2 2 buy 50 ACME @10.00 ato",
+  "new 3 3 buy 50 ACME market",
+  "at {before-open}",
+]
+when = ["at {open}"]
+then = [
+  "canceled cl=2 order=2 buy 50 ACME @10.00 ato leaves=0 canceled",
+  "canceled cl=3 order=3 buy 50 ACME market leaves=0 canceled",
+  "phase * continuous until=570",
+  "timer phase_end at=570",
+  "timer bands at=398.076923076",
+  "timer bands at=556.538461539",
+]
+
+[[case]]
+name = "an all-or-none order takes no part in a cross"
+start = 340
+setup = [
+  "new 1 1 buy 100 ACME @10.00 aon",
+  "new 2 2 sell 100 ACME @10.00",
+  "at {before-open}",
+]
+when = ["at {open}"]
+then = [
+  "phase * continuous until=570",
+  "timer phase_end at=570",
+  "timer bands at=398.076923076",
+  "timer bands at=556.538461539",
+]
+
+[[case]]
+name = "the last indicative before the cross is the price and quantity of the cross"
+start = 340
+setup = [
+  "new 1 1 sell 100 ACME @10.00",
+  "new 2 2 buy 60 ACME @10.02",
+  "at 341",
+  "at {before-open}",
+]
+when = ["at {open}"]
+then = [
+  "trade cl=2 order=2 buy 60 ACME @10.02 leaves=0 cum=60 notional=600.00 filled 60@10.00 trade=1 opening",
+  "trade cl=1 order=1 sell 100 ACME @10.00 leaves=40 cum=60 notional=600.00 partial 60@10.00 trade=1 opening",
+  "print ACME 60@10.00 buy trade=1 opening",
+  "level ACME bid 10.02 0 0",
+  "level ACME ask 10.00 40 1",
+  "phase * continuous until=570",
+  "timer phase_end at=570",
+  "timer bands at=398.076923076",
+  "timer bands at=556.538461539",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=60 notional=600.00 bands=9.00..11.00",
+]
+
+[[case]]
+name = "an at-the-close order is taken during continuous trading, does not trade there, and can be cancelled"
+when = [
+  "new 1 1 sell 100 ACME @10.00 atc",
+  "new 2 2 buy 100 ACME @10.00",
+  "cancel 1 3 1 ACME",
+]
+then = [
+  "accepted cl=1 order=1 sell 100 ACME @10.00 atc leaves=100 open",
+  "accepted cl=2 order=2 buy 100 ACME @10.00 leaves=100 open",
+  "level ACME bid 10.00 100 1",
+  "canceled cl=3 orig=1 order=1 sell 100 ACME @10.00 atc leaves=0 canceled",
+]
+
+[[case]]
+name = "after the cutoff no at-the-close order is taken, cancelled or changed, and a mass cancel passes them over"
+setup = [
+  "new 1 1 sell 100 ACME @10.00 atc",
+  "new 1 2 sell 100 ACME @10.10",
+  "at 569",
+  "at 590",
+]
+when = [
+  "new 2 3 buy 100 ACME @10.00 atc",
+  "cancel 1 4 1 ACME",
+  "replace 1 5 1 ACME 50 @10.00",
+  "masscancel 1 6",
+]
+then = [
+  "rejected cl=3 buy 100 ACME @10.00 atc reason=tif_not_valid_in_phase",
+  "cancel_rejected cl=4 orig=1 reason=too_late_to_cancel",
+  "cancel_rejected cl=5 orig=1 reason=too_late_to_cancel",
+  "canceled cl=6 orig=2 order=2 sell 100 ACME @10.10 leaves=0 canceled",
+  "level ACME ask 10.10 0 0",
+  "mass_cancel_done cl=6 affected=1",
+]
+
+[[case]]
+name = "the closing cross includes the resting orders, then day orders expire and the rest stay for tomorrow"
+setup = [
+  "new 1 1 sell 100 ACME @10.00 atc",
+  "new 2 2 buy 60 ACME @10.00",
+  "new 3 3 buy 70 ACME @9.99 gtc",
+  "new 4 4 sell 50 ACME @10.05 gtd",
+  "new 5 5 sell 10 ACME stop 9.50",
+  "at 599.9",
+]
+when = ["at 600"]
+then = [
+  "trade cl=2 order=2 buy 60 ACME @10.00 leaves=0 cum=60 notional=600.00 filled 60@10.00 trade=1 closing",
+  "trade cl=1 order=1 sell 100 ACME @10.00 atc leaves=40 cum=60 notional=600.00 partial 60@10.00 trade=1 closing",
+  "print ACME 60@10.00 buy trade=1 closing",
+  "level ACME bid 10.00 0 0",
+  "canceled cl=1 order=1 sell 100 ACME @10.00 atc leaves=0 cum=60 notional=600.00 canceled",
+  "phase * closed until=630",
+  "timer phase_end at=630",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=60 notional=600.00 bands=9.00..11.00",
+  "expired cl=4 order=4 sell 50 ACME @10.05 gtd leaves=0 expired",
+  "level ACME ask 10.05 0 0",
+  "expired cl=5 order=5 sell 10 ACME stop 9.50 leaves=0 expired",
+  "statistics ACME open=0.00 high=0.00 low=0.00 last=0.00 volume=0 notional=0.00 bands=9.00..11.00",
+  "statistics PENNY open=0.00 high=0.00 low=0.00 last=0.00 volume=0 notional=0.00 bands=0.20..0.80",
+  "statistics BIG open=0.00 high=0.00 low=0.00 last=0.00 volume=0 notional=0.00 bands=450.00..550.00",
+]
+
+[[case]]
+name = "a good-till-cancel order expires at the close of its last day"
+max_gtc_days = 2
+setup = [
+  "new 1 1 buy 70 ACME @9.99 gtc",
+  "at 899.9",
+]
+# Accepted on the day that closes at 600; its second day closes at 900.
+when = ["at 900"]
+then = [
+  "phase * closed until=930",
+  "timer phase_end at=930",
+  "expired cl=1 order=1 buy 70 ACME @9.99 gtc leaves=0 expired",
+  "level ACME bid 9.99 0 0",
+  "statistics ACME open=0.00 high=0.00 low=0.00 last=0.00 volume=0 notional=0.00 bands=9.00..11.00",
+  "statistics PENNY open=0.00 high=0.00 low=0.00 last=0.00 volume=0 notional=0.00 bands=0.20..0.80",
+  "statistics BIG open=0.00 high=0.00 low=0.00 last=0.00 volume=0 notional=0.00 bands=450.00..550.00",
+]
+
+[[case]]
+name = "yesterday's last trade is today's previous close, and the day's figures start over"
+setup = [
+  "new 1 1 sell 10 ACME @10.04 gtc",
+  "new 2 2 buy 10 ACME @10.04",
+  "new 1 3 sell 10 ACME @10.08 gtc",
+  "at 700",
+]
+when = ["new 2 4 buy 10 ACME @10.08"]
+then = [
+  "accepted cl=4 order=4 buy 10 ACME @10.08 leaves=10 open",
+  "trade cl=3 order=3 sell 10 ACME @10.08 gtc leaves=0 cum=10 notional=100.80 filled 10@10.08 trade=2",
+  "trade cl=4 order=4 buy 10 ACME @10.08 leaves=0 cum=10 notional=100.80 filled 10@10.08 trade=2 aggressor",
+  "print ACME 10@10.08 buy trade=2",
+  "level ACME ask 10.08 0 0",
+  "statistics ACME previous_close=10.04 open=10.08 high=10.08 low=10.08 last=10.08 volume=10 notional=100.80 bands=9.54..10.54",
+]
+
+[[case]]
+name = "a stop is triggered by a cross's print and enters continuous trading after it"
+start = 340
+setup = [
+  "new 1 1 sell 50 ACME @10.02",
+  "new 2 2 buy 50 ACME @10.02",
+  "new 3 3 sell 20 ACME @10.03",
+  "new 4 4 buy 20 ACME stop 10.02",
+  "at {before-open}",
+]
+when = ["at {open}"]
+then = [
+  "trade cl=2 order=2 buy 50 ACME @10.02 leaves=0 cum=50 notional=501.00 filled 50@10.02 trade=1 opening",
+  "trade cl=1 order=1 sell 50 ACME @10.02 leaves=0 cum=50 notional=501.00 filled 50@10.02 trade=1 opening",
+  "print ACME 50@10.02 buy trade=1 opening",
+  "level ACME bid 10.02 0 0",
+  "level ACME ask 10.02 0 0",
+  "phase * continuous until=570",
+  "timer phase_end at=570",
+  "timer bands at=398.076923076",
+  "timer bands at=556.538461539",
+  "trade cl=3 order=3 sell 20 ACME @10.03 leaves=0 cum=20 notional=200.60 filled 20@10.03 trade=2",
+  "trade cl=4 order=4 buy 20 ACME stop 10.02 leaves=0 cum=20 notional=200.60 filled 20@10.03 trade=2 aggressor",
+  "print ACME 20@10.03 buy trade=2",
+  "level ACME ask 10.03 0 0",
+  "statistics ACME open=10.02 high=10.03 low=10.02 last=10.03 volume=70 notional=701.60 bands=9.00..11.00",
+]
+
+[[case]]
+name = "while the market is closed an order can be cancelled but not changed"
+setup = [
+  "new 1 1 buy 70 ACME @9.99 gtc",
+  "at 601",
+]
+when = [
+  "replace 1 2 1 ACME 50 @9.99",
+  "cancel 1 3 1 ACME",
+]
+then = [
+  "cancel_rejected cl=2 orig=1 reason=market_closed",
+  "canceled cl=3 orig=1 order=1 buy 70 ACME @9.99 gtc leaves=0 canceled",
+  "level ACME bid 9.99 0 0",
+]

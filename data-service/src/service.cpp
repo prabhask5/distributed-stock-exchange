@@ -1,0 +1,235 @@
+#include "dse/data/service.hpp"
+
+#include <atomic>
+#include <chrono>
+#include <format>
+#include <thread>
+
+#include "dse/common/log.hpp"
+#include "dse/data/leaderboard.hpp"
+#include "dse/data/ledger.hpp"
+#include "dse/data/recorder.hpp"
+#include "dse/data/reference.hpp"
+#include "dse/data/rpc.hpp"
+#include "dse/data/seed.hpp"
+#include "dse/data/store.hpp"
+#include "dse/dds/participant.hpp"
+#include "dse/dds/topics.hpp"
+
+namespace dse::data {
+
+namespace {
+
+constexpr std::string_view kDatabaseFile = "dse.db";
+
+class DataService final : public RunningService {
+ public:
+  DataService() = default;
+  DataService(const DataService&) = delete;
+  DataService& operator=(const DataService&) = delete;
+  DataService(DataService&&) = delete;
+  DataService& operator=(DataService&&) = delete;
+
+  ~DataService() override {
+    stopping_ = true;
+    if (rpc_thread_.joinable()) {
+      rpc_thread_.join();
+    }
+    // DDS first, so that nothing asks for the database while it closes.
+    rpc_.reset();
+    recorder_.reset();
+    participant_.reset();
+    discovery_.reset();
+    store_.reset();
+  }
+
+  [[nodiscard]] std::expected<void, std::string> start(const ServiceContext& context) {
+    const Config& config = context.config;
+    quill::Logger* const logger = log::logger();
+
+    context.health.set_starting("database");
+    std::error_code failed;
+    std::filesystem::create_directories(config.data_dir, failed);
+    if (failed) {
+      return std::unexpected(std::format("cannot create the data directory {}: {}",
+                                         config.data_dir.string(), failed.message()));
+    }
+    const std::filesystem::path file = config.data_dir / kDatabaseFile;
+    if (config.seed_reset) {
+      // The database and what SQLite keeps beside it in WAL mode.
+      for (const char* const suffix : {"", "-wal", "-shm"}) {
+        std::filesystem::remove(file.string() + suffix, failed);
+        if (failed) {
+          return std::unexpected(
+              std::format("cannot remove {}{}: {}", file.string(), suffix, failed.message()));
+        }
+      }
+      LOG_INFO(logger, "DSE_SEED=reset: starting from an empty database");
+    }
+    const auto now = std::chrono::duration_cast<std::chrono::seconds>(
+                         std::chrono::system_clock::now().time_since_epoch())
+                         .count();
+    auto store = Store::open(file, {.now = now});
+    if (!store) {
+      return std::unexpected(std::move(store.error()));
+    }
+    store_ = std::move(*store);
+
+    auto reference = seeded(config);
+    if (!reference) {
+      return std::unexpected(std::move(reference.error()));
+    }
+    LOG_INFO(logger, "database {}: {} markets, {} instruments", file.string(),
+             reference->markets.size(), reference->instruments.size());
+
+    context.health.set_starting("messaging");
+    if (const auto server = dds::DiscoveryServerOptions::from(config)) {
+      auto started = dds::DiscoveryServer::start(*server);
+      if (!started) {
+        return std::unexpected(std::format("discovery server: {}", started.error()));
+      }
+      discovery_ = std::move(*started);
+    }
+    dds::ParticipantOptions options = dds::ParticipantOptions::from(config);
+    options.metrics = &context.metrics;
+    auto participant = dds::Participant::create(std::move(options));
+    if (!participant) {
+      return std::unexpected(std::move(participant.error()));
+    }
+    participant_ = std::move(*participant);
+
+    auto writer = participant_->writer(dds::kReference);
+    if (!writer) {
+      return std::unexpected(std::move(writer.error()));
+    }
+    const auto published = publish_reference_data(*writer, *reference);
+    if (!published) {
+      return std::unexpected(std::format("reference data: {}", published.error()));
+    }
+    LOG_INFO(logger, "published {} reference records", *published);
+
+    auto rpc = RpcServer::create(*participant_, *store_, config.shard);
+    if (!rpc) {
+      return std::unexpected(std::move(rpc.error()));
+    }
+    rpc_ = std::move(*rpc);
+
+    RecorderOptions recording;
+    for (const SeedMarket& market : reference->markets) {
+      recording.markets.push_back(market.market_id);
+    }
+    // Different at every start, so that the answers to an earlier life's requests are not taken.
+    recording.requester_id =
+        static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+    auto recorder = Recorder::create(*participant_, *store_, std::move(recording));
+    if (!recorder) {
+      return std::unexpected(std::move(recorder.error()));
+    }
+    recorder_ = std::move(*recorder);
+
+    rpc_thread_ = std::thread([this, health = &context.health] {
+      std::uint64_t lost = 0;
+      // The events a crash kept back, then those of each change as it is made.
+      rpc_->publish_events();
+      std::uint64_t changes = 0;
+      std::int64_t board_due = 0;
+      while (!stopping_) {
+        // The leaderboard, with the next batch of writes: at the start and every 10 s.
+        if (const std::int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                         std::chrono::system_clock::now().time_since_epoch())
+                                         .count();
+            now >= board_due) {
+          board_due = now + kLeaderboardEvery;
+          store_->write([now](Database& database) { return refresh_leaderboard(database, now); });
+        }
+        if (rpc_->wait(std::chrono::milliseconds(5))) {
+          rpc_->poll();
+        }
+        if (const std::uint64_t now_changes = rpc_->account_changes(); now_changes != changes) {
+          changes = now_changes;
+          rpc_->publish_events();
+        }
+        recorder_->poll(std::chrono::steady_clock::now().time_since_epoch().count());
+        if (const std::uint64_t now_lost = recorder_->counters().lost_reports; now_lost != lost) {
+          lost = now_lost;
+          LOG_ERROR(log::logger(), "{} execution reports are lost: the engine no longer keeps them",
+                    lost);
+          health->set_degraded(std::format("{} execution reports lost", lost));
+        }
+      }
+    });
+
+    context.health.set_ready();
+    LOG_INFO(logger, "ready");
+    return {};
+  }
+
+ private:
+  /// The database's reference data, after loading the seed into a database that had none.
+  [[nodiscard]] std::expected<Seed, std::string> seeded(const Config& config) {
+    auto reference = store_->read([](Database& database) { return read_reference_data(database); });
+    if (!reference || !reference->markets.empty()) {
+      return reference;
+    }
+    const auto seed = read_seed(config.seed_dir);
+    if (!seed) {
+      std::string all = "the database has no reference data and the seed cannot be used:";
+      for (const std::string& error : seed.error()) {
+        all += "\n  " + error;
+      }
+      return std::unexpected(std::move(all));
+    }
+    const auto loaded = store_->write_now(
+        [&seed](Database& database) { return load_seed(database, *seed).transform([](bool) {}); });
+    if (!loaded) {
+      return std::unexpected(std::format("cannot load the seed: {}", loaded.error()));
+    }
+    return store_->read([](Database& database) { return read_reference_data(database); });
+  }
+
+  std::unique_ptr<Store> store_;
+  std::unique_ptr<dds::DiscoveryServer> discovery_;
+  std::unique_ptr<dds::Participant> participant_;
+  std::unique_ptr<RpcServer> rpc_;
+  std::unique_ptr<Recorder> recorder_;
+  std::thread rpc_thread_;
+  std::atomic<bool> stopping_{false};
+};
+
+}  // namespace
+
+int rebuild_command(const Config& config, std::string& output, std::string& error) {
+  const std::filesystem::path file = config.data_dir / kDatabaseFile;
+  if (!std::filesystem::exists(file)) {
+    error = std::format("there is no database at {}", file.string());
+    return 1;
+  }
+  auto database = Database::open(file);
+  if (!database) {
+    error = database.error();
+    return 1;
+  }
+  const auto consistent = ledger_is_consistent(*database);
+  if (consistent && *consistent) {
+    output = "balances and positions match the executions\n";
+    return 0;
+  }
+  if (const auto rebuilt = consistent ? rebuild(*database) : std::unexpected(consistent.error());
+      !rebuilt) {
+    error = rebuilt.error();
+    return 1;
+  }
+  output = "balances and positions did not match the executions and were rebuilt\n";
+  return 0;
+}
+
+std::expected<std::unique_ptr<RunningService>, ServiceFailure> start_data_service(
+    const ServiceContext& context) {
+  auto service = std::make_unique<DataService>();
+  if (auto started = service->start(context); !started) {
+    return std::unexpected(ServiceFailure(std::move(started.error())));
+  }
+  return service;
+}
+
+}  // namespace dse::data

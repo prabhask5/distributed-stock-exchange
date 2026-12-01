@@ -1,0 +1,356 @@
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+
+#include <atomic>
+#include <string>
+#include <vector>
+
+#include "dds_loopback.hpp"
+#include "dse/common/metrics.hpp"
+#include "dse/dds/participant.hpp"
+
+// Spec 03 on real Fast DDS over loopback: each test has its own discovery
+// server, so it sees only the participants it made.
+
+namespace dse::dds {
+namespace {
+
+using test::collect;
+using test::DdsLoopback;
+using test::eventually;
+using ::testing::ElementsAre;
+using ::testing::HasSubstr;
+
+wire::OrderRequest order(std::uint16_t market, std::uint64_t gateway, std::uint64_t seq) {
+  wire::OrderNew body;
+  body.account_id(1);
+  body.client_order_id(seq);
+  body.symbol("ACME");
+  body.quantity(100);
+  wire::OrderRequest request;
+  request.protocol_version(wire::PROTOCOL_VERSION);
+  request.market_id(market);
+  request.gateway_id(gateway);
+  request.gateway_seq(seq);
+  request.body().new_order(body);
+  return request;
+}
+
+wire::ExecutionReport report(std::uint64_t gateway, std::uint64_t stream_seq) {
+  wire::ExecutionReport made;
+  made.market_id(1);
+  made.gateway_id(gateway);
+  made.stream_seq(stream_seq);
+  made.symbol("ACME");
+  return made;
+}
+
+std::vector<std::uint64_t> gateway_seqs(const std::vector<wire::OrderRequest>& requests) {
+  std::vector<std::uint64_t> seqs;
+  seqs.reserve(requests.size());
+  for (const wire::OrderRequest& request : requests) {
+    seqs.push_back(request.gateway_seq());
+  }
+  return seqs;
+}
+
+TEST(Dds, OrdersReachOnlyTheEngineOfTheirMarket) {
+  const DdsLoopback loopback;
+  const auto gateway = loopback.join("gateway");
+  const auto engine_a = loopback.join("engine-a");
+  const auto engine_b = loopback.join("engine-b");
+
+  auto to_market_1 = gateway->writer(kOrders, market_partition(1)).value();
+  auto to_market_2 = gateway->writer(kOrders, market_partition(2)).value();
+  const std::vector<std::string> owned_by_a{market_partition(1)};
+  const std::vector<std::string> owned_by_b{market_partition(2), market_partition(3)};
+  auto reader_a = engine_a->reader(kOrders, owned_by_a).value();
+  auto reader_b = engine_b->reader(kOrders, owned_by_b).value();
+  ASSERT_TRUE(eventually([&] { return to_market_1.matched() == 1 && to_market_2.matched() == 1; }));
+
+  for (std::uint64_t seq = 1; seq <= 5; ++seq) {
+    ASSERT_TRUE(to_market_1.write(order(1, 7, seq)));
+  }
+  for (std::uint64_t seq = 1; seq <= 3; ++seq) {
+    ASSERT_TRUE(to_market_2.write(order(2, 7, seq)));
+  }
+
+  const auto at_a = collect(reader_a, 5);
+  const auto at_b = collect(reader_b, 3);
+  EXPECT_THAT(gateway_seqs(at_a), ElementsAre(1, 2, 3, 4, 5));
+  EXPECT_THAT(gateway_seqs(at_b), ElementsAre(1, 2, 3));
+  for (const wire::OrderRequest& request : at_a) {
+    EXPECT_EQ(request.market_id(), 1);
+  }
+  ASSERT_TRUE(to_market_1.wait_for_acknowledgments(std::chrono::seconds(5)));
+  ASSERT_TRUE(to_market_2.wait_for_acknowledgments(std::chrono::seconds(5)));
+  EXPECT_EQ(reader_a.take([](const wire::OrderRequest&) {}), 0U);
+  EXPECT_EQ(reader_b.take([](const wire::OrderRequest&) {}), 0U);
+}
+
+TEST(Dds, AGatewayReadsOnlyItsOwnExecutionReports) {
+  const DdsLoopback loopback;
+  const auto engine = loopback.join("engine");
+  const auto gateway_1 = loopback.join("gateway-1");
+  const auto gateway_2 = loopback.join("gateway-2");
+  const auto data_service = loopback.join("data-service");
+
+  const std::vector<std::string> market{market_partition(1)};
+  auto writer = engine->writer(kExecutionReports, market.front()).value();
+  const ContentFilter filter_1 = gateway_filter(1);
+  const ContentFilter filter_2 = gateway_filter(2);
+  auto reader_1 = gateway_1->reader(kExecutionReports, market, &filter_1).value();
+  auto reader_2 = gateway_2->reader(kExecutionReports, market, &filter_2).value();
+  auto reader_all = data_service->reader(kExecutionReports, market).value();
+  ASSERT_TRUE(eventually([&] { return writer.matched() == 3; }));
+
+  // Gateway 1's reports are 1..4 of its stream, gateway 2's are 1..2 of its own.
+  for (const auto& [gateway, seq] : std::vector<std::pair<std::uint64_t, std::uint64_t>>{
+           {1, 1}, {2, 1}, {1, 2}, {1, 3}, {2, 2}, {1, 4}}) {
+    ASSERT_TRUE(writer.write(report(gateway, seq)));
+  }
+
+  const auto stream = [](const std::vector<wire::ExecutionReport>& reports) {
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> pairs;
+    pairs.reserve(reports.size());
+    for (const wire::ExecutionReport& made : reports) {
+      pairs.emplace_back(made.gateway_id(), made.stream_seq());
+    }
+    return pairs;
+  };
+  using Pair = std::pair<std::uint64_t, std::uint64_t>;
+  EXPECT_THAT(stream(collect(reader_all, 6)),
+              ElementsAre(Pair{1, 1}, Pair{2, 1}, Pair{1, 2}, Pair{1, 3}, Pair{2, 2}, Pair{1, 4}));
+  EXPECT_THAT(stream(collect(reader_1, 4)),
+              ElementsAre(Pair{1, 1}, Pair{1, 2}, Pair{1, 3}, Pair{1, 4}));
+  EXPECT_THAT(stream(collect(reader_2, 2)), ElementsAre(Pair{2, 1}, Pair{2, 2}));
+  ASSERT_TRUE(writer.wait_for_acknowledgments(std::chrono::seconds(5)));
+  EXPECT_EQ(reader_1.take([](const wire::ExecutionReport&) {}), 0U);
+  EXPECT_EQ(reader_2.take([](const wire::ExecutionReport&) {}), 0U);
+}
+
+TEST(Dds, ALateReaderGetsTheLastStatusOfEachEngine) {
+  const DdsLoopback loopback;
+  const auto engine_a = loopback.join("engine-a");
+  const auto engine_b = loopback.join("engine-b");
+  auto writer_a = engine_a->writer(kEngineStatus).value();
+  auto writer_b = engine_b->writer(kEngineStatus).value();
+
+  const auto status = [](std::uint64_t engine, wire::EngineHealth health) {
+    wire::EngineStatus made;
+    made.engine_id(engine);
+    made.protocol_version(wire::PROTOCOL_VERSION);
+    made.health(health);
+    return made;
+  };
+  ASSERT_TRUE(writer_a.write(status(10, wire::EngineHealth::ENGINE_STARTING)));
+  ASSERT_TRUE(writer_a.write(status(10, wire::EngineHealth::ENGINE_READY)));
+  ASSERT_TRUE(writer_b.write(status(20, wire::EngineHealth::ENGINE_STARTING)));
+  ASSERT_TRUE(writer_b.write(status(20, wire::EngineHealth::ENGINE_READY)));
+  ASSERT_TRUE(writer_b.write(status(20, wire::EngineHealth::ENGINE_DEGRADED)));
+
+  const auto gateway = loopback.join("gateway");
+  auto reader = gateway->reader(kEngineStatus).value();
+  auto received = collect(reader, 2);
+  ASSERT_EQ(received.size(), 2U);
+  std::ranges::sort(received, {}, [](const wire::EngineStatus& s) { return s.engine_id(); });
+  EXPECT_EQ(received[0].engine_id(), 10U);
+  EXPECT_EQ(received[0].health(), wire::EngineHealth::ENGINE_READY);
+  EXPECT_EQ(received[1].engine_id(), 20U);
+  EXPECT_EQ(received[1].health(), wire::EngineHealth::ENGINE_DEGRADED);
+  EXPECT_TRUE(collect(reader, 1, std::chrono::milliseconds(300)).empty());
+}
+
+TEST(Dds, AVolatileTopicGivesALateReaderNothingOfThePast) {
+  const DdsLoopback loopback;
+  const auto gateway = loopback.join("gateway");
+  const auto engine = loopback.join("engine");
+  const std::vector<std::string> market{market_partition(1)};
+  auto writer = gateway->writer(kOrders, market.front()).value();
+  ASSERT_TRUE(writer.write(order(1, 7, 1)));
+
+  auto reader = engine->reader(kOrders, market).value();
+  ASSERT_TRUE(eventually([&] { return writer.matched() == 1; }));
+  ASSERT_TRUE(writer.write(order(1, 7, 2)));
+  EXPECT_THAT(gateway_seqs(collect(reader, 1)), ElementsAre(2));
+  EXPECT_TRUE(collect(reader, 1, std::chrono::milliseconds(300)).empty());
+}
+
+// A page of 64 execution reports is about nine datagrams of DSE_DDS_MAX_MESSAGE.
+TEST(Dds, AReplyLargerThanADatagramArrivesWhole) {
+  const DdsLoopback loopback;
+  dds::ParticipantOptions network_only = loopback.options("data-service");
+  network_only.shared_memory = false;
+  const auto data_service = DdsLoopback::join(network_only);
+  network_only.name = "gateway";
+  const auto gateway = DdsLoopback::join(network_only);
+
+  const std::vector<std::string> shard{shard_partition(0)};
+  auto writer = data_service->writer(kRpcReplies, shard.front()).value();
+  auto reader = gateway->reader(kRpcReplies, shard).value();
+  ASSERT_TRUE(eventually([&] { return writer.matched() == 1; }));
+
+  wire::OrderStatusPage page;
+  for (std::uint64_t i = 1; i <= wire::RPC_PAGE_ROWS; ++i) {
+    page.orders().push_back(report(1, i));
+  }
+  wire::ServiceReply reply;
+  reply.protocol_version(wire::PROTOCOL_VERSION);
+  reply.correlation_id(77);
+  reply.body().order_status(page);
+  wire::ServiceReplyPubSubType support;
+  ASSERT_GT(support.calculate_serialized_size(
+                &reply, eprosima::fastdds::dds::DataRepresentationId_t::XCDR2_DATA_REPRESENTATION),
+            8U * network_only.max_message);
+
+  ASSERT_TRUE(writer.write(reply));
+  const auto received = collect(reader, 1);
+  ASSERT_EQ(received.size(), 1U);
+  EXPECT_TRUE(received.front() == reply);
+}
+
+TEST(Dds, APartitionedTopicNeedsItsPartitionAndAnotherRefusesOne) {
+  const DdsLoopback loopback;
+  const auto participant = loopback.join("gateway");
+  const std::vector<std::string> market{market_partition(1)};
+
+  const auto writer = participant->writer(kOrders);
+  ASSERT_FALSE(writer.has_value());
+  EXPECT_EQ(writer.error(), "dse.orders.v1 needs the partition of a market");
+  const auto reader = participant->reader(kRpcReplies);
+  ASSERT_FALSE(reader.has_value());
+  EXPECT_EQ(reader.error(), "dse.rpc.reply.v1 needs the partition of a shard");
+  const auto status = participant->reader(kEngineStatus, market);
+  ASSERT_FALSE(status.has_value());
+  EXPECT_EQ(status.error(), "dse.engine.v1 is not partitioned");
+}
+
+TEST(Dds, AWriterRefusesAUnionWithoutABranch) {
+  const DdsLoopback loopback;
+  const auto gateway = loopback.join("gateway");
+  auto writer = gateway->writer(kOrders, market_partition(1)).value();
+  wire::OrderRequest request = order(1, 7, 1);
+  request.body()._default();
+  EXPECT_FALSE(writer.write(request));
+}
+
+TEST(Dds, AFilterThatDoesNotFitTheTypeIsAnError) {
+  const DdsLoopback loopback;
+  const auto participant = loopback.join("gateway");
+  const std::vector<std::string> market{market_partition(1)};
+  const ContentFilter filter{.expression = "no_such_field = %0", .parameters = {"1"}};
+  const auto reader = participant->reader(kExecutionReports, market, &filter);
+  ASSERT_FALSE(reader.has_value());
+  EXPECT_THAT(reader.error(), HasSubstr("dse.exec.v1 cannot be filtered by 'no_such_field = %0'"));
+}
+
+TEST(Dds, DiscoveryAddressesMustBeIPv4) {
+  ParticipantOptions options;
+  options.discovery = {SocketAddress{"::1", 11811}};
+  const auto participant = Participant::create(options);
+  ASSERT_FALSE(participant.has_value());
+  EXPECT_EQ(participant.error(), "dds: discovery server [::1]:11811 is not IPv4");
+}
+
+TEST(Dds, AParticipantStartedBeforeItsDiscoveryServerConnectsWhenItAppears) {
+  DdsLoopback loopback;
+  loopback.stop_server();
+
+  MetricsRegistry metrics;
+  ParticipantOptions options = loopback.options("engine");
+  options.metrics = &metrics;
+  const auto engine = DdsLoopback::join(options);
+  const auto gateway = loopback.join("gateway");
+  const std::vector<std::string> market{market_partition(1)};
+  auto writer = gateway->writer(kOrders, market.front()).value();
+  auto reader = engine->reader(kOrders, market).value();
+  EXPECT_EQ(engine->discovery_servers(), 0U);
+  EXPECT_EQ(engine->peers(), 0U);
+  EXPECT_THAT(metrics.render(), HasSubstr("dse_dds_discovery_servers 0\n"));
+
+  const auto server = loopback.start_server(loopback.server_address());
+  ASSERT_TRUE(eventually([&] { return writer.matched() == 1; }));
+  EXPECT_EQ(engine->discovery_servers(), 1U);
+  EXPECT_EQ(engine->peers(), 1U);
+  EXPECT_THAT(metrics.render(), HasSubstr("dse_dds_discovery_servers 1\n"));
+  EXPECT_THAT(metrics.render(), HasSubstr("dse_dds_participants 1\n"));
+  ASSERT_TRUE(writer.write(order(1, 7, 1)));
+  EXPECT_THAT(gateway_seqs(collect(reader, 1)), ElementsAre(1));
+}
+
+// The discovery server's name starts without an address, gets one, and then
+// moves to another, as when its container is replaced (spec 03).
+TEST(Dds, FollowsADiscoveryServerWhoseNameChangesAddress) {
+  DdsLoopback loopback;
+  loopback.stop_server();
+  const std::uint16_t port = loopback.server_address().port;
+  std::atomic<const char*> address{nullptr};
+  const Resolver resolver = [&address](const std::string& host) -> std::vector<std::string> {
+    const char* const now = address.load();
+    return host == "discovery.test" && now != nullptr ? std::vector<std::string>{now}
+                                                      : std::vector<std::string>{};
+  };
+
+  ParticipantOptions options = loopback.options("engine");
+  options.discovery = {SocketAddress{"discovery.test", port}};
+  options.resolver = resolver;
+  const auto engine = DdsLoopback::join(options);
+  const std::vector<std::string> market{market_partition(1)};
+  auto reader = engine->reader(kOrders, market).value();
+
+  auto server = loopback.start_server({.host = "127.0.0.1", .port = port});
+  address = "127.0.0.1";
+  ASSERT_TRUE(eventually([&] { return engine->discovery_servers() == 1; }));
+
+  server.reset();
+  ASSERT_TRUE(eventually([&] { return engine->discovery_servers() == 0; }));
+  server = loopback.start_server({.host = "127.0.0.2", .port = port});
+  address = "127.0.0.2";
+  ASSERT_TRUE(eventually([&] { return engine->discovery_servers() == 1; }));
+
+  // A gateway that only knows the new address finds the engine through it.
+  ParticipantOptions newcomer = loopback.options("gateway");
+  newcomer.discovery = {SocketAddress{"127.0.0.2", port}};
+  const auto gateway = DdsLoopback::join(newcomer);
+  auto writer = gateway->writer(kOrders, market.front()).value();
+  ASSERT_TRUE(eventually([&] { return writer.matched() == 1; }));
+  ASSERT_TRUE(writer.write(order(1, 7, 1)));
+  EXPECT_THAT(gateway_seqs(collect(reader, 1)), ElementsAre(1));
+}
+
+TEST(Dds, PeersThatAlreadyMatchedKeepTalkingWithoutTheDiscoveryServer) {
+  DdsLoopback loopback;
+  const auto gateway = loopback.join("gateway");
+  const auto engine = loopback.join("engine");
+  const std::vector<std::string> market{market_partition(1)};
+  auto writer = gateway->writer(kOrders, market.front()).value();
+  auto reader = engine->reader(kOrders, market).value();
+  ASSERT_TRUE(eventually([&] { return writer.matched() == 1; }));
+
+  loopback.stop_server();
+  ASSERT_TRUE(eventually([&] { return gateway->discovery_servers() == 0; }));
+  EXPECT_EQ(writer.matched(), 1);
+  ASSERT_TRUE(writer.write(order(1, 7, 1)));
+  EXPECT_THAT(gateway_seqs(collect(reader, 1)), ElementsAre(1));
+}
+
+TEST(Dds, TcpCarriesDiscoveryAndTraffic) {
+  const DdsLoopback loopback(DdsTransport::tcp);
+  ParticipantOptions network_only = loopback.options("gateway");
+  network_only.shared_memory = false;
+  const auto gateway = DdsLoopback::join(network_only);
+  network_only.name = "engine";
+  const auto engine = DdsLoopback::join(network_only);
+
+  const std::vector<std::string> market{market_partition(1)};
+  auto writer = gateway->writer(kOrders, market.front()).value();
+  auto reader = engine->reader(kOrders, market).value();
+  ASSERT_TRUE(eventually([&] { return writer.matched() == 1; }));
+  for (std::uint64_t seq = 1; seq <= 3; ++seq) {
+    ASSERT_TRUE(writer.write(order(1, 7, seq)));
+  }
+  EXPECT_THAT(gateway_seqs(collect(reader, 3)), ElementsAre(1, 2, 3));
+}
+
+}  // namespace
+}  // namespace dse::dds

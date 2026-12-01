@@ -1,0 +1,236 @@
+# Spec 05, "Order types and instructions".
+
+[[case]]
+name = "a market order takes what is there and the rest is cancelled"
+setup = ["new 1 1 sell 60 ACME @10.02"]
+when = ["new 2 2 buy 100 ACME market"]
+then = [
+  "accepted cl=2 order=2 buy 100 ACME market leaves=100 open",
+  "trade cl=1 order=1 sell 60 ACME @10.02 leaves=0 cum=60 notional=601.20 filled 60@10.02 trade=1",
+  "trade cl=2 order=2 buy 100 ACME market leaves=40 cum=60 notional=601.20 partial 60@10.02 trade=1 aggressor",
+  "print ACME 60@10.02 buy trade=1",
+  "level ACME ask 10.02 0 0",
+  "canceled cl=2 order=2 buy 100 ACME market leaves=0 cum=60 notional=601.20 canceled",
+  "statistics ACME open=10.02 high=10.02 low=10.02 last=10.02 volume=60 notional=601.20 bands=9.50..10.50",
+]
+
+[[case]]
+name = "a market order into an empty book is cancelled whole"
+when = ["new 1 1 sell 100 ACME market"]
+then = [
+  "accepted cl=1 order=1 sell 100 ACME market leaves=100 open",
+  "canceled cl=1 order=1 sell 100 ACME market leaves=0 canceled",
+]
+
+[[case]]
+name = "an immediate-or-cancel order fills what it can and never rests"
+setup = ["new 1 1 sell 60 ACME @10.02"]
+when = ["new 2 2 buy 100 ACME @10.02 ioc"]
+then = [
+  "accepted cl=2 order=2 buy 100 ACME @10.02 ioc leaves=100 open",
+  "trade cl=1 order=1 sell 60 ACME @10.02 leaves=0 cum=60 notional=601.20 filled 60@10.02 trade=1",
+  "trade cl=2 order=2 buy 100 ACME @10.02 ioc leaves=40 cum=60 notional=601.20 partial 60@10.02 trade=1 aggressor",
+  "print ACME 60@10.02 buy trade=1",
+  "level ACME ask 10.02 0 0",
+  "canceled cl=2 order=2 buy 100 ACME @10.02 ioc leaves=0 cum=60 notional=601.20 canceled",
+  "statistics ACME open=10.02 high=10.02 low=10.02 last=10.02 volume=60 notional=601.20 bands=9.50..10.50",
+]
+
+[[case]]
+name = "a fill-or-kill order that cannot fill completely is cancelled without a fill"
+setup = [
+  "new 1 1 sell 60 ACME @10.02",
+  "new 1 2 sell 60 ACME @10.05",
+]
+when = ["new 2 3 buy 100 ACME @10.02 fok"]
+then = [
+  "accepted cl=3 order=3 buy 100 ACME @10.02 fok leaves=100 open",
+  "canceled cl=3 order=3 buy 100 ACME @10.02 fok leaves=0 canceled",
+]
+
+[[case]]
+name = "a fill-or-kill order that can fill completely does, across levels"
+setup = [
+  "new 1 1 sell 60 ACME @10.02",
+  "new 1 2 sell 60 ACME @10.05",
+]
+when = ["new 2 3 buy 100 ACME @10.05 fok"]
+then = [
+  "accepted cl=3 order=3 buy 100 ACME @10.05 fok leaves=100 open",
+  "trade cl=1 order=1 sell 60 ACME @10.02 leaves=0 cum=60 notional=601.20 filled 60@10.02 trade=1",
+  "trade cl=3 order=3 buy 100 ACME @10.05 fok leaves=40 cum=60 notional=601.20 partial 60@10.02 trade=1 aggressor",
+  "print ACME 60@10.02 buy trade=1",
+  "level ACME ask 10.02 0 0",
+  "trade cl=2 order=2 sell 60 ACME @10.05 leaves=20 cum=40 notional=402.00 partial 40@10.05 trade=2",
+  "trade cl=3 order=3 buy 100 ACME @10.05 fok leaves=0 cum=100 notional=1003.20 filled 40@10.05 trade=2 aggressor",
+  "print ACME 40@10.05 buy trade=2",
+  "level ACME ask 10.05 20 1",
+  "statistics ACME open=10.02 high=10.05 low=10.02 last=10.05 volume=100 notional=1003.20 bands=9.50..10.50",
+]
+
+[[case]]
+name = "a good-till-cancel and a good-till-date order rest like a day order"
+when = [
+  "new 1 1 buy 100 ACME @9.99 gtc",
+  "new 1 2 buy 100 ACME @9.99 gtd",
+]
+then = [
+  "accepted cl=1 order=1 buy 100 ACME @9.99 gtc leaves=100 open",
+  "level ACME bid 9.99 100 1",
+  "accepted cl=2 order=2 buy 100 ACME @9.99 gtd leaves=100 open",
+  "level ACME bid 9.99 200 2",
+]
+
+[[case]]
+name = "a resting all-or-none order is passed over by an order too small to fill it, and does not block the one behind it"
+setup = [
+  "new 1 1 sell 100 ACME @10.00 aon",
+  "new 2 2 sell 50 ACME @10.00",
+]
+when = ["new 3 3 buy 50 ACME @10.00"]
+then = [
+  "accepted cl=3 order=3 buy 50 ACME @10.00 leaves=50 open",
+  "trade cl=2 order=2 sell 50 ACME @10.00 leaves=0 cum=50 notional=500.00 filled 50@10.00 trade=1",
+  "trade cl=3 order=3 buy 50 ACME @10.00 leaves=0 cum=50 notional=500.00 filled 50@10.00 trade=1 aggressor",
+  "print ACME 50@10.00 buy trade=1",
+  "level ACME ask 10.00 100 1",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=50 notional=500.00 bands=9.50..10.50",
+]
+
+[[case]]
+name = "a resting all-or-none order fills when an order can take all of it"
+setup = [
+  "new 1 1 sell 100 ACME @10.00 aon",
+  "new 2 2 sell 50 ACME @10.00",
+]
+when = ["new 3 3 buy 120 ACME @10.00"]
+then = [
+  "accepted cl=3 order=3 buy 120 ACME @10.00 leaves=120 open",
+  "trade cl=1 order=1 sell 100 ACME @10.00 leaves=0 cum=100 notional=1000.00 filled 100@10.00 trade=1",
+  "trade cl=3 order=3 buy 120 ACME @10.00 leaves=20 cum=100 notional=1000.00 partial 100@10.00 trade=1 aggressor",
+  "print ACME 100@10.00 buy trade=1",
+  "trade cl=2 order=2 sell 50 ACME @10.00 leaves=30 cum=20 notional=200.00 partial 20@10.00 trade=2",
+  "trade cl=3 order=3 buy 120 ACME @10.00 leaves=0 cum=120 notional=1200.00 filled 20@10.00 trade=2 aggressor",
+  "print ACME 20@10.00 buy trade=2",
+  "level ACME ask 10.00 30 1",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=120 notional=1200.00 bands=9.50..10.50",
+]
+
+[[case]]
+name = "an incoming all-or-none order that cannot fill completely rests untouched, even across the spread"
+setup = ["new 1 1 sell 60 ACME @10.00"]
+when = ["new 2 2 buy 100 ACME @10.01 aon"]
+then = [
+  "accepted cl=2 order=2 buy 100 ACME @10.01 leaves=100 open",
+  "level ACME bid 10.01 100 1",
+]
+
+[[case]]
+name = "a stop order waits unseen and enters as a market order when a trade reaches its price"
+setup = [
+  "new 1 1 sell 50 ACME @10.05",
+  "new 1 2 sell 50 ACME @10.06",
+  "new 2 3 buy 30 ACME stop 10.05",
+]
+when = ["new 3 4 buy 20 ACME @10.05"]
+then = [
+  "accepted cl=4 order=4 buy 20 ACME @10.05 leaves=20 open",
+  "trade cl=1 order=1 sell 50 ACME @10.05 leaves=30 cum=20 notional=201.00 partial 20@10.05 trade=1",
+  "trade cl=4 order=4 buy 20 ACME @10.05 leaves=0 cum=20 notional=201.00 filled 20@10.05 trade=1 aggressor",
+  "print ACME 20@10.05 buy trade=1",
+  "level ACME ask 10.05 30 1",
+  "trade cl=1 order=1 sell 50 ACME @10.05 leaves=0 cum=50 notional=502.50 filled 30@10.05 trade=2",
+  "trade cl=3 order=3 buy 30 ACME stop 10.05 leaves=0 cum=30 notional=301.50 filled 30@10.05 trade=2 aggressor",
+  "print ACME 30@10.05 buy trade=2",
+  "level ACME ask 10.05 0 0",
+  "statistics ACME open=10.05 high=10.05 low=10.05 last=10.05 volume=50 notional=502.50 bands=9.50..10.50",
+]
+
+[[case]]
+name = "a waiting stop order shows no level and can be cancelled"
+when = [
+  "new 1 1 sell 30 ACME stop 9.90",
+  "cancel 1 2 1 ACME",
+]
+then = [
+  "accepted cl=1 order=1 sell 30 ACME stop 9.90 leaves=30 open",
+  "canceled cl=2 orig=1 order=1 sell 30 ACME stop 9.90 leaves=0 canceled",
+]
+
+[[case]]
+name = "a stop-limit order enters as a limit order at its limit price and rests what is left"
+setup = [
+  "new 1 1 buy 50 ACME @9.95",
+  "new 2 2 sell 80 ACME stop 9.95 @9.95",
+]
+when = ["new 3 3 sell 10 ACME @9.95"]
+then = [
+  "accepted cl=3 order=3 sell 10 ACME @9.95 leaves=10 open",
+  "trade cl=1 order=1 buy 50 ACME @9.95 leaves=40 cum=10 notional=99.50 partial 10@9.95 trade=1",
+  "trade cl=3 order=3 sell 10 ACME @9.95 leaves=0 cum=10 notional=99.50 filled 10@9.95 trade=1 aggressor",
+  "print ACME 10@9.95 sell trade=1",
+  "level ACME bid 9.95 40 1",
+  "trade cl=1 order=1 buy 50 ACME @9.95 leaves=0 cum=50 notional=497.50 filled 40@9.95 trade=2",
+  "trade cl=2 order=2 sell 80 ACME stop 9.95 @9.95 leaves=40 cum=40 notional=398.00 partial 40@9.95 trade=2 aggressor",
+  "print ACME 40@9.95 sell trade=2",
+  "level ACME bid 9.95 0 0",
+  "level ACME ask 9.95 40 1",
+  "statistics ACME open=9.95 high=9.95 low=9.95 last=9.95 volume=50 notional=497.50 bands=9.50..10.50",
+]
+
+[[case]]
+name = "stops reached by one trade enter in price then time order, lowest buy stop first"
+setup = [
+  "new 1 1 sell 10 ACME @10.10",
+  "new 1 2 sell 10 ACME @10.11",
+  "new 1 3 sell 10 ACME @10.12",
+  "new 2 4 buy 10 ACME stop 10.10",
+  "new 3 5 buy 10 ACME stop 10.08",
+  "new 4 6 buy 10 ACME stop 10.20",
+]
+when = ["new 5 7 buy 10 ACME @10.10"]
+then = [
+  "accepted cl=7 order=7 buy 10 ACME @10.10 leaves=10 open",
+  "trade cl=1 order=1 sell 10 ACME @10.10 leaves=0 cum=10 notional=101.00 filled 10@10.10 trade=1",
+  "trade cl=7 order=7 buy 10 ACME @10.10 leaves=0 cum=10 notional=101.00 filled 10@10.10 trade=1 aggressor",
+  "print ACME 10@10.10 buy trade=1",
+  "level ACME ask 10.10 0 0",
+  "trade cl=2 order=2 sell 10 ACME @10.11 leaves=0 cum=10 notional=101.10 filled 10@10.11 trade=2",
+  "trade cl=5 order=5 buy 10 ACME stop 10.08 leaves=0 cum=10 notional=101.10 filled 10@10.11 trade=2 aggressor",
+  "print ACME 10@10.11 buy trade=2",
+  "level ACME ask 10.11 0 0",
+  "trade cl=3 order=3 sell 10 ACME @10.12 leaves=0 cum=10 notional=101.20 filled 10@10.12 trade=3",
+  "trade cl=4 order=4 buy 10 ACME stop 10.10 leaves=0 cum=10 notional=101.20 filled 10@10.12 trade=3 aggressor",
+  "print ACME 10@10.12 buy trade=3",
+  "level ACME ask 10.12 0 0",
+  "statistics ACME open=10.10 high=10.12 low=10.10 last=10.12 volume=30 notional=303.30 ref=10.11 bands=9.61..10.61",
+]
+
+[[case]]
+name = "a stop whose price the last trade has already reached enters at once"
+setup = [
+  "new 1 1 sell 10 ACME @10.00",
+  "new 2 2 buy 10 ACME @10.00",
+  "new 1 3 sell 10 ACME @10.01",
+]
+when = ["new 3 4 buy 10 ACME stop 9.99"]
+then = [
+  "accepted cl=4 order=4 buy 10 ACME stop 9.99 leaves=10 open",
+  "trade cl=3 order=3 sell 10 ACME @10.01 leaves=0 cum=10 notional=100.10 filled 10@10.01 trade=2",
+  "trade cl=4 order=4 buy 10 ACME stop 9.99 leaves=0 cum=10 notional=100.10 filled 10@10.01 trade=2 aggressor",
+  "print ACME 10@10.01 buy trade=2",
+  "level ACME ask 10.01 0 0",
+  "statistics ACME open=10.00 high=10.01 low=10.00 last=10.01 volume=20 notional=200.10 bands=9.50..10.50",
+]
+
+[[case]]
+name = "below one dollar prices move in hundredths of a cent"
+when = [
+  "new 1 1 buy 100 PENNY @0.4999",
+  "new 1 2 buy 100 ACME @9.995",
+]
+then = [
+  "accepted cl=1 order=1 buy 100 PENNY @0.4999 leaves=100 open",
+  "level PENNY bid 0.4999 100 1",
+  "rejected cl=2 buy 100 ACME @9.995 reason=invalid_price_increment",
+]

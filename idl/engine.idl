@@ -1,0 +1,40 @@
+// dse.engine.v1: engine → all, no partition; transient-local, the last one per engine.
+
+#ifndef DSE_IDL_ENGINE_IDL
+#define DSE_IDL_ENGINE_IDL
+
+#include "common.idl"
+
+module dse {
+module wire {
+
+enum EngineHealth {
+  ENGINE_STARTING,
+  ENGINE_READY,
+  ENGINE_DEGRADED
+};
+
+@appendable
+struct MarketStatus {
+  uint16 market_id;
+  Phase phase;
+  uint64 market_seq;
+  /// The last market-data update published, so a consumer can tell it missed the end of the stream.
+  uint64 md_stream_seq;
+};
+
+@appendable
+struct EngineStatus {
+  /// The engine instance: random at each start.
+  @key uint64 engine_id;
+  uint32 protocol_version;
+  string<63> node_name;
+  EngineHealth health;
+  /// The markets this engine owns.
+  sequence<MarketStatus, 64> markets;
+};
+
+};
+};
+
+#endif

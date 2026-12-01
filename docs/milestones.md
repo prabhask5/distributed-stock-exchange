@@ -27,46 +27,58 @@ Specs: CLAUDE.md, 12 (toolchain image), 14, 15, 16
 
 ## M1 — Messaging and contracts
 Specs: 03, 02 (configuration, health)
-- [ ] `idl/` v1 for every topic in spec 03, `scripts/gen.sh` with pinned `fastddsgen`, generated code committed and checked
-- [ ] Round-trip and golden-CDR tests for every type and union branch
-- [ ] `common/dds`: participant factory (Discovery Server client and embedded server, DNS re-resolution, interface allowlist, shared memory + UDP, optional TCP), QoS per topic in code, partitions by market, writer-side content filter helper, sequence tracking and gap detection
-- [ ] Discovery tests on a Docker bridge and a single-node Swarm overlay network (CI `images` job)
-- [ ] Cancel-never-overtakes-order property test on real FastDDS
-- [ ] Compatibility harness (`tests/compat`) able to run any two builds against each other (activates for real once a release exists)
-- [ ] Cleanup pass
+- [x] `idl/` v1 for every topic in spec 03, `scripts/gen.sh` with pinned `fastddsgen`, generated code committed and checked — `scripts/check-generated.sh` in `static`
+- [x] Round-trip and golden-CDR tests for every type and union branch — `Wire*.*` (44 tests, 37 golden samples in `tests/unit/idl/golden/`); fuzz `wire_decode`
+- [x] `common/dds`: participant factory (Discovery Server client and embedded server, DNS re-resolution, interface allowlist, shared memory + UDP, optional TCP), QoS per topic in code, partitions by market, writer-side content filter helper, sequence tracking and gap detection — integration `Dds.*` (13 tests on real Fast DDS over loopback, e.g. `FollowsADiscoveryServerWhoseNameChangesAddress`, `AGatewayReadsOnlyItsOwnExecutionReports`, `TcpCarriesDiscoveryAndTraffic`); unit `Topics.*`, `SequenceTracker.*`, `WireUnions.*`, `WireEnums.*`, `Resolve.*`, `Options.*`, `Config.*`
+- [x] Discovery tests on a Docker bridge and a single-node Swarm overlay network (CI `images` job) — `tests/deploy/discovery-test.sh` (`bridge`, `overlay-vip`, `overlay-dnsrr`)
+- [x] Cancel-never-overtakes-order property test on real FastDDS — `OrderStream.ACancelNeverOvertakesItsOrder`, `OrderStream.TheNetworkOfTheseTestsLosesDatagrams`
+- [x] Compatibility harness (`tests/compat`) able to run any two builds against each other (activates for real once a release exists) — `tests/compat/run.sh` in the `compat` stage, this build against itself until a `v*` tag exists
+- [x] Cleanup pass — `static` stage; `reference/original/library/dds/` and the old participant set-up are gone
+
+Carried by later milestones, because they need the engine and the services: gap recovery through retransmission and snapshot on each topic (spec 03; M2 publisher, M5 gateway), and the protocol-version mismatch that reports `degraded` (spec 03; M2, M4).
 
 ## M2 — Matching engine core
 Specs: 04, 05 (order types, TIF, priority, cancel/replace, STP), 11 (engine rows)
-- [ ] Book: ladder, bitmaps (scalar, SSE2, AVX2, NEON with run-time dispatch), level FIFOs, order pool, id map, stop ladders, AON handling
-- [ ] Order types, TIFs (except auction TIFs), cancel/replace priority rules, self-trade prevention (4 modes), rejections with fixed reasons
-- [ ] Reference model matcher and the differential test; invariant checks in debug builds; minimized failing seeds kept as regressions
-- [ ] Sequencer, SPSC rings, idle strategies, timer inputs
-- [ ] Journal (segments, CRC, group commit, snapshots, recovery, torn-write handling) and byte-identical replay; kill -9 recovery loop
-- [ ] Publisher with `market_seq`/`stream_seq` and retransmission ring
-- [ ] Benchmarks and `budgets.toml` engine rows; no-allocation check
-- [ ] Cleanup pass
+- [x] Book: ladder, bitmaps (scalar, AVX2, NEON with run-time dispatch; SSE2 measured slower than scalar and dropped, spec 04), level FIFOs, order pool, id map, stop ladders, AON handling — unit `ScanKernels.*`, `OccupancyBitmap.*`, `TickGrid.*`, `OrderPool.*`, `HandleTable.*`, `Ladder.*`, `Symbol.*`; `Market.*`
+- [x] Order types, TIFs (except auction TIFs), cancel/replace priority rules, self-trade prevention (4 modes), rejections with fixed reasons — `Spec05/Rules.EngineAndModelDoWhatTheTableSays` over `tests/engine/rules/*.toml` (50 cases), `RulesTable.EveryCaseHasAUniqueName`
+- [x] Reference model matcher and the differential test; invariant checks in debug builds; minimized failing seeds kept as regressions — `Differential.EngineAndModelAgreeOnRandomStreams`, `Differential.SavedFailingStreamsAgreeNow`, `Differential.AnInputSurvivesBeingWrittenAndReadBack`; `Market::check_invariants`
+- [x] Sequencer, SPSC rings, idle strategies, timer inputs — `Sequencer.*`, `SpscRing.*`, `Idler.*`, `TimerQueue.*`
+- [x] Journal (segments, CRC, group commit, snapshots, recovery, torn-write handling) and byte-identical replay; kill -9 recovery loop — `JournalTest.*`, `Crc32c.*`, `Replay.*`, integration `JournalRecovery.AfterEveryKillTheJournalHoldsAllThatWasSaidToBeDurable`
+- [x] Publisher with `market_seq`/`stream_seq` and retransmission ring — `Outbox.*`, `RingSink.*`, `Wire.*` (the conversions), integration `Publisher.*` (5 tests on real Fast DDS)
+- [x] Benchmarks and `budgets.toml` rows for the engine in process (latency per operation, throughput without a journal); no-allocation check — `dse-bench-engine`, `dse-bench-bitmap`, `scripts/bench.sh`, the `budgets` stage
+- [x] `budgets.toml` rows for throughput with the journal and for replay (with the journal) — `engine.journal.throughput`, `engine.replay`
+- [x] Cleanup pass — `static` stage; the engine's book, matching and publishing are gone from `reference/original/`
+
+The engine is a library after this milestone: books, rules, sequencer, journal, recovery and publisher, each tested. The process around them is the first box of M4, because an engine cannot start without the instruments it trades.
 
 ## M3 — Market structure
 Specs: 05 (trading day, auctions, bands, halts, market data), 04 (administrative commands)
-- [ ] Schedules (compressed and real, holiday calendar), session clock, phase transitions as journaled timers
-- [ ] Opening, closing and reopening crosses with all tie-breaks; indicative messages; at-the-open/at-the-close TIFs; Day/GTC/GTD expiry
-- [ ] Price bands (reference price, tiers, doubling), re-pricing, market-order collars, limit state, pauses, administrative halts
-- [ ] Statistics and full market data stream; book snapshots
-- [ ] Rules test table complete for spec 05; model matcher extended to all phases
-- [ ] Cleanup pass
+- [x] Schedules (compressed and real, holiday calendar), session clock, phase transitions as journaled timers — `CompressedSchedule.*`, `RealSchedule.*`; `tests/engine/rules/trading-day.toml`; `Replay.AJournalReplayedFromItsStartGivesTheSameOutputsAndTheSameState` (four trading days of timers), `Replay.AMarketSavedDuringACallCrossesAndClosesExactlyAsTheOneThatSavedIt`
+- [x] Opening and closing crosses with all tie-breaks; indicative messages; at-the-open/at-the-close TIFs; Day/GTC/GTD expiry — `tests/engine/rules/trading-day.toml` (18 cases); `Differential.EngineAndModelAgreeOnRandomStreams` across the phases
+- [x] The reopening cross (with the pauses below) — `tests/engine/rules/bands.toml`: "after fifteen session-seconds of limit state the symbol pauses for five session-minutes and reopens with a cross", "an administrative halt stops matching until an operator resumes the symbol, which reopens with a cross"
+- [x] Price bands (reference price, tiers, doubling), re-pricing, market-order collars, limit state, pauses, administrative halts and the other operator commands — `Bands.*`, `SessionTime.*`; `tests/engine/rules/bands.toml` (23 cases); `Differential.EngineAndModelAgreeOnRandomStreams` (operator commands in the streams); `Replay.AMarketSavedDuringAPauseAndAHaltReopensExactlyAsTheOneThatSavedIt`; `Wire.AnOperatorsCommandBecomesAnAdminInput`
+- [x] Statistics and full market data stream; book snapshots — `View.*`, `SnapshotChunks.*`; `Publisher.EverySymbolsBookIsPublishedOnceInEveryIntervalOneSymbolAfterTheOther`, `Publisher.ASnapshotAndTheUpdatesAfterItAreTheBookOfAConsumerThatSawEveryUpdate`, `Publisher.MarketDataThatIsNoLongerKeptIsAnsweredWithEveryBookAtOnce`, `Publisher.ADeepBookGoesOutInChunksOfOneSnapshot`; the rule and differential tests check after every input that the market data applied so far is the engine's book (`Pair::view_is_the_book`)
+- [x] Rules test table complete for spec 05; model matcher extended to all phases — `Spec05/Rules.EngineAndModelDoWhatTheTableSays` (95 cases in seven tables); `Differential.EngineAndModelAgreeOnRandomStreams`
+- [x] Cleanup pass — the `TODO(M3)` markers are gone with what they waited for (operator commands, the statistics' bands); what is left of the engine in `reference/original/` is its process and its DDS listeners, for M4; `scripts/check-hygiene.sh` green
 
 ## M4 — Data service
 Specs: 06, 03 (RPC)
-- [ ] SQLite store (WAL, writer thread, batching), migrations, seed loading from `deploy/seed/` (fictional instruments, checked by search)
-- [ ] Reference data publication, engine seeding, accounts, balances and positions from executions (idempotent), `rebuild`
-- [ ] Credentials (argon2id), leases with kick, history, candles, order status, leaderboard
-- [ ] Embedded discovery server
-- [ ] Crash-loop durability test, migration tests, idempotency and lease property tests, candle exactness
+- [x] SQLite store (WAL, writer thread, batching), migrations, seed loading from `deploy/seed/` (fictional instruments, checked by search) — `Database.*`, `Migrations.*`, `Seed.*`, `Store.*` (`tests/data/`); the names were checked against the Nasdaq Trader symbol directories and by search on 2026-12-01
+- [x] The store in the process (`DSE_SEED`, `DSE_SEED_DIR`, `DSE_SHARD`, health while it starts), reference data publication, engine seeding — `DataServiceProcess.*` (4), `ReferenceData.*` (2), `Rpc.*` (4), `Config.TheDataServiceHasOptionsOfItsOwn`, `Config.AnotherComponentsOptionIsPassedOverInSilence`
+- [x] Executions, trades and last prices written from the engines' streams; balances and positions from executions (idempotent), `rebuild` — `Ledger.*` (9), `Recorder.*` (7), `DataServiceRecovery.*` (2), `Rpc.OnceASymbolHasMarketDataItsPricesAreWhatThatLastSaid`; on the engine's side `report_seq` and the range of all reports: `Outbox.EveryGatewaysReportsAreGivenBackTogetherByTheirOwnNumber`, `Publisher.AReaderOfEveryReportGetsARangeOfAllGatewaysReportsByTheirOwnNumber`
+- [x] Accounts over RPC: load, create guests, GitHub sign-in, reset and merge with `AccountEvent` — `Accounts.*` (12, `tests/data/`), `Rpc.AGatewayMakesAGuestLoadsItResetsItAndIsToldOfTheReset`, `Rpc.AGuestSignsInWithGitHubAndAnotherIsMergedIntoTheAccount`, `Rpc.AnAccountChangeThatCannotBeMadeIsAnsweredWithWhy`, `DataServiceProcess.MakesAccountsTellsOfTheirChangesAndKeepsThem`, `WireRpcRequest.AccountChange`, `WireRpcReply.AccountChange`
+- [x] The engine process around the M2 library: its threads (order listener, sequencer, one per market group, publisher), `DSE_MARKETS`, `DSE_ENGINE_THREADS`, `DSE_IDLE`, `DSE_CPU_AFFINITY`, `DSE_JOURNAL_SYNC`, `DSE_JOURNAL_SEGMENT_RECORDS`, `DSE_MAX_ORDERS`, `DSE_RETRANSMIT_WINDOW`, `DSE_SNAPSHOT_RECORDS`, `DSE_SNAPSHOT_INTERVAL`, the order listener following each gateway's `gateway_seq`, start from reference data and last prices, one engine per market, recovery at start, snapshots while it runs, `EngineStatus`, health; the idle-CPU budget row — `EngineProcess.*` (8), `EngineSetup.*` (2), `Config.TheMatchingEngineHasOptionsOfItsOwn`, `Idler.AWaiterThatLooksAgainBeforeItSleepsMissesNoWake`, `Idler.ALongSleepEndsAtItsLimitAndIsNotBegunWhenThereIsWork`, `TimerQueue.SaysWhenItsSoonestTimerIsDue`, `engine.idle.cpu` in `budgets.toml`; the shared process tests (`Binaries/Service.*`) run the engine beside a data service
+- [x] Credentials (argon2id) and leases with kick — `Credentials.*` (9), `Lease.*` (7, with the handover property), `Rpc.AnAccountIsOneGatewaysAtATimeAndTheHolderIsToldWhenAnotherWantsIt`, `Rpc.CredentialsAreMadeCheckedListedAndRevoked`, `WireRpcRequest.CredentialChange`, `WireRpcReply.Credentials`
+- [x] History, candles, order status — `Candles.*` (3), `History.*` (5), `Rpc.HistoryAndOrderStatusAreServedNewestFirstInPages`
+- [x] Leaderboard — `Leaderboard.*` (6), `Rpc.TheLeaderboardIsTheBoardAsLastWorkedOutWithTheAskersOwnPlace`, `DataServiceProcess.MakesAccountsTellsOfTheirChangesAndKeepsThem` (the service works it out by itself), `WireRpcRequest.Leaderboard`, `WireRpcReply.Leaderboard`
+- [x] Embedded discovery server — started by the data service unless `DSE_DISCOVERY_SERVER` is `off`; `DataServiceProcess.SeedsAnEmptyDatabasePublishesItAndAnswersAnEngine` reaches the service through it (the server itself: `Dds.*`, M1)
+- [ ] The data service keeps up with the engine's output rate without growing its input queue (spec 06's last criterion; measured at a few thousand reports a second against the tens of thousands a market can put out: the feed of `dse-exec-feeder` at 20,000 trades a second stalls on retransmissions)
+- [x] Idempotency and lease property tests, candle exactness (the crash-loop durability test and the migration tests are with their boxes above) — `RpcProperty.ARequestDeliveredAgainChangesNothingAndAChangeIsAnsweredAsBefore`, `Lease.HoweverTheMessagesAreDelayedOnlyOneGatewayAcceptsOrders`, `Candles.RandomTradeStreamsGiveExactlyTheCandlesOfTheTradeList`; `Accounts.AChangeThatWasRefusedIsRefusedAgainThoughItCouldBeMadeNow`, `Credentials.ACredentialThatWasRefusedIsRefusedAgainThoughItCouldBeMadeNow`
 - [ ] Cleanup pass
 
 ## M5 — FIX gateway and the exchange end to end
 Specs: 07, 02 (topology, recovery), 13 (FIX limits)
-- [ ] Internal session API; risk (reservations, limits), leases, rate limits, cancel on disconnect
+- [ ] Internal session API; risk (reservations, limits), leases, rate limits, cancel on disconnect; a request that gets no execution report is answered to its client (spec 03, the orders stream); a participant that died together with its discovery server is dropped by the survivors (spec 03)
 - [ ] QuickFIX acceptor with dynamic sessions, credential logon, every supported message, optional built-in TLS
 - [ ] Market-data book cache with gap recovery; fan-out with conflation
 - [ ] FIX conformance suites (Python and QuickFIX/J), FIX fuzzing
@@ -112,7 +124,7 @@ Specs: 09, 01
 
 ## M10 — Simulator
 Specs: 10
-- [ ] Fair-value model with sector factor and jumps; market makers, noise traders, momentum traders; bot accounts
+- [ ] Fair-value model with sector factor and jumps; market makers, noise traders, momentum traders; bot accounts; the seed's per-symbol volatility reaches the gateway (a field appended to `Instrument` in `idl/ref.idl`)
 - [ ] Determinism test; simulated-week soak criteria (two-sided books, spreads, limit states)
 - [ ] Enabled on the public instance and in previews and all-in-one
 - [ ] Cleanup pass

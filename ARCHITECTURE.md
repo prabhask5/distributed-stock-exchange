@@ -1,0 +1,213 @@
+# Distributed Stock Exchange: architecture
+
+A FIX 4.4 stock exchange split into three independently deployable C++ services that talk over Fast DDS, with a public web trading terminal: guests trade fictional stocks with play money against each other and against simulated market makers. It must behave like a real US equities venue, never allocate, lock or touch a string on the matching path, never lose an acknowledged order, and let each service deploy alone.
+
+**This document describes what is built.** The exchange is being built in milestones ([`docs/milestones.md`](docs/milestones.md)); the full design, including what is not built yet, is the specification in [`docs/spec/`](docs/spec/README.md), which this document links into rather than repeats. Built today (M0–M3): the toolchain and build, the shared service runtime, the messaging layer and its contracts, and the complete matching engine as a library: books, every order type and rule, the trading day with its auctions, price bands, halts, the journal, recovery and the publisher. The engine's process around that library, the data service, the FIX gateway, the web terminal and deployment come next; their binaries exist today as services that start, read their configuration and serve health.
+
+The rules for changing the code are in [CLAUDE.md](CLAUDE.md); the commands in [docs/development.md](docs/development.md).
+
+## Contents
+
+- [The system at a glance](#the-system-at-a-glance)
+- [Repository and build](#repository-and-build)
+- [The toolchain image](#the-toolchain-image)
+- [The service runtime](#the-service-runtime)
+- [Messaging](#messaging)
+- [The matching engine](#the-matching-engine)
+- [Market rules](#market-rules)
+- [Journal, snapshots and recovery](#journal-snapshots-and-recovery)
+- [The publisher and market data](#the-publisher-and-market-data)
+- [The data service](#the-data-service)
+- [Performance](#performance)
+- [Testing](#testing)
+- [CI](#ci)
+- [Decisions](#decisions)
+- [What comes next](#what-comes-next)
+- [Glossary](#glossary)
+
+## The system at a glance
+
+```
+  browser ─ WebSocket ─┐                                   ┌─ dse.exec.v1, dse.md.v1 ─▶ gateways, data service
+  FIX client ─ FIX ────┤                                   │
+                       ▼                                   │
+              ┌─────────────────┐  dse.orders.v1   ┌───────┴──────────┐   dse.ref.v1, dse.rpc.*
+              │  dse-fix-gateway│ ───────────────▶ │dse-matching-engine│ ◀──────────────────────┐
+              │  (any number)   │  partition m<id> │ (owns markets;    │                        │
+              └────────┬────────┘                  │  any number)      │                ┌───────┴────────┐
+                       │      dse.rpc.*, dse.account.v1                 │                │dse-data-service│
+                       └──────────────────────────────────────────────────────────────▶ │ system of      │
+                                                   Fast DDS, Discovery Server (unicast)  │ record; embeds │
+                                                                                          │ the discovery  │
+                                                                                          │ server         │
+                                                                                          └────────────────┘
+```
+
+- **Matching engine** (`dse-matching-engine`): owns one or more *markets* (partitions of symbols). It sequences, journals and matches orders; runs auctions, bands and halts; publishes execution reports and market data. Spec 04, 05.
+- **Data service** (`dse-data-service`): the system of record (accounts, instruments, executions, trades, candles); seeds engines at start. Spec 06.
+- **FIX gateway** (`dse-fix-gateway`): the only public entry point (FIX 4.4, HTTP and WebSocket, the web UI's files, pre-trade risk, the market simulator). Spec 07–10.
+- Orders reach only the engine that owns their symbol: **DDS partitions are named after markets**, so an engine receives only its own traffic. Discovery goes through a **Discovery Server**, not multicast, so it works on Docker overlay networks.
+
+**Tech stack:** C++23 (clang, `-Wall -Wextra -Werror`, clang-tidy as errors), CMake with presets, vcpkg (pinned baseline, overlay ports), Fast DDS 3.6.2 and Fast CDR 2.3.6 with `fastddsgen` 4.3.0, quill for logging, GoogleTest, libFuzzer; Preact, Vite and TypeScript for `web/`; Docker for the toolchain and images.
+
+## Repository and build
+
+| Path              | What                                                                                                           |
+| ----------------- | -------------------------------------------------------------------------------------------------------------- |
+| `matching-engine/`| `dse_engine` (the matching library: `types`, `bitmap`, `book`, `market`, `bands`, `schedule`, `sequencer`, `journal`, `recovery`, `snapshot`, `publisher`, `view`, `outputs`, `wire`) and the binary |
+| `common/`         | `dse_common` (config, logging, metrics, health server, HTTP, sockets, `run_service`) and `dse_dds` (participant, topic table, gap detection) |
+| `idl/`            | The DDS contracts; generated C++ in `idl/generated/` is committed                                              |
+| `data-service/`, `fix-gateway/` | The two other binaries: start, configuration, health                                              |
+| `web/`            | The pnpm workspace for the terminal (skeleton)                                                                 |
+| `deploy/`         | `toolchain.Dockerfile`, `toolchain.ref`, vcpkg overlay ports                                                   |
+| `tests/`          | Every test, fake, fixture, benchmark and fuzz target                                                           |
+| `reference/original/` | The pre-overhaul code, for porting only; deleted at release                                                |
+
+**Presets** (`CMakePresets.json`): `dev` (optimized, assertions, debug info: the everyday build), `debug`, `release` (`-O3`, link-time optimization: what images ship), `asan` (AddressSanitizer + UBSan), `tsan`, and `fuzz` (libFuzzer targets only). Sanitizer findings abort, so they fail the test that hit them.
+
+## The toolchain image
+
+Everything compiles inside one image, `deploy/toolchain.Dockerfile`: the compiler, CMake, vcpkg with every dependency prebuilt from the pinned baseline (Fast DDS from overlay ports carrying two security patches, below), Node and pnpm. Its tag is a **hash of its inputs** (`scripts/build-toolchain.sh --print-hash`: the Dockerfile, the vcpkg manifest and configuration, the overlay ports, the Node, pnpm and vcpkg versions), so the same inputs always name the same image.
+
+- `scripts/ci.sh` runs every stage inside it, starting the container itself from a plain checkout; Docker is the only thing a machine needs. It uses a locally built `dse-toolchain:<hash>` if there is one, otherwise the image `deploy/toolchain.ref` pins.
+- `.github/workflows/toolchain.yml` runs when an input changes: if no image for the new hash is published, it builds it natively on an amd64 and an arm64 runner, publishes a multi-architecture image to GHCR, and **commits the new pin** (`image:<hash>@sha256:<digest>`) to the branch. A push with the workflow's token starts no workflow, so it then starts CI on the new commit itself.
+- `static` runs `build-toolchain.sh --check-ref`, so a pin that doesn't match the inputs fails CI: the build can never silently use an image made from other inputs.
+
+## The service runtime
+
+All three binaries share one entry point, `dse::run_service` (`common/src/service.cpp`): arguments, configuration, logging, the health and metrics listener, and signal handling. A component adds only what is its own.
+
+- **Configuration** (`common/src/config.cpp`) is one table of every environment variable, which also **generates `docs/configuration.md`** (a test fails when the committed file differs). Validation reports **every** error at once and exits with status 2.
+- **Health and metrics**: an HTTP listener serves `/health` (stable health strings, held by golden tests: they are an interface) and `/metrics`. Each binary has a `healthcheck` subcommand for Docker's `HEALTHCHECK`.
+- `SIGTERM` stops a service cleanly. A component that cannot start says why and with which exit status (`ServiceFailure`: 1, or 2 when its configuration cannot be right), and one that cannot go on once it runs ends the process the same way through `ServiceStop`.
+- **The log** is written by Quill's thread, which is told to look for messages every 25 ms: its default of 100 µs was 6 % of a processor in a service with nothing to say.
+
+## Messaging
+
+The full design is spec 03; what is built:
+
+- **Contracts in `idl/`** are the source of truth. `scripts/gen.sh` runs a pinned `fastddsgen` and writes `idl/generated/` (committed; CI fails if regeneration changes anything). Every type is `@appendable` (the script refuses one that isn't); fields are only added at the end, never removed or retyped; a union never gains a branch within a topic version, because a reader that doesn't know the branch drops the whole sample. Encoding is XCDR2.
+- **Wire design**: integers for everything compared or summed (prices in ticks of 1/10,000 dollar as `int64`, quantities in shares), fixed-size symbols, bounded text, no floating point. Messages whose relative order matters share one topic: new, cancel, replace and mass cancel are one union on `dse.orders.v1`, because DDS orders samples per writer and topic, and a cancel must never overtake its order (`OrderStream.ACancelNeverOvertakesItsOrder`, on real Fast DDS over a lossy loopback).
+- **`dse_dds`** (`common/`): `topics.hpp` is the topic table (names, QoS, partitions); `participant.hpp` makes the participant, the embedded discovery server and typed writers and readers **only from that table**; `sequence.hpp` detects gaps by sequence number. Discovery Server clients resolve DNS names, re-resolve every second once a server is lost (so a replaced Swarm task is found again), look up `tasks.<service>` first in a Swarm, and announce only the interfaces that route to the discovery server. Shared memory within a host, UDP between containers, optional TCP. A gateway's reader of execution reports carries a content filter on its `gateway_id`, applied at the writer.
+- **Hostile input**: two bugs in Fast CDR 2.3.6 (a sequence sized from its encoded length before checking it, and a padding count that can put the buffer's end before the read position) were found by the `wire_decode` fuzz target and are patched in the overlay port. A `Reader` hands out only samples whose unions are well formed (`well_formed`), and a writer refuses to send one.
+
+## The matching engine
+
+The library `dse_engine` (`matching-engine/include/dse/engine/`) knows nothing of messaging or the clock; spec 04 describes it fully. The parts that make it fast:
+
+**Threads and rings** (spec 04 "Threads and data flow"): DDS listener → SPSC ring → sequencer/journal → SPSC ring → engine thread → SPSC ring → publisher → DDS. **One engine thread owns a set of markets**, so a market's books are touched by exactly one thread and matching takes no locks. Rings are bounded single-producer single-consumer arrays of fixed-size records, allocated once, with the two positions on cache lines of their own. Back-pressure is explicit: a full input ring rejects new orders with `exchange busy` rather than block DDS. The idle strategy (`spin`, `adaptive`, `park`) lets an idle engine on a shared server cost nothing, or busy-poll on a dedicated core. **Timers are inputs**: session times, band windows, halt and GTD expiries are stamped by the sequencer, journaled and replayed like orders.
+
+**Book** (`book.hpp`), per symbol:
+
+- **Price ladder**: each side a dense array of price levels (the *window*, 4,096 levels by default) indexed by the price's position on the instrument's tick grid, centred on the reference price and re-centred at the end of a trading day. Prices outside the window live in sorted overflow lists.
+- **Occupancy bitmap** per side, one bit per level plus a summary bit per 64 levels; the next occupied level is found in the level's word, then its summary word, then by scanning summary words with a scalar, AVX2 (x86-64) or NEON (arm64) kernel picked at start. SSE2 was measured slower than scalar on the CI runner and dropped.
+- **Levels**: aggregate quantity, order count, and an intrusive doubly linked FIFO.
+- **Orders** live in a pool of 128-byte records (what a sweep reads is in the first cache line), indexed by 32-bit handles, allocated and touched at start: no heap allocation per order.
+- **Indexes**: open-addressing hash tables of handles (half full at most, linear probing, deletion by shifting back) by exchange id, by gateway order id, and by account (a ring of the account's orders, for mass cancel). Ids count up and open orders are mostly recent, so the id tables hash by the number itself: open orders sit side by side, measured at 1.5× the throughput and half the median latency of a scattering hash.
+- **Prefetching**: while a sweep reports one fill it asks the processor for the next resting order and the index slots and ring neighbours it will touch. Measured with two related changes: p99 from about 700 ns to about 500 ns.
+- Stop orders wait on ladders keyed by stop price; all-or-none orders rest in their FIFO and are passed over by a sweep that can't fill them.
+
+**Order identity**: an exchange order id is the market id in the high 16 bits and a per-market counter below, so ids are unique across engines and stable across replay.
+
+## Market rules
+
+`market.hpp` implements spec 05, modelled on a major US equities venue: price-time priority; limit, market, stop and stop-limit orders; IOC, FOK, Day, GTC, GTD and the auction time-in-forces; cancel and replace with the real priority rules (a replace keeps priority only when it reduces quantity at the same price); self-trade prevention in four modes; fixed rejection reasons. **The trading day** is a schedule (compressed, or real with a holiday calendar) of phases, with **opening and closing crosses** and their tie-breaks and indicative messages. **Price bands** follow Limit Up–Limit Down on a single venue: a reference price, tiers, doubling at the open and close, re-pricing, market-order collars, limit state, five-minute pauses that end in a reopening cross, and administrative halts. Operator commands (halt, resume, band changes, cancel an account's orders, end the day early) are journaled inputs like orders.
+
+**Correct by test**: a **reference model** matcher (`tests/engine/model`), written for clarity rather than speed, runs beside the engine on random order streams across every phase (`Differential.EngineAndModelAgreeOnRandomStreams`); minimized failing streams are kept as regressions. The rule tables in `tests/engine/rules/*.toml` (95 cases in seven tables) give both an input and the exact outputs spec 05 requires. After every input, the market data published so far must rebuild the engine's own book.
+
+**The process** (`process.hpp`, spec 04 "The process") is what `dse-matching-engine` adds to the library, handed to `run_service` as its start function:
+
+- **It starts from the data service.** It has no copy of the markets: it waits on `dse.ref.v1` for the markets of `DSE_MARKETS` and all their instruments, checks that no other engine owns one of them (`dse.engine.v1`: it announces its claim, listens for 1.5 s, and exits with status 2 if a running engine has the market), and in an empty data directory asks for the last prices and writes what its markets then are as snapshot 0. Every later start is snapshot plus journal, never the prices of the day.
+- **Four kinds of thread.** The listener takes order requests off DDS (one reader over the partitions of its markets), drops what it has seen by `gateway_seq`, and answers `exchange busy` when the ring to the sequencer is full. The sequencer journals. The matching threads (`DSE_ENGINE_THREADS`; the markets are dealt to them in turn) match. The publisher numbers and writes the outputs, publishes book snapshots, answers retransmission requests, and says `EngineStatus` once a second.
+- **Sleeping without losing a wake** (`idle.hpp`). A thread announces its sleep, looks once more, then sleeps on a futex; whoever gives it work looks for the announcement after the work is there. With a full barrier on each side one of the two sees the other, so sleeps can be long (the sequencer's lasts until its next timer). An idle engine with three markets uses under 1 % of a processor, which `budgets.toml` holds it to (`engine.idle.cpu`).
+- **A snapshot while it runs** is taken by the sequencer's thread at a moment it makes still: it hands on what it stamped and stops taking inputs, each matching thread reports when it has matched everything, then the publisher when it has numbered everything. The file holds the markets, the waiting timers and the numbers the outputs have reached, so a restart from it continues every stream where it was.
+
+## Journal, snapshots and recovery
+
+"Never lose an acknowledged order" is held here (spec 04 "Sequencer and journal"):
+
+- The sequencer is the **only place that reads the clock**. Every input gets an `input_seq` and a session timestamp; the engine's output is a pure function of its journaled input.
+- The journal is append-only 128-byte records (CRC32C with the processor's instructions, a magic number, the market, `journal_seq`, the input as in memory) in 256 MB segment files allocated whole, written with `pwrite` from one buffer.
+- **Group commit**: each turn, everything that has arrived (up to 4,096 records) is written and made durable with one `fdatasync`. **An input reaches its market's thread only after its batch is durable**, so nothing can be reported for an input that isn't in the journal.
+- **Snapshots** at the close of every market's trading day (and every 5,000,000 records, `DSE_SNAPSHOT_RECORDS`) hold every market's counters, phase, bands, pauses and open orders in queue order, and the waiting timers, written under a temporary name, synced and renamed. The two newest are kept; older journal segments are deleted.
+- **Recovery** loads the newest valid snapshot and replays the journal after it, checking `journal_seq` and `input_seq` continuity. A torn final batch (none of which was acknowledged) is wiped; a bad record with intact records a batch further on means durable data was damaged, and start-up stops naming the file and offset.
+- **Replay is exact**: the same outputs one for one, and a state that saves to the same bytes (`tests/engine/replay`). A kill -9 loop (`JournalRecovery.AfterEveryKillTheJournalHoldsAllThatWasSaidToBeDurable`) holds the durability claim against a real process.
+
+## The publisher and market data
+
+The engine thread puts outputs on a ring to the publisher and never drops one. The publisher numbers them (`market_seq`), keeps recent ones for retransmission (`Outbox`, memory touched only as it fills), converts them to wire types with reused objects (publishing allocates nothing), and writes them. The order of outputs is specified: a fill is the resting report, the incoming report and the trade print; a level update follows the event that changed it; statistics come last; triggered stops follow.
+
+The publisher also keeps its own **view** of each book, built only from the market data it publishes (`view.hpp`), and writes **book snapshots** from that view: every symbol once per interval, spread across it. Because snapshots come from the published stream, not the matching thread, a snapshot and the stream can't disagree (`Publisher.ASnapshotAndTheUpdatesAfterItAreTheBookOfAConsumerThatSawEveryUpdate`).
+
+## The data service
+
+`dse-data-service` is the system of record (spec 06). What is built:
+
+- **Storage** (`dse_data`, `data-service/include/dse/data/`). SQLite in WAL mode behind `Database` (errors as `std::expected`, transactions that join an open one). **Migrations** are the files of `data-service/migrations/`, built into the binary by a CMake script and applied in one transaction at start; a migration is taken to be additive unless its first lines say `-- runs-with: N`, and a binary that finds the database ahead of it starts only if everything added since allows its schema. The **store** gives one thread the writer's connection and commits queued writes in batches (50 ms or 10,000 rows), with a transaction of its own for a write someone waits for, and lends read-only connections to readers.
+- **The seed** (`deploy/seed/*.toml`) is the markets and instruments an empty database starts with: 3 markets and 24 invented companies, validated as a whole with every mistake reported at once.
+- **The process** (`service.cpp`) opens or creates the database, seeds it if it has no reference data, runs the embedded discovery server, publishes every market and instrument on `dse.ref.v1` (keyed, kept for late joiners), answers requests on `dse.rpc.request.v1` in its shard's partition (so far the prices an engine starts from), and records the engines' output.
+- **The ledger** (`ledger.hpp`) is what is kept of that output: every execution report, each order's latest state, every print, last prices, and the balances and positions that follow from the trades. A market's reports are applied in the order of `report_seq` (their number among all the market's reports, whatever gateway they went to), each once, the report and its effects in one transaction. Balances and positions are derived: `dse-data-service rebuild` checks them against the executions and makes them again.
+- **The recorder** (`recorder.hpp`) follows each market's reports and market data, keeps aside what arrives ahead of something missing, and asks the engine for the missing range; it also asks for whatever follows what it has when it starts and every few seconds. Killed six times under a thousand trades a second, the service ends with every report exactly once (`DataServiceRecovery.KilledAgainAndAgainUnderLoadItKeepsEveryExecutionExactlyOnce`).
+
+Two things about messaging came out of building it and are in spec 03: an engine's outputs are keep-last, so that its publisher never waits for a reader; and a participant that dies together with its discovery server is never announced as gone, which is still to be handled.
+
+- **Accounts** (`accounts.hpp`). Guests, GitHub sign-in, reset and merge are one request, `ACCOUNT_CHANGE`, each with a key chosen by its asker: the change and the key commit together, so a request asked again is answered and not repeated. Nothing is ever rewritten to make a change: a **reset** is rows of `adjustments`, and a **merge** points the guest at the GitHub account (`merged_into`), after which the guest's starting balance, executions and adjustments count for that account. Balances and positions therefore stay a sum over rows that only grow, and `rebuild` can always make them again. What gateways must know goes out as `AccountEvent`, written with the change and published after its commit.
+
+- **Leases** (`leases.hpp`) are what makes risk in the gateway correct: one gateway at a time takes an account's orders. A lease is 15 s, renewed every 5; one that another gateway has asked for is not renewed, so the handover needs no cooperation from the holder, only time. `LEASE_KICK` makes it immediate when the holder hears it.
+- **Credentials** (`credentials.hpp`). The gateway makes the secret and shows it once; the data service keeps an argon2id hash of a FIX password and the SHA-256 of a token. Verifying a password is slow on purpose, so a verified one is remembered for a minute by its hash, in memory.
+
+- **Candles and history** (`ledger.hpp`, `history.hpp`). A print updates its four candles and its day's statistics in the transaction that records it, so they are never behind and never count a print twice. Which trading day a print is in comes from the market's schedule, with the engine's own code: the schedule lives in `common/` (`dse_schedule`) for that. History is read newest first with cursors that name a row, not an offset, so pages hold still while new rows arrive.
+
+- **Leaderboard** (`leaderboard.hpp`): one SQL statement over balances, positions and last prices every 10 s, written to a table that requests read. The day's return is measured from a mark taken at the first working-out of the trading day.
+
+## Performance
+
+`budgets.toml` holds the numbers; `scripts/bench.sh` runs the benchmarks (`dse-bench-engine`, `dse-bench-bitmap`) and the `budgets` stage fails when one is exceeded. The rows cover latency per operation, throughput in process without and with the journal, and replay speed. The hot path (gateway decode → engine match → report encode) does not allocate, lock, throw, log synchronously, or use `std::string`, `std::map`, `std::function` or `shared_ptr`; a no-allocation check holds it.
+
+## Testing
+
+| Layer          | Where                                                     | What it proves                                                                                   |
+| -------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Unit           | `tests/unit/` (GoogleTest, label `unit`)                  | Config, health strings, HTTP, metrics, sockets, the topic table, wire round trips and 37 golden CDR samples, the engine's data structures |
+| Engine         | `tests/engine/`                                           | The rule tables, the differential test against the model, the journal, replay, the sequencer      |
+| Property       | `tests/property/`                                         | A cancel never overtakes its order, on real Fast DDS over a lossy network                        |
+| Data           | `tests/data/`                                             | SQLite as the service uses it, migrations, the seed, the store, the ledger                        |
+| Integration    | `tests/integration/`, `tests/recovery/`                   | Real binaries as processes (15 scenarios × 3 binaries), real DDS topologies, the publisher, the data service and its recorder, the kill -9 loops of the journal and of the data service |
+| Sanitizers     | the `asan` and `tsan` presets                             | The unit, property and integration tests under ASan, UBSan and TSan                              |
+| Fuzz           | `tests/fuzz/` (libFuzzer)                                 | Wire decoding, HTTP requests, TOML configuration, from a committed corpus                        |
+| Compatibility  | `tests/compat/run.sh`                                     | Any two builds against each other (this build against itself until a release exists)             |
+| Deployment     | `tests/deploy/discovery-test.sh`                          | Discovery on a Docker bridge and a single-node Swarm overlay, by virtual address and by DNS round robin |
+| Scripts        | `tests/scripts/`                                          | The hygiene, test-location and link checks against fixture repositories                          |
+| Web            | `tests/web/`                                              | The terminal skeleton                                                                             |
+
+**What an outside program does is checked against that program** and recorded in CLAUDE.md §5 with its version (Fast DDS's behaviour in-process versus over a transport, its drop simulation, Docker Swarm's routing).
+
+## CI
+
+CI is the shared pipeline ([prabhask5/standards](https://github.com/prabhask5/standards)). Its stages, in `tests/ci.toml`, are the stages of `scripts/ci.sh`, so CI runs exactly what a developer runs: `static` (clang-format, cmake-format, shellcheck, hygiene, test locations, links, generated files, clang-tidy on the files changed since `main`, the web checks), `build`, `unit`, `sanitizers`, `fuzz` (60 s per target), `integration`, `compat`, `fix`, `api`, `budgets`, and the host stages `e2e` and `images`, which drive Docker themselves. Nightly: clang-tidy on every file, and 30 minutes of fuzzing per target. Each stage pulls the pinned toolchain image from GHCR. `ci / required` gates merges into `main`, which takes squash-merged pull requests only.
+
+## Decisions
+
+The full list with reasons is in CLAUDE.md §4. The ones that shape what is built:
+
+- **Fast DDS stays**, with a Discovery Server instead of multicast: measured cheaper than adding a broker, and it keeps any-topology configuration.
+- **IDL hand-written for the wire**, not generated from the FIX dictionary: internal messages are compact, integer-keyed and fixed-size; FIX exists only at the gateway edge.
+- **One thread per set of markets** instead of locks; back-pressure by bounded rings and `exchange busy`, never unbounded queues.
+- **Acknowledged means journaled**: group commit makes durability follow the disk, not the load.
+- **A reference model and rule tables** as the specification of matching, rather than trusting the optimized code.
+- **The toolchain is an image named by its inputs**, so every build, local or CI, uses the same compiler and libraries.
+
+## What comes next
+
+In order ([`docs/milestones.md`](docs/milestones.md)): the rest of the data service (accounts, credentials, leases, history) (M4); the FIX gateway and the exchange end to end (M5); deployment on Dokploy (M6); then the web API, the terminal, the simulator, and hardening for the public instance. This document gains a section for each as it ships.
+
+## Glossary
+
+- **Market**: a partition of symbols owned by one engine; also a DDS partition (`m<id>`).
+- **Input / output**: what the sequencer stamps and journals; what the engine emits (execution reports, market data).
+- **`input_seq`, `journal_seq`, `market_seq`**: a market's input count, the journal's record count, a market's output count.
+- **Group commit**: one `fdatasync` for a batch of journal records.
+- **Window**: the dense part of a price ladder around the reference price.
+- **Cross**: an auction (opening, closing, reopening) that matches at one price.
+- **Limit state, pause, halt**: the stages of Limit Up–Limit Down protection, and an operator's stop.
+- **Toolchain image**: the build environment, tagged by the hash of its inputs and pinned in `deploy/toolchain.ref`.

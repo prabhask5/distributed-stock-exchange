@@ -16,9 +16,9 @@ make_fixture() {
   git init -q .
   mkdir -p .github/workflows common/src idl fix-gateway matching-engine data-service web deploy \
     docs/spec scripts tests/unit
-  for file in README.md CLAUDE.md LICENSE SECURITY.md CHANGELOG.md CMakeLists.txt \
+  for file in README.md CLAUDE.md ARCHITECTURE.md LICENSE SECURITY.md CHANGELOG.md CMakeLists.txt \
     CMakePresets.json vcpkg.json budgets.toml .clang-format .clang-tidy idl/a.idl web/a.json \
-    deploy/a.yml scripts/a.sh docs/architecture.md docs/market-rules.md docs/fix-api.md \
+    deploy/a.yml scripts/a.sh docs/market-rules.md docs/fix-api.md \
     docs/websocket-api.md docs/configuration.md docs/deploy-dokploy.md docs/deploy-docker.md \
     docs/performance.md docs/security.md docs/development.md fix-gateway/README.md \
     matching-engine/README.md data-service/README.md; do
@@ -150,6 +150,16 @@ make_fixture
 printf 'jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v4\n' >.github/workflows/b.yml
 expect_fail "action pinned by tag" "unpinned-action: .github/workflows/b.yml:4"
 
+# The shared CI pipeline is followed at main by design, and its hook lives in .githooks.
+make_fixture
+printf 'jobs:\n  ci:\n    uses: prabhask5/standards/.github/workflows/pipeline.yml@main\n' >.github/workflows/c.yml
+mkdir -p .githooks && echo "#!/usr/bin/env bash" >.githooks/pre-push
+expect_pass "the shared pipeline at main, and the hook"
+
+make_fixture
+printf 'jobs:\n  ci:\n    uses: someone/else/.github/workflows/x.yml@main\n' >.github/workflows/c.yml
+expect_fail "another reusable workflow at main" "unpinned-action: .github/workflows/c.yml:3"
+
 make_fixture
 echo "Contact someone@corp.test for access." >docs/security.md
 expect_fail "personal address" "personal-data: docs/security.md:1"
@@ -188,8 +198,8 @@ echo "- [ ] Not done." >>docs/spec/01-product.md
 expect_fail "unticked acceptance box at release" "release: docs/spec/01-product.md:2" --release
 
 make_fixture
-echo "Built in milestone 4." >docs/architecture.md
-expect_fail "milestone wording at release" "release: docs/architecture.md:1" --release
+echo "Built in milestone 4." >ARCHITECTURE.md
+expect_fail "milestone wording at release" "release: ARCHITECTURE.md:1" --release
 
 make_fixture
 git rm -q -f docs/performance.md

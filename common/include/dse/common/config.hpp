@@ -20,6 +20,9 @@ enum class Component : std::uint8_t { matching_engine, data_service, fix_gateway
 
 enum class LogLevel : std::uint8_t { trace, debug, info, warn, error };
 
+/// What carries DDS between hosts (spec 03); shared memory is used within one.
+enum class DdsTransport : std::uint8_t { udp, tcp };
+
 /// The configuration every component shares (spec 02).
 struct Config {
   std::uint32_t domain_id = 0;
@@ -29,6 +32,37 @@ struct Config {
   SocketAddress health_addr;
   LogLevel log_level = LogLevel::info;
   std::filesystem::path data_dir;
+  /// Interface names or addresses; empty is `auto`.
+  std::vector<std::string> dds_interfaces;
+  std::uint32_t dds_max_message = 0;
+  DdsTransport dds_transport = DdsTransport::udp;
+
+  // The matching engine's own (spec 04).
+  /// The names of the markets this engine owns; empty is every market there is.
+  std::vector<std::string> markets;
+  /// `spin`, `adaptive` or `park`.
+  std::string idle;
+  /// The processors its threads are pinned to, in the order they are started; empty for none.
+  std::vector<std::uint32_t> cpu_affinity;
+  /// Records in a journal segment file.
+  std::uint64_t journal_segment_records = 0;
+  std::uint64_t retransmit_window = 0;
+  /// A snapshot is written when the journal has this many records more than at the last one.
+  std::uint64_t snapshot_records = 0;
+  std::uint32_t engine_threads = 1;
+  std::uint32_t max_orders = 0;
+  /// Every symbol's book snapshot is published once in this many milliseconds; 0 for none.
+  std::uint32_t snapshot_interval_ms = 0;
+  /// Whether a journal batch is made durable before its inputs are matched.
+  bool journal_sync = true;
+
+  // The data service's own (spec 06).
+  /// Where the seed files are, read when the database has no reference data.
+  std::filesystem::path seed_dir;
+  /// Start from an empty database and the seed, whatever is there (previews).
+  bool seed_reset = false;
+  /// Which shard of the data services this one is: its RPC partition is `s<shard>`.
+  std::uint32_t shard = 0;
 };
 
 using Environment = std::map<std::string, std::string, std::less<>>;

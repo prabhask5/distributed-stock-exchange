@@ -1,0 +1,252 @@
+#include "dse/engine/publisher.hpp"
+
+#include <format>
+
+#include "dse/dds/topics.hpp"
+#include "dse/engine/wire.hpp"
+#include "dse/wire/retransmit.hpp"
+#include "dse/wire/snapshot.hpp"
+
+namespace dse::engine {
+
+namespace {
+
+struct MarketOut {
+  explicit MarketOut(const Publisher::Market& market)
+      : outbox(market.market_id, market.retransmit_window),
+        view(market.market_id, market.symbols),
+        interval(market.snapshot_interval) {}
+
+  Outbox outbox;
+  MarketView view;
+  /// The round of snapshots: when it began, which symbol is next, the request it answers.
+  std::int64_t interval;
+  std::int64_t round_began = 0;
+  std::size_t next_symbol = 0;
+  std::uint64_t round_request = 0;
+  bool round_running = false;
+  /// A request that the next round answers, starting at once.
+  bool asked = false;
+  std::uint64_t asked_by = 0;
+  std::uint64_t last_snapshot_id = 0;
+  dds::Writer<wire::BookSnapshot> snapshots;
+  dds::Writer<wire::ExecutionReport> reports;
+  dds::Writer<wire::MarketDataUpdate> market_data;
+  dds::Writer<wire::RetransmitReply> replies;
+  dds::Reader<wire::RetransmitRequest> requests;
+};
+
+}  // namespace
+
+struct Publisher::State {
+  std::vector<std::unique_ptr<MarketOut>> markets;
+  std::vector<SpscRing<OutputRecord>*> outputs;
+  // Reused for every write, so that publishing allocates nothing.
+  wire::ExecutionReport report;
+  wire::MarketDataUpdate update;
+  wire::RetransmitReply reply;
+  wire::BookSnapshot snapshot;
+  std::uint64_t refused_writes = 0;
+  std::uint64_t ignored_requests = 0;
+
+  [[nodiscard]] MarketOut* market(std::uint16_t market_id) noexcept {
+    for (const auto& candidate : markets) {
+      if (candidate->outbox.market_id() == market_id) {
+        return candidate.get();
+      }
+    }
+    return nullptr;
+  }
+
+  void publish(MarketOut& out, const Numbered& numbered) {
+    bool written = false;
+    if (numbered.stream() == Stream::execution_reports) {
+      to_wire(numbered, report);
+      written = out.reports.write(report);
+    } else {
+      to_wire(numbered, update);
+      written = out.market_data.write(update);
+    }
+    refused_writes += written ? 0 : 1;
+  }
+
+  void answer(MarketOut& out, const wire::RetransmitRequest& request) {
+    if (request.protocol_version() != wire::PROTOCOL_VERSION ||
+        request.market_id() != out.outbox.market_id()) {
+      ++ignored_requests;
+      return;
+    }
+    reply.protocol_version(wire::PROTOCOL_VERSION);
+    reply.market_id(request.market_id());
+    reply.requester_id(request.requester_id());
+    reply.request_id(request.request_id());
+    const Stream stream = request.stream() == wire::StreamKind::MARKET_DATA
+                              ? Stream::market_data
+                              : Stream::execution_reports;
+    const auto send = [&](const Numbered& numbered) {
+      if (stream == Stream::execution_reports) {
+        to_wire(numbered, report);
+        reply.body().report(report);
+      } else {
+        to_wire(numbered, update);
+        reply.body().update(update);
+      }
+      refused_writes += out.replies.write(reply) ? 0 : 1;
+    };
+    // Every gateway's reports by `report_seq`, or one stream by its `stream_seq`.
+    const Outbox::Range range =
+        request.stream() == wire::StreamKind::ALL_EXECUTION_REPORTS
+            ? out.outbox.all_reports(request.first_seq(), request.last_seq(), kMaxRetransmitted,
+                                     send)
+            : out.outbox.range(stream, request.gateway_id(), request.first_seq(),
+                               request.last_seq(), kMaxRetransmitted, send);
+    if (range.first_available != 0) {
+      reply.body().first_available_seq(range.first_available);
+      if (stream == Stream::market_data) {
+        // What it missed is gone: the books themselves, as soon as they can be written.
+        out.asked = true;
+        out.asked_by = request.request_id();
+      }
+    } else {
+      reply.body().last_seq(range.last_sent);
+    }
+    refused_writes += out.replies.write(reply) ? 0 : 1;
+  }
+};
+
+std::size_t Publisher::snapshots(std::int64_t now) {
+  std::size_t written = 0;
+  for (const auto& out : state_->markets) {
+    const std::span<const BookView> books = out->view.books();
+    if (out->interval <= 0 || books.empty()) {
+      continue;
+    }
+    const auto symbols = static_cast<std::int64_t>(books.size());
+    while (true) {
+      const bool round_over = out->next_symbol == books.size();
+      if (!out->round_running || out->asked ||
+          (round_over && now >= out->round_began + out->interval)) {
+        // A new round: on time after the last, or now if that is long past or someone asked.
+        const std::int64_t on_time = out->round_began + out->interval;
+        out->round_began =
+            out->round_running && !out->asked && now < on_time + out->interval ? on_time : now;
+        out->round_request = out->asked ? out->asked_by : 0;
+        out->round_running = true;
+        out->asked = false;
+        out->next_symbol = 0;
+      }
+      const auto next = static_cast<std::int64_t>(out->next_symbol);
+      if (next == symbols || now < out->round_began + (next * out->interval / symbols)) {
+        break;
+      }
+      const BookView& book = books[out->next_symbol++];
+      const SnapshotStamp stamp{.market_seq = out->outbox.market_seq(),
+                                .md_stream_seq = out->outbox.market_data_seq(),
+                                .snapshot_id = ++out->last_snapshot_id,
+                                .request_id = out->round_request};
+      for (std::uint32_t chunk = 0; chunk < snapshot_chunks(book); ++chunk) {
+        to_wire(out->view, book, stamp, chunk, state_->snapshot);
+        state_->refused_writes += out->snapshots.write(state_->snapshot) ? 0 : 1;
+        ++written;
+      }
+    }
+  }
+  return written;
+}
+
+void Publisher::publish_unnumbered(const OutputRecord& report) {
+  MarketOut* const out = state_->market(report.market_id);
+  if (out == nullptr || !std::holds_alternative<Report>(report.body)) {
+    return;
+  }
+  to_wire(Numbered{.output = report}, state_->report);
+  state_->refused_writes += out->reports.write(state_->report) ? 0 : 1;
+}
+
+MarketView* Publisher::view(std::uint16_t market_id) noexcept {
+  MarketOut* const out = state_->market(market_id);
+  return out != nullptr ? &out->view : nullptr;
+}
+
+Publisher::Publisher(std::unique_ptr<State> state) : state_(std::move(state)) {}
+Publisher::~Publisher() = default;
+
+std::expected<std::unique_ptr<Publisher>, std::string> Publisher::create(
+    dds::Participant& participant, std::span<const Market> markets,
+    std::vector<SpscRing<OutputRecord>*> outputs) {
+  auto state = std::make_unique<State>();
+  state->outputs = std::move(outputs);
+  for (const Market& market : markets) {
+    auto out = std::make_unique<MarketOut>(market);
+    const std::vector<std::string> partition{dds::market_partition(market.market_id)};
+    auto reports = participant.writer(dds::kExecutionReports, partition.front());
+    auto market_data = participant.writer(dds::kMarketData, partition.front());
+    auto replies = participant.writer(dds::kRetransmitReplies, partition.front());
+    auto requests = participant.reader(dds::kRetransmitRequests, partition);
+    auto snapshots = participant.writer(dds::kSnapshots, partition.front());
+    for (const std::string* error :
+         {reports ? nullptr : &reports.error(), market_data ? nullptr : &market_data.error(),
+          replies ? nullptr : &replies.error(), requests ? nullptr : &requests.error(),
+          snapshots ? nullptr : &snapshots.error()}) {
+      if (error != nullptr) {
+        return std::unexpected(std::format("market {}: {}", market.market_id, *error));
+      }
+    }
+    out->reports = *reports;
+    out->market_data = *market_data;
+    out->replies = *replies;
+    out->snapshots = *snapshots;
+    out->requests = std::move(*requests);
+    state->markets.push_back(std::move(out));
+  }
+  return std::unique_ptr<Publisher>(new Publisher(std::move(state)));
+}
+
+std::size_t Publisher::poll() {
+  std::size_t work = 0;
+  OutputRecord output;
+  for (SpscRing<OutputRecord>* const ring : state_->outputs) {
+    while (ring->try_pop(output)) {
+      ++work;
+      if (MarketOut* const out = state_->market(output.market_id)) {
+        const Numbered& numbered = out->outbox.add(output);
+        if (numbered.stream() == Stream::market_data) {
+          out->view.apply(output);
+        }
+        state_->publish(*out, numbered);
+      }
+    }
+  }
+  for (const auto& out : state_->markets) {
+    work += out->requests.take(
+        [&](const wire::RetransmitRequest& request) { state_->answer(*out, request); });
+  }
+  return work;
+}
+
+Outbox* Publisher::outbox(std::uint16_t market_id) noexcept {
+  MarketOut* const out = state_->market(market_id);
+  return out != nullptr ? &out->outbox : nullptr;
+}
+
+void Publisher::replayed(const OutputRecord& output) noexcept {
+  if (MarketOut* const out = state_->market(output.market_id)) {
+    out->outbox.add(output);
+  }
+}
+
+Publisher::Readers Publisher::readers(std::uint16_t market_id) const {
+  const MarketOut* const out = state_->market(market_id);
+  if (out == nullptr) {
+    return {};
+  }
+  return {.reports = out->reports.matched(),
+          .market_data = out->market_data.matched(),
+          .replies = out->replies.matched(),
+          .snapshots = out->snapshots.matched()};
+}
+
+std::uint64_t Publisher::refused_writes() const noexcept { return state_->refused_writes; }
+std::uint64_t Publisher::ignored_requests() const noexcept { return state_->ignored_requests; }
+
+}  // namespace dse::engine

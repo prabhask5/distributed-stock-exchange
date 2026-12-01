@@ -11,12 +11,15 @@
 # deploy/toolchain.ref.
 #
 # Environment:
+#   DSE_TOOLCHAIN_IMAGE    the toolchain image to use instead of looking for one
 #   DSE_TIDY=full          clang-tidy on every file, not only those changed since main
 #   DSE_FUZZ_SECONDS=60    how long each fuzz target runs
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 toolchain_stages=(static build unit sanitizers fuzz integration compat fix api budgets)
+# Run in the toolchain image as part of a host stage, not by name.
+helper_stages=(probe)
 host_stages=(e2e images)
 all_stages=("${toolchain_stages[@]}" "${host_stages[@]}")
 
@@ -40,7 +43,7 @@ stage_static() {
   scripts/build-toolchain.sh --check-ref
 
   log "clang-format"
-  git ls-files '*.cpp' '*.hpp' ':!reference/' | xargs -r clang-format --dry-run --Werror
+  git ls-files '*.cpp' '*.hpp' ':!reference/' ':!idl/generated/' | xargs -r clang-format --dry-run --Werror
 
   log "cmake-format"
   git ls-files 'CMakeLists.txt' '*/CMakeLists.txt' ':!reference/' | xargs -r cmake-format --check
@@ -126,9 +129,25 @@ stage_integration() {
   ctest --preset dev -L integration
 }
 
-# TODO(M1): run the previous release's binaries against this build (tests/compat).
+# The previous release's build against this one (spec 03). Before the first
+# release there is nothing older, and the harness runs this build against itself.
 stage_compat() {
-  echo "compat: no release exists to compare with"
+  build_preset dev
+  local previous source
+  previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)
+  if [[ -z "$previous" ]]; then
+    log "no release yet: this build against itself"
+    tests/compat/run.sh build/dev build/dev
+    return
+  fi
+  log "this build against $previous"
+  source=build/compat/$previous
+  if [[ ! -d "$source" ]]; then
+    git worktree prune
+    git worktree add --detach "$source" "$previous" >/dev/null
+  fi
+  (cd "$source" && build_preset dev)
+  tests/compat/run.sh build/dev "$source/build/dev"
 }
 
 # TODO(M5): FIX conformance suites against the built gateway.
@@ -141,9 +160,8 @@ stage_api() {
   echo "api: the gateway has no web API yet"
 }
 
-# TODO(M2): benchmarks against budgets.toml.
 stage_budgets() {
-  echo "budgets: no benchmarks yet"
+  scripts/bench.sh
 }
 
 # TODO(M5): Playwright against deploy/compose.yml.
@@ -151,15 +169,27 @@ stage_e2e() {
   echo "e2e: no end-to-end scenarios yet"
 }
 
-# TODO(M1): discovery tests on Docker networks; TODO(M6): component images.
+# The probe that stands in for the services in the Docker network tests.
+stage_probe() {
+  cmake --preset dev >/dev/null
+  cmake --build --preset dev --target dse-dds-probe
+}
+
+# TODO(M6): component images.
 stage_images() {
-  echo "images: no images yet"
+  run_in_toolchain probe
+  log "discovery on a bridge and a Swarm overlay network"
+  tests/deploy/discovery-test.sh build/dev/tests/dse-dds-probe
 }
 
 # --- running stages -----------------------------------------------------------
 
 toolchain_image() {
   local hash ref
+  if [[ -n "${DSE_TOOLCHAIN_IMAGE:-}" ]]; then
+    echo "$DSE_TOOLCHAIN_IMAGE"
+    return
+  fi
   hash=$(scripts/build-toolchain.sh --print-hash)
   if docker image inspect "dse-toolchain:$hash" >/dev/null 2>&1; then
     echo "dse-toolchain:$hash"
@@ -201,7 +231,9 @@ if ((${#requested[@]} == 0)); then
   requested=("${all_stages[@]}")
 fi
 for stage in "${requested[@]}"; do
-  if [[ " ${toolchain_stages[*]} " == *" $stage "* ]]; then
+  if [[ -n "${DSE_TOOLCHAIN:-}" && " ${helper_stages[*]} " == *" $stage "* ]]; then
+    "stage_$stage"
+  elif [[ " ${toolchain_stages[*]} " == *" $stage "* ]]; then
     log "stage: $stage"
     run_in_toolchain "$stage"
   elif [[ " ${host_stages[*]} " == *" $stage "* ]]; then

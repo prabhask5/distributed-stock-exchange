@@ -6,7 +6,7 @@ Every dependency has a line here saying why; adding one means adding its line in
 
 | Dependency | Why | Replaces |
 |---|---|---|
-| Fast DDS 3.x, Fast CDR, `fastddsgen` | Inter-node messaging (spec 03) | same, upgraded and configured for Discovery Server |
+| Fast DDS 3.x, Fast CDR, `fastddsgen` | Inter-node messaging (spec 03). Fast CDR comes from an overlay port, `deploy/vcpkg-ports/fastcdr`: the vcpkg port plus two patches (spec 03, hostile lengths and hostile padding), to be dropped when a release contains the checks | same, upgraded and configured for Discovery Server |
 | QuickFIX (C++) | FIX 4.4 session layer (spec 07) | same; file logs and stores replaced |
 | uWebSockets (+ uSockets) | HTTP and WebSocket server on an event loop, among the fastest available | new |
 | glaze | JSON (de)serialization and JSON Schema from C++ structs | new |
@@ -15,7 +15,7 @@ Every dependency has a line here saying why; adding one means adding its line in
 | toml++ | Optional configuration file | Boost.PropertyTree INI files |
 | ankerl::unordered_dense | Fast hash maps outside the engine's custom id map | `std::unordered_map` |
 | mimalloc | Allocator for the services | glibc malloc |
-| libsodium or Argon2 reference library | argon2id hashing | plaintext passwords |
+| libsodium | argon2id hashing of credentials (`crypto_pwhash`), and random tokens | plaintext passwords |
 | OpenSSL | TLS for the optional built-in FIX TLS and the OAuth client | new |
 | HdrHistogram_c | Latency histograms for metrics and benchmarks | new |
 | GoogleTest, RapidCheck, Google Benchmark | Tests and benchmarks | none existed |

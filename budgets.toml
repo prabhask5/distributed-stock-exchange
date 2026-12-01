@@ -1,0 +1,49 @@
+# The performance budgets CI enforces (docs/spec/11-performance.md). Each is
+# the median of several runs on the CI runner (GitHub ubuntu-24.04, 4 vCPU),
+# measured by a benchmark under tests/bench that prints `<name> <value> <unit>`.
+# scripts/bench.sh runs them; scripts/check-budgets.py compares.
+#
+# A budget is a `max` or a `min`. Changing one is a change to the
+# specification and is said in the pull request.
+
+[[budget]]
+name = "engine.mixed.p50"
+unit = "ns"
+max = 150
+what = "Engine, in process, mixed workload (add 60 %, cancel 30 %, replace 5 %, marketable 5 %), per operation, median"
+
+[[budget]]
+name = "engine.mixed.p99"
+unit = "ns"
+max = 1000
+what = "The same, 99th percentile"
+
+[[budget]]
+name = "engine.throughput"
+unit = "ops/s"
+min = 5000000
+what = "Engine throughput, single thread, no journal"
+
+[[budget]]
+name = "engine.journal.throughput"
+unit = "ops/s"
+min = 1000000
+what = "Engine throughput with the journal: every batch on disk (fdatasync) before it is matched"
+
+[[budget]]
+name = "engine.replay"
+unit = "records/s"
+min = 2000000
+what = "Journal replay into a fresh market"
+
+[[budget]]
+name = "engine.idle.cpu"
+unit = "permille"
+max = 10
+what = "The engine process with every seeded market and no orders, `DSE_IDLE=adaptive`: thousandths of one processor over 10 s"
+
+[[budget]]
+name = "engine.allocations"
+unit = "count"
+max = 0
+what = "Allocations by the engine while it is measured (spec 04: none on the hot path)"

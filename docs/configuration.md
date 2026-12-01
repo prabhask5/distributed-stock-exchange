@@ -18,6 +18,19 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_HEALTH_ADDR` | Health and metrics HTTP listener | `0.0.0.0:8081` |
 | `DSE_LOG_LEVEL` | `trace`, `debug`, `info`, `warn` or `error` | `info` |
 | `DSE_DATA_DIR` | Persistent state (journal, database) | `/var/lib/dse` |
+| `DSE_DDS_INTERFACES` | Network interfaces (names or IPv4 addresses, comma-separated) that DDS uses and announces to peers; `auto` is those that reach `DSE_DISCOVERY`, or all of them when it is on this host | `auto` |
+| `DSE_DDS_MAX_MESSAGE` | Largest datagram DDS sends, in bytes; keep it under the network's MTU | `1400` |
+| `DSE_DDS_TRANSPORT` | What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP | `udp` |
+| `DSE_MARKETS` | The markets this engine owns, by name (`main,growth`); `all` is every market of the reference data. A market has one engine | `all` |
+| `DSE_ENGINE_THREADS` | Matching threads; the owned markets are split among them | `1` |
+| `DSE_IDLE` | What a thread does with nothing to do: `spin` (lowest latency, a whole core each), `adaptive` (looks a few times, then sleeps until woken) or `park` | `adaptive` |
+| `DSE_CPU_AFFINITY` | Processors to pin the threads to (`2,3,4,5`: sequencer, matching threads, publisher, listener, in that order, round again when there are fewer), or `off` | `off` |
+| `DSE_JOURNAL_SYNC` | `batch` makes every journal batch durable before its inputs are matched; `none` does not (benchmarks and previews: a crash can lose acknowledged orders) | `batch` |
+| `DSE_JOURNAL_SEGMENT_RECORDS` | Records in one journal segment file, 128 bytes each (the default is 256 MB files, taken whole when made). Smaller for a small disk; the same for the life of a data directory | `2097152` |
+| `DSE_MAX_ORDERS` | Open orders a market can hold; the memory is taken at start | `4000000` |
+| `DSE_RETRANSMIT_WINDOW` | Execution reports, and market-data updates, a market keeps for consumers that missed some | `1000000` |
+| `DSE_SNAPSHOT_RECORDS` | A snapshot of the markets is written every this many journal records, and at every close of a trading day; a start replays only the journal after the newest | `5000000` |
+| `DSE_SNAPSHOT_INTERVAL` | Every symbol's book snapshot is published once in this many milliseconds; `0` publishes none | `1000` |
 
 ## dse-data-service
 
@@ -31,6 +44,12 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_HEALTH_ADDR` | Health and metrics HTTP listener | `0.0.0.0:8081` |
 | `DSE_LOG_LEVEL` | `trace`, `debug`, `info`, `warn` or `error` | `info` |
 | `DSE_DATA_DIR` | Persistent state (journal, database) | `/var/lib/dse` |
+| `DSE_DDS_INTERFACES` | Network interfaces (names or IPv4 addresses, comma-separated) that DDS uses and announces to peers; `auto` is those that reach `DSE_DISCOVERY`, or all of them when it is on this host | `auto` |
+| `DSE_DDS_MAX_MESSAGE` | Largest datagram DDS sends, in bytes; keep it under the network's MTU | `1400` |
+| `DSE_DDS_TRANSPORT` | What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP | `udp` |
+| `DSE_SEED` | `auto` loads the seed into a database that has no reference data; `reset` empties the database first, at every start (previews) | `auto` |
+| `DSE_SEED_DIR` | The directory of seed files (`*.toml`: markets and instruments) | `/usr/share/dse/seed` |
+| `DSE_SHARD` | Which shard of the data services this one is; gateways and engines reach it in the DDS partition `s<shard>` | `0` |
 
 ## dse-fix-gateway
 
@@ -44,3 +63,6 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_HEALTH_ADDR` | Health and metrics HTTP listener | `0.0.0.0:8081` |
 | `DSE_LOG_LEVEL` | `trace`, `debug`, `info`, `warn` or `error` | `info` |
 | `DSE_DATA_DIR` | Persistent state (journal, database) | `/var/lib/dse` |
+| `DSE_DDS_INTERFACES` | Network interfaces (names or IPv4 addresses, comma-separated) that DDS uses and announces to peers; `auto` is those that reach `DSE_DISCOVERY`, or all of them when it is on this host | `auto` |
+| `DSE_DDS_MAX_MESSAGE` | Largest datagram DDS sends, in bytes; keep it under the network's MTU | `1400` |
+| `DSE_DDS_TRANSPORT` | What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP | `udp` |

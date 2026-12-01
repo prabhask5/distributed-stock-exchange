@@ -16,6 +16,16 @@ target_link_libraries(dse_unit_common PRIVATE dse_common dse_warnings GTest::gmo
                                               GTest::gtest_main)
 gtest_discover_tests(dse_unit_common PROPERTIES LABELS unit)
 
+add_executable(dse_unit_idl unit/idl/roundtrip_test.cpp)
+target_compile_definitions(dse_unit_idl PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_link_libraries(dse_unit_idl PRIVATE dse_idl dse_warnings GTest::gtest GTest::gtest_main)
+gtest_discover_tests(dse_unit_idl PROPERTIES LABELS unit)
+
+add_executable(dse_unit_dds unit/dds/sequence_test.cpp unit/dds/topics_test.cpp
+                            unit/dds/wire_test.cpp)
+target_link_libraries(dse_unit_dds PRIVATE dse_dds dse_warnings GTest::gmock GTest::gtest_main)
+gtest_discover_tests(dse_unit_dds PROPERTIES LABELS unit)
+
 # Tests of the repository's own scripts, also label `unit`.
 add_test(NAME scripts.check_hygiene
          COMMAND ${PROJECT_SOURCE_DIR}/tests/scripts/check-hygiene-test.sh)
@@ -25,14 +35,156 @@ add_test(NAME scripts.check_links COMMAND ${PROJECT_SOURCE_DIR}/tests/scripts/ch
 set_tests_properties(scripts.check_hygiene scripts.check_tests_location scripts.check_links
                      PROPERTIES LABELS unit)
 
-# Integration tests: real binaries started as processes, label `integration`.
-add_executable(dse_integration integration/process.cpp integration/service_test.cpp)
+# Integration tests: real binaries started as processes, label `integration`. A private DDS domain
+# on loopback (real Fast DDS) for the tests that need one.
+add_library(dse_test_dds STATIC fakes/dds_loopback.cpp)
+target_include_directories(dse_test_dds PUBLIC fakes)
+target_link_libraries(
+  dse_test_dds
+  PUBLIC dse_dds
+  PRIVATE dse_warnings)
+
+add_executable(
+  dse_integration
+  integration/data_service_test.cpp
+  integration/dds_test.cpp
+  integration/engine_process_test.cpp
+  integration/process.cpp
+  integration/publisher_test.cpp
+  integration/recorder_test.cpp
+  integration/rpc_property_test.cpp
+  integration/service_test.cpp
+  recovery/data_service_kill_test.cpp
+  recovery/journal_kill_test.cpp)
+
+# What the data service's recovery test records: an engine's publisher fed by a loop.
+add_executable(dse-exec-feeder probe/exec_feeder.cpp)
+target_link_libraries(dse-exec-feeder PRIVATE dse_engine_io dse_warnings)
+
+# What the recovery test kills: a process that journals as fast as it can.
+add_executable(dse-journal-writer probe/journal_writer.cpp)
+target_include_directories(dse-journal-writer PRIVATE recovery)
+target_link_libraries(dse-journal-writer PRIVATE dse_engine dse_warnings)
 target_compile_definitions(
   dse_integration
   PRIVATE DSE_MATCHING_ENGINE_BINARY="$<TARGET_FILE:dse-matching-engine>"
           DSE_DATA_SERVICE_BINARY="$<TARGET_FILE:dse-data-service>"
-          DSE_FIX_GATEWAY_BINARY="$<TARGET_FILE:dse-fix-gateway>")
-target_link_libraries(dse_integration PRIVATE dse_common dse_warnings GTest::gmock
-                                              GTest::gtest_main)
-add_dependencies(dse_integration dse-matching-engine dse-data-service dse-fix-gateway)
-gtest_discover_tests(dse_integration PROPERTIES LABELS integration)
+          DSE_FIX_GATEWAY_BINARY="$<TARGET_FILE:dse-fix-gateway>"
+          DSE_JOURNAL_WRITER_BINARY="$<TARGET_FILE:dse-journal-writer>"
+          DSE_EXEC_FEEDER_BINARY="$<TARGET_FILE:dse-exec-feeder>"
+          DSE_DDS_PROBE_BINARY="$<TARGET_FILE:dse-dds-probe>"
+          DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_include_directories(dse_integration PRIVATE integration data)
+if(DSE_SANITIZER)
+  # Slower load where every process is several times slower.
+  target_compile_definitions(dse_integration PRIVATE DSE_SANITIZED)
+endif()
+target_link_libraries(
+  dse_integration
+  PRIVATE dse_common
+          dse_data_service
+          dse_engine_process
+          dse_test_dds
+          dse_warnings
+          GTest::gmock
+          GTest::gtest_main)
+add_dependencies(
+  dse_integration
+  dse-matching-engine
+  dse-data-service
+  dse-fix-gateway
+  dse-journal-writer
+  dse-exec-feeder
+  dse-dds-probe)
+gtest_discover_tests(
+  dse_integration
+  PROPERTIES LABELS integration
+  TIMEOUT 600)
+
+# Property tests, label `unit`: random cases against the real thing.
+find_package(rapidcheck CONFIG REQUIRED)
+add_executable(dse_property property/order_stream_test.cpp)
+target_link_libraries(dse_property PRIVATE dse_test_dds dse_warnings rapidcheck GTest::gtest
+                                           GTest::gtest_main)
+# RapidCheck's headers use std::aligned_storage, which C++23 deprecates.
+target_compile_options(dse_property PRIVATE -Wno-deprecated-declarations)
+gtest_discover_tests(
+  dse_property
+  PROPERTIES LABELS unit
+  TIMEOUT 300)
+
+# The stand-in for the services on DDS that tests/deploy and tests/compat run as processes.
+add_executable(dse-dds-probe probe/dds_probe.cpp)
+target_link_libraries(dse-dds-probe PRIVATE dse_dds dse_warnings)
+
+# The matching engine against its rule tables and its reference model (specs 04 and 05), label
+# `unit`: tests/engine/rules/*.toml, random streams, and the engine's own data structures.
+find_package(tomlplusplus CONFIG REQUIRED)
+add_library(dse_test_engine STATIC engine/model/model.cpp engine/support/outputs.cpp)
+target_include_directories(dse_test_engine PUBLIC engine/model engine/support)
+target_link_libraries(
+  dse_test_engine
+  PUBLIC dse_engine
+  PRIVATE dse_warnings)
+
+add_executable(
+  dse_engine_tests
+  engine/differential_test.cpp
+  engine/journal_test.cpp
+  engine/market_test.cpp
+  engine/replay/replay_test.cpp
+  engine/rules_test.cpp
+  engine/sequencer_test.cpp
+  unit/engine/bands_test.cpp
+  unit/engine/bitmap_test.cpp
+  unit/engine/book_test.cpp
+  unit/engine/outbox_test.cpp
+  unit/engine/plumbing_test.cpp
+  unit/engine/schedule_test.cpp
+  unit/engine/view_test.cpp)
+target_compile_definitions(dse_engine_tests PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+if(DSE_SANITIZER)
+  # Fewer random streams where each input costs ten times as much.
+  target_compile_definitions(dse_engine_tests PRIVATE DSE_SANITIZED)
+endif()
+target_link_libraries(
+  dse_engine_tests PRIVATE dse_test_engine dse_engine_io dse_warnings tomlplusplus::tomlplusplus
+                           GTest::gmock GTest::gtest_main)
+gtest_discover_tests(
+  dse_engine_tests
+  PROPERTIES LABELS unit
+  TIMEOUT 600)
+
+# The data service's storage (spec 06), label `unit`: SQLite, migrations, the seed, the store.
+add_executable(
+  dse_data_tests
+  data/accounts_test.cpp
+  data/candles_test.cpp
+  data/credentials_test.cpp
+  data/database_test.cpp
+  data/history_test.cpp
+  data/leaderboard_test.cpp
+  data/leases_test.cpp
+  data/ledger_test.cpp
+  data/migrations_test.cpp
+  data/seed_test.cpp
+  data/store_test.cpp)
+target_compile_definitions(dse_data_tests PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_link_libraries(dse_data_tests PRIVATE dse_data dse_warnings GTest::gmock GTest::gtest_main)
+gtest_discover_tests(
+  dse_data_tests
+  PROPERTIES LABELS unit
+  TIMEOUT 300)
+
+# Benchmarks (spec 11): scripts/bench.sh runs them on the release build against budgets.toml. Not in
+# a sanitizer build: the engine benchmark replaces operator new to count allocations, which is the
+# sanitizers' to replace, and nothing is measured there anyway.
+if(NOT DSE_SANITIZER)
+  find_package(benchmark CONFIG REQUIRED)
+  find_package(hdr_histogram CONFIG REQUIRED)
+  add_executable(dse-bench-engine bench/engine_bench.cpp)
+  target_link_libraries(dse-bench-engine PRIVATE dse_engine dse_warnings
+                                                 hdr_histogram::hdr_histogram_static)
+  add_executable(dse-bench-bitmap bench/bitmap_bench.cpp)
+  target_link_libraries(dse-bench-bitmap PRIVATE dse_engine dse_warnings benchmark::benchmark)
+endif()

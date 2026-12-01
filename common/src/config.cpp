@@ -23,6 +23,10 @@ constexpr std::string_view kPrefix = "DSE_";
 constexpr std::string_view kConfigVariable = "DSE_CONFIG";
 constexpr std::uint32_t kMaxDomainId = 232;  // the highest DDS domain id whose ports fit in 16 bits
 constexpr std::size_t kMaxNodeNameLength = 63;
+constexpr std::size_t kMaxInterfaceLength = 15;  // IFNAMSIZ - 1, and the longest IPv4 address
+// The smallest datagram every IPv4 host accepts, and the largest UDP carries less headers.
+constexpr std::uint32_t kMinDdsMessage = 576;
+constexpr std::uint32_t kMaxDdsMessage = 65500;
 
 using Error = std::optional<std::string>;
 
@@ -33,6 +37,14 @@ struct Option {
   std::string_view (*default_for)(Component);
   std::string_view computed_default;
   Error (*apply)(Config&, std::string_view);
+  /// The one component that has this option; every component when not set.
+  /// The others pass it over without a warning, since in the all-in-one image
+  /// the components share an environment.
+  std::optional<Component> only = std::nullopt;
+
+  [[nodiscard]] constexpr bool is_for(Component component) const {
+    return !only || *only == component;
+  }
 };
 
 std::string_view trim(std::string_view text) {
@@ -133,6 +145,186 @@ Error apply_data_dir(Config& config, std::string_view text) {
   return std::nullopt;
 }
 
+Error apply_dds_interfaces(Config& config, std::string_view text) {
+  std::vector<std::string> interfaces;
+  if (text != "auto") {
+    const auto valid_char = [](char c) {
+      return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '.' || c == '-' || c == '_';
+    };
+    while (true) {
+      const auto comma = text.find(',');
+      const std::string_view name = trim(text.substr(0, comma));
+      if (name.empty() || name.size() > kMaxInterfaceLength ||
+          !std::ranges::all_of(name, valid_char)) {
+        return std::format(
+            "'{}' is not an interface name or IPv4 address (a comma-separated list, or 'auto')",
+            name);
+      }
+      interfaces.emplace_back(name);
+      if (comma == std::string_view::npos) {
+        break;
+      }
+      text.remove_prefix(comma + 1);
+    }
+  }
+  config.dds_interfaces = std::move(interfaces);
+  return std::nullopt;
+}
+
+Error apply_dds_max_message(Config& config, std::string_view text) {
+  std::uint32_t value = 0;
+  const auto* const end = text.data() + text.size();
+  const auto [parsed_end, error] = std::from_chars(text.data(), end, value);
+  if (text.empty() || error != std::errc{} || parsed_end != end || value < kMinDdsMessage ||
+      value > kMaxDdsMessage) {
+    return std::format("'{}' is not a datagram size ({} to {} bytes)", text, kMinDdsMessage,
+                       kMaxDdsMessage);
+  }
+  config.dds_max_message = value;
+  return std::nullopt;
+}
+
+Error apply_dds_transport(Config& config, std::string_view text) {
+  if (text == "udp") {
+    config.dds_transport = DdsTransport::udp;
+  } else if (text == "tcp") {
+    config.dds_transport = DdsTransport::tcp;
+  } else {
+    return std::format("'{}' is not one of udp, tcp", text);
+  }
+  return std::nullopt;
+}
+
+/// A whole number from `low` to `high`, with `what` to call it when it is not one.
+template <class Number>
+Error apply_number(Number& field, std::string_view text, Number low, Number high,
+                   std::string_view what) {
+  Number value = 0;
+  const auto* const end = text.data() + text.size();
+  const auto [parsed_end, error] = std::from_chars(text.data(), end, value);
+  if (text.empty() || error != std::errc{} || parsed_end != end || value < low || value > high) {
+    return std::format("'{}' is not {} ({} to {})", text, what, low, high);
+  }
+  field = value;
+  return std::nullopt;
+}
+
+Error apply_markets(Config& config, std::string_view text) {
+  std::vector<std::string> markets;
+  if (text != "all") {
+    while (true) {
+      const auto comma = text.find(',');
+      const std::string_view name = trim(text.substr(0, comma));
+      if (name.empty() || name.size() > 32 || !std::ranges::all_of(name, [](char c) {
+            return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '-' || c == '_';
+          })) {
+        return std::format("'{}' is not a market name (a comma-separated list, or 'all')", name);
+      }
+      markets.emplace_back(name);
+      if (comma == std::string_view::npos) {
+        break;
+      }
+      text.remove_prefix(comma + 1);
+    }
+  }
+  config.markets = std::move(markets);
+  return std::nullopt;
+}
+
+Error apply_engine_threads(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.engine_threads, text, 1, 64, "a number of threads");
+}
+
+Error apply_idle(Config& config, std::string_view text) {
+  if (text != "spin" && text != "adaptive" && text != "park") {
+    return std::format("'{}' is not one of spin, adaptive, park", text);
+  }
+  config.idle = text;
+  return std::nullopt;
+}
+
+Error apply_cpu_affinity(Config& config, std::string_view text) {
+  std::vector<std::uint32_t> processors;
+  if (text != "off") {
+    while (true) {
+      const auto comma = text.find(',');
+      std::uint32_t processor = 0;
+      if (auto error = apply_number<std::uint32_t>(processor, trim(text.substr(0, comma)), 0, 1023,
+                                                   "a processor number")) {
+        return std::format("{} (a comma-separated list, or 'off')", *error);
+      }
+      processors.push_back(processor);
+      if (comma == std::string_view::npos) {
+        break;
+      }
+      text.remove_prefix(comma + 1);
+    }
+  }
+  config.cpu_affinity = std::move(processors);
+  return std::nullopt;
+}
+
+Error apply_journal_sync(Config& config, std::string_view text) {
+  if (text != "batch" && text != "none") {
+    return std::format("'{}' is not one of batch, none", text);
+  }
+  config.journal_sync = text == "batch";
+  return std::nullopt;
+}
+
+Error apply_journal_segment(Config& config, std::string_view text) {
+  return apply_number<std::uint64_t>(config.journal_segment_records, text, 4'096, 16'777'216,
+                                     "a number of records");
+}
+
+Error apply_max_orders(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.max_orders, text, 1'000, 100'000'000,
+                                     "a number of orders");
+}
+
+Error apply_retransmit_window(Config& config, std::string_view text) {
+  return apply_number<std::uint64_t>(config.retransmit_window, text, 1'000, 100'000'000,
+                                     "a number of messages");
+}
+
+Error apply_snapshot_records(Config& config, std::string_view text) {
+  return apply_number<std::uint64_t>(config.snapshot_records, text, 1, 1'000'000'000'000,
+                                     "a number of records");
+}
+
+Error apply_snapshot_interval(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.snapshot_interval_ms, text, 0, 3'600'000,
+                                     "a number of milliseconds");
+}
+
+Error apply_seed(Config& config, std::string_view text) {
+  if (text != "auto" && text != "reset") {
+    return std::format("'{}' is not one of auto, reset", text);
+  }
+  config.seed_reset = text == "reset";
+  return std::nullopt;
+}
+
+Error apply_seed_dir(Config& config, std::string_view text) {
+  if (!text.starts_with('/')) {
+    return std::format("'{}' is not an absolute path", text);
+  }
+  config.seed_dir = text;
+  return std::nullopt;
+}
+
+Error apply_shard(Config& config, std::string_view text) {
+  constexpr std::uint32_t kMaxShard = 1023;
+  std::uint32_t value = 0;
+  const auto* const end = text.data() + text.size();
+  const auto [parsed_end, error] = std::from_chars(text.data(), end, value);
+  if (text.empty() || error != std::errc{} || parsed_end != end || value > kMaxShard) {
+    return std::format("'{}' is not a shard number (0 to {})", text, kMaxShard);
+  }
+  config.shard = value;
+  return std::nullopt;
+}
+
 std::string hostname() {
   std::array<char, 256> buffer{};
   if (gethostname(buffer.data(), buffer.size() - 1) != 0) {
@@ -150,7 +342,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 7> kOptions{{
+constexpr std::array<Option, 23> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -188,6 +380,113 @@ constexpr std::array<Option, 7> kOptions{{
      .default_for = [](Component) -> std::string_view { return "/var/lib/dse"; },
      .computed_default = {},
      .apply = apply_data_dir},
+    {.variable = "DSE_DDS_INTERFACES",
+     .meaning = "Network interfaces (names or IPv4 addresses, comma-separated) that DDS uses and "
+                "announces to peers; `auto` is those that reach `DSE_DISCOVERY`, or all of them "
+                "when it is on this host",
+     .default_for = [](Component) -> std::string_view { return "auto"; },
+     .computed_default = {},
+     .apply = apply_dds_interfaces},
+    {.variable = "DSE_DDS_MAX_MESSAGE",
+     .meaning = "Largest datagram DDS sends, in bytes; keep it under the network's MTU",
+     .default_for = [](Component) -> std::string_view { return "1400"; },
+     .computed_default = {},
+     .apply = apply_dds_max_message},
+    {.variable = "DSE_DDS_TRANSPORT",
+     .meaning = "What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP",
+     .default_for = [](Component) -> std::string_view { return "udp"; },
+     .computed_default = {},
+     .apply = apply_dds_transport},
+    {.variable = "DSE_MARKETS",
+     .meaning = "The markets this engine owns, by name (`main,growth`); `all` is every market "
+                "of the reference data. A market has one engine",
+     .default_for = [](Component) -> std::string_view { return "all"; },
+     .computed_default = {},
+     .apply = apply_markets,
+     .only = Component::matching_engine},
+    {.variable = "DSE_ENGINE_THREADS",
+     .meaning = "Matching threads; the owned markets are split among them",
+     .default_for = [](Component) -> std::string_view { return "1"; },
+     .computed_default = {},
+     .apply = apply_engine_threads,
+     .only = Component::matching_engine},
+    {.variable = "DSE_IDLE",
+     .meaning = "What a thread does with nothing to do: `spin` (lowest latency, a whole core "
+                "each), `adaptive` (looks a few times, then sleeps until woken) or `park`",
+     .default_for = [](Component) -> std::string_view { return "adaptive"; },
+     .computed_default = {},
+     .apply = apply_idle,
+     .only = Component::matching_engine},
+    {.variable = "DSE_CPU_AFFINITY",
+     .meaning = "Processors to pin the threads to (`2,3,4,5`: sequencer, matching threads, "
+                "publisher, listener, in that order, round again when there are fewer), or `off`",
+     .default_for = [](Component) -> std::string_view { return "off"; },
+     .computed_default = {},
+     .apply = apply_cpu_affinity,
+     .only = Component::matching_engine},
+    {.variable = "DSE_JOURNAL_SYNC",
+     .meaning = "`batch` makes every journal batch durable before its inputs are matched; "
+                "`none` does not (benchmarks and previews: a crash can lose acknowledged orders)",
+     .default_for = [](Component) -> std::string_view { return "batch"; },
+     .computed_default = {},
+     .apply = apply_journal_sync,
+     .only = Component::matching_engine},
+    {.variable = "DSE_JOURNAL_SEGMENT_RECORDS",
+     .meaning = "Records in one journal segment file, 128 bytes each (the default is 256 MB "
+                "files, taken whole when made). Smaller for a small disk; the same for the "
+                "life of a data directory",
+     .default_for = [](Component) -> std::string_view { return "2097152"; },
+     .computed_default = {},
+     .apply = apply_journal_segment,
+     .only = Component::matching_engine},
+    {.variable = "DSE_MAX_ORDERS",
+     .meaning = "Open orders a market can hold; the memory is taken at start",
+     .default_for = [](Component) -> std::string_view { return "4000000"; },
+     .computed_default = {},
+     .apply = apply_max_orders,
+     .only = Component::matching_engine},
+    {.variable = "DSE_RETRANSMIT_WINDOW",
+     .meaning = "Execution reports, and market-data updates, a market keeps for consumers "
+                "that missed some",
+     .default_for = [](Component) -> std::string_view { return "1000000"; },
+     .computed_default = {},
+     .apply = apply_retransmit_window,
+     .only = Component::matching_engine},
+    {.variable = "DSE_SNAPSHOT_RECORDS",
+     .meaning = "A snapshot of the markets is written every this many journal records, and "
+                "at every close of a trading day; a start replays only the journal after the "
+                "newest",
+     .default_for = [](Component) -> std::string_view { return "5000000"; },
+     .computed_default = {},
+     .apply = apply_snapshot_records,
+     .only = Component::matching_engine},
+    {.variable = "DSE_SNAPSHOT_INTERVAL",
+     .meaning = "Every symbol's book snapshot is published once in this many milliseconds; "
+                "`0` publishes none",
+     .default_for = [](Component) -> std::string_view { return "1000"; },
+     .computed_default = {},
+     .apply = apply_snapshot_interval,
+     .only = Component::matching_engine},
+    {.variable = "DSE_SEED",
+     .meaning = "`auto` loads the seed into a database that has no reference data; `reset` "
+                "empties the database first, at every start (previews)",
+     .default_for = [](Component) -> std::string_view { return "auto"; },
+     .computed_default = {},
+     .apply = apply_seed,
+     .only = Component::data_service},
+    {.variable = "DSE_SEED_DIR",
+     .meaning = "The directory of seed files (`*.toml`: markets and instruments)",
+     .default_for = [](Component) -> std::string_view { return "/usr/share/dse/seed"; },
+     .computed_default = {},
+     .apply = apply_seed_dir,
+     .only = Component::data_service},
+    {.variable = "DSE_SHARD",
+     .meaning = "Which shard of the data services this one is; gateways and engines reach it "
+                "in the DDS partition `s<shard>`",
+     .default_for = [](Component) -> std::string_view { return "0"; },
+     .computed_default = {},
+     .apply = apply_shard,
+     .only = Component::data_service},
 }};
 
 /// `DSE_HEALTH_ADDR` → `health_addr`.
@@ -204,7 +503,7 @@ const Option* find_option_by_key(std::string_view key) {
   return found == kOptions.end() ? nullptr : found;
 }
 
-void apply_toml(Config& config, std::string_view text, std::string_view name,
+void apply_toml(Component component, Config& config, std::string_view text, std::string_view name,
                 std::vector<std::string>& errors) {
   toml::table table;
   try {
@@ -219,6 +518,9 @@ void apply_toml(Config& config, std::string_view text, std::string_view name,
     if (option == nullptr) {
       errors.push_back(std::format("{}: unknown key '{}'", name, key.str()));
       continue;
+    }
+    if (!option->is_for(component)) {
+      continue;  // another component's, in a file they share
     }
     // The type is checked before the value is read: toml++ converts between
     // numeric types on request, and a float out of range of an integer is
@@ -246,14 +548,15 @@ std::expected<LoadedConfig, std::vector<std::string>> load(Component component,
   std::vector<std::string> errors;
 
   for (const Option& option : kOptions) {
-    if (const auto text = option.default_for(component); !text.empty()) {
+    if (const auto text = option.default_for(component);
+        option.is_for(component) && !text.empty()) {
       [[maybe_unused]] const auto error = option.apply(loaded.config, text);
     }
   }
   loaded.config.node_name = hostname();
 
   if (toml_text != nullptr) {
-    apply_toml(loaded.config, *toml_text, toml_name, errors);
+    apply_toml(component, loaded.config, *toml_text, toml_name, errors);
   }
 
   for (const auto& [variable, value] : environment) {
@@ -264,6 +567,9 @@ std::expected<LoadedConfig, std::vector<std::string>> load(Component component,
     if (option == kOptions.end()) {
       loaded.warnings.push_back(std::format("{}: unknown variable, ignored", variable));
       continue;
+    }
+    if (!option->is_for(component)) {
+      continue;  // another component's, in an environment they share
     }
     if (auto error = option->apply(loaded.config, value)) {
       errors.push_back(std::format("{}: {}", variable, *error));
@@ -348,6 +654,9 @@ std::string configuration_document() {
         "| `{}` | TOML file overlaid on the defaults | none |\n",
         component_name(component), kConfigVariable);
     for (const Option& option : kOptions) {
+      if (!option.is_for(component)) {
+        continue;
+      }
       const auto default_text = option.default_for(component);
       document += std::format("| `{}` | {} | {} |\n", option.variable, option.meaning,
                               default_text.empty() ? std::string(option.computed_default)

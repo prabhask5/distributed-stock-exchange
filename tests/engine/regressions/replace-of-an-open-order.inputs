@@ -1,0 +1,5 @@
+# The first difference the random streams found: the engine refused a valid
+# replace as "unknown order", because finding the order left the reason for
+# not finding it in place.
+new 5 2 sell 70 ACME @10.03 stp=oldest gw=2
+replace 5 12 2 ACME 100 @10.03 stop 0.00 gw=2

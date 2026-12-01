@@ -1,0 +1,19 @@
+diff --git a/src/cpp/Cdr.cpp b/src/cpp/Cdr.cpp
+index c1a3a5e..39a7660 100644
+--- a/src/cpp/Cdr.cpp
++++ b/src/cpp/Cdr.cpp
+@@ -283,6 +283,14 @@ Cdr& Cdr::read_encapsulation()
+ 
+                 if (0 == alignment)
+                 {
++                    // The padding the options claim is part of what follows the
++                    // encapsulation: more of it than there are bytes left is malformed,
++                    // and would put the end of the buffer before the read position.
++                    if ((end_ - offset_) < option_align)
++                    {
++                        throw exception::NotEnoughMemoryException(
++                                  exception::NotEnoughMemoryException::NOT_ENOUGH_MEMORY_MESSAGE_DEFAULT);
++                    }
+                     end_ -= option_align;
+                 }
+             }

@@ -1,0 +1,246 @@
+# The seed of the public instance (spec 06): what an empty database starts
+# with. A self-hoster replaces this directory with files of their own.
+#
+# Every company here is invented. Each ticker and name was checked on
+# 2026-12-01 against the Nasdaq Trader symbol directories (every security
+# listed on Nasdaq, NYSE, NYSE American, NYSE Arca, Cboe and IEX) and by web
+# search, and none is a listed company's. Check a name the same way before
+# adding it.
+#
+# Prices are dollars as text. A market's phases are seconds of the clock; the
+# defaults are a compressed trading day of four hours (spec 05). `volatility`
+# is the simulator's yearly volatility in hundredths of a percent (spec 10).
+
+[[market]]
+id = 1
+name = "main"
+
+[[market]]
+id = 2
+name = "growth"
+
+[[market]]
+id = 3
+name = "micro"
+
+# --- main: established companies ---------------------------------------------
+
+[[instrument]]
+symbol = "QUILO"
+market = 1
+name = "Quillon Logistics"
+sector = "Industrials"
+tier = 1
+reference_price = "48.20"
+volatility = 2200
+
+[[instrument]]
+symbol = "MIRRW"
+market = 1
+name = "Mirrowfield Bank"
+sector = "Financials"
+tier = 1
+reference_price = "34.75"
+volatility = 1900
+
+[[instrument]]
+symbol = "ZEPHA"
+market = 1
+name = "Zephara Aerospace"
+sector = "Industrials"
+tier = 1
+reference_price = "412.00"
+volatility = 2800
+
+[[instrument]]
+symbol = "KORVI"
+market = 1
+name = "Korvina Pharma"
+sector = "Health Care"
+tier = 1
+reference_price = "158.40"
+volatility = 2600
+
+[[instrument]]
+symbol = "DRAXL"
+market = 1
+name = "Draxel Semiconductors"
+sector = "Technology"
+tier = 1
+reference_price = "872.50"
+volatility = 3800
+
+[[instrument]]
+symbol = "OLVAN"
+market = 1
+name = "Olvane Energy"
+sector = "Energy"
+tier = 1
+reference_price = "67.10"
+volatility = 3000
+
+[[instrument]]
+symbol = "HOLME"
+market = 1
+name = "Holmecroft Foods"
+sector = "Consumer Staples"
+tier = 1
+reference_price = "112.30"
+volatility = 1600
+
+[[instrument]]
+symbol = "KESTL"
+market = 1
+name = "Kestrelby Rail"
+sector = "Industrials"
+tier = 1
+reference_price = "91.85"
+volatility = 2000
+
+# --- growth: younger companies -------------------------------------------------
+
+[[instrument]]
+symbol = "NIMBQ"
+market = 2
+name = "Nimbiq Cloud"
+sector = "Technology"
+tier = 1
+reference_price = "74.60"
+volatility = 4500
+
+[[instrument]]
+symbol = "WYNDL"
+market = 2
+name = "Wyndlow Software"
+sector = "Technology"
+tier = 1
+reference_price = "236.00"
+volatility = 4200
+
+[[instrument]]
+symbol = "YARRO"
+market = 2
+name = "Yarrowgate Games"
+sector = "Communication Services"
+tier = 2
+reference_price = "55.35"
+volatility = 5200
+
+[[instrument]]
+symbol = "BRISK"
+market = 2
+name = "Briskhaven Payments"
+sector = "Financials"
+tier = 2
+reference_price = "27.90"
+volatility = 4800
+
+[[instrument]]
+symbol = "GRIVA"
+market = 2
+name = "Griva Robotics"
+sector = "Industrials"
+tier = 2
+reference_price = "19.45"
+volatility = 6000
+
+[[instrument]]
+symbol = "WEFTA"
+market = 2
+name = "Wefta Materials"
+sector = "Materials"
+tier = 2
+reference_price = "13.08"
+volatility = 5000
+
+[[instrument]]
+symbol = "SYLQA"
+market = 2
+name = "Sylqa Biotech"
+sector = "Health Care"
+tier = 2
+reference_price = "9.52"
+volatility = 7500
+
+[[instrument]]
+symbol = "JUNOX"
+market = 2
+name = "Junox Mobility"
+sector = "Consumer Discretionary"
+tier = 2
+reference_price = "6.24"
+volatility = 7000
+
+# --- micro: small and cheap ----------------------------------------------------
+
+[[instrument]]
+symbol = "CASKO"
+market = 3
+name = "Caskwell Spirits"
+sector = "Consumer Staples"
+tier = 2
+reference_price = "11.20"
+volatility = 5500
+
+[[instrument]]
+symbol = "FERNO"
+market = 3
+name = "Fernhollow Outdoor"
+sector = "Consumer Discretionary"
+tier = 2
+reference_price = "7.30"
+volatility = 6000
+
+[[instrument]]
+symbol = "ILEXA"
+market = 3
+name = "Ilexa Home"
+sector = "Consumer Discretionary"
+tier = 2
+reference_price = "5.16"
+volatility = 6500
+
+[[instrument]]
+symbol = "QUBBA"
+market = 3
+name = "Qubba Snacks"
+sector = "Consumer Staples"
+tier = 2
+reference_price = "4.85"
+volatility = 6000
+
+[[instrument]]
+symbol = "SNARL"
+market = 3
+name = "Snarlbrook Brewing"
+sector = "Consumer Staples"
+tier = 2
+reference_price = "3.42"
+volatility = 7000
+
+[[instrument]]
+symbol = "THRUM"
+market = 3
+name = "Thrumwick Audio"
+sector = "Technology"
+tier = 2
+reference_price = "2.95"
+volatility = 8000
+
+[[instrument]]
+symbol = "DUSKA"
+market = 3
+name = "Duskarrow Media"
+sector = "Communication Services"
+tier = 2
+reference_price = "2.64"
+volatility = 8500
+
+[[instrument]]
+symbol = "PEBLQ"
+market = 3
+name = "Pebblequay Mining"
+sector = "Materials"
+tier = 2
+reference_price = "2.10"
+volatility = 9000

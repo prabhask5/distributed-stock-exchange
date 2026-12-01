@@ -1,15 +1,28 @@
 # Resolves the toolchain image for the current inputs (spec 12): reuses the
 # published one, or builds it for both architectures, publishes it to GHCR and
-# pins it in deploy/toolchain.ref on the branch.
+# pins it in deploy/toolchain.ref on the branch. It runs when an input of the
+# image's hash changes (scripts/build-toolchain.sh --print-hash); CI itself is
+# the shared pipeline (ci.yml), whose `static` stage fails until the pin matches.
 name: Toolchain
 
 on:
-  workflow_call:
-    outputs:
-      image:
-        description: The toolchain image for this commit
-        value: ${{ jobs.resolve.outputs.image }}
+  pull_request:
+    paths: &inputs
+      - deploy/toolchain.Dockerfile
+      - deploy/vcpkg-ports/**
+      - vcpkg.json
+      - vcpkg-configuration.json
+      - .node-version
+      - web/package.json
+      - scripts/build-toolchain.sh
+  push:
+    branches: [main]
+    paths: *inputs
   workflow_dispatch:
+
+concurrency:
+  group: toolchain-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

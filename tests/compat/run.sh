@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# One build's processes against another's on real Fast DDS (spec 03,
+# compatibility): every topic written by build A is read by build B, and the
+# other way round, through A's discovery server and then through B's.
+#
+#   tests/compat/run.sh <build directory A> <build directory B>
+#
+# A build directory is what a CMake preset wrote (build/dev). The two may be
+# the same, which only shows that the harness works.
+set -euo pipefail
+
+usage="usage: run.sh <build directory A> <build directory B>"
+a=${1:?$usage}/tests/dse-dds-probe
+b=${2:?$usage}/tests/dse-dds-probe
+for probe in "$a" "$b"; do
+  if [[ ! -x "$probe" ]]; then
+    echo "compat: no probe at $probe" >&2
+    exit 1
+  fi
+done
+
+pids=()
+logs=$(mktemp -d)
+cleanup() {
+  local status=$?
+  ((${#pids[@]} == 0)) || kill "${pids[@]}" 2>/dev/null || true
+  wait 2>/dev/null || true
+  if ((status != 0)); then
+    tail -n 20 "$logs"/* >&2 || true
+  fi
+  rm -rf "$logs"
+  exit "$status"
+}
+trap cleanup EXIT
+
+# $1 serves discovery and publishes; $2 subscribes. $3 names the direction.
+exchange() {
+  local writer=$1 reader=$2 name=$3 port
+  # A port of this run's own: a domain nothing else on the machine is in.
+  port=$((20000 + RANDOM % 20000))
+  export DSE_DISCOVERY=127.0.0.1:$port DSE_DISCOVERY_SERVER=127.0.0.1:$port
+  "$writer" server >"$logs/$name.server" 2>&1 &
+  pids+=($!)
+  DSE_NODE_NAME=writer "$writer" publish >"$logs/$name.publish" 2>&1 &
+  pids+=($!)
+  if ! DSE_NODE_NAME=reader "$reader" subscribe 60 >"$logs/$name.subscribe" 2>&1; then
+    echo "compat: $name: the reader did not get every topic" >&2
+    return 1
+  fi
+  kill "${pids[@]}"
+  wait "${pids[@]}" 2>/dev/null || true
+  pids=()
+  echo "compat: $name: every topic read"
+}
+
+exchange "$a" "$b" "A writes, B reads"
+exchange "$b" "$a" "B writes, A reads"

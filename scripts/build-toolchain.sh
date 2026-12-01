@@ -26,7 +26,11 @@ print_args() {
 }
 
 print_hash() {
-  { print_args; cat deploy/toolchain.Dockerfile vcpkg.json; } | sha256sum | cut -c1-16
+  {
+    print_args
+    cat deploy/toolchain.Dockerfile vcpkg.json vcpkg-configuration.json
+    git ls-files -z deploy/vcpkg-ports | sort -z | xargs -0 cat
+  } | sha256sum | cut -c1-16
 }
 
 case "${1:-}" in

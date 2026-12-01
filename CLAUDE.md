@@ -1,6 +1,6 @@
 # Distributed Stock Exchange
 
-Context for anyone, person or AI, who works on this code. What the exchange does for its users is in `README.md` and `docs/`; how it must behave is in `docs/spec/`; this file is the architecture, the rules, and the reasons that are not visible in the code. When the code and a document disagree, fix one of them in the same change.
+Context for anyone, person or AI, who works on this code. What the exchange does for its users is in `README.md` and `docs/`; how it must behave is in `docs/spec/`; this file is the architecture, the rules, and the reasons that are not visible in the code. [`ARCHITECTURE.md`](ARCHITECTURE.md) explains in depth how what is built so far works, and grows with each milestone; [`docs/development.md`](docs/development.md) has the commands. When the code and a document disagree, fix one of them in the same change.
 
 ## 1. What it is
 
@@ -32,7 +32,7 @@ The three services exchange typed messages over FastDDS (spec 03). DDS discovery
 fix-gateway/       gateway sources, its Dockerfile, its README
 matching-engine/   engine sources, its Dockerfile, its README
 data-service/      data service sources, its Dockerfile, its README
-common/            code shared by the three: DDS participant and QoS profiles, config, logging, metrics, health server, time, pools
+common/            code shared by the three: config, logging, metrics, health server, time, pools (`dse_common`); the trading day's schedule (`dse_schedule`); DDS participant, topic table and gap detection (`dse_dds`)
 idl/               DDS message contracts (source of truth); generated C++ under idl/generated/ is committed
 web/               pnpm workspace: the web app and its generated API types
 deploy/            all-in-one entrypoint, local compose topologies, Traefik example, seed data
@@ -44,7 +44,7 @@ reference/original/  the pre-overhaul code, for porting only; deleted at release
 
 One CMake project (presets in `CMakePresets.json`, dependencies through the vcpkg manifest), one pnpm workspace under `web/`. Toolchains are pinned: the compiler image in `deploy/toolchain.Dockerfile`, `vcpkg.json` baseline, `.node-version`, `packageManager`.
 
-The three binaries share one entry point, `dse::run_service` in `common/src/service.cpp`: arguments, configuration (`common/src/config.cpp`, one table that also generates `docs/configuration.md`), logging, the health and metrics listener, and signal handling. A component adds what is its own on top; it does not grow a second `main`.
+The three binaries share one entry point, `dse::run_service` in `common/src/service.cpp`: arguments, configuration (`common/src/config.cpp`, one table that also generates `docs/configuration.md`), logging, the health and metrics listener, and signal handling. A component adds what is its own on top; it does not grow a second `main`: it hands `run_service` a function that starts its part (`StartService`, as `dse::data::start_data_service` and `dse::engine::start_engine` do) and returns an object whose destruction stops it, and its options are rows of the same table marked as its own. A start that waits for other services (the engine's) does its waiting on a thread of its own and ends the process through `ServiceContext::stop` if it fails.
 
 ## 3. Working on it
 
@@ -63,13 +63,13 @@ How a change goes:
 1. Read the spec section for the behaviour you touch. Decide what the behaviour should be before writing code.
 2. Write the test first, in `tests/`. Then make it pass.
 3. `scripts/ci.sh` green, including the sanitizer and benchmark stages for engine changes.
-4. Update `README.md` and `docs/` for what a user can see, the spec for behaviour, and this file for what the next developer must know. One focused pull request, squash-merged when the `required` check is green.
+4. Update `README.md` and `docs/` for what a user can see, the spec for behaviour, and this file for what the next developer must know. One focused pull request, squash-merged when the `ci / required` check is green.
 
 Rules:
 
 - **The hot path** (gateway decode → engine match → report encode) does not allocate, lock, throw, log synchronously, or use `std::string`, `std::map`, `std::function` or `shared_ptr`. Objects come from pools; ids are integers; symbols are fixed-size. `tests/bench` holds it to `budgets.toml`.
 - **Determinism.** The engine's output is a pure function of its journaled input. No wall-clock reads, randomness or iteration over unordered containers inside matching; time comes from the sequencer stamp. Replay tests enforce it.
-- **Contracts change only through `idl/` and `scripts/gen.sh`.** Every type is `@appendable`; fields are only added at the end, never removed or retyped. The compatibility job runs the previous release's binaries against the new ones (spec 03).
+- **Contracts change only through `idl/` and `scripts/gen.sh`.** Every type is `@appendable`; fields are only added at the end, never removed or retyped, and a union never gains a branch within a topic version (older readers drop the whole sample); version 1 is what the first release ships. The compatibility job runs the previous release's binaries against the new ones (spec 03).
 - **Public interfaces do not change casually:** the FIX dictionary and behaviour (spec 07), the WebSocket and REST API (spec 08), health strings, environment variables, and journal format. Golden tests hold each; changing one is a versioned, documented change.
 - **Never weaken a test to make it pass** without saying why in the pull request. A flaky test is a bug until shown otherwise.
 - **The look of the UI is fixed** by the visual baselines once approved (spec 09). Changing them is a design change and is called out in the pull request.
@@ -88,4 +88,21 @@ Rules:
 
 ## 5. Outside programs (versions checked against)
 
-Filled in as behaviour is verified: FastDDS, QuickFIX, uWebSockets, SQLite, Dokploy, Traefik, Chromium/Firefox/WebKit for the UI.
+Filled in as behaviour is verified: QuickFIX, uWebSockets, SQLite, Dokploy, Traefik, Chromium/Firefox/WebKit for the UI.
+
+- **Fast DDS 3.6.2, Fast CDR 2.3.6, fastddsgen 4.3.0** (the generator that Fast DDS release pairs with). `fastddsgen` needs `-cs` for our names, has no preprocessor of its own (we give it clang through `scripts/idl-preprocess.sh`), and needs include guards in IDL files that include each other. Generated types encode as XCDR2 through their `…PubSubType`. Fast CDR's XCDR2 decoding of a sequence of structures trusts the encoded length, and its reading of the encapsulation header trusts the padding count, which can put the end of the buffer before the read position so that decoding reads past the message (both found by the `wire_decode` fuzz target); we build it with two patches from `deploy/vcpkg-ports/fastcdr`.
+- **Fast DDS 3.6.2 as used by `common/` `dse_dds`** (checked by `Dds.*`, `OrderStream.*` and `tests/deploy/discovery-test.sh`; read in its source where marked):
+  - Participants in one process hand samples to each other directly, with no transport. Tests that mean to exercise a transport turn that off (`tests/fakes/dds_loopback`); otherwise a test of a lossy network loses nothing.
+  - A synchronous writer fragments a sample larger than the datagram size; asynchronous publishing is not needed for that.
+  - A Discovery Server client's server list can be replaced at run time with `set_qos`, and it stops pinging the servers no longer listed (source). A server announces `PARTICIPANT_TYPE` `SERVER` or `BACKUP`; that is how a client counts the servers it reaches.
+  - A client created with no reachable server, or with an empty server list, starts and connects when a server appears.
+  - `test_UDPv4TransportDescriptor::dropDataMessagesPercentage` counts per DATA submessage and drops the whole datagram, so a batch of retransmissions is always dropped and a reliable stream stalls; `percentageOfMessagesToDrop` drops whole datagrams and is what the tests use.
+  - Fast DDS headers declare a top-level namespace `dds`; code outside namespace `dse` that says `dds::` after `using namespace dse` is ambiguous.
+  - Generated unions (fastddsgen 4.3.0): a discriminator the reader does not know, followed by the branch's bytes, fails to decode; a discriminator alone decodes into a union with no branch whose `_d()` still returns the first enumerator, and whose accessors and encoding throw. Read decoded samples through `dds::Reader`, which checks `well_formed`. An unknown enumerator is just a number.
+  - A writer keeps the content filters of up to 32 readers and filters for them itself (source: `reader_filters_allocation`; not measured).
+  - A Discovery Server client checks the lease of servers only; that another client is gone it learns from a server (source: `PDPClient::createParticipantProxyData`). A participant killed together with the server it runs beside stays matched in the survivors for good: their keep-all writers to its readers fill and then block on every write (seen with `dse-exec-feeder` when the data service and its embedded server were killed). Engine outputs are keep-last for that reason; dropping such a participant is open (M5).
+  - Reliable delivery is not exactly once across a lost match. A reader that loses a writer other than by its own lease on the writer's participant (the discovery server says the participant is gone) forgets how far it had read that writer, and when the writer is matched again the samples it still holds unacknowledged are delivered a second time (source: `BaseReader::remove_persistence_guid`, `WriterProxy::clear`; seen once, as ten order requests delivered twice on a loaded machine). Consumers drop by their own sequence number (`dds::SequenceTracker`): `gateway_seq`, `stream_seq`.
+  - ThreadSanitizer reports data races inside the library itself (`SharedMemTransport::send` reading a payload that `SerializedPayload_t::copy` writes or `TopicPayloadPool::release_history` frees; `EDP::valid_matching` reading proxy data that `WriterProxyData::operator=` or `ReaderProxyData::operator=` assigns), seen now and then in a test's own participants. They are listed in `tests/tsan.supp`, by function; not reported upstream yet.
+  - Exchanges on one host need a domain of their own as well as a discovery server of their own (`DSE_DOMAIN_ID`). Seen in the engine's process tests, each with its own server on domain 0, run side by side: an engine of one test was told of the engine of another and refused to start, after a participant of the other test had been killed. Not traced in the source; a participant's ports follow from the domain and the order in which participants start on the host, so a new participant gets the ports a killed one had, to which its former peers still send. With a domain each it did not happen again in 4 runs of 64 tests.
+- **Quill** (the version of the vcpkg baseline): the backend thread wakes every 100 µs by default (`BackendOptions::sleep_duration`), measured at 6 % of a processor in an idle service; we set 25 ms (`common/src/log.cpp`). Messages reach the output up to that much later, so a test that reads a service's log waits for the line.
+- **Docker 29** (bridge networks, single-node Swarm overlay): a Swarm task's default route leaves by `docker_gwbridge`, not by its overlay network, so the interface to announce is the one that routes to the discovery server. Discovery through a service's virtual address works over UDP until the server's task is replaced: on a Linux host the clients' datagram flows stay bound (IPVS) to the old task and go nowhere, although the same test passed in Docker-in-Docker on Docker Desktop. Resolving `tasks.<service>` reaches the tasks directly in either endpoint mode; a replaced server is then found again within its clients' 5 s lease plus a second.

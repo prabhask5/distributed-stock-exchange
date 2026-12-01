@@ -11,6 +11,7 @@ using ::testing::ElementsAre;
 using ::testing::HasSubstr;
 using ::testing::IsEmpty;
 using ::testing::SizeIs;
+using ::testing::UnorderedElementsAre;
 
 TEST(Config, DefaultsMatchTheSharedTableOfSpec02) {
   const auto loaded = load_config(Component::matching_engine, {});
@@ -23,6 +24,9 @@ TEST(Config, DefaultsMatchTheSharedTableOfSpec02) {
   EXPECT_EQ(config.health_addr, (SocketAddress{"0.0.0.0", 8081}));
   EXPECT_EQ(config.log_level, LogLevel::info);
   EXPECT_EQ(config.data_dir, "/var/lib/dse");
+  EXPECT_THAT(config.dds_interfaces, IsEmpty());
+  EXPECT_EQ(config.dds_max_message, 1400U);
+  EXPECT_EQ(config.dds_transport, DdsTransport::udp);
   EXPECT_THAT(loaded->warnings, IsEmpty());
 }
 
@@ -33,6 +37,107 @@ TEST(Config, OnlyTheDataServiceRunsADiscoveryServerByDefault) {
   EXPECT_FALSE(load_config(Component::fix_gateway, {})->config.discovery_server.has_value());
 }
 
+TEST(Config, TheDataServiceHasOptionsOfItsOwn) {
+  const auto defaults = load_config(Component::data_service, {});
+  ASSERT_TRUE(defaults.has_value());
+  EXPECT_EQ(defaults->config.seed_dir, "/usr/share/dse/seed");
+  EXPECT_FALSE(defaults->config.seed_reset);
+  EXPECT_EQ(defaults->config.shard, 0U);
+
+  const auto set =
+      load_config(Component::data_service,
+                  {{"DSE_SEED", "reset"}, {"DSE_SEED_DIR", "/etc/dse/seed"}, {"DSE_SHARD", "3"}});
+  ASSERT_TRUE(set.has_value());
+  EXPECT_TRUE(set->config.seed_reset);
+  EXPECT_EQ(set->config.seed_dir, "/etc/dse/seed");
+  EXPECT_EQ(set->config.shard, 3U);
+
+  const auto wrong =
+      load_config(Component::data_service,
+                  {{"DSE_SEED", "always"}, {"DSE_SEED_DIR", "seed"}, {"DSE_SHARD", "many"}});
+  ASSERT_FALSE(wrong.has_value());
+  EXPECT_THAT(wrong.error(), ElementsAre("DSE_SEED: 'always' is not one of auto, reset",
+                                         "DSE_SEED_DIR: 'seed' is not an absolute path",
+                                         "DSE_SHARD: 'many' is not a shard number (0 to 1023)"));
+}
+
+TEST(Config, TheMatchingEngineHasOptionsOfItsOwn) {
+  const auto defaults = load_config(Component::matching_engine, {});
+  ASSERT_TRUE(defaults.has_value());
+  EXPECT_THAT(defaults->config.markets, IsEmpty());
+  EXPECT_EQ(defaults->config.engine_threads, 1U);
+  EXPECT_EQ(defaults->config.idle, "adaptive");
+  EXPECT_THAT(defaults->config.cpu_affinity, IsEmpty());
+  EXPECT_TRUE(defaults->config.journal_sync);
+  EXPECT_EQ(defaults->config.journal_segment_records, 2'097'152U);
+  EXPECT_EQ(defaults->config.max_orders, 4'000'000U);
+  EXPECT_EQ(defaults->config.retransmit_window, 1'000'000U);
+  EXPECT_EQ(defaults->config.snapshot_records, 5'000'000U);
+  EXPECT_EQ(defaults->config.snapshot_interval_ms, 1000U);
+
+  const auto set = load_config(Component::matching_engine, {{"DSE_MARKETS", "main, growth"},
+                                                            {"DSE_ENGINE_THREADS", "2"},
+                                                            {"DSE_IDLE", "spin"},
+                                                            {"DSE_CPU_AFFINITY", "2,3, 5"},
+                                                            {"DSE_JOURNAL_SYNC", "none"},
+                                                            {"DSE_JOURNAL_SEGMENT_RECORDS", "4096"},
+                                                            {"DSE_MAX_ORDERS", "50000"},
+                                                            {"DSE_RETRANSMIT_WINDOW", "2000"},
+                                                            {"DSE_SNAPSHOT_RECORDS", "100"},
+                                                            {"DSE_SNAPSHOT_INTERVAL", "0"}});
+  ASSERT_TRUE(set.has_value());
+  EXPECT_THAT(set->config.markets, ElementsAre("main", "growth"));
+  EXPECT_EQ(set->config.engine_threads, 2U);
+  EXPECT_EQ(set->config.idle, "spin");
+  EXPECT_THAT(set->config.cpu_affinity, ElementsAre(2U, 3U, 5U));
+  EXPECT_FALSE(set->config.journal_sync);
+  EXPECT_EQ(set->config.journal_segment_records, 4096U);
+  EXPECT_EQ(set->config.max_orders, 50'000U);
+  EXPECT_EQ(set->config.retransmit_window, 2000U);
+  EXPECT_EQ(set->config.snapshot_records, 100U);
+  EXPECT_EQ(set->config.snapshot_interval_ms, 0U);
+
+  const auto wrong =
+      load_config(Component::matching_engine, {{"DSE_MARKETS", "main,,growth"},
+                                               {"DSE_ENGINE_THREADS", "0"},
+                                               {"DSE_IDLE", "sleep"},
+                                               {"DSE_CPU_AFFINITY", "2,x"},
+                                               {"DSE_JOURNAL_SYNC", "always"},
+                                               {"DSE_JOURNAL_SEGMENT_RECORDS", "100"},
+                                               {"DSE_MAX_ORDERS", "10"},
+                                               {"DSE_RETRANSMIT_WINDOW", "-1"},
+                                               {"DSE_SNAPSHOT_RECORDS", "0"},
+                                               {"DSE_SNAPSHOT_INTERVAL", "often"}});
+  ASSERT_FALSE(wrong.has_value());
+  EXPECT_THAT(
+      wrong.error(),
+      UnorderedElementsAre(
+          "DSE_MARKETS: '' is not a market name (a comma-separated list, or 'all')",
+          "DSE_ENGINE_THREADS: '0' is not a number of threads (1 to 64)",
+          "DSE_IDLE: 'sleep' is not one of spin, adaptive, park",
+          "DSE_CPU_AFFINITY: 'x' is not a processor number (0 to 1023) (a comma-separated list, "
+          "or 'off')",
+          "DSE_JOURNAL_SYNC: 'always' is not one of batch, none",
+          "DSE_JOURNAL_SEGMENT_RECORDS: '100' is not a number of records (4096 to 16777216)",
+          "DSE_MAX_ORDERS: '10' is not a number of orders (1000 to 100000000)",
+          "DSE_RETRANSMIT_WINDOW: '-1' is not a number of messages (1000 to 100000000)",
+          "DSE_SNAPSHOT_RECORDS: '0' is not a number of records (1 to 1000000000000)",
+          "DSE_SNAPSHOT_INTERVAL: 'often' is not a number of milliseconds (0 to 3600000)"));
+}
+
+// In the all-in-one image the three components share one environment: what
+// is another component's is neither applied, nor checked, nor warned about.
+TEST(Config, AnotherComponentsOptionIsPassedOverInSilence) {
+  for (const Component component : {Component::matching_engine, Component::fix_gateway}) {
+    const auto loaded = load_config(component, {{"DSE_SEED", "always"}, {"DSE_SHARD", "3"}});
+    ASSERT_TRUE(loaded.has_value());
+    EXPECT_THAT(loaded->warnings, IsEmpty());
+    EXPECT_FALSE(loaded->config.seed_reset);
+    EXPECT_EQ(loaded->config.shard, 0U);
+    EXPECT_TRUE(loaded->config.seed_dir.empty());
+  }
+}
+
 TEST(Config, ReadsEveryVariableFromTheEnvironment) {
   const auto loaded = load_config(Component::data_service,
                                   {{"DSE_DOMAIN_ID", "7"},
@@ -41,7 +146,10 @@ TEST(Config, ReadsEveryVariableFromTheEnvironment) {
                                    {"DSE_NODE_NAME", "engine-1"},
                                    {"DSE_HEALTH_ADDR", "127.0.0.1:9000"},
                                    {"DSE_LOG_LEVEL", "trace"},
-                                   {"DSE_DATA_DIR", "/data"}});
+                                   {"DSE_DATA_DIR", "/data"},
+                                   {"DSE_DDS_INTERFACES", "eth0, 10.0.1.5"},
+                                   {"DSE_DDS_MAX_MESSAGE", "9000"},
+                                   {"DSE_DDS_TRANSPORT", "tcp"}});
   ASSERT_TRUE(loaded.has_value());
   const Config& config = loaded->config;
   EXPECT_EQ(config.domain_id, 7U);
@@ -52,6 +160,9 @@ TEST(Config, ReadsEveryVariableFromTheEnvironment) {
   EXPECT_EQ(config.health_addr, (SocketAddress{"127.0.0.1", 9000}));
   EXPECT_EQ(config.log_level, LogLevel::trace);
   EXPECT_EQ(config.data_dir, "/data");
+  EXPECT_THAT(config.dds_interfaces, ElementsAre("eth0", "10.0.1.5"));
+  EXPECT_EQ(config.dds_max_message, 9000U);
+  EXPECT_EQ(config.dds_transport, DdsTransport::tcp);
 }
 
 TEST(Config, ReportsEveryErrorAtOnce) {
@@ -61,11 +172,18 @@ TEST(Config, ReportsEveryErrorAtOnce) {
                                                            {"DSE_NODE_NAME", "has space"},
                                                            {"DSE_HEALTH_ADDR", "nowhere"},
                                                            {"DSE_LOG_LEVEL", "loud"},
-                                                           {"DSE_DATA_DIR", "relative/path"}});
+                                                           {"DSE_DATA_DIR", "relative/path"},
+                                                           {"DSE_DDS_INTERFACES", "eth0,,lo"},
+                                                           {"DSE_DDS_MAX_MESSAGE", "100"},
+                                                           {"DSE_DDS_TRANSPORT", "pigeon"}});
   ASSERT_FALSE(loaded.has_value());
   EXPECT_THAT(
       loaded.error(),
       ElementsAre("DSE_DATA_DIR: 'relative/path' is not an absolute path",
+                  "DSE_DDS_INTERFACES: '' is not an interface name or IPv4 address (a "
+                  "comma-separated list, or 'auto')",
+                  "DSE_DDS_MAX_MESSAGE: '100' is not a datagram size (576 to 65500 bytes)",
+                  "DSE_DDS_TRANSPORT: 'pigeon' is not one of udp, tcp",
                   "DSE_DISCOVERY: '' is not host:port (missing port)",
                   "DSE_DISCOVERY_SERVER: 'on' is not host:port (missing port), and is not 'off'",
                   "DSE_DOMAIN_ID: '233' is not a DDS domain id (0 to 232)",

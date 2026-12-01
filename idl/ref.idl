@@ -1,0 +1,90 @@
+// dse.ref.v1: data service → all, no partition; transient-local, the last one
+// per market and per instrument.
+
+#ifndef DSE_IDL_REF_IDL
+#define DSE_IDL_REF_IDL
+
+#include "common.idl"
+
+module dse {
+module wire {
+
+enum ScheduleKind {
+  /// A whole trading day in a repeating cycle of wall-clock time.
+  COMPRESSED,
+  /// US Eastern time with the holiday calendar.
+  REAL
+};
+
+/// Phase lengths in seconds of wall-clock time (spec 05).
+@appendable
+struct Schedule {
+  ScheduleKind kind;
+  uint32 closed_seconds;
+  uint32 pre_open_seconds;
+  uint32 continuous_seconds;
+  uint32 closing_call_seconds;
+  /// At-the-close orders are accepted until this long before the closing cross.
+  uint32 closing_cutoff_seconds;
+  /// Days without trading under the real schedule, as yyyymmdd.
+  sequence<uint32, 64> holidays;
+};
+
+@appendable
+struct Market {
+  uint16 market_id;
+  /// Also the name of the market's DDS partition.
+  string<32> name;
+  Schedule schedule;
+  uint32 max_gtc_days;
+  /// How many instruments the market has: a reader knows when it has them all.
+  uint32 instruments;
+};
+
+/// Prices at or above `from_price` move in steps of `tick`.
+@appendable
+struct TickRule {
+  int64 from_price;
+  int64 tick;
+};
+
+@appendable
+struct Instrument {
+  Symbol symbol;
+  uint16 market_id;
+  string<64> display_name;
+  string<32> sector;
+  /// Limit Up–Limit Down tier, 1 or 2.
+  uint8 tier;
+  uint32 round_lot;
+  int64 reference_price;
+  sequence<TickRule, 8> tick_table;
+};
+
+enum ReferenceKind {
+  MARKET_RECORD,
+  INSTRUMENT_RECORD
+};
+
+@appendable
+union ReferenceBody switch (ReferenceKind) {
+  case MARKET_RECORD:
+    Market market;
+  case INSTRUMENT_RECORD:
+    Instrument instrument;
+};
+
+@appendable
+struct ReferenceRecord {
+  @key ReferenceKind kind;
+  /// The market id, or the symbol, as text: the instance this record replaces.
+  @key string<8> id;
+  /// Counts the data service's publications of this record.
+  uint32 revision;
+  ReferenceBody body;
+};
+
+};
+};
+
+#endif

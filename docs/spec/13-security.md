@@ -9,7 +9,7 @@ The public instance invites anonymous, possibly hostile visitors. There is no re
 
 ## Authentication
 
-- Session cookies and API tokens as in spec 08; FIX credentials as in spec 07. Every secret is stored only as a hash (argon2id for passwords and FIX credentials, SHA-256 for high-entropy tokens) and shown once.
+- Session cookies and API tokens as in spec 08; FIX credentials as in spec 07. Every secret is stored only as a hash (argon2id for passwords and FIX credentials, SHA-256 for high-entropy tokens) and shown once; the parameters and lengths are in spec 06, "Credentials".
 - GitHub OAuth with state and PKCE, no scopes, nothing stored beyond id, login and avatar URL.
 - `DSE_SESSION_SECRET` is required in production mode (startup fails without it); previews and all-in-one generate an ephemeral one.
 

@@ -32,4 +32,4 @@ Fictional companies only (names, tickers and logos invented for the project), so
 - [ ] A first-time visitor reaches a funded guest account and the trade screen with one click; end-to-end test measures under 2 s on the CI runner from first byte to a placed order.
 - [ ] Every feature listed above has an end-to-end test (spec 14).
 - [ ] Guest-to-GitHub upgrade and merge keep positions, cash, open orders and history exactly; tested with a fake OAuth provider.
-- [ ] Seed instruments are fictional: every ticker and company name in `deploy/seed/` was checked by search against real listings when it was added, and the UI labels prices as simulated.
+- [ ] Seed instruments are fictional: every ticker and company name in `deploy/seed/` was checked by search against real listings when it was added, and the UI labels prices as simulated. The seed is done: 24 symbols in 3 markets from $2.10 to $872.50, each ticker and name checked on 2026-12-01 against the Nasdaq Trader symbol directories (all US-listed securities) and by web search (`deploy/seed/exchange.toml` says how; `Seed.TheRepositorysSeedIsValidAndWhatTheProductPromises`). The label in the UI comes with M8.

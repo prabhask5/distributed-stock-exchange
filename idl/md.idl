@@ -1,0 +1,115 @@
+// dse.md.v1: engine → gateway and data service, partition = market.
+
+#ifndef DSE_IDL_MD_IDL
+#define DSE_IDL_MD_IDL
+
+#include "common.idl"
+
+module dse {
+module wire {
+
+/// The new state of one price level; quantity 0 removes it.
+@appendable
+struct LevelChange {
+  Side side;
+  int64 price;
+  int64 quantity;
+  uint32 order_count;
+};
+
+@appendable
+struct TradePrint {
+  uint64 trade_id;
+  int64 price;
+  int64 quantity;
+  Side aggressor;
+  TradeCondition condition;
+};
+
+@appendable
+struct Statistics {
+  int64 previous_close;
+  int64 open;
+  int64 high;
+  int64 low;
+  int64 last;
+  int64 volume;
+  /// Sum of price × quantity; VWAP is this over the volume.
+  int64 notional;
+  int64 reference_price;
+  int64 lower_band;
+  int64 upper_band;
+  boolean limit_state;
+};
+
+/// A phase change of one symbol, or of the whole market when the update's symbol is empty.
+@appendable
+struct PhaseChange {
+  Phase phase;
+  /// Session time at which the phase is scheduled to end; 0 if open-ended.
+  int64 scheduled_end;
+};
+
+@appendable
+struct AuctionIndicative {
+  /// False when no price would cross; then the price is 0.
+  boolean has_price;
+  int64 price;
+  int64 matched_quantity;
+  int64 imbalance_quantity;
+  Side imbalance_side;
+};
+
+enum HaltReason {
+  NOT_HALTED,
+  LIMIT_STATE_PAUSE,
+  ADMINISTRATIVE
+};
+
+@appendable
+struct HaltChange {
+  HaltReason reason;
+  /// Session time of the scheduled reopening; 0 if there is none.
+  int64 scheduled_reopen;
+};
+
+enum MarketDataKind {
+  LEVEL,
+  TRADE_PRINT,
+  STATISTICS,
+  PHASE,
+  INDICATIVE,
+  HALT
+};
+
+@appendable
+union MarketDataBody switch (MarketDataKind) {
+  case LEVEL:
+    LevelChange level;
+  case TRADE_PRINT:
+    TradePrint trade;
+  case STATISTICS:
+    Statistics statistics;
+  case PHASE:
+    PhaseChange phase;
+  case INDICATIVE:
+    AuctionIndicative indicative;
+  case HALT:
+    HaltChange halt;
+};
+
+@appendable
+struct MarketDataUpdate {
+  uint16 market_id;
+  uint64 market_seq;
+  /// Counts the market's market-data updates from 1, without gaps.
+  uint64 stream_seq;
+  int64 timestamp;
+  Symbol symbol;
+  MarketDataBody body;
+};
+
+};
+};
+
+#endif
