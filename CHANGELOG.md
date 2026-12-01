@@ -13,6 +13,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 - Configuration: `DSE_DDS_INTERFACES`, `DSE_DDS_MAX_MESSAGE`, `DSE_DDS_TRANSPORT`.
 - The matching core (not yet connected to the services): price-time priority, limit, market, stop and stop-limit orders, day, GTC, GTD, IOC and FOK, all-or-none, cancel/replace priority rules, four self-trade prevention modes, mass cancel, with benchmarks held to `budgets.toml`.
 - The engine's journal: every input is stamped, written with a checksum and made durable in a group commit before it is matched; snapshots; recovery that replays to the identical state and cuts off a batch torn by a crash.
+- The trading day in the matching core: closed, pre-open, continuous trading and closing call on a compressed or a real (US Eastern) schedule, opening and closing crosses with indicative prices, at-the-open and at-the-close orders, and the expiry of day, good-till-date and good-till-cancel orders.
 - The engine's publisher: every output numbered per market and per stream, written to DDS, and kept so that a consumer that missed a range gets it again.
 
 ### Changed

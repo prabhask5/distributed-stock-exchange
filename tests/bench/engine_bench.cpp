@@ -87,6 +87,9 @@ struct CountingSink {
     last_level = made;
   }
   void statistics(const Statistics& /*made*/) {}
+  void phase(const PhaseUpdate& /*made*/) {}
+  void indicative(const Indicative& /*made*/) {}
+  void timer(const TimerRequest& /*made*/) {}
 };
 
 /// Remembers the open orders while the stream is made.
@@ -127,6 +130,9 @@ struct LearningSink {
   void trade(const Trade& /*made*/) {}
   void level(const LevelUpdate& /*made*/) {}
   void statistics(const Statistics& /*made*/) {}
+  void phase(const PhaseUpdate& /*made*/) {}
+  void indicative(const Indicative& /*made*/) {}
+  void timer(const TimerRequest& /*made*/) {}
 };
 
 std::vector<Instrument> instruments() {
@@ -151,7 +157,8 @@ std::vector<Input> make_stream(const std::vector<Instrument>& symbols, std::size
   for (std::size_t i = 0; i < length; ++i) {
     Input input;
     input.input_seq = i + 1;
-    input.timestamp = static_cast<std::int64_t>(i) * 1000;
+    // In the continuous trading of the default schedule's first day, a microsecond apart.
+    input.timestamp = (3600 * kNanosecondsPerSecond) + (static_cast<std::int64_t>(i) * 1000);
     input.gateway_id = 1;
     input.client_order_id = ++next_id;
     const std::uint64_t roll = i < kRestingOrders ? 1 : pick(1, 100);
@@ -325,7 +332,8 @@ int run() {
       SpscRing<Routed> from_gateway(Journal::kMaxBatch);
       SpscRing<Routed> to_engine(Journal::kMaxBatch);
       TimerQueue timers(1);
-      std::int64_t now = 0;
+      // The sequencer's clock: in the continuous trading of the first day.
+      std::int64_t now = 3600 * kNanosecondsPerSecond;
       Sequencer sequencer(*journal, {{.market_id = 1, .to_engine = &to_engine}}, {&from_gateway},
                           nullptr, timers, [&now] { return ++now; });
       const auto pump = [&](std::size_t begin, std::size_t end) {

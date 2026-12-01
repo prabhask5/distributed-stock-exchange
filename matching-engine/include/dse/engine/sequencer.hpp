@@ -24,18 +24,6 @@ struct Routed {
 };
 static_assert(sizeof(Routed) == 112);
 
-/// A market's request to be given a `timer` input at session time `due`
-/// (spec 04: timers are inputs, journaled and replayed like orders).
-struct TimerRequest {
-  std::int64_t due = 0;
-  std::uint64_t timer_id = 0;
-  std::uint16_t market_id = 0;
-  std::array<std::uint8_t, 6> reserved{};
-
-  friend bool operator==(const TimerRequest&, const TimerRequest&) = default;
-};
-static_assert(std::has_unique_object_representations_v<TimerRequest>);
-
 /// The timers that have been asked for and have not fired, soonest first;
 /// those due at the same time in the order they were asked for. A fixed
 /// number of them, allocated once.
@@ -157,7 +145,7 @@ class Sequencer {
     const std::size_t before = stamped_;
     if (stamped_ < outbox_.size()) {
       const std::int64_t now = clock_();
-      take_timer_requests();
+      absorb_timer_requests();
       fire_timers(now);
       take_inputs(now);
       work += stamped_ - before;
@@ -173,6 +161,11 @@ class Sequencer {
     }
     return work;
   }
+
+  /// Moves every timer request that has arrived into the queue of waiting
+  /// timers. A turn does this by itself; a snapshot needs it done first, so
+  /// that the queue it saves holds every timer the markets have asked for.
+  void absorb_timer_requests() noexcept { take_timer_requests(); }
 
   /// Why the sequencer stopped; empty while it runs.
   [[nodiscard]] const std::string& error() const noexcept { return error_; }

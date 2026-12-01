@@ -55,7 +55,10 @@ struct Recovered {
 
 /// Brings new markets (with the instruments they had) and an empty timer
 /// queue back to where the journal ends. The markets' sinks receive the
-/// outputs of the replayed inputs. An error names what is wrong on disk.
+/// outputs of the replayed inputs, and must put the timers the markets ask
+/// for straight into `timers`: a timer asked for during the replay may come
+/// due later in the same replay, and is taken out of the queue then. An
+/// error names what is wrong on disk.
 template <class Market>
 [[nodiscard]] std::expected<Recovered, std::string> recover(const JournalConfig& journal,
                                                             const std::filesystem::path& snapshots,

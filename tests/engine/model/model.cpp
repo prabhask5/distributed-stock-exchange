@@ -13,15 +13,23 @@ bool has_limit(OrderType type) { return type == OrderType::limit || type == Orde
 
 }  // namespace
 
-Model::Model(std::uint16_t market_id, std::span<const Instrument> instruments)
-    : market_id_(market_id) {
+Model::Model(std::uint16_t market_id, std::span<const Instrument> instruments,
+             const Schedule& schedule, std::uint32_t max_gtc_days)
+    : market_id_(market_id), schedule_(schedule), max_gtc_days_(max_gtc_days) {
   for (const Instrument& instrument : instruments) {
     books_.push_back(Book{.instrument = instrument});
     books_.back().statistics.symbol = instrument.symbol;
+    books_.back().statistics.previous_close = instrument.reference_price;
   }
 }
 
 void Model::process(const Input& input) {
+  now_ = input.timestamp;
+  if (!started_) {
+    // The first input starts the market in the phase its schedule puts that moment in.
+    started_ = true;
+    enter_phase(phase_at(schedule_, now_));
+  }
   switch (input.kind) {
     case InputKind::new_order:
       new_order(input);
@@ -36,7 +44,312 @@ void Model::process(const Input& input) {
       mass_cancel(input);
       break;
     case InputKind::timer:
+      timer(input);
       break;
+  }
+}
+
+// --- the trading day -------------------------------------------------------------
+
+bool Model::calling() const { return phase_ == Phase::pre_open || phase_ == Phase::closing_call; }
+
+bool Model::past_cutoff() const {
+  return phase_ == Phase::closing_call &&
+         now_ >= window_.end - (schedule_.closing_cutoff_seconds * kNanosecondsPerSecond);
+}
+
+bool Model::locked_for_the_close(const Order& order) const {
+  return order.time_in_force == TimeInForce::at_the_close && past_cutoff();
+}
+
+void Model::enter_phase(const PhaseWindow& window) {
+  window_ = window;
+  phase_ = window.phase;
+  ++generation_;
+  phase_due_ = phase_ == Phase::pre_open ? opening_cross_time(window, market_id_) : window.end;
+  outputs_.emplace_back(PhaseUpdate{.symbol = {}, .scheduled_end = window.end, .phase = phase_});
+  outputs_.emplace_back(TimerRequest{.due = phase_due_,
+                                     .timer_id = timer_id(TimerKind::phase_end, 0, generation_),
+                                     .market_id = market_id_});
+  if (calling()) {
+    for (Book& book : books_) {
+      book.published = Indicative{.symbol = book.instrument.symbol};
+    }
+    arm_indicative();
+  }
+}
+
+void Model::arm_indicative() {
+  const std::int64_t next = now_ + kNanosecondsPerSecond;
+  if (next < phase_due_) {
+    outputs_.emplace_back(TimerRequest{.due = next,
+                                       .timer_id = timer_id(TimerKind::indicative, 0, generation_),
+                                       .market_id = market_id_});
+  }
+}
+
+void Model::timer(const Input& input) {
+  if (timer_generation(input.client_order_id) != generation_) {
+    return;
+  }
+  if (timer_kind(input.client_order_id) == TimerKind::indicative && calling()) {
+    const Cross kind = phase_ == Phase::pre_open ? Cross::opening : Cross::closing;
+    for (Book& book : books_) {
+      const Indicative indicative = work_out(book, kind);
+      if (book.published != indicative) {
+        book.published = indicative;
+        outputs_.emplace_back(indicative);
+      }
+    }
+    arm_indicative();
+    return;
+  }
+  if (timer_kind(input.client_order_id) != TimerKind::phase_end) {
+    return;
+  }
+  // Every phase that has ended by now ends, in turn.
+  while (now_ >= phase_due_) {
+    const Phase ending = phase_;
+    const bool crosses = ending == Phase::pre_open || ending == Phase::closing_call;
+    if (crosses) {
+      for (Book& book : books_) {
+        cross(book, ending == Phase::pre_open ? Cross::opening : Cross::closing);
+      }
+    }
+    enter_phase(phase_at(schedule_, window_.end));
+    if (crosses) {
+      for (Book& book : books_) {
+        finish(book);
+      }
+    }
+    if (ending == Phase::closing_call) {
+      end_day();
+    }
+  }
+}
+
+void Model::end_day() {
+  ++session_;
+  // The orders that do not outlive the day, oldest first.
+  std::vector<std::pair<std::uint64_t, Book*>> expiring;
+  for (Book& book : books_) {
+    for (const auto& [order_id, order] : book.orders) {
+      bool expires = true;
+      if (order.time_in_force == TimeInForce::good_till_cancel) {
+        expires = session_ - order.accepted_in_session >= max_gtc_days_;
+      } else if (order.time_in_force == TimeInForce::good_till_date) {
+        expires = order.expire_time <= now_;
+      }
+      if (expires) {
+        expiring.emplace_back(order_id, &book);
+      }
+    }
+    if (book.has_traded) {
+      book.statistics.previous_close = book.statistics.last;
+    }
+    const Statistics fresh{.symbol = book.statistics.symbol,
+                           .previous_close = book.statistics.previous_close};
+    book.statistics = fresh;
+    book.has_traded = false;
+  }
+  std::ranges::sort(expiring);
+  for (const auto& [order_id, book] : expiring) {
+    const Order order = book->orders.at(order_id);
+    Report report = describe(*book, order, ExecType::expired, order.client_order_id, 0);
+    report.order_status = OrderStatus::closed_expired;
+    report.leaves_quantity = 0;
+    emit(report);
+    book->orders.erase(order_id);
+    if (order.resting) {
+      emit_level(*book, order.side, order.limit_price);
+    }
+  }
+}
+
+std::vector<std::uint64_t> Model::participants(const Book& book, Side side, Cross kind) {
+  struct Ranked {
+    // Market orders first; then the best price; at one price the held orders
+    // before the book's; then the earlier.
+    int limit = 0;
+    Price worse = 0;
+    int from_book = 0;
+    std::uint64_t queued = 0;
+    std::uint64_t order_id = 0;
+    auto operator<=>(const Ranked&) const = default;
+  };
+  std::vector<Ranked> ranked;
+  for (const auto& [order_id, order] : book.orders) {
+    if (order.side != side || order.all_or_none || order.leaves == 0) {
+      continue;
+    }
+    if (order.held) {
+      const bool takes_part =
+          order.time_in_force == TimeInForce::at_the_open
+              ? kind != Cross::closing
+              : order.time_in_force != TimeInForce::at_the_close || kind == Cross::closing;
+      if (!takes_part) {
+        continue;
+      }
+    } else if (!order.resting) {
+      continue;
+    }
+    const bool at_market = order.held && order.type == OrderType::market;
+    ranked.push_back({.limit = at_market ? 0 : 1,
+                      .worse = at_market           ? 0
+                               : side == Side::buy ? -order.limit_price
+                                                   : order.limit_price,
+                      .from_book = order.held ? 0 : 1,
+                      .queued = order.queued,
+                      .order_id = order_id});
+  }
+  std::ranges::sort(ranked);
+  std::vector<std::uint64_t> ids;
+  ids.reserve(ranked.size());
+  for (const Ranked& entry : ranked) {
+    ids.push_back(entry.order_id);
+  }
+  return ids;
+}
+
+Indicative Model::work_out(const Book& book, Cross kind) {
+  const std::vector<std::uint64_t> buys = participants(book, Side::buy, kind);
+  const std::vector<std::uint64_t> sells = participants(book, Side::sell, kind);
+  const auto at_market = [&](std::uint64_t order_id) {
+    const Order& order = book.orders.at(order_id);
+    return order.held && order.type == OrderType::market;
+  };
+  // Every limit price of either side is a candidate.
+  std::vector<Price> candidates;
+  for (const auto* side : {&buys, &sells}) {
+    for (const std::uint64_t order_id : *side) {
+      if (!at_market(order_id)) {
+        candidates.push_back(book.orders.at(order_id).limit_price);
+      }
+    }
+  }
+  std::ranges::sort(candidates);
+  const Price reference = kind != Cross::opening && book.has_traded
+                              ? book.statistics.last
+                              : book.statistics.previous_close;
+  const auto distance = [reference](Price price) {
+    return price > reference ? price - reference : reference - price;
+  };
+
+  Indicative best{.symbol = book.instrument.symbol};
+  for (const Price price : candidates) {
+    Quantity wanted = 0;
+    Quantity offered = 0;
+    for (const std::uint64_t order_id : buys) {
+      const Order& order = book.orders.at(order_id);
+      wanted += at_market(order_id) || order.limit_price >= price ? order.leaves : 0;
+    }
+    for (const std::uint64_t order_id : sells) {
+      const Order& order = book.orders.at(order_id);
+      offered += at_market(order_id) || order.limit_price <= price ? order.leaves : 0;
+    }
+    const Quantity matched = std::min(wanted, offered);
+    const Quantity unmatched = wanted > offered ? wanted - offered : offered - wanted;
+    // The most traded; then the least left over; then the closest to the
+    // reference price; then the higher (candidates come in rising order).
+    const bool is_better =
+        matched > best.matched_quantity ||
+        (matched == best.matched_quantity &&
+         (unmatched < best.imbalance_quantity ||
+          (unmatched == best.imbalance_quantity && distance(price) <= distance(best.price))));
+    if (matched > 0 && is_better) {
+      best.has_price = true;
+      best.price = price;
+      best.matched_quantity = matched;
+      best.imbalance_quantity = unmatched;
+      best.imbalance_side = wanted >= offered ? Side::buy : Side::sell;
+    }
+  }
+  return best;
+}
+
+void Model::cross(Book& book, Cross kind) {
+  const Indicative plan = work_out(book, kind);
+  const std::vector<std::uint64_t> buys = participants(book, Side::buy, kind);
+  const std::vector<std::uint64_t> sells = participants(book, Side::sell, kind);
+  const TradeCondition condition =
+      kind == Cross::opening ? TradeCondition::opening_cross : TradeCondition::closing_cross;
+  // The levels of the book that the cross takes from, each once, in the order it reaches them.
+  std::vector<Price> bid_levels;
+  std::vector<Price> ask_levels;
+  std::size_t buy = 0;
+  std::size_t sell = 0;
+  Quantity left = plan.has_price ? plan.matched_quantity : 0;
+  while (left > 0) {
+    const std::uint64_t trade_id = ++trades_;
+    const Quantity quantity = std::min(
+        {book.orders.at(buys.at(buy)).leaves, book.orders.at(sells.at(sell)).leaves, left});
+    for (const bool buying : {true, false}) {
+      const std::uint64_t order_id = buying ? buys.at(buy) : sells.at(sell);
+      Order& order = book.orders.at(order_id);
+      order.leaves -= quantity;
+      order.filled += quantity;
+      order.notional += plan.price * quantity;
+      if (order.resting) {
+        std::vector<Price>& levels = buying ? bid_levels : ask_levels;
+        if (levels.empty() || levels.back() != order.limit_price) {
+          levels.push_back(order.limit_price);
+        }
+      }
+      Report report = describe(book, order, ExecType::trade, order.client_order_id, 0);
+      report.trade_id = trade_id;
+      report.last_price = plan.price;
+      report.last_quantity = quantity;
+      report.condition = condition;
+      emit(report);
+      if (order.leaves == 0) {
+        book.orders.erase(order_id);
+        ++(buying ? buy : sell);
+      }
+    }
+    outputs_.emplace_back(Trade{.symbol = book.instrument.symbol,
+                                .trade_id = trade_id,
+                                .price = plan.price,
+                                .quantity = quantity,
+                                .aggressor = Side::buy,
+                                .condition = condition});
+    Statistics& statistics = book.statistics;
+    if (!book.has_traded) {
+      book.has_traded = true;
+      statistics.open = statistics.high = statistics.low = plan.price;
+    }
+    statistics.high = std::max(statistics.high, plan.price);
+    statistics.low = std::min(statistics.low, plan.price);
+    statistics.last = plan.price;
+    statistics.volume += quantity;
+    statistics.notional += plan.price * quantity;
+    book.unchecked_trades.push_back(plan.price);
+    book.traded_this_input = true;
+    left -= quantity;
+  }
+  for (const Price price : bid_levels) {
+    emit_level(book, Side::buy, price);
+  }
+  for (const Price price : ask_levels) {
+    emit_level(book, Side::sell, price);
+  }
+  // The held orders that were only for this cross have missed it: oldest first.
+  std::vector<std::uint64_t> missed;
+  for (const auto& [order_id, order] : book.orders) {
+    if (!order.held) {
+      continue;
+    }
+    const bool takes_part =
+        order.time_in_force == TimeInForce::at_the_open
+            ? kind != Cross::closing
+            : order.time_in_force != TimeInForce::at_the_close || kind == Cross::closing;
+    if (takes_part) {
+      missed.push_back(order_id);
+    }
+  }
+  for (const std::uint64_t order_id : missed) {
+    const Order& order = book.orders.at(order_id);
+    emit(describe(book, order, ExecType::canceled, order.client_order_id, 0));
+    book.orders.erase(order_id);
   }
 }
 
@@ -45,15 +358,19 @@ void Model::process(const Input& input) {
 void Model::new_order(const Input& input) {
   Book* const book = find_book(input.symbol);
   RejectReason reason = RejectReason::none;
+  const bool at_the_open = input.time_in_force == TimeInForce::at_the_open;
+  const bool at_the_close = input.time_in_force == TimeInForce::at_the_close;
   if (book == nullptr) {
     reason = RejectReason::unknown_symbol;
+  } else if (phase_ == Phase::closed) {
+    reason = RejectReason::market_closed;
   } else if (input.quantity < 1 || input.quantity > kMaxQuantity) {
     reason = RejectReason::invalid_quantity;
   } else if ((has_limit(input.type) && !valid_price(book->instrument, input.price)) ||
              (is_stop(input.type) && !valid_price(book->instrument, input.stop_price))) {
     reason = RejectReason::invalid_price_increment;
-  } else if (input.time_in_force == TimeInForce::at_the_open ||
-             input.time_in_force == TimeInForce::at_the_close) {
+  } else if (((at_the_open || at_the_close) && is_stop(input.type)) ||
+             (at_the_open && phase_ != Phase::pre_open) || (at_the_close && past_cutoff())) {
     reason = RejectReason::tif_not_valid_in_phase;
   } else if (client_id_in_use(input.gateway_id, input.client_order_id, 0)) {
     reason = RejectReason::duplicate_client_order_id;
@@ -89,18 +406,51 @@ void Model::new_order(const Input& input) {
   order.stop_price = is_stop(input.type) ? input.stop_price : 0;
   order.quantity = input.quantity;
   order.leaves = input.quantity;
+  order.expire_time = input.expire_time;
+  order.accepted_in_session = session_;
   order.waiting = is_stop(input.type);
-  order.queued = ++queue_stamp_;
   book->orders.emplace(order.order_id, order);
   emit(describe(*book, order, ExecType::order_accepted, order.client_order_id, 0));
-
-  if (!order.waiting) {
-    enter(*book, order.order_id);
-  } else if (book->has_traded && stop_reached(order, book->statistics.last)) {
-    book->orders.at(order.order_id).waiting = false;
-    enter(*book, order.order_id);
-  }
+  place(*book, order.order_id);
   finish(*book);
+}
+
+void Model::place(Book& book, std::uint64_t order_id) {
+  Order& order = book.orders.at(order_id);
+  order.queued = ++queue_stamp_;
+  order.held = false;
+  order.resting = false;
+  if (order.time_in_force == TimeInForce::at_the_open ||
+      order.time_in_force == TimeInForce::at_the_close) {
+    order.held = true;
+    return;
+  }
+  if (order.waiting) {
+    if (phase_ == Phase::continuous && book.has_traded &&
+        stop_reached(order, book.statistics.last)) {
+      order.waiting = false;
+      enter(book, order_id);
+    }
+    return;
+  }
+  if (phase_ == Phase::continuous) {
+    enter(book, order_id);
+    return;
+  }
+  // No matching now: what cannot wait is cancelled, a market order waits for
+  // the cross of the call it came in, a limit order rests.
+  const bool at_market = order.type == OrderType::market || order.type == OrderType::stop;
+  const bool immediate = order.time_in_force == TimeInForce::immediate_or_cancel ||
+                         order.time_in_force == TimeInForce::fill_or_kill;
+  if (immediate || (at_market && phase_ == Phase::closed)) {
+    emit(describe(book, order, ExecType::canceled, order.client_order_id, 0));
+    book.orders.erase(order_id);
+  } else if (at_market) {
+    order.held = true;
+  } else {
+    order.resting = true;
+    emit_level(book, order.side, order.limit_price);
+  }
 }
 
 void Model::cancel(const Input& input) {
@@ -109,6 +459,10 @@ void Model::cancel(const Input& input) {
   const Order* const order = find_order(input, book, reason);
   if (order == nullptr) {
     refuse(input, reason);
+    return;
+  }
+  if (locked_for_the_close(*order)) {
+    refuse(input, RejectReason::too_late_to_cancel);
     return;
   }
   close(*book, order->order_id, input);
@@ -125,6 +479,14 @@ void Model::replace(const Input& input) {
   }
   const Price limit_price = has_limit(order->type) ? input.price : 0;
   const Price stop_price = order->waiting ? input.stop_price : order->stop_price;
+  if (phase_ == Phase::closed) {
+    refuse(input, RejectReason::market_closed);
+    return;
+  }
+  if (locked_for_the_close(*order)) {
+    refuse(input, RejectReason::too_late_to_cancel);
+    return;
+  }
   if (input.quantity < 1 || input.quantity > kMaxQuantity) {
     refuse(input, RejectReason::invalid_quantity);
     return;
@@ -158,26 +520,18 @@ void Model::replace(const Input& input) {
   order->stop_price = stop_price;
   emit(describe(*book, *order, ExecType::replaced, input.client_order_id, replaced_id));
   if (keeps_priority) {
-    if (smaller && !order->waiting) {
+    if (smaller && order->resting) {
       emit_level(*book, order->side, order->limit_price);
     }
   } else {
-    // To the back of the queue, as if it arrived now. Until it is back in the
-    // book it is not part of its old level.
-    order->queued = ++queue_stamp_;
-    if (order->waiting) {
-      if (book->has_traded && stop_reached(*order, book->statistics.last)) {
-        order->waiting = false;
-        enter(*book, order->order_id);
-      }
-    } else {
-      const std::uint64_t order_id = order->order_id;
-      Order moving = *order;
-      book->orders.erase(order_id);
-      emit_level(*book, moving.side, old_price);
-      book->orders.emplace(order_id, moving);
-      enter(*book, order_id);
+    // To the back of the queue, as if it arrived now: out of its old level
+    // first, when it was in the book.
+    const bool was_resting = order->resting;
+    order->resting = false;
+    if (was_resting) {
+      emit_level(*book, order->side, old_price);
     }
+    place(*book, order->order_id);
   }
   finish(*book);
 }
@@ -198,7 +552,7 @@ void Model::mass_cancel(const Input& input) {
       continue;
     }
     for (const auto& [order_id, order] : book.orders) {
-      if (order.account_id == input.account_id) {
+      if (order.account_id == input.account_id && !locked_for_the_close(order)) {
         mine.emplace_back(order_id, &book);
       }
     }
@@ -238,6 +592,7 @@ void Model::enter(Book& book, std::uint64_t order_id) {
   const bool may_rest = !at_market && entering.time_in_force != TimeInForce::immediate_or_cancel &&
                         entering.time_in_force != TimeInForce::fill_or_kill;
   if (may_rest) {
+    book.orders.at(order_id).resting = true;
     emit_level(book, entering.side, entering.limit_price);
   } else {
     const Order& order = book.orders.at(order_id);
@@ -418,11 +773,9 @@ void Model::finish(Book& book) {
     // Triggered together, so none of them is a waiting stop any more when the first enters.
     for (const std::uint64_t order_id : triggered) {
       book.orders.at(order_id).waiting = false;
-      book.orders.at(order_id).queued = 0;
     }
     for (const std::uint64_t order_id : triggered) {
-      book.orders.at(order_id).queued = ++queue_stamp_;
-      enter(book, order_id);
+      place(book, order_id);
     }
   }
   if (book.traded_this_input) {
@@ -486,9 +839,7 @@ bool Model::client_id_in_use(std::uint64_t gateway_id, std::uint64_t client_orde
 std::vector<std::uint64_t> Model::resting(const Book& book, Side side) {
   std::vector<const Order*> found;
   for (const auto& [order_id, order] : book.orders) {
-    // `queued` 0 marks a triggered stop that has not entered yet.
-    if (order.side == side && !order.waiting && order.queued != 0 && order.leaves > 0 &&
-        order.type != OrderType::market && order.type != OrderType::stop) {
+    if (order.side == side && order.resting) {
       found.push_back(&order);
     }
   }
@@ -553,7 +904,7 @@ void Model::close(Book& book, std::uint64_t order_id, const Input& request) {
   report.gateway_id = request.gateway_id;
   emit(report);
   book.orders.erase(order_id);
-  if (!order.waiting) {
+  if (order.resting) {
     emit_level(book, order.side, order.limit_price);
   }
 }

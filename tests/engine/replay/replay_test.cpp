@@ -14,8 +14,6 @@
 namespace dse::engine::test {
 namespace {
 
-using Engine = Market<Recorder>;
-
 std::filesystem::path scratch(const char* what) {
   std::filesystem::path path =
       std::filesystem::temp_directory_path() /
@@ -65,11 +63,33 @@ Input next_input(std::mt19937_64& random, std::uint64_t id) {
   return input;
 }
 
-/// Two markets with the same instruments, as an engine owning markets 1 and 2 has them.
+/// Records what the markets put out, and passes their timer requests on: to
+/// the sequencer's ring while the engine runs, straight into the queue of
+/// waiting timers while a journal is replayed.
+struct Sink : Recorder {
+  SpscRing<TimerRequest>* to_sequencer = nullptr;
+  TimerQueue* waiting = nullptr;
+
+  void timer(const TimerRequest& request) {
+    outputs.emplace_back(request);
+    if (to_sequencer != nullptr) {
+      EXPECT_TRUE(to_sequencer->try_push(request));
+    }
+    if (waiting != nullptr) {
+      EXPECT_TRUE(waiting->add(request));
+    }
+  }
+};
+
+using Engine = Market<Sink>;
+
+/// Two markets with the same instruments, as an engine owning markets 1 and 2
+/// has them, on the five-minute trading day of the engine tests.
 struct Markets {
-  Recorder recorder;
-  Engine first{{.market_id = 1, .max_orders = 4096}, kInstruments, recorder};
-  Engine second{{.market_id = 2, .max_orders = 4096}, kInstruments, recorder};
+  Sink sink;
+  Engine first{{.market_id = 1, .max_orders = 4096, .schedule = kTestSchedule}, kInstruments, sink};
+  Engine second{
+      {.market_id = 2, .max_orders = 4096, .schedule = kTestSchedule}, kInstruments, sink};
   std::array<Engine*, 2> both{&first, &second};
 
   [[nodiscard]] std::vector<std::byte> state(std::span<const std::uint64_t> next,
@@ -83,27 +103,40 @@ struct Markets {
 /// What a first run leaves: the outputs of every input and the state at the end.
 struct FirstRun {
   std::vector<Output> outputs;
-  /// How many outputs there were when record `snapshot_at` had been processed.
+  /// The record a snapshot was taken after, and how many outputs there were then.
+  std::uint64_t snapshot_seq = 0;
   std::size_t outputs_at_snapshot = 0;
   std::vector<std::byte> final_state;
   std::uint64_t records = 0;
 };
 
-/// Runs `count` inputs through a sequencer, its journal and the two markets,
-/// taking a snapshot after `snapshot_at` records (0: none).
+/// Runs `count` orders through a sequencer, its journal and the two markets
+/// over four trading days, timers and all, taking a snapshot once `snapshot_after`
+/// records are in the journal (0: none).
 FirstRun first_run(const JournalConfig& journal_config, const std::filesystem::path& snapshots,
-                   std::uint64_t count, std::uint64_t snapshot_at) {
+                   std::uint64_t count, std::uint64_t snapshot_after) {
   FirstRun run;
   Markets markets;
-  TimerQueue timers(16);
+  TimerQueue timers(64);
   auto journal = Journal::open(journal_config, 0, [](const JournalRecord&) {}).value();
   SpscRing<Routed> from_gateway(8192);
   SpscRing<Routed> to_engine(8192);
-  std::int64_t now = 0;
+  SpscRing<TimerRequest> timer_requests(64);
+  markets.sink.to_sequencer = &timer_requests;
+  // Two seconds pass between the sequencer's turns: 600 turns are four days.
+  std::int64_t now = kTestStart;
   Sequencer sequencer(
       *journal,
       {{.market_id = 1, .to_engine = &to_engine}, {.market_id = 2, .to_engine = &to_engine}},
-      {&from_gateway}, nullptr, timers, [&now] { return now += 1000; });
+      {&from_gateway}, &timer_requests, timers,
+      [&now] { return now += 2 * kNanosecondsPerSecond; });
+  const auto turn = [&] {
+    sequencer.poll();
+    Routed sequenced;
+    while (to_engine.try_pop(sequenced)) {
+      markets.both.at(sequenced.market_id - 1U)->process(sequenced.input);
+    }
+  };
 
   std::mt19937_64 random(11);
   for (std::uint64_t id = 1; id <= count; ++id) {
@@ -112,30 +145,30 @@ FirstRun first_run(const JournalConfig& journal_config, const std::filesystem::p
     routed.input = next_input(random, id);
     EXPECT_TRUE(from_gateway.try_push(routed));
     // Irregular batches: sometimes one input to a commit, sometimes hundreds.
-    if (random() % 50 != 0 && id != count && id != snapshot_at) {
+    if (random() % 50 != 0 && id != count) {
       continue;
     }
-    sequencer.poll();
-    Routed sequenced;
-    while (to_engine.try_pop(sequenced)) {
-      markets.both.at(sequenced.market_id - 1U)->process(sequenced.input);
-    }
-    if (id == snapshot_at) {
+    turn();
+    if (snapshot_after != 0 && run.snapshot_seq == 0 && journal->last_durable() >= snapshot_after) {
+      // Between two inputs, with every timer the markets asked for in the queue.
+      sequencer.absorb_timer_requests();
       const std::array<std::uint64_t, 2> next{sequencer.next_input_seq(1),
                                               sequencer.next_input_seq(2)};
-      EXPECT_EQ(journal->last_durable(), snapshot_at);
-      EXPECT_TRUE(write_snapshot(snapshots, journal->last_durable(), markets.state(next, timers))
-                      .has_value());
-      run.outputs_at_snapshot = markets.recorder.outputs.size();
+      run.snapshot_seq = journal->last_durable();
+      EXPECT_TRUE(
+          write_snapshot(snapshots, run.snapshot_seq, markets.state(next, timers)).has_value());
+      run.outputs_at_snapshot = markets.sink.outputs.size();
     }
   }
   EXPECT_TRUE(sequencer.settled());
+  sequencer.absorb_timer_requests();
   const std::array<std::uint64_t, 2> next{sequencer.next_input_seq(1), sequencer.next_input_seq(2)};
   run.final_state = markets.state(next, timers);
-  run.outputs = std::move(markets.recorder.outputs);
+  run.outputs = std::move(markets.sink.outputs);
   run.records = journal->last_durable();
   EXPECT_TRUE(markets.first.check_invariants());
   EXPECT_TRUE(markets.second.check_invariants());
+  EXPECT_FALSE(timers.empty()) << "each market always waits for the end of its phase";
   return run;
 }
 
@@ -145,17 +178,24 @@ TEST(Replay, AJournalReplayedFromItsStartGivesTheSameOutputsAndTheSameState) {
                               .segment_records = Journal::kMaxBatch};
   const std::filesystem::path snapshots = scratch("snapshots");
   const FirstRun run = first_run(journal, snapshots, 30'000, 0);
-  ASSERT_EQ(run.records, 30'000U);
+  // The orders, and the timers that ran four trading days in each market.
+  ASSERT_GT(run.records, 30'200U);
   ASSERT_GT(run.outputs.size(), 60'000U);
+  ASSERT_GT(std::ranges::count_if(
+                run.outputs,
+                [](const Output& output) { return std::holds_alternative<PhaseUpdate>(output); }),
+            24);
 
   Markets markets;
-  TimerQueue timers(16);
+  TimerQueue timers(64);
+  markets.sink.waiting = &timers;
   const auto recovered = recover<Engine>(journal, snapshots, markets.both, timers);
   ASSERT_TRUE(recovered.has_value()) << recovered.error();
   EXPECT_EQ(recovered->snapshot_seq, 0U);
-  EXPECT_EQ(recovered->replayed, 30'000U);
-  EXPECT_EQ(recovered->journal->last_appended(), 30'000U);
-  EXPECT_TRUE(markets.recorder.outputs == run.outputs) << "every output, in order";
+  EXPECT_EQ(recovered->replayed, run.records);
+  EXPECT_EQ(recovered->journal->last_appended(), run.records);
+  EXPECT_TRUE(markets.sink.outputs == run.outputs) << "every output, in order";
+  // The books, the phase each market is in, and the timers it waits for.
   EXPECT_TRUE(markets.state(recovered->next_input_seq, timers) == run.final_state)
       << "byte for byte";
 
@@ -168,18 +208,20 @@ TEST(Replay, FromASnapshotOnlyTheRecordsAfterItAreReplayedToTheSameState) {
                               .segment_records = Journal::kMaxBatch};
   const std::filesystem::path snapshots = scratch("snapshots");
   const FirstRun run = first_run(journal, snapshots, 30'000, 21'000);
+  ASSERT_GE(run.snapshot_seq, 21'000U);
 
   Markets markets;
-  TimerQueue timers(16);
+  TimerQueue timers(64);
+  markets.sink.waiting = &timers;
   const auto recovered = recover<Engine>(journal, snapshots, markets.both, timers);
   ASSERT_TRUE(recovered.has_value()) << recovered.error();
-  EXPECT_EQ(recovered->snapshot_seq, 21'000U);
-  EXPECT_EQ(recovered->replayed, 9'000U);
+  EXPECT_EQ(recovered->snapshot_seq, run.snapshot_seq);
+  EXPECT_EQ(recovered->replayed, run.records - run.snapshot_seq);
   // The outputs of the replayed records are the tail of the first run's.
   const std::vector<Output> tail(
       run.outputs.begin() + static_cast<std::ptrdiff_t>(run.outputs_at_snapshot),
       run.outputs.end());
-  EXPECT_TRUE(markets.recorder.outputs == tail);
+  EXPECT_TRUE(markets.sink.outputs == tail);
   EXPECT_TRUE(markets.state(recovered->next_input_seq, timers) == run.final_state);
   EXPECT_TRUE(markets.first.check_invariants());
   EXPECT_TRUE(markets.second.check_invariants());
@@ -190,19 +232,70 @@ TEST(Replay, FromASnapshotOnlyTheRecordsAfterItAreReplayedToTheSameState) {
   std::filesystem::remove_all(snapshots);
 }
 
+// A market saved in the middle of a call: orders held for the cross, the last
+// indicative, the phase. The copy runs the cross and the rest of the day the same.
+TEST(Replay, AMarketSavedDuringACallCrossesAndClosesExactlyAsTheOneThatSavedIt) {
+  Pair pair(4096, 4096, 340 * kNanosecondsPerSecond);
+  for (const char* const line :
+       {"new 1 1 sell 100 ACME @10.00", "new 2 2 buy 60 ACME @10.02", "new 3 3 buy 50 ACME market",
+        "new 4 4 buy 20 ACME @10.00 ato", "new 5 5 sell 30 ACME @10.01 atc",
+        "new 6 6 buy 40 ACME @9.99 gtc", "new 7 7 sell 10 ACME stop 9.90"}) {
+    std::string error;
+    pair.process(parse_input(line, error).value_or(Input{}));
+  }
+  while (pair.advance(345 * kNanosecondsPerSecond)) {
+  }
+  std::vector<std::byte> saved;
+  pair.engine.save(saved);
+
+  Recorder copy_outputs;
+  Market<Recorder> copy({.market_id = kMarketId, .max_orders = 4096, .schedule = kTestSchedule},
+                        kInstruments, copy_outputs);
+  std::span<const std::byte> remaining = saved;
+  ASSERT_TRUE(copy.load(remaining));
+  EXPECT_TRUE(remaining.empty());
+  EXPECT_EQ(copy.phase(), Phase::pre_open);
+  EXPECT_EQ(copy.open_orders(), 7U);
+
+  // The rest of the day and the start of the next, timer by timer.
+  std::size_t compared = 0;
+  while (pair.advance(700 * kNanosecondsPerSecond)) {
+    Input timer;
+    timer.kind = InputKind::timer;
+    timer.input_seq = pair.inputs;
+    timer.timestamp = pair.now;
+    // The timer the pair has just given the original is the one the copy gets.
+    timer.client_order_id = pair.last_timer;
+    copy_outputs.outputs.clear();
+    copy.process(timer);
+    ASSERT_TRUE(copy_outputs.outputs == pair.recorder.outputs) << "at " << time_text(pair.now);
+    compared += copy_outputs.outputs.size();
+  }
+  EXPECT_GT(compared, 20U);
+  std::vector<std::byte> original_end;
+  std::vector<std::byte> copy_end;
+  pair.engine.save(original_end);
+  copy.save(copy_end);
+  EXPECT_TRUE(original_end == copy_end);
+}
+
 TEST(Replay, AMarketLoadedFromItsSnapshotGoesOnExactlyAsTheOneThatSavedIt) {
   std::mt19937_64 random(12);
   Recorder original_outputs;
-  Engine original({.market_id = 1, .max_orders = 4096}, kInstruments, original_outputs);
+  Market<Recorder> original({.market_id = 1, .max_orders = 4096}, kInstruments, original_outputs);
+  const auto at = [](Input input, std::uint64_t id) {
+    input.timestamp = (3600 * kNanosecondsPerSecond) + static_cast<std::int64_t>(id);
+    return input;
+  };
   for (std::uint64_t id = 1; id <= 5'000; ++id) {
-    original.process(next_input(random, id));
+    original.process(at(next_input(random, id), id));
   }
   std::vector<std::byte> saved;
   original.save(saved);
   ASSERT_GT(original.open_orders(), 20U) << "a snapshot of an empty market proves little";
 
   Recorder copy_outputs;
-  Engine copy({.market_id = 1, .max_orders = 4096}, kInstruments, copy_outputs);
+  Market<Recorder> copy({.market_id = 1, .max_orders = 4096}, kInstruments, copy_outputs);
   std::span<const std::byte> remaining = saved;
   ASSERT_TRUE(copy.load(remaining));
   EXPECT_TRUE(remaining.empty());
@@ -210,7 +303,7 @@ TEST(Replay, AMarketLoadedFromItsSnapshotGoesOnExactlyAsTheOneThatSavedIt) {
 
   original_outputs.outputs.clear();
   for (std::uint64_t id = 5'001; id <= 10'000; ++id) {
-    const Input input = next_input(random, id);
+    const Input input = at(next_input(random, id), id);
     original.process(input);
     copy.process(input);
   }
@@ -220,20 +313,21 @@ TEST(Replay, AMarketLoadedFromItsSnapshotGoesOnExactlyAsTheOneThatSavedIt) {
 
 TEST(Replay, ASnapshotOfOtherMarketsOrInstrumentsIsRefused) {
   Recorder recorder;
-  Engine market({.market_id = 1, .max_orders = 64}, kInstruments, recorder);
+  using Plain = Market<Recorder>;
+  Plain market({.market_id = 1, .max_orders = 64}, kInstruments, recorder);
   std::vector<std::byte> saved;
   market.save(saved);
 
-  Engine other_market({.market_id = 2, .max_orders = 64}, kInstruments, recorder);
+  Plain other_market({.market_id = 2, .max_orders = 64}, kInstruments, recorder);
   std::span<const std::byte> bytes = saved;
   EXPECT_FALSE(other_market.load(bytes));
 
   const std::array<Instrument, 1> fewer{make_instrument("ACME", 100'000)};
-  Engine other_instruments({.market_id = 1, .max_orders = 64}, fewer, recorder);
+  Plain other_instruments({.market_id = 1, .max_orders = 64}, fewer, recorder);
   bytes = saved;
   EXPECT_FALSE(other_instruments.load(bytes));
 
-  Engine truncated({.market_id = 1, .max_orders = 64}, kInstruments, recorder);
+  Plain truncated({.market_id = 1, .max_orders = 64}, kInstruments, recorder);
   bytes = std::span(saved).first(saved.size() - 1);
   EXPECT_FALSE(truncated.load(bytes));
 }

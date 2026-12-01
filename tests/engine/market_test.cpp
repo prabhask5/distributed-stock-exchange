@@ -15,7 +15,10 @@ Input read(const std::string& line) {
   std::string error;
   const auto input = parse_input(line, error);
   EXPECT_TRUE(input.has_value()) << error;
-  return input.value_or(Input{});
+  Input made = input.value_or(Input{});
+  // In the continuous trading of the default schedule's first day.
+  made.timestamp = 3600 * kNanosecondsPerSecond;
+  return made;
 }
 
 TEST(Market, AnOrderWhenThePoolIsFullIsRefusedAsExchangeBusyAndRoomComesBack) {

@@ -6,6 +6,8 @@
 #include <string_view>
 #include <type_traits>
 
+#include "dse/engine/schedule.hpp"
+
 /// The vocabulary of the matching engine (specs 04 and 05): what goes into a
 /// market and what comes out of it. Everything here is a fixed-size, trivially
 /// copyable value, because inputs are journaled as they are and nothing on the
@@ -78,6 +80,8 @@ enum class OrderStatus : std::uint8_t {
   closed_expired,
 };
 enum class MassCancelScope : std::uint8_t { symbol_orders, all_orders };
+/// How a trade came about: in continuous matching, or in one of the crosses.
+enum class TradeCondition : std::uint8_t { regular, opening_cross, closing_cross, reopening_cross };
 
 [[nodiscard]] constexpr Side opposite(Side side) noexcept {
   return side == Side::buy ? Side::sell : Side::buy;
@@ -178,7 +182,9 @@ struct Report {
   Side side = Side::buy;
   OrderType type = OrderType::limit;
   TimeInForce time_in_force = TimeInForce::day;
+  /// True on the report of the side that took liquidity; neither side of a cross did.
   bool aggressor = false;
+  TradeCondition condition = TradeCondition::regular;
 
   friend bool operator==(const Report&, const Report&) = default;
 };
@@ -189,7 +195,9 @@ struct Trade {
   std::uint64_t trade_id = 0;
   Price price = 0;
   Quantity quantity = 0;
+  /// The side that took liquidity; `buy` in a cross, where no side did.
   Side aggressor = Side::buy;
+  TradeCondition condition = TradeCondition::regular;
 
   friend bool operator==(const Trade&, const Trade&) = default;
 };
@@ -208,6 +216,8 @@ struct LevelUpdate {
 /// A symbol's statistics after an input that traded.
 struct Statistics {
   Symbol symbol;
+  /// The last trade of the trading day before; the instrument's reference price before any.
+  Price previous_close = 0;
   Price open = 0;
   Price high = 0;
   Price low = 0;
@@ -217,6 +227,66 @@ struct Statistics {
 
   friend bool operator==(const Statistics&, const Statistics&) = default;
 };
+
+/// The market, or one symbol when `symbol` is set, has entered a phase.
+struct PhaseUpdate {
+  Symbol symbol;
+  /// When the phase is due to end; 0 when nothing says.
+  std::int64_t scheduled_end = 0;
+  Phase phase = Phase::closed;
+
+  friend bool operator==(const PhaseUpdate&, const PhaseUpdate&) = default;
+};
+
+/// What a cross would do if it ran now (spec 05): published during a call.
+struct Indicative {
+  Symbol symbol;
+  /// The price the cross would be at; meaningless when `has_price` is false.
+  Price price = 0;
+  /// What would trade at that price, and what would be left over on `imbalance_side`.
+  Quantity matched_quantity = 0;
+  Quantity imbalance_quantity = 0;
+  Side imbalance_side = Side::buy;
+  /// False when no price would trade anything.
+  bool has_price = false;
+
+  friend bool operator==(const Indicative&, const Indicative&) = default;
+};
+
+/// What a market's timers are for (spec 04). A timer's id says which, for
+/// which of the market's books (0 for the market), and in which generation:
+/// a timer whose generation is no longer the current one is stale and its
+/// input is ignored.
+enum class TimerKind : std::uint8_t {
+  /// Sent once by the engine to a market that has just started.
+  wake,
+  /// The market's phase is due to end.
+  phase_end,
+  /// A second has passed in a call: publish the indicative prices.
+  indicative,
+};
+
+[[nodiscard]] constexpr std::uint64_t timer_id(TimerKind kind, std::uint16_t book,
+                                               std::uint32_t generation) noexcept {
+  return (static_cast<std::uint64_t>(kind) << 56U) | (std::uint64_t{book} << 32U) | generation;
+}
+[[nodiscard]] constexpr TimerKind timer_kind(std::uint64_t id) noexcept {
+  return static_cast<TimerKind>(id >> 56U);
+}
+[[nodiscard]] constexpr std::uint32_t timer_generation(std::uint64_t id) noexcept {
+  return static_cast<std::uint32_t>(id);
+}
+
+/// A market's request to be given a `timer` input at session time `due`.
+struct TimerRequest {
+  std::int64_t due = 0;
+  std::uint64_t timer_id = 0;
+  std::uint16_t market_id = 0;
+  std::array<std::uint8_t, 6> reserved{};
+
+  friend bool operator==(const TimerRequest&, const TimerRequest&) = default;
+};
+static_assert(std::has_unique_object_representations_v<TimerRequest>);
 
 /// The largest quantity an order may have. Keeps every sum of quantities and
 /// every price × quantity of a book inside 64 bits.
