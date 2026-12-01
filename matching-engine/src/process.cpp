@@ -334,6 +334,7 @@ class Engine final : public RunningService {
       }
       published.push_back(std::move(market));
     }
+    output_rings.reserve(matching_.size());
     for (const auto& thread : matching_) {
       output_rings.push_back(&thread->outputs);
     }
@@ -410,12 +411,13 @@ class Engine final : public RunningService {
                         .engine = &thread.idler});
     }
     std::vector<SpscRing<TimerRequest>*> timer_rings;
+    timer_rings.reserve(matching_.size());
     for (const auto& thread : matching_) {
       timer_rings.push_back(&thread->timer_requests);
     }
-    sequencer_.emplace(*journal_, std::move(routes),
-                       std::vector<SpscRing<Routed>*>{&from_listener_}, std::move(timer_rings),
-                       timers_, SessionClock{});
+    sequencer_ = std::make_unique<Sequencer<SessionClock>>(
+        *journal_, std::move(routes), std::vector<SpscRing<Routed>*>{&from_listener_},
+        std::move(timer_rings), timers_, SessionClock{});
     // A market that has never had an input is woken once, so that its day begins.
     for (std::size_t i = 0; i < owned_.size(); ++i) {
       if (recovered->next_input_seq[i] == 1) {
@@ -494,11 +496,12 @@ class Engine final : public RunningService {
       const bool all_named = config_.markets.empty() ? !mine.empty() && settled
                                                      : mine.size() == config_.markets.size();
       const bool whole = all_named && std::ranges::all_of(mine, [&](const wire::Market* market) {
-        // A data service from before the count was added says 0: then the
-        // instruments are all there when none has been new for a while.
-        const std::size_t have = instruments[market->market_id()].size();
-        return market->instruments() != 0 ? have >= market->instruments() : have != 0 && settled;
-      });
+                           // A data service from before the count was added says 0: then the
+                           // instruments are all there when none has been new for a while.
+                           const std::size_t have = instruments[market->market_id()].size();
+                           return market->instruments() != 0 ? have >= market->instruments()
+                                                             : have != 0 && settled;
+                         });
       if (!whole) {
         [[maybe_unused]] const bool arrived = reader->wait(std::chrono::milliseconds(50));
         continue;
@@ -567,8 +570,8 @@ class Engine final : public RunningService {
     std::optional<std::string> found;
     status_reader_.take([&](const wire::EngineStatus& status) {
       const bool runs = status.health() != wire::EngineHealth::ENGINE_STARTING;
-      if (status.engine_id() == engine_id_ ||
-          !(runs || (starting && status.engine_id() < engine_id_))) {
+      const bool counts = runs || (starting && status.engine_id() < engine_id_);
+      if (status.engine_id() == engine_id_ || !counts) {
         return;
       }
       for (const wire::MarketStatus& market : status.markets()) {
@@ -645,6 +648,7 @@ class Engine final : public RunningService {
   /// One reader for every market's partition.
   [[nodiscard]] std::expected<void, ServiceFailure> open_order_reader() {
     std::vector<std::string> partitions;
+    partitions.reserve(setups_.size());
     for (const MarketSetup& setup : setups_) {
       partitions.push_back(dds::market_partition(setup.config.market_id));
     }
@@ -814,6 +818,7 @@ class Engine final : public RunningService {
       sequencer_->absorb_timer_requests();
       const std::uint64_t at = journal_->last_durable();
       std::vector<std::uint64_t> next;
+      next.reserve(owned_.size());
       for (const OwnedMarket* owned : owned_) {
         next.push_back(sequencer_->next_input_seq(owned->market_id()));
       }
@@ -962,7 +967,7 @@ class Engine final : public RunningService {
   std::unique_ptr<Journal> journal_;
   SpscRing<Routed> from_listener_{kRingSize};
   SpscRing<OutputRecord> unnumbered_{kTimerRingSize};
-  std::optional<Sequencer<SessionClock>> sequencer_;
+  std::unique_ptr<Sequencer<SessionClock>> sequencer_;
   std::filesystem::path snapshot_directory_;
   /// The journal record the newest snapshot is of. The sequencer's thread's, like the two below.
   std::uint64_t last_snapshot_ = 0;

@@ -388,6 +388,7 @@ TEST(EngineProcess, SnapshotsEverySoManyRecordsAndStartsAgainFromTheNewest) {
   const std::map<std::string, std::string> settings{
       {"DSE_MARKETS", "main"}, {"DSE_SNAPSHOT_RECORDS", "3000"}, {"DSE_JOURNAL_SYNC", "none"}};
   const std::filesystem::path directory = exchange.scratch.directory() / "engine";
+  std::uint64_t newest = 0;
   {
     const Engine first(exchange, "engine", settings);
     ASSERT_TRUE(first.ready()) << first.process->standard_error();
@@ -406,7 +407,13 @@ TEST(EngineProcess, SnapshotsEverySoManyRecordsAndStartsAgainFromTheNewest) {
 
     // The newest two are kept, and the journal before the older of them is gone.
     const std::vector<std::uint64_t> kept = list_snapshots(directory / "snapshots");
-    EXPECT_THAT(kept, ::testing::ElementsAre(6001U, 9001U));
+    // A snapshot is at the record that made it due, or at the one after when
+    // that arrived in the same batch: the journal has one record more than
+    // there are orders, the timer that began the market's day.
+    ASSERT_EQ(kept.size(), 2U);
+    EXPECT_THAT(kept[0], ::testing::AnyOf(6000U, 6001U));
+    EXPECT_THAT(kept[1], ::testing::AnyOf(9000U, 9001U));
+    newest = kept[1];
     EXPECT_FALSE(
         std::filesystem::exists(directory / "journal" / "journal-00000000000000000001.seg"));
     first.kill();
@@ -418,10 +425,11 @@ TEST(EngineProcess, SnapshotsEverySoManyRecordsAndStartsAgainFromTheNewest) {
   ASSERT_TRUE(second.ready()) << second.process->standard_error();
   ASSERT_TRUE(connected(exchange, 1));
   // The log is written by a thread of its own, a moment later.
-  EXPECT_TRUE(eventually([&] {
-    return second.process->standard_output().contains(
-        "recovered from the snapshot at record 9001 and 0 journal records after it");
-  })) << second.process->standard_output();
+  const std::string recovered =
+      std::format("recovered from the snapshot at record {} and {} journal records after it",
+                  newest, kOrders + 1 - newest);
+  EXPECT_TRUE(eventually([&] { return second.process->standard_output().contains(recovered); }))
+      << second.process->standard_output();
 
   // An order from before the snapshots is there, and the numbers go on from all of them.
   exchange.send(1, Exchange::cancel(kOrders + 1, 1));

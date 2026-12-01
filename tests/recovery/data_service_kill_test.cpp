@@ -33,13 +33,16 @@ using dse::test::Process;
 using test::Scratch;
 using ::testing::HasSubstr;
 
-constexpr std::int64_t kTrades = 20'000;
 constexpr int kKills = 6;
-// The feed has to outlast the kills. Under a sanitizer a life of the service
-// takes several times as long, so the same trades come more slowly there.
+// The feed has to outlast the kills: 40 s of it, where a life of the service
+// is two seconds on a laptop and over three on the CI runner (which ran out
+// of a feed of 20 s before the sixth kill). Under a sanitizer a life takes
+// several times as long, so fewer trades come more slowly there: 100 s.
 #ifdef DSE_SANITIZED
+constexpr std::int64_t kTrades = 20'000;
 constexpr const char* kTradesPerSecond = "200";
 #else
+constexpr std::int64_t kTrades = 40'000;
 constexpr const char* kTradesPerSecond = "1000";
 #endif
 
