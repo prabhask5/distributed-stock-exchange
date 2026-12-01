@@ -24,7 +24,7 @@
 
 #include "exec.hpp"
 
-constexpr uint32_t dse_wire_ExecutionReport_max_cdr_typesize {204UL};
+constexpr uint32_t dse_wire_ExecutionReport_max_cdr_typesize {216UL};
 constexpr uint32_t dse_wire_ExecutionReport_max_key_cdr_typesize {0UL};
 
 

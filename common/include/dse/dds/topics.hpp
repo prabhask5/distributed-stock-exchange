@@ -57,8 +57,15 @@ inline constexpr Topic<wire::OrderRequestPubSubType> kOrders{{
     .partitioning = Partitioning::market,
 }};
 
+/// What an engine puts out is keep-last: its publisher must never wait for a
+/// reader, least of all one that is gone. A reader that falls further behind
+/// than this sees the gap in its sequence numbers and asks the engine, which
+/// keeps far more (spec 03).
+inline constexpr std::int32_t kEngineOutputDepth = 8192;
+
 inline constexpr Topic<wire::ExecutionReportPubSubType> kExecutionReports{{
     .name = "dse.exec.v1",
+    .history_depth = kEngineOutputDepth,
     .partitioning = Partitioning::market,
 }};
 
@@ -82,6 +89,7 @@ inline constexpr Topic<wire::RetransmitRequestPubSubType> kRetransmitRequests{{
 
 inline constexpr Topic<wire::RetransmitReplyPubSubType> kRetransmitReplies{{
     .name = "dse.retransmit.reply.v1",
+    .history_depth = kEngineOutputDepth,
     .partitioning = Partitioning::market,
 }};
 

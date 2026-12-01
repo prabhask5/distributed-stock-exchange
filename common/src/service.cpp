@@ -1,5 +1,6 @@
 #include "dse/common/service.hpp"
 
+#include <algorithm>
 #include <csignal>
 #include <cstdio>
 #include <ctime>
@@ -104,14 +105,21 @@ int serve(Component component, const LoadedConfig& loaded, StartService start) {
 
 }  // namespace
 
-int run_service(Component component, int argc, const char* const* argv, StartService start) {
+int run_service(Component component, int argc, const char* const* argv, StartService start,
+                std::span<const ServiceCommand> commands) {
   const std::span arguments(argv, static_cast<std::size_t>(argc));
   const std::string_view command = arguments.size() > 1 ? arguments[1] : std::string_view{};
   const std::string name = std::format("dse-{}", component_name(component));
+  const auto own = std::ranges::find(commands, command, &ServiceCommand::name);
 
-  if (arguments.size() > 2 || (!command.empty() && command != "healthcheck" &&
-                               command != "config-doc" && command != "version")) {
-    write_error(std::format("usage: {} [healthcheck | config-doc | version]\n", name));
+  if (arguments.size() > 2 ||
+      (!command.empty() && command != "healthcheck" && command != "config-doc" &&
+       command != "version" && own == commands.end())) {
+    std::string usage = std::format("usage: {} [healthcheck | config-doc | version", name);
+    for (const ServiceCommand& extra : commands) {
+      usage += std::format(" | {}", extra.name);
+    }
+    write_error(usage + "]\n");
     return kExitUsage;
   }
   if (command == "version") {
@@ -133,6 +141,16 @@ int run_service(Component component, int argc, const char* const* argv, StartSer
   }
   if (command == "healthcheck") {
     return healthcheck(loaded->config);
+  }
+  if (own != commands.end()) {
+    std::string output;
+    std::string error;
+    const int status = own->run(loaded->config, output, error);
+    write_out(output);
+    if (!error.empty()) {
+      write_error(std::format("{}: {}\n", name, error));
+    }
+    return status;
   }
   return serve(component, *loaded, start);
 }

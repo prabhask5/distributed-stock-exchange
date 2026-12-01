@@ -118,6 +118,7 @@ ExecutionReport sample_report() {
   report.aggressor(true);
   report.trade_condition(TradeCondition::OPENING_CROSS);
   report.affected_orders(0);
+  report.report_seq(4'000'000'123);
   return report;
 }
 

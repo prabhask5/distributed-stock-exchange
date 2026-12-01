@@ -9,6 +9,7 @@
 
 #include "dds_loopback.hpp"
 #include "dse/common/http.hpp"
+#include "dse/data/ledger.hpp"
 #include "dse/data/migrations.hpp"
 #include "dse/data/reference.hpp"
 #include "dse/data/rpc.hpp"
@@ -234,6 +235,31 @@ TEST(Rpc, AnEngineGetsItsMarketsPricesInPagesBySymbol) {
   EXPECT_EQ(past.status(), wire::RpcStatus::RPC_OK);
   EXPECT_TRUE(past.body().last_prices().prices().empty());
   EXPECT_TRUE(past.body().last_prices().last_page());
+}
+
+TEST(Rpc, OnceASymbolHasMarketDataItsPricesAreWhatThatLastSaid) {
+  Exchange exchange(3);
+  ASSERT_TRUE(exchange.store->write_now([](Database& database) -> std::expected<void, std::string> {
+    auto ledger = Ledger::on(database);
+    if (!ledger) {
+      return std::unexpected(ledger.error());
+    }
+    return ledger->apply(Prices{.market_id = 1,
+                                .stream_seq = 8,
+                                .symbol = "S001",
+                                .time = 50,
+                                .last = 101'500,
+                                .previous_close = 100'700});
+  }));
+  const wire::ServiceReply reply = exchange.ask(Exchange::last_prices(1, "", 1));
+  ASSERT_EQ(reply.status(), wire::RpcStatus::RPC_OK);
+  const auto& prices = reply.body().last_prices().prices();
+  ASSERT_EQ(prices.size(), 3U);
+  EXPECT_EQ(prices[0].last(), 0) << "S000 has not traded";
+  EXPECT_EQ(prices[0].previous_close(), 100'000);
+  EXPECT_STREQ(prices[1].symbol().c_str(), "S001");
+  EXPECT_EQ(prices[1].last(), 101'500);
+  EXPECT_EQ(prices[1].previous_close(), 100'700);
 }
 
 TEST(Rpc, AMarketOfExactlyOnePageIsOneLastPage) {

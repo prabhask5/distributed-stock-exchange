@@ -65,7 +65,8 @@ namespace wire {
 enum class StreamKind : int32_t
 {
     EXECUTION_REPORTS,
-    MARKET_DATA
+    MARKET_DATA,
+    ALL_EXECUTION_REPORTS
 };
 /*!
  * @brief This class represents the structure RetransmitRequest defined by the user in the IDL file.

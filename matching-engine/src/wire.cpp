@@ -207,6 +207,7 @@ void to_wire(const Numbered& numbered, wire::ExecutionReport& report) {
   report.aggressor(made.aggressor);
   report.trade_condition(as<wire::TradeCondition>(made.condition));
   report.affected_orders(made.affected_orders);
+  report.report_seq(numbered.report_seq);
 }
 
 void to_wire(const Numbered& numbered, wire::MarketDataUpdate& update) {

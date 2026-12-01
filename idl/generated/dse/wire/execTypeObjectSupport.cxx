@@ -1136,6 +1136,36 @@ void register_ExecutionReport_type_identifier(
             CompleteStructMember member_affected_orders = TypeObjectUtils::build_complete_struct_member(common_affected_orders, detail_affected_orders);
             TypeObjectUtils::add_complete_struct_member(member_seq_ExecutionReport, member_affected_orders);
         }
+        {
+            TypeIdentifierPair type_ids_report_seq;
+            ReturnCode_t return_code_report_seq {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_report_seq =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint64_t", type_ids_report_seq);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_report_seq)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "report_seq Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_report_seq = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_report_seq = 0x0000001d;
+            bool common_report_seq_ec {false};
+            CommonStructMember common_report_seq {TypeObjectUtils::build_common_struct_member(member_id_report_seq, member_flags_report_seq, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_report_seq, common_report_seq_ec))};
+            if (!common_report_seq_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure report_seq member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_report_seq = "report_seq";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_report_seq;
+            ann_custom_ExecutionReport.reset();
+            CompleteMemberDetail detail_report_seq = TypeObjectUtils::build_complete_member_detail(name_report_seq, member_ann_builtin_report_seq, ann_custom_ExecutionReport);
+            CompleteStructMember member_report_seq = TypeObjectUtils::build_complete_struct_member(common_report_seq, detail_report_seq);
+            TypeObjectUtils::add_complete_struct_member(member_seq_ExecutionReport, member_report_seq);
+        }
         CompleteStructType struct_type_ExecutionReport = TypeObjectUtils::build_complete_struct_type(struct_flags_ExecutionReport, header_ExecutionReport, member_seq_ExecutionReport);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
                 TypeObjectUtils::build_and_register_struct_type_object(struct_type_ExecutionReport, type_name_ExecutionReport.to_string(), type_ids_ExecutionReport))

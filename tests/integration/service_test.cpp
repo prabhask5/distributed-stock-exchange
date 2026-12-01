@@ -266,8 +266,10 @@ TEST_P(Service, UnknownArgumentsPrintUsageAndExitWithStatus2) {
        {std::vector<std::string>{"--help"}, std::vector<std::string>{"healthcheck", "extra"}}) {
     Process process(GetParam().path, arguments, {});
     EXPECT_EQ(process.wait_for_exit(kExitTimeout), 2);
+    // The data service has a command of its own.
+    const std::string own = binary_name() == "dse-data-service" ? " | rebuild" : "";
     EXPECT_EQ(process.standard_error(),
-              "usage: " + binary_name() + " [healthcheck | config-doc | version]\n");
+              "usage: " + binary_name() + " [healthcheck | config-doc | version" + own + "]\n");
   }
 }
 

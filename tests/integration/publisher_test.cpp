@@ -210,6 +210,36 @@ TEST(Publisher, AConsumerThatMissedARangeGetsItAgain) {
   EXPECT_EQ(prints[2].body().last_seq(), 10U) << "the stream ends at 10";
 }
 
+TEST(Publisher, AReaderOfEveryReportGetsARangeOfAllGatewaysReportsByTheirOwnNumber) {
+  Exchange exchange;
+  for (std::uint64_t trade = 1; trade <= 4; ++trade) {
+    exchange.put_out_a_fill(trade);
+  }
+  exchange.publisher->poll();
+  // Live, every report carries its number among all the market's reports.
+  std::vector<std::uint64_t> live;
+  for (const wire::ExecutionReport& report : collect(exchange.all_reports, 8)) {
+    live.push_back(report.report_seq());
+  }
+  EXPECT_THAT(live, ElementsAre(1, 2, 3, 4, 5, 6, 7, 8));
+
+  // Reports 3 to 6, whichever gateway they went to: what the data service asks after a restart.
+  const auto answer = exchange.ask(wire::StreamKind::ALL_EXECUTION_REPORTS, 3, 6, 91);
+  ASSERT_EQ(answer.size(), 5U);
+  std::vector<std::uint64_t> seqs;
+  std::vector<std::uint64_t> gateways;
+  for (std::size_t i = 0; i < 4; ++i) {
+    ASSERT_EQ(answer[i].body()._d(), wire::RetransmitKind::EXECUTION_REPORT_MESSAGE);
+    EXPECT_EQ(answer[i].request_id(), 91U);
+    seqs.push_back(answer[i].body().report().report_seq());
+    gateways.push_back(answer[i].body().report().gateway_id());
+  }
+  EXPECT_THAT(seqs, ElementsAre(3, 4, 5, 6));
+  EXPECT_THAT(gateways, ElementsAre(7, 8, 7, 8));
+  ASSERT_EQ(answer[4].body()._d(), wire::RetransmitKind::RANGE_DONE);
+  EXPECT_EQ(answer[4].body().last_seq(), 6U);
+}
+
 TEST(Publisher, ARangeThatHasLeftTheWindowIsAnsweredWithWhereTheWindowStarts) {
   Exchange exchange(4);
   for (std::uint64_t trade = 1; trade <= 10; ++trade) {

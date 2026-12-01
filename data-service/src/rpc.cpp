@@ -8,15 +8,17 @@ namespace dse::data {
 
 namespace {
 
-/// One page of a market's symbols with the prices an engine starts from.
-/// Until the symbol has traded those are its reference price and no last trade.
+/// One page of a market's symbols with the prices an engine starts from:
+/// what the market data last said, and until the symbol has any, its
+/// reference price as previous close and no last trade.
 wire::RpcStatus last_prices(Store& store, const wire::LastPricesRequest& request,
                             wire::LastPricesPage& page) {
   return store.read([&](Database& database) {
     auto market = database.prepare("SELECT 1 FROM markets WHERE market_id = ?");
     auto rows = database.prepare(
-        "SELECT symbol, reference_price FROM instruments"
-        " WHERE market_id = ? AND symbol > ? ORDER BY symbol LIMIT ?");
+        "SELECT i.symbol, COALESCE(p.last, 0), COALESCE(p.previous_close, i.reference_price)"
+        " FROM instruments i LEFT JOIN last_prices p ON p.symbol = i.symbol"
+        " WHERE i.market_id = ? AND i.symbol > ? ORDER BY i.symbol LIMIT ?");
     if (!market || !rows) {
       return wire::RpcStatus::RPC_BUSY;
     }
@@ -47,8 +49,8 @@ wire::RpcStatus last_prices(Store& store, const wire::LastPricesRequest& request
       }
       wire::LastPrice price;
       price.symbol(rows->text(0));
-      price.last(0);
-      price.previous_close(rows->integer(1));
+      price.last(rows->integer(1));
+      price.previous_close(rows->integer(2));
       page.prices().push_back(price);
     }
   });

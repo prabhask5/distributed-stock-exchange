@@ -2,7 +2,9 @@
 
 #include <expected>
 #include <memory>
+#include <span>
 #include <string>
+#include <string_view>
 
 #include "dse/common/config.hpp"
 #include "dse/common/health.hpp"
@@ -35,6 +37,15 @@ class RunningService {
 using StartService =
     std::expected<std::unique_ptr<RunningService>, std::string> (*)(const ServiceContext&);
 
+/// A command of a component's own, beside `healthcheck`, `config-doc` and
+/// `version`: `run` is given the configuration and returns the exit status.
+/// What it puts in `output` and `error` is written to standard output and
+/// standard error, which only the shared entry point writes to.
+struct ServiceCommand {
+  std::string_view name;
+  int (*run)(const Config&, std::string& output, std::string& error);
+};
+
 /// The entry point shared by the three binaries.
 ///
 ///   dse-<component>               run until SIGTERM or SIGINT
@@ -48,6 +59,7 @@ using StartService =
 /// Returns the process exit status: 0, 1 for a run-time failure, 2 for
 /// invalid arguments or configuration.
 [[nodiscard]] int run_service(Component component, int argc, const char* const* argv,
-                              StartService start = nullptr);
+                              StartService start = nullptr,
+                              std::span<const ServiceCommand> commands = {});
 
 }  // namespace dse

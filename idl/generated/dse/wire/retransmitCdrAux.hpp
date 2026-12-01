@@ -27,7 +27,7 @@
 constexpr uint32_t dse_wire_RetransmitRequest_max_cdr_typesize {64UL};
 constexpr uint32_t dse_wire_RetransmitRequest_max_key_cdr_typesize {0UL};
 
-constexpr uint32_t dse_wire_RetransmitReply_max_cdr_typesize {244UL};
+constexpr uint32_t dse_wire_RetransmitReply_max_cdr_typesize {256UL};
 constexpr uint32_t dse_wire_RetransmitReply_max_key_cdr_typesize {0UL};
 
 

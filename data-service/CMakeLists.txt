@@ -13,8 +13,8 @@ add_custom_command(
   COMMENT "Embedding the data service's migrations"
   VERBATIM)
 
-add_library(dse_data STATIC src/database.cpp src/migrations.cpp src/seed.cpp src/store.cpp
-                            "${migrations_source}")
+add_library(dse_data STATIC src/database.cpp src/ledger.cpp src/migrations.cpp src/seed.cpp
+                            src/store.cpp "${migrations_source}")
 target_include_directories(dse_data PUBLIC include)
 target_link_libraries(
   dse_data
@@ -22,7 +22,7 @@ target_link_libraries(
   PRIVATE unofficial::sqlite3::sqlite3 tomlplusplus::tomlplusplus dse_warnings)
 
 # The service around the storage: reference data on DDS, the answers to requests, the process.
-add_library(dse_data_service STATIC src/reference.cpp src/rpc.cpp src/service.cpp)
+add_library(dse_data_service STATIC src/recorder.cpp src/reference.cpp src/rpc.cpp src/service.cpp)
 target_link_libraries(
   dse_data_service
   PUBLIC dse_data dse_dds

@@ -71,6 +71,9 @@ struct ExecutionReport {
   boolean aggressor;
   TradeCondition trade_condition;
   uint32 affected_orders;
+  /// Counts the market's execution reports to all gateways from 1, without
+  /// gaps: the stream a consumer of every report follows (the data service).
+  uint64 report_seq;
 };
 
 };

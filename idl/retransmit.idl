@@ -11,8 +11,11 @@ module dse {
 module wire {
 
 enum StreamKind {
+  /// One gateway's reports, by `stream_seq`.
   EXECUTION_REPORTS,
-  MARKET_DATA
+  MARKET_DATA,
+  /// The market's reports to every gateway, by `report_seq`.
+  ALL_EXECUTION_REPORTS
 };
 
 @appendable
@@ -23,7 +26,7 @@ struct RetransmitRequest {
   uint64 requester_id;
   uint64 request_id;
   StreamKind stream;
-  /// The inclusive range of `stream_seq` wanted.
+  /// The inclusive range wanted: of `stream_seq`, or of `report_seq` for `ALL_EXECUTION_REPORTS`.
   uint64 first_seq;
   uint64 last_seq;
   /// The gateway whose execution reports are wanted; unused for market data.

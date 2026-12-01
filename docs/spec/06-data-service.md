@@ -33,9 +33,10 @@ On `SIGTERM` it stops answering, leaves DDS, commits what is queued and closes t
 |---|---|
 | `markets`, `holidays`, `instruments`, `tick_rules` | Reference data; replaces the old `instruments.properties` JSON blob with typed columns. A market's schedule is columns of its row |
 | `accounts` | id, kind (`guest`, `github`, `bot`), display name, GitHub id and login, created, last seen, settings (STP mode), starting balance |
-| `balances`, `positions` | Cash and shares per account, updated from execution reports, with the last applied `market_seq` per market for idempotency |
+| `balances`, `positions` | Cash and shares per account, updated from execution reports. `applied` holds, per market, the last `report_seq` and market-data `stream_seq` applied: what makes applying idempotent and where to go on from after a restart |
 | `credentials` | FIX credentials (SenderCompID, argon2id hash) and API tokens (hash, prefix for display, scopes), created and last used, revoked |
 | `orders`, `executions` | Every order's latest state and every execution report, for order status, history and audit |
+| `last_prices` | Per symbol, the last trade and the previous close from the market's statistics: what an engine starts from |
 | `trades` | Every print, with conditions |
 | `candles` | OHLCV per symbol at 1 s, 1 m, 5 m, 1 h, 1 day, built incrementally from trades; 1 s candles are kept for 2 trading days |
 | `leases` | Which gateway holds each active account, with expiry |
@@ -60,9 +61,17 @@ Every reply carries the request's requester and correlation ids and a body of th
 
 Balances and positions are derived state: `dse-data-service rebuild` recomputes them from executions and must match (tested).
 
+## Recording the engines' output
+
+- **What is kept** (`ledger.hpp`). Every execution report as published. An order's row is brought up to date by each report about it (accepted, trade, cancelled, replaced, expired, restated); a rejected new order has no order, and the answers to cancels and mass cancels change none. A trade moves cash (price × quantity) and shares between nothing and the account: a buy pays and receives, a sale the reverse, a broken trade undoes its trade; a position that comes to 0 has no row. An account nobody created (a test's) counts from nothing. Prints are kept once by trade id; a symbol's last price and previous close follow its statistics, a statistics message without a trade (the end of a day) leaving the last price as it is.
+- **Exactly once.** A market's reports are applied in the order of `report_seq`, and one at or before the last applied is dropped; the report, its effects and the new position in the stream are one transaction. So whatever is delivered or asked for twice changes nothing, and a crash loses at most what was not yet committed, which is asked for again.
+- **Following the streams** (`recorder.hpp`). For each market the service reads the execution reports and the market data. A message ahead of a missing one is kept aside (up to 100,000) while the engine is asked for the missing range (spec 03); a request unanswered for 2 s is made again; an answer that brought something is followed by the next request at once, since an answer is at most 4,096 messages. When it starts, and then every 5 s, each stream asks for whatever follows what it has: that is how it catches up after being down, and how the end of a stream that was lost with nothing after it is found.
+- **What the engine no longer keeps is lost**, and said so: the count of lost execution reports is logged as an error and `/health` is `degraded: <n> execution reports lost` from then on. Lost market data costs prints in the history, and is counted.
+- **`rebuild`** (the service stopped): compares balances and positions with what the accounts' starting balances and the executions give, says whether they match, and makes them again if they do not. Exit status 1 when the database cannot be used.
+
 ## Acceptance criteria
 
-- [ ] Crash at random points under load (kill -9 in a loop): no acknowledged execution is lost or applied twice; balances equal a rebuild from executions.
+- [x] Crash at random points under load (kill -9 in a loop): no acknowledged execution is lost or applied twice; balances equal a rebuild from executions. `DataServiceRecovery.KilledAgainAndAgainUnderLoadItKeepsEveryExecutionExactlyOnce` (the engine's real publisher at 1,000 trades a second, six kills, 40,000 reports), `DataServiceRecovery.RebuildMakesDamagedBalancesAndPositionsAgain`, `Recorder.*` (7), `Ledger.*` (9).
 - [x] Migration tests: empty → latest; each N-1 → N; N-1 binary on an N database. `Migrations.AnEmptyDatabaseGetsEveryMigrationInOrderAndRecordsThem`, `Migrations.EachVersionIsBroughtToTheNextAndADatabaseUpToDateIsLeftAlone`, `Migrations.AnOlderBinaryRunsOnANewerDatabaseOnlyIfWhatWasAddedAllowsIt`, `Migrations.AFailingMigrationLeavesTheDatabaseAsItWas`, `Migrations.TheBuiltInOnesApplyToAnEmptyDatabase`, `Store.ADatabaseFromANewerServiceThatNeedsItIsRefused`.
 - [ ] Every RPC is idempotent under duplicate delivery (property test).
 - [ ] Lease handover between two gateways never lets both accept orders for the account (fake clock, randomized timings).
