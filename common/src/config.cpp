@@ -37,6 +37,14 @@ struct Option {
   std::string_view (*default_for)(Component);
   std::string_view computed_default;
   Error (*apply)(Config&, std::string_view);
+  /// The one component that has this option; every component when not set.
+  /// The others pass it over without a warning, since in the all-in-one image
+  /// the components share an environment.
+  std::optional<Component> only = std::nullopt;
+
+  [[nodiscard]] constexpr bool is_for(Component component) const {
+    return !only || *only == component;
+  }
 };
 
 std::string_view trim(std::string_view text) {
@@ -187,6 +195,34 @@ Error apply_dds_transport(Config& config, std::string_view text) {
   return std::nullopt;
 }
 
+Error apply_seed(Config& config, std::string_view text) {
+  if (text != "auto" && text != "reset") {
+    return std::format("'{}' is not one of auto, reset", text);
+  }
+  config.seed_reset = text == "reset";
+  return std::nullopt;
+}
+
+Error apply_seed_dir(Config& config, std::string_view text) {
+  if (!text.starts_with('/')) {
+    return std::format("'{}' is not an absolute path", text);
+  }
+  config.seed_dir = text;
+  return std::nullopt;
+}
+
+Error apply_shard(Config& config, std::string_view text) {
+  constexpr std::uint32_t kMaxShard = 1023;
+  std::uint32_t value = 0;
+  const auto* const end = text.data() + text.size();
+  const auto [parsed_end, error] = std::from_chars(text.data(), end, value);
+  if (text.empty() || error != std::errc{} || parsed_end != end || value > kMaxShard) {
+    return std::format("'{}' is not a shard number (0 to {})", text, kMaxShard);
+  }
+  config.shard = value;
+  return std::nullopt;
+}
+
 std::string hostname() {
   std::array<char, 256> buffer{};
   if (gethostname(buffer.data(), buffer.size() - 1) != 0) {
@@ -204,7 +240,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 10> kOptions{{
+constexpr std::array<Option, 13> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -259,6 +295,26 @@ constexpr std::array<Option, 10> kOptions{{
      .default_for = [](Component) -> std::string_view { return "udp"; },
      .computed_default = {},
      .apply = apply_dds_transport},
+    {.variable = "DSE_SEED",
+     .meaning = "`auto` loads the seed into a database that has no reference data; `reset` "
+                "empties the database first, at every start (previews)",
+     .default_for = [](Component) -> std::string_view { return "auto"; },
+     .computed_default = {},
+     .apply = apply_seed,
+     .only = Component::data_service},
+    {.variable = "DSE_SEED_DIR",
+     .meaning = "The directory of seed files (`*.toml`: markets and instruments)",
+     .default_for = [](Component) -> std::string_view { return "/usr/share/dse/seed"; },
+     .computed_default = {},
+     .apply = apply_seed_dir,
+     .only = Component::data_service},
+    {.variable = "DSE_SHARD",
+     .meaning = "Which shard of the data services this one is; gateways and engines reach it "
+                "in the DDS partition `s<shard>`",
+     .default_for = [](Component) -> std::string_view { return "0"; },
+     .computed_default = {},
+     .apply = apply_shard,
+     .only = Component::data_service},
 }};
 
 /// `DSE_HEALTH_ADDR` → `health_addr`.
@@ -275,7 +331,7 @@ const Option* find_option_by_key(std::string_view key) {
   return found == kOptions.end() ? nullptr : found;
 }
 
-void apply_toml(Config& config, std::string_view text, std::string_view name,
+void apply_toml(Component component, Config& config, std::string_view text, std::string_view name,
                 std::vector<std::string>& errors) {
   toml::table table;
   try {
@@ -290,6 +346,9 @@ void apply_toml(Config& config, std::string_view text, std::string_view name,
     if (option == nullptr) {
       errors.push_back(std::format("{}: unknown key '{}'", name, key.str()));
       continue;
+    }
+    if (!option->is_for(component)) {
+      continue;  // another component's, in a file they share
     }
     // The type is checked before the value is read: toml++ converts between
     // numeric types on request, and a float out of range of an integer is
@@ -317,14 +376,15 @@ std::expected<LoadedConfig, std::vector<std::string>> load(Component component,
   std::vector<std::string> errors;
 
   for (const Option& option : kOptions) {
-    if (const auto text = option.default_for(component); !text.empty()) {
+    if (const auto text = option.default_for(component);
+        option.is_for(component) && !text.empty()) {
       [[maybe_unused]] const auto error = option.apply(loaded.config, text);
     }
   }
   loaded.config.node_name = hostname();
 
   if (toml_text != nullptr) {
-    apply_toml(loaded.config, *toml_text, toml_name, errors);
+    apply_toml(component, loaded.config, *toml_text, toml_name, errors);
   }
 
   for (const auto& [variable, value] : environment) {
@@ -335,6 +395,9 @@ std::expected<LoadedConfig, std::vector<std::string>> load(Component component,
     if (option == kOptions.end()) {
       loaded.warnings.push_back(std::format("{}: unknown variable, ignored", variable));
       continue;
+    }
+    if (!option->is_for(component)) {
+      continue;  // another component's, in an environment they share
     }
     if (auto error = option->apply(loaded.config, value)) {
       errors.push_back(std::format("{}: {}", variable, *error));
@@ -419,6 +482,9 @@ std::string configuration_document() {
         "| `{}` | TOML file overlaid on the defaults | none |\n",
         component_name(component), kConfigVariable);
     for (const Option& option : kOptions) {
+      if (!option.is_for(component)) {
+        continue;
+      }
       const auto default_text = option.default_for(component);
       document += std::format("| `{}` | {} | {} |\n", option.variable, option.meaning,
                               default_text.empty() ? std::string(option.computed_default)

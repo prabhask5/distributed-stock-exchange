@@ -1,0 +1,54 @@
+#pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <expected>
+#include <memory>
+#include <string>
+
+#include "dse/data/store.hpp"
+#include "dse/dds/participant.hpp"
+#include "dse/wire/rpc.hpp"
+
+/// The data service's answers on `dse.rpc.reply.v1` to what gateways and
+/// engines ask on `dse.rpc.request.v1` in its shard's partition (specs 03 and 06).
+namespace dse::data {
+
+/// The answer to one request, worked out from the database. The reply has
+/// the request's requester and correlation ids and a body of the request's
+/// kind, whatever the status: a request asked twice is answered the same
+/// twice. Kinds this service does not serve yet are `RPC_INVALID`.
+[[nodiscard]] wire::ServiceReply answer(Store& store, const wire::ServiceRequest& request);
+
+class RpcServer {
+ public:
+  [[nodiscard]] static std::expected<std::unique_ptr<RpcServer>, std::string> create(
+      dds::Participant& participant, Store& store, std::uint32_t shard);
+
+  RpcServer(const RpcServer&) = delete;
+  RpcServer& operator=(const RpcServer&) = delete;
+  RpcServer(RpcServer&&) = delete;
+  RpcServer& operator=(RpcServer&&) = delete;
+  ~RpcServer();
+
+  /// Answers every request that has arrived. Returns how many.
+  std::size_t poll();
+
+  /// Waits until a request is there; false after `timeout` without one.
+  [[nodiscard]] bool wait(std::chrono::milliseconds timeout);
+
+  /// How many askers, and readers of the answers, are matched now.
+  [[nodiscard]] std::int32_t askers() const;
+  [[nodiscard]] std::int32_t listeners() const;
+
+  /// Replies the writer did not take.
+  [[nodiscard]] std::uint64_t refused_replies() const noexcept;
+
+ private:
+  struct State;
+  explicit RpcServer(std::unique_ptr<State> state);
+
+  std::unique_ptr<State> state_;
+};
+
+}  // namespace dse::data

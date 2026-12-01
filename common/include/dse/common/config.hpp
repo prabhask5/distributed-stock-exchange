@@ -36,6 +36,14 @@ struct Config {
   std::vector<std::string> dds_interfaces;
   std::uint32_t dds_max_message = 0;
   DdsTransport dds_transport = DdsTransport::udp;
+
+  // The data service's own (spec 06).
+  /// Where the seed files are, read when the database has no reference data.
+  std::filesystem::path seed_dir;
+  /// Start from an empty database and the seed, whatever is there (previews).
+  bool seed_reset = false;
+  /// Which shard of the data services this one is: its RPC partition is `s<shard>`.
+  std::uint32_t shard = 0;
 };
 
 using Environment = std::map<std::string, std::string, std::less<>>;

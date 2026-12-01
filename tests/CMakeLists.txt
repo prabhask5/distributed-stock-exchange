@@ -45,8 +45,9 @@ target_link_libraries(
   PRIVATE dse_warnings)
 
 add_executable(
-  dse_integration integration/dds_test.cpp integration/process.cpp integration/publisher_test.cpp
-                  integration/service_test.cpp recovery/journal_kill_test.cpp)
+  dse_integration
+  integration/data_service_test.cpp integration/dds_test.cpp integration/process.cpp
+  integration/publisher_test.cpp integration/service_test.cpp recovery/journal_kill_test.cpp)
 
 # What the recovery test kills: a process that journals as fast as it can.
 add_executable(dse-journal-writer probe/journal_writer.cpp)
@@ -57,10 +58,18 @@ target_compile_definitions(
   PRIVATE DSE_MATCHING_ENGINE_BINARY="$<TARGET_FILE:dse-matching-engine>"
           DSE_DATA_SERVICE_BINARY="$<TARGET_FILE:dse-data-service>"
           DSE_FIX_GATEWAY_BINARY="$<TARGET_FILE:dse-fix-gateway>"
-          DSE_JOURNAL_WRITER_BINARY="$<TARGET_FILE:dse-journal-writer>")
-target_include_directories(dse_integration PRIVATE integration)
-target_link_libraries(dse_integration PRIVATE dse_common dse_engine_io dse_test_dds dse_warnings
-                                              GTest::gmock GTest::gtest_main)
+          DSE_JOURNAL_WRITER_BINARY="$<TARGET_FILE:dse-journal-writer>"
+          DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_include_directories(dse_integration PRIVATE integration data)
+target_link_libraries(
+  dse_integration
+  PRIVATE dse_common
+          dse_data_service
+          dse_engine_io
+          dse_test_dds
+          dse_warnings
+          GTest::gmock
+          GTest::gtest_main)
 add_dependencies(dse_integration dse-matching-engine dse-data-service dse-fix-gateway
                  dse-journal-writer)
 gtest_discover_tests(dse_integration PROPERTIES LABELS integration)
@@ -118,6 +127,16 @@ gtest_discover_tests(
   dse_engine_tests
   PROPERTIES LABELS unit
   TIMEOUT 600)
+
+# The data service's storage (spec 06), label `unit`: SQLite, migrations, the seed, the store.
+add_executable(dse_data_tests data/database_test.cpp data/migrations_test.cpp data/seed_test.cpp
+                              data/store_test.cpp)
+target_compile_definitions(dse_data_tests PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_link_libraries(dse_data_tests PRIVATE dse_data dse_warnings GTest::gmock GTest::gtest_main)
+gtest_discover_tests(
+  dse_data_tests
+  PROPERTIES LABELS unit
+  TIMEOUT 300)
 
 # Benchmarks (spec 11): scripts/bench.sh runs them on the release build against budgets.toml. Not in
 # a sanitizer build: the engine benchmark replaces operator new to count allocations, which is the

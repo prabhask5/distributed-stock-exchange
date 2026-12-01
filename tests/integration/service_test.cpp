@@ -59,11 +59,42 @@ class Service : public ::testing::TestWithParam<Binary> {
  protected:
   [[nodiscard]] static std::string binary_name() { return GetParam().name; }
   [[nodiscard]] static std::string component() { return binary_name().substr(4); }
+
+  void TearDown() override {
+    if (!directory_.empty()) {
+      std::filesystem::remove_all(directory_);
+    }
+  }
+
+  /// `settings` and what the binary under test needs besides to run in a
+  /// test: the data service a data directory of its own, the repository's
+  /// seed, and a discovery server on a port of its own that it alone uses.
+  [[nodiscard]] std::map<std::string, std::string> with_own(
+      std::map<std::string, std::string> settings) {
+    if (binary_name() == "dse-data-service") {
+      if (directory_.empty()) {
+        directory_ = make_temporary_directory();
+        discovery_ = address_text(free_port());
+      }
+      settings.try_emplace("DSE_DATA_DIR", directory_.string());
+      settings.try_emplace("DSE_SEED_DIR", DSE_SOURCE_DIR "/deploy/seed");
+      settings.try_emplace("DSE_DISCOVERY_SERVER", discovery_);
+      settings.try_emplace("DSE_DISCOVERY", discovery_);
+    }
+    return settings;
+  }
+
+  /// The data directory `with_own` gave the data service.
+  [[nodiscard]] const std::filesystem::path& data_directory() const { return directory_; }
+
+ private:
+  std::filesystem::path directory_;
+  std::string discovery_;
 };
 
 TEST_P(Service, StartsServesHealthAndMetricsAndStopsOnSigterm) {
   const std::uint16_t port = free_port();
-  Process process(GetParam().path, {}, {{"DSE_HEALTH_ADDR", address_text(port)}});
+  Process process(GetParam().path, {}, with_own({{"DSE_HEALTH_ADDR", address_text(port)}}));
 
   const HttpResponse health = wait_for_health(port);
   ASSERT_EQ(health.status, 200) << process.standard_error() << process.standard_output();
@@ -85,7 +116,7 @@ TEST_P(Service, StartsServesHealthAndMetricsAndStopsOnSigterm) {
 
 TEST_P(Service, StopsOnSigint) {
   const std::uint16_t port = free_port();
-  Process process(GetParam().path, {}, {{"DSE_HEALTH_ADDR", address_text(port)}});
+  Process process(GetParam().path, {}, with_own({{"DSE_HEALTH_ADDR", address_text(port)}}));
   ASSERT_EQ(wait_for_health(port).status, 200) << process.standard_error();
 
   process.send_signal(SIGINT);
@@ -115,7 +146,7 @@ TEST_P(Service, ConfigurationFileIsReadAndTheEnvironmentWinsOverIt) {
                       << "node_name = \"from-file\"\n";
 
   {
-    Process process(GetParam().path, {}, {{"DSE_CONFIG", file.string()}});
+    Process process(GetParam().path, {}, with_own({{"DSE_CONFIG", file.string()}}));
     ASSERT_EQ(wait_for_health(file_port).status, 200) << process.standard_error();
     process.send_signal(SIGTERM);
     EXPECT_EQ(process.wait_for_exit(kExitTimeout), 0);
@@ -123,9 +154,9 @@ TEST_P(Service, ConfigurationFileIsReadAndTheEnvironmentWinsOverIt) {
   }
   {
     const std::uint16_t environment_port = free_port();
-    Process process(
-        GetParam().path, {},
-        {{"DSE_CONFIG", file.string()}, {"DSE_HEALTH_ADDR", address_text(environment_port)}});
+    Process process(GetParam().path, {},
+                    with_own({{"DSE_CONFIG", file.string()},
+                              {"DSE_HEALTH_ADDR", address_text(environment_port)}}));
     ASSERT_EQ(wait_for_health(environment_port).status, 200) << process.standard_error();
     EXPECT_FALSE(http_get(loopback(file_port), "/health", kRequestTimeout).has_value());
     process.send_signal(SIGTERM);
@@ -149,7 +180,7 @@ TEST_P(Service, InvalidConfigurationFileExitsWithStatus2) {
 TEST_P(Service, UnknownDseVariableIsLoggedAsAWarningAndIgnored) {
   const std::uint16_t port = free_port();
   Process process(GetParam().path, {},
-                  {{"DSE_HEALTH_ADDR", address_text(port)}, {"DSE_HEALTH_ADR", "x"}});
+                  with_own({{"DSE_HEALTH_ADDR", address_text(port)}, {"DSE_HEALTH_ADR", "x"}}));
   ASSERT_EQ(wait_for_health(port).status, 200) << process.standard_error();
 
   process.send_signal(SIGTERM);
@@ -162,7 +193,7 @@ TEST_P(Service, UnknownDseVariableIsLoggedAsAWarningAndIgnored) {
 TEST_P(Service, LogLevelFiltersOutput) {
   const std::uint16_t port = free_port();
   Process process(GetParam().path, {},
-                  {{"DSE_HEALTH_ADDR", address_text(port)}, {"DSE_LOG_LEVEL", "error"}});
+                  with_own({{"DSE_HEALTH_ADDR", address_text(port)}, {"DSE_LOG_LEVEL", "error"}}));
   ASSERT_EQ(wait_for_health(port).status, 200) << process.standard_error();
 
   process.send_signal(SIGTERM);
@@ -183,7 +214,8 @@ TEST_P(Service, HealthAddressInUseExitsWithStatus1) {
 
 TEST_P(Service, HealthcheckSucceedsAgainstAReadyInstance) {
   const std::uint16_t port = free_port();
-  const std::map<std::string, std::string> environment{{"DSE_HEALTH_ADDR", address_text(port)}};
+  const std::map<std::string, std::string> environment =
+      with_own({{"DSE_HEALTH_ADDR", address_text(port)}});
   Process process(GetParam().path, {}, environment);
   ASSERT_EQ(wait_for_health(port).status, 200) << process.standard_error();
 
@@ -194,8 +226,8 @@ TEST_P(Service, HealthcheckSucceedsAgainstAReadyInstance) {
 
 TEST_P(Service, HealthcheckReachesAWildcardListenerThroughLoopback) {
   const std::uint16_t port = free_port();
-  const std::map<std::string, std::string> environment{
-      {"DSE_HEALTH_ADDR", "0.0.0.0:" + std::to_string(port)}};
+  const std::map<std::string, std::string> environment =
+      with_own({{"DSE_HEALTH_ADDR", "0.0.0.0:" + std::to_string(port)}});
   Process process(GetParam().path, {}, environment);
   ASSERT_EQ(wait_for_health(port).status, 200) << process.standard_error();
 

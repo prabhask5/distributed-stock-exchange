@@ -39,7 +39,7 @@ int healthcheck(const Config& config) {
   return response->status == 200 ? kExitOk : kExitFailure;
 }
 
-int serve(Component component, const LoadedConfig& loaded) {
+int serve(Component component, const LoadedConfig& loaded, StartService start) {
   const Config& config = loaded.config;
 
   // Signals are blocked before any thread starts, so every thread inherits the
@@ -76,13 +76,27 @@ int serve(Component component, const LoadedConfig& loaded) {
   LOG_INFO(logger, "dse-{} {} node {} serving health and metrics on port {}",
            component_name(component), DSE_VERSION, config.node_name, (*server)->port());
 
-  health.set_ready();
-  LOG_INFO(logger, "ready");
+  std::unique_ptr<RunningService> running;
+  if (start == nullptr) {
+    health.set_ready();
+    LOG_INFO(logger, "ready");
+  } else {
+    auto started = start(ServiceContext{.config = config, .health = health, .metrics = metrics});
+    if (!started) {
+      LOG_ERROR(logger, "{}", started.error());
+      server->reset();
+      log::stop();
+      write_error(std::format("dse-{}: {}\n", component_name(component), started.error()));
+      return kExitFailure;
+    }
+    running = std::move(*started);
+  }
 
   int signal_number = 0;
   sigwait(&signals, &signal_number);
   LOG_INFO(logger, "received signal {}, stopping", signal_number);
 
+  running.reset();
   server->reset();
   log::stop();
   return kExitOk;
@@ -90,7 +104,7 @@ int serve(Component component, const LoadedConfig& loaded) {
 
 }  // namespace
 
-int run_service(Component component, int argc, const char* const* argv) {
+int run_service(Component component, int argc, const char* const* argv, StartService start) {
   const std::span arguments(argv, static_cast<std::size_t>(argc));
   const std::string_view command = arguments.size() > 1 ? arguments[1] : std::string_view{};
   const std::string name = std::format("dse-{}", component_name(component));
@@ -120,7 +134,7 @@ int run_service(Component component, int argc, const char* const* argv) {
   if (command == "healthcheck") {
     return healthcheck(loaded->config);
   }
-  return serve(component, *loaded);
+  return serve(component, *loaded, start);
 }
 
 }  // namespace dse

@@ -9,11 +9,29 @@ The system of record. The original kept an in-memory SQLite database and wrote i
 - The repository commits no database. `deploy/seed/` holds the seed as SQL/TOML text (markets, schedules, instruments with tick tables, tiers, sector, display names, starting reference prices); the service loads it into an empty database, or on `DSE_SEED=reset` (previews).
 - Hot data the gateways read often (instruments, last prices, account snapshots) is cached in memory with explicit invalidation; the original's LRU credential cache is replaced by argon2id verification results cached for 60 s per (credential, hash) pair.
 
+How the storage library (`dse_data`, `data-service/include/dse/data/`) does it:
+
+- **Connections** (`database.hpp`). The writer's connection sets WAL and `synchronous=NORMAL`: a commit survives the process being killed, and the file is never left inconsistent. Readers open the file read-only and see what was committed when each of their statements began; they are not blocked by a write in progress. Errors are values (`std::expected`), never exceptions.
+- **Migrations** (`migrations.hpp`). The files are built into the binary in the order of their numbers, which start at 1 and have no gaps (the build fails otherwise). At start the ones the database does not have are applied in one transaction, so a failing migration leaves the database as it was, and each is recorded in `schema_version` with the time. A migration is taken to be additive: a database that has it still runs with the binary of the schema before it. One that is not says so in a first line `-- runs-with: N`, the oldest schema whose binary can still use the database. A binary that finds a database ahead of it starts, changing nothing, if every migration beyond its own allows its schema, and otherwise refuses with the schema the database needs. That is what makes a rollback of the service safe, and what stops an unsafe one.
+- **The seed** (`seed.hpp`) is every `*.toml` file of the seed directory, in name order, read as one: `[[market]]` tables (id, name, and optionally the schedule kind, the phases' lengths in seconds, `max_gtc_days`, holidays as `yyyymmdd`; the defaults are the compressed four-hour day of spec 05) and `[[instrument]]` tables (symbol, market, name, sector, reference price, and optionally tier, round lot, the simulator's yearly volatility in hundredths of a percent, and a tick table). Prices are dollars as text (`"48.20"`), so that none is rounded on the way in. An unknown key, a value of the wrong type or out of range, a reference price off its tick table, a repeated market or symbol, or an instrument of a market that is not there is an error; all of them are reported at once, each with the file and the market or instrument it is about. The seed is loaded in one transaction into a database that has no markets; a database that has reference data keeps it.
+- **The store** (`store.hpp`). One thread owns the writer's connection. A queued write is committed with the others of its batch, in the order queued, when the batch has waited 50 ms or holds 10,000 rows. A write someone waits for (`write_now`) is a transaction of its own, committed, with everything queued before it, when the call returns. A write that fails is a mistake in the service, not in its input: its batch is rolled back and written again one write to a transaction, so that only the failing write is lost, and it is counted. Reads borrow one of a few read-only connections for their duration.
+
+## Start
+
+`dse-data-service` starts in this order, with `/health` saying `starting: database` and then `starting: messaging` on the way, and exits with status 1 and the reason on standard error if a step fails:
+
+1. It creates `DSE_DATA_DIR` if need be and opens `dse.db` there, bringing its schema up to date. With `DSE_SEED=reset` it removes the database first, at every start: for previews, which must not keep state.
+2. If the database has no markets it reads the seed from `DSE_SEED_DIR` (default `/usr/share/dse/seed`, where the image puts `deploy/seed/`) and loads it. A seed with mistakes, or none, is then a failure that lists every mistake. A database that has reference data does not look at the seed.
+3. It starts the embedded discovery server if `DSE_DISCOVERY_SERVER` is not `off` (spec 02), then joins DDS.
+4. It publishes every market and instrument on `dse.ref.v1` and starts answering requests in the partition of its shard, `s<DSE_SHARD>` (default 0). Then it is ready.
+
+On `SIGTERM` it stops answering, leaves DDS, commits what is queued and closes the database.
+
 ## Data held
 
 | Table | Contents |
 |---|---|
-| `markets`, `schedules`, `instruments` | Reference data; replaces the old `instruments.properties` JSON blob with typed columns |
+| `markets`, `holidays`, `instruments`, `tick_rules` | Reference data; replaces the old `instruments.properties` JSON blob with typed columns. A market's schedule is columns of its row |
 | `accounts` | id, kind (`guest`, `github`, `bot`), display name, GitHub id and login, created, last seen, settings (STP mode), starting balance |
 | `balances`, `positions` | Cash and shares per account, updated from execution reports, with the last applied `market_seq` per market for idempotency |
 | `credentials` | FIX credentials (SenderCompID, argon2id hash) and API tokens (hash, prefix for display, scopes), created and last used, revoked |
@@ -29,8 +47,8 @@ Retention: executions and orders of guest accounts idle for 30 days are deleted 
 
 All over `dse.rpc.v1` (spec 03), idempotent by correlation id:
 
-- **Reference data:** published on `dse.ref.v1` (transient-local) and re-published on change.
-- **Engine seeding:** last prices and previous closes for a market's symbols, when an engine starts without a journal.
+- **Reference data:** published on `dse.ref.v1` (transient-local) and re-published on change. One record per market (with its schedule and holidays) and per instrument, keyed, so a participant that joins later gets the latest of each; a record's `revision` counts its changes. An instrument without a tick table of its own is published with the exchange's, so that no consumer has to know it.
+- **Engine seeding:** last prices and previous closes for a market's symbols, when an engine starts without a journal. `LAST_PRICES` answers a market's symbols in symbol order, 64 to a page, the next page asked for with the last symbol of the one before; a symbol that has not traded has its reference price as previous close and no last price (0). A market the service does not have is `RPC_NOT_FOUND`.
 - **Accounts:** load an account with balances, positions and open orders (gateway at logon); apply reset and merge (and publish `AccountEvent`); create guests (rate-limited per source address, spec 13).
 - **Credentials:** verify FIX logons and API tokens; create, list, revoke.
 - **Leases:** acquire, renew (every 5 s, expiry 15 s), release. Acquiring an account held by another gateway sends that gateway a `kick` and grants the lease when it releases or expires.
@@ -38,12 +56,14 @@ All over `dse.rpc.v1` (spec 03), idempotent by correlation id:
 - **Order status:** FIX `OrderMassStatusRequest` answers from `orders`.
 - **Leaderboard:** computed every 10 s from balances, positions and last prices; humans only.
 
+Every reply carries the request's requester and correlation ids and a body of the kind that was asked, whatever its status: `RPC_VERSION_MISMATCH` for a request in another protocol version, `RPC_NOT_FOUND`, `RPC_INVALID` for a request the service cannot make sense of, `RPC_BUSY` when the database could not be read. Requests that only read are idempotent as they are; those that change something say below how a repeat is recognized.
+
 Balances and positions are derived state: `dse-data-service rebuild` recomputes them from executions and must match (tested).
 
 ## Acceptance criteria
 
 - [ ] Crash at random points under load (kill -9 in a loop): no acknowledged execution is lost or applied twice; balances equal a rebuild from executions.
-- [ ] Migration tests: empty → latest; each N-1 → N; N-1 binary on an N database.
+- [x] Migration tests: empty → latest; each N-1 → N; N-1 binary on an N database. `Migrations.AnEmptyDatabaseGetsEveryMigrationInOrderAndRecordsThem`, `Migrations.EachVersionIsBroughtToTheNextAndADatabaseUpToDateIsLeftAlone`, `Migrations.AnOlderBinaryRunsOnANewerDatabaseOnlyIfWhatWasAddedAllowsIt`, `Migrations.AFailingMigrationLeavesTheDatabaseAsItWas`, `Migrations.TheBuiltInOnesApplyToAnEmptyDatabase`, `Store.ADatabaseFromANewerServiceThatNeedsItIsRefused`.
 - [ ] Every RPC is idempotent under duplicate delivery (property test).
 - [ ] Lease handover between two gateways never lets both accept orders for the account (fake clock, randomized timings).
 - [ ] Candle building is exact against a reference built from the trade list for random trade streams.
