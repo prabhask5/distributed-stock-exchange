@@ -1,0 +1,114 @@
+# Spec 05, "Market data": what the engine publishes about a book besides the
+# execution reports. Level 2 updates, prints and indicatives are in every
+# table; these cases are about what they add up to.
+
+[[case]]
+name = "a level's update gives its whole quantity and how many orders it holds"
+when = [
+  "new 1 1 buy 100 ACME @9.99",
+  "new 2 2 buy 50 ACME @9.99",
+  "new 3 3 buy 30 ACME @9.98",
+  "replace 1 4 1 ACME 40 @9.99",
+  "cancel 2 5 2 ACME",
+  "cancel 1 6 4 ACME",
+]
+then = [
+  "accepted cl=1 order=1 buy 100 ACME @9.99 leaves=100 open",
+  "level ACME bid 9.99 100 1",
+  "accepted cl=2 order=2 buy 50 ACME @9.99 leaves=50 open",
+  "level ACME bid 9.99 150 2",
+  "accepted cl=3 order=3 buy 30 ACME @9.98 leaves=30 open",
+  "level ACME bid 9.98 30 1",
+  "replaced cl=4 orig=1 order=1 buy 40 ACME @9.99 leaves=40 open",
+  "level ACME bid 9.99 90 2",
+  "canceled cl=5 orig=2 order=2 buy 50 ACME @9.99 leaves=0 canceled",
+  "level ACME bid 9.99 40 1",
+  "canceled cl=6 orig=4 order=1 buy 40 ACME @9.99 leaves=0 canceled",
+  "level ACME bid 9.99 0 0",
+]
+
+[[case]]
+name = "a sweep publishes each level once, when it has done with it, and the prints say who was the aggressor"
+setup = [
+  "new 1 1 sell 30 ACME @10.01",
+  "new 2 2 sell 30 ACME @10.01",
+  "new 3 3 sell 30 ACME @10.02",
+]
+when = [
+  "new 4 4 buy 70 ACME @10.02",
+  "new 5 5 sell 10 ACME @10.02",
+]
+then = [
+  "accepted cl=4 order=4 buy 70 ACME @10.02 leaves=70 open",
+  "trade cl=1 order=1 sell 30 ACME @10.01 leaves=0 cum=30 notional=300.30 filled 30@10.01 trade=1",
+  "trade cl=4 order=4 buy 70 ACME @10.02 leaves=40 cum=30 notional=300.30 partial 30@10.01 trade=1 aggressor",
+  "print ACME 30@10.01 buy trade=1",
+  "trade cl=2 order=2 sell 30 ACME @10.01 leaves=0 cum=30 notional=300.30 filled 30@10.01 trade=2",
+  "trade cl=4 order=4 buy 70 ACME @10.02 leaves=10 cum=60 notional=600.60 partial 30@10.01 trade=2 aggressor",
+  "print ACME 30@10.01 buy trade=2",
+  "level ACME ask 10.01 0 0",
+  "trade cl=3 order=3 sell 30 ACME @10.02 leaves=20 cum=10 notional=100.20 partial 10@10.02 trade=3",
+  "trade cl=4 order=4 buy 70 ACME @10.02 leaves=0 cum=70 notional=700.80 filled 10@10.02 trade=3 aggressor",
+  "print ACME 10@10.02 buy trade=3",
+  "level ACME ask 10.02 20 1",
+  "statistics ACME open=10.01 high=10.02 low=10.01 last=10.02 volume=70 notional=700.80 bands=9.50..10.50",
+  "accepted cl=5 order=5 sell 10 ACME @10.02 leaves=10 open",
+  "level ACME ask 10.02 30 2",
+]
+
+[[case]]
+name = "statistics carry the day's open, high, low, last, volume and notional, from which the change and the VWAP follow"
+setup = [
+  "new 1 1 sell 100 ACME @10.02",
+  "new 1 2 sell 100 ACME @10.04",
+  "new 2 3 buy 100 ACME @9.98",
+]
+when = [
+  "new 3 4 buy 50 ACME @10.02",
+  "new 3 5 buy 150 ACME @10.04",
+  "new 4 6 sell 20 ACME @9.98",
+]
+then = [
+  "accepted cl=4 order=4 buy 50 ACME @10.02 leaves=50 open",
+  "trade cl=1 order=1 sell 100 ACME @10.02 leaves=50 cum=50 notional=501.00 partial 50@10.02 trade=1",
+  "trade cl=4 order=4 buy 50 ACME @10.02 leaves=0 cum=50 notional=501.00 filled 50@10.02 trade=1 aggressor",
+  "print ACME 50@10.02 buy trade=1",
+  "level ACME ask 10.02 50 1",
+  "statistics ACME open=10.02 high=10.02 low=10.02 last=10.02 volume=50 notional=501.00 bands=9.50..10.50",
+  "accepted cl=5 order=5 buy 150 ACME @10.04 leaves=150 open",
+  "trade cl=1 order=1 sell 100 ACME @10.02 leaves=0 cum=100 notional=1002.00 filled 50@10.02 trade=2",
+  "trade cl=5 order=5 buy 150 ACME @10.04 leaves=100 cum=50 notional=501.00 partial 50@10.02 trade=2 aggressor",
+  "print ACME 50@10.02 buy trade=2",
+  "level ACME ask 10.02 0 0",
+  "trade cl=2 order=2 sell 100 ACME @10.04 leaves=0 cum=100 notional=1004.00 filled 100@10.04 trade=3",
+  "trade cl=5 order=5 buy 150 ACME @10.04 leaves=0 cum=150 notional=1505.00 filled 100@10.04 trade=3 aggressor",
+  "print ACME 100@10.04 buy trade=3",
+  "level ACME ask 10.04 0 0",
+  "statistics ACME open=10.02 high=10.04 low=10.02 last=10.04 volume=200 notional=2006.00 bands=9.50..10.50",
+  "accepted cl=6 order=6 sell 20 ACME @9.98 leaves=20 open",
+  "trade cl=3 order=3 buy 100 ACME @9.98 leaves=80 cum=20 notional=199.60 partial 20@9.98 trade=4",
+  "trade cl=6 order=6 sell 20 ACME @9.98 leaves=0 cum=20 notional=199.60 filled 20@9.98 trade=4 aggressor",
+  "print ACME 20@9.98 sell trade=4",
+  "level ACME bid 9.98 80 1",
+  "statistics ACME open=10.02 high=10.04 low=9.98 last=9.98 volume=220 notional=2205.60 bands=9.50..10.50",
+]
+
+[[case]]
+name = "statistics are published when the bands or the limit state change, also when nothing trades"
+start = 398
+when = [
+  "new 1 1 buy 100 PENNY @0.65",
+  "at 398.1",
+  "cancel 1 2 1 PENNY",
+]
+then = [
+  "accepted cl=1 order=1 buy 100 PENNY @0.65 leaves=100 open",
+  "level PENNY bid 0.65 100 1",
+  "statistics ACME open=0.00 high=0.00 low=0.00 last=0.00 volume=0 notional=0.00 bands=9.50..10.50",
+  "timer limit_state PENNY at=398.21153846",
+  "statistics PENNY open=0.00 high=0.00 low=0.00 last=0.00 volume=0 notional=0.00 bands=0.35..0.65 limit",
+  "statistics BIG open=0.00 high=0.00 low=0.00 last=0.00 volume=0 notional=0.00 bands=475.00..525.00",
+  "canceled cl=2 orig=1 order=1 buy 100 PENNY @0.65 leaves=0 canceled",
+  "level PENNY bid 0.65 0 0",
+  "statistics PENNY open=0.00 high=0.00 low=0.00 last=0.00 volume=0 notional=0.00 bands=0.35..0.65",
+]

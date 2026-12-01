@@ -1,6 +1,8 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include <map>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -23,13 +25,16 @@ constexpr std::uint16_t kMarket = 3;
 
 /// An engine's publisher with a gateway (7), another gateway (8) and a data service around it.
 struct Exchange {
-  explicit Exchange(std::size_t window = 1000)
+  explicit Exchange(std::size_t window = 1000, std::vector<Symbol> symbols = {})
       : engine(loopback.join("engine")),
         gateway(loopback.join("gateway-7")),
         other_gateway(loopback.join("gateway-8")),
         data_service(loopback.join("data-service")) {
     const std::array<Publisher::Market, 1> markets{
-        Publisher::Market{.market_id = kMarket, .retransmit_window = window}};
+        Publisher::Market{.market_id = kMarket,
+                          .retransmit_window = window,
+                          .symbols = std::move(symbols),
+                          .snapshot_interval = kInterval}};
     publisher = Publisher::create(*engine, markets, {&outputs}).value();
     const dds::ContentFilter mine = dds::gateway_filter(7);
     const dds::ContentFilter theirs = dds::gateway_filter(8);
@@ -39,13 +44,14 @@ struct Exchange {
     market_data = data_service->reader(dds::kMarketData, partition).value();
     requests = gateway->writer(dds::kRetransmitRequests, partition.front()).value();
     replies = gateway->reader(dds::kRetransmitReplies, partition).value();
+    snapshots = data_service->reader(dds::kSnapshots, partition).value();
     // Both ends of every pair: a writer sends nothing to a reader it has not matched yet.
     if (!eventually([&] {
           const Publisher::Readers readers = publisher->readers(kMarket);
           return readers.reports == 3 && readers.market_data == 1 && readers.replies == 1 &&
-                 reports_7.matched() == 1 && reports_8.matched() == 1 &&
-                 all_reports.matched() == 1 && market_data.matched() == 1 &&
-                 requests.matched() == 1 && replies.matched() == 1;
+                 readers.snapshots == 1 && snapshots.matched() == 1 && reports_7.matched() == 1 &&
+                 reports_8.matched() == 1 && all_reports.matched() == 1 &&
+                 market_data.matched() == 1 && requests.matched() == 1 && replies.matched() == 1;
         })) {
       throw std::runtime_error("the exchange did not come together");
     }
@@ -111,7 +117,33 @@ struct Exchange {
   dds::Reader<wire::MarketDataUpdate> market_data;
   dds::Writer<wire::RetransmitRequest> requests;
   dds::Reader<wire::RetransmitReply> replies;
+  dds::Reader<wire::BookSnapshot> snapshots;
+
+  /// Every symbol's book once in a tenth of a second of the clock the tests hand over.
+  static constexpr std::int64_t kInterval = 100'000'000;
+
+  /// Puts out one level of a book, as a market would.
+  void put_out_a_level(std::string_view symbol, Side side, Price price, Quantity quantity) {
+    ASSERT_TRUE(outputs.try_push({.timestamp = 60,
+                                  .market_id = kMarket,
+                                  .body = LevelUpdate{.symbol = Symbol(symbol),
+                                                      .price = price,
+                                                      .quantity = quantity,
+                                                      .order_count = 1,
+                                                      .side = side}}));
+  }
 };
+
+/// A book as a consumer builds it from snapshots and updates: price to quantity, bids negative.
+using ConsumerBook = std::map<std::pair<wire::Side, std::int64_t>, std::int64_t>;
+
+void apply(ConsumerBook& book, const wire::LevelChange& level) {
+  if (level.quantity() == 0) {
+    book.erase({level.side(), level.price()});
+  } else {
+    book[{level.side(), level.price()}] = level.quantity();
+  }
+}
 
 TEST(Publisher, EachGatewayGetsItsOwnReportsNumberedWithoutGapsAndMarketDataGoesToAll) {
   Exchange exchange;
@@ -220,6 +252,187 @@ TEST(Publisher, ARequestInAnotherProtocolVersionIsNotAnswered) {
     return exchange.publisher->ignored_requests() == 1;
   }));
   EXPECT_TRUE(collect(exchange.replies, 1, std::chrono::milliseconds(300)).empty());
+}
+
+TEST(Publisher, EverySymbolsBookIsPublishedOnceInEveryIntervalOneSymbolAfterTheOther) {
+  Exchange exchange(1000, {Symbol("ACME"), Symbol("PENNY")});
+  exchange.put_out_a_level("ACME", Side::buy, 99'900, 10);
+  exchange.put_out_a_level("ACME", Side::sell, 100'100, 30);
+  exchange.put_out_a_level("PENNY", Side::buy, 4'900, 500);
+  ASSERT_TRUE(exchange.outputs.try_push(
+      {.timestamp = 61,
+       .market_id = kMarket,
+       .body = PhaseUpdate{.scheduled_end = 9'000, .phase = Phase::continuous}}));
+  EXPECT_EQ(exchange.publisher->poll(), 4U);
+
+  // The first symbol at once, the second half an interval later, and nothing in between.
+  const std::int64_t start = 5'000'000'000;
+  EXPECT_EQ(exchange.publisher->snapshots(start), 1U);
+  EXPECT_EQ(exchange.publisher->snapshots(start + 1), 0U);
+  EXPECT_EQ(exchange.publisher->snapshots(start + (Exchange::kInterval / 2)), 1U);
+  EXPECT_EQ(exchange.publisher->snapshots(start + Exchange::kInterval - 1), 0U);
+  // A change in between is in the next round's snapshot.
+  exchange.put_out_a_level("ACME", Side::buy, 99'900, 0);
+  EXPECT_EQ(exchange.publisher->poll(), 1U);
+  EXPECT_EQ(exchange.publisher->snapshots(start + Exchange::kInterval), 1U);
+
+  const std::vector<wire::BookSnapshot> seen = collect(exchange.snapshots, 3);
+  ASSERT_EQ(seen.size(), 3U);
+  EXPECT_STREQ(seen[0].symbol().c_str(), "ACME");
+  EXPECT_EQ(seen[0].market_id(), kMarket);
+  EXPECT_EQ(seen[0].md_stream_seq(), 4U) << "the four updates published before it";
+  EXPECT_EQ(seen[0].market_seq(), 4U);
+  EXPECT_EQ(seen[0].timestamp(), 61);
+  EXPECT_EQ(seen[0].phase(), wire::Phase::CONTINUOUS);
+  EXPECT_EQ(seen[0].halt_reason(), wire::HaltReason::NOT_HALTED);
+  EXPECT_EQ(seen[0].chunk(), 0U);
+  EXPECT_EQ(seen[0].chunk_count(), 1U);
+  EXPECT_EQ(seen[0].request_id(), 0U);
+  ASSERT_EQ(seen[0].levels().size(), 2U);
+  EXPECT_EQ(seen[0].levels()[0].side(), wire::Side::BUY);
+  EXPECT_EQ(seen[0].levels()[0].price(), 99'900);
+  EXPECT_EQ(seen[0].levels()[0].quantity(), 10);
+  EXPECT_EQ(seen[0].levels()[1].side(), wire::Side::SELL);
+  EXPECT_EQ(seen[0].levels()[1].price(), 100'100);
+
+  EXPECT_STREQ(seen[1].symbol().c_str(), "PENNY");
+  ASSERT_EQ(seen[1].levels().size(), 1U);
+  EXPECT_EQ(seen[1].levels()[0].quantity(), 500);
+  EXPECT_NE(seen[1].snapshot_id(), seen[0].snapshot_id());
+
+  EXPECT_STREQ(seen[2].symbol().c_str(), "ACME");
+  EXPECT_EQ(seen[2].md_stream_seq(), 5U);
+  ASSERT_EQ(seen[2].levels().size(), 1U);
+  EXPECT_EQ(seen[2].levels()[0].side(), wire::Side::SELL);
+}
+
+TEST(Publisher, ASnapshotAndTheUpdatesAfterItAreTheBookOfAConsumerThatSawEveryUpdate) {
+  Exchange exchange(1000, {Symbol("ACME")});
+  std::mt19937 random(5);
+  ConsumerBook from_the_start;
+  ConsumerBook from_a_snapshot;
+  std::uint64_t snapshot_seq = 0;
+  std::uint64_t applied = 0;
+  std::int64_t now = 1;
+  const auto take_updates = [&] {
+    exchange.market_data.take([&](const wire::MarketDataUpdate& update) {
+      ++applied;
+      apply(from_the_start, update.body().level());
+      // The late consumer applies what comes after its snapshot, and nothing before it has one.
+      if (snapshot_seq != 0 && update.stream_seq() > snapshot_seq) {
+        apply(from_a_snapshot, update.body().level());
+      }
+    });
+  };
+  const auto put_out = [&](int updates) {
+    for (int i = 0; i < updates; ++i) {
+      const Side side = random() % 2 == 0 ? Side::buy : Side::sell;
+      const Price price = (side == Side::buy ? 99'900 : 100'100) +
+                          (static_cast<Price>(random() % 40) * (side == Side::buy ? -100 : 100));
+      exchange.put_out_a_level("ACME", side, price, static_cast<Quantity>(random() % 4) * 10);
+    }
+    exchange.publisher->poll();
+  };
+
+  put_out(500);
+  ASSERT_TRUE(eventually([&] {
+    take_updates();
+    return applied == 500;
+  }));
+  // The late consumer arrives: it takes the next snapshot, whole, and goes on from there.
+  ASSERT_EQ(exchange.publisher->snapshots(now), 1U);
+  const std::vector<wire::BookSnapshot> snapshot = collect(exchange.snapshots, 1);
+  ASSERT_EQ(snapshot.size(), 1U);
+  ASSERT_EQ(snapshot[0].chunk_count(), 1U);
+  snapshot_seq = snapshot[0].md_stream_seq();
+  EXPECT_EQ(snapshot_seq, 500U);
+  for (const wire::LevelChange& level : snapshot[0].levels()) {
+    apply(from_a_snapshot, level);
+  }
+  EXPECT_TRUE(from_a_snapshot == from_the_start);
+
+  put_out(500);
+  ASSERT_TRUE(eventually([&] {
+    take_updates();
+    return applied == 1000;
+  }));
+  EXPECT_FALSE(from_the_start.empty());
+  EXPECT_TRUE(from_a_snapshot == from_the_start);
+  // And the next snapshot is that book too.
+  now += Exchange::kInterval;
+  ASSERT_EQ(exchange.publisher->snapshots(now), 1U);
+  const std::vector<wire::BookSnapshot> later = collect(exchange.snapshots, 1);
+  ASSERT_EQ(later.size(), 1U);
+  ConsumerBook from_the_later_one;
+  for (const wire::LevelChange& level : later[0].levels()) {
+    apply(from_the_later_one, level);
+  }
+  EXPECT_EQ(later[0].md_stream_seq(), 1000U);
+  EXPECT_TRUE(from_the_later_one == from_the_start);
+}
+
+TEST(Publisher, MarketDataThatIsNoLongerKeptIsAnsweredWithEveryBookAtOnce) {
+  Exchange exchange(4, {Symbol("ACME"), Symbol("PENNY"), Symbol("BIG")});
+  for (Price i = 0; i < 10; ++i) {
+    exchange.put_out_a_level("ACME", Side::buy, 99'900 - (i * 100), 10);
+  }
+  exchange.publisher->poll();
+  // A round under way: ACME's book has gone out, the others are not due yet.
+  const std::int64_t now = 1'000;
+  ASSERT_EQ(exchange.publisher->snapshots(now), 1U);
+  ASSERT_EQ(collect(exchange.snapshots, 1).size(), 1U);
+  EXPECT_EQ(exchange.publisher->snapshots(now + 5), 0U);
+
+  // Updates 1 to 3 have left the window of four.
+  const auto answer = exchange.ask(wire::StreamKind::MARKET_DATA, 1, 3, 44);
+  ASSERT_EQ(answer.size(), 1U);
+  ASSERT_EQ(answer[0].body()._d(), wire::RetransmitKind::OUT_OF_WINDOW);
+  EXPECT_EQ(answer[0].body().first_available_seq(), 7U);
+
+  // The round starts over without waiting, and says whose request it answers.
+  EXPECT_EQ(exchange.publisher->snapshots(now + 5), 1U);
+  EXPECT_EQ(exchange.publisher->snapshots(now + 5 + Exchange::kInterval - 1), 2U);
+  const std::vector<wire::BookSnapshot> books = collect(exchange.snapshots, 3);
+  ASSERT_EQ(books.size(), 3U);
+  EXPECT_STREQ(books[0].symbol().c_str(), "ACME");
+  EXPECT_STREQ(books[1].symbol().c_str(), "PENNY");
+  EXPECT_STREQ(books[2].symbol().c_str(), "BIG");
+  for (const wire::BookSnapshot& book : books) {
+    EXPECT_EQ(book.request_id(), 44U);
+    EXPECT_EQ(book.md_stream_seq(), 10U);
+  }
+  EXPECT_EQ(books[0].levels().size(), 10U);
+  EXPECT_TRUE(books[1].levels().empty()) << "an empty book is published too";
+
+  // The round after it is an ordinary one again. A request for execution reports starts none.
+  EXPECT_EQ(exchange.publisher->snapshots(now + 5 + (2 * Exchange::kInterval) - 1), 3U);
+  for (const wire::BookSnapshot& book : collect(exchange.snapshots, 3)) {
+    EXPECT_EQ(book.request_id(), 0U);
+  }
+}
+
+TEST(Publisher, ADeepBookGoesOutInChunksOfOneSnapshot) {
+  Exchange exchange(1000, {Symbol("ACME")});
+  for (Price i = 0; i < 300; ++i) {
+    exchange.put_out_a_level("ACME", Side::sell, 100'000 + (i * 100), 10 + i);
+  }
+  EXPECT_EQ(exchange.publisher->poll(), 300U);
+  EXPECT_EQ(exchange.publisher->snapshots(1), 3U);
+  const std::vector<wire::BookSnapshot> chunks = collect(exchange.snapshots, 3);
+  ASSERT_EQ(chunks.size(), 3U);
+  std::size_t levels = 0;
+  for (std::uint32_t i = 0; i < 3; ++i) {
+    EXPECT_EQ(chunks[i].chunk(), i);
+    EXPECT_EQ(chunks[i].chunk_count(), 3U);
+    EXPECT_EQ(chunks[i].snapshot_id(), chunks[0].snapshot_id());
+    EXPECT_EQ(chunks[i].md_stream_seq(), 300U);
+    for (const wire::LevelChange& level : chunks[i].levels()) {
+      EXPECT_EQ(level.price(), 100'000 + (static_cast<Price>(levels) * 100));
+      ++levels;
+    }
+  }
+  EXPECT_EQ(levels, 300U);
+  EXPECT_EQ(exchange.publisher->refused_writes(), 0U);
 }
 
 }  // namespace

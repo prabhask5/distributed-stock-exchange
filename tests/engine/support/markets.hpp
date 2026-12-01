@@ -6,6 +6,7 @@
 
 #include "dse/engine/market.hpp"
 #include "dse/engine/sequencer.hpp"
+#include "dse/engine/view.hpp"
 #include "model.hpp"
 #include "outputs.hpp"
 
@@ -20,6 +21,8 @@ inline constexpr std::array<Instrument, 3> kInstruments{
     make_instrument("PENNY", 5'000),
     make_instrument("BIG", 5'000'000),
 };
+
+inline constexpr std::array<Symbol, 3> kSymbols{Symbol("ACME"), Symbol("PENNY"), Symbol("BIG")};
 
 /// The trading day of the engine tests, five minutes long. The day the tests
 /// are in starts at 300 s: closed until 330, pre-open until 390 (the opening
@@ -49,6 +52,7 @@ struct Pair {
                kInstruments, recorder),
         model(kMarketId, kInstruments, kTestSchedule, max_gtc_days),
         now(start) {
+    view.seed(engine);
     // What the engine does for a market it has just started: one timer to wake it.
     Input wake;
     wake.kind = InputKind::timer;
@@ -64,6 +68,16 @@ struct Pair {
     model.clear();
     engine.process(input);
     model.process(input);
+    // The market data, applied as a consumer would apply it.
+    for (const Output& output : recorder.outputs) {
+      std::visit(
+          [&](const auto& body) {
+            if constexpr (!std::is_same_v<std::decay_t<decltype(body)>, TimerRequest>) {
+              view.apply(OutputRecord{.timestamp = now, .market_id = kMarketId, .body = body});
+            }
+          },
+          output);
+    }
     // The timers the model asked for; a test compares the engine's requests with them.
     for (const Output& output : model.outputs()) {
       if (const TimerRequest* const request = std::get_if<TimerRequest>(&output)) {
@@ -92,6 +106,15 @@ struct Pair {
     return true;
   }
 
+  /// Whether a consumer that applied every market-data update has the books,
+  /// the statistics, the halts and the phase that the engine has.
+  [[nodiscard]] bool view_is_the_book() const {
+    MarketView now_seeded(kMarketId, kSymbols);
+    now_seeded.seed(engine);
+    return std::ranges::equal(view.books(), now_seeded.books()) &&
+           view.phase() == now_seeded.phase() && view.phase_end() == now_seeded.phase_end();
+  }
+
   [[nodiscard]] static std::vector<std::string> lines(const std::vector<Output>& outputs) {
     std::vector<std::string> text;
     text.reserve(outputs.size());
@@ -104,6 +127,7 @@ struct Pair {
   Recorder recorder;
   Market<Recorder> engine;
   Model model;
+  MarketView view{kMarketId, kSymbols};
   TimerQueue timers{64};
   std::int64_t now;
   std::uint64_t inputs = 0;
