@@ -70,17 +70,26 @@ TEST(OrderPool, HandsOutEveryOrderOnceAndReusesWhatIsReleased) {
   EXPECT_EQ(pool[again].leaves, 0) << "a reused order starts empty";
 }
 
-// Against std::unordered_map, in a table small enough that probe sequences
-// collide, wrap around the end, and are shifted back by every erase.
+// Against std::unordered_map, in a table of 256 slots. Ids that count up
+// have slots of their own; ids 256 apart want the same slot, so that probe
+// sequences collide, wrap around the end, and are shifted back by an erase.
 TEST(HandleTable, FindsWhatAMapFindsThroughInsertsAndErases) {
   constexpr std::uint32_t kOrders = 64;
   OrderPool pool(kOrders);
   HandleTable<ByOrderId> table(pool, kOrders);
   std::unordered_map<std::uint64_t, Handle> reference;
   std::mt19937_64 random(3);
-  for (int step = 0; step < 20'000; ++step) {
-    // Few distinct ids, so that most lookups are of ids that are or were there.
-    const std::uint64_t id = 1 + (random() % 150);
+  std::size_t steps_with_entries_away = 0;
+  std::size_t steps_with_all_at_home = 0;
+  for (int step = 0; step < 40'000; ++step) {
+    // Few distinct ids, so that most lookups are of ids that are or were
+    // there. In the first half only a stretch of neighbours, each with a slot
+    // of its own; in the second also ids that share the slots 1 to 3 and 254 to 256.
+    const std::uint64_t pick = random() % (step < 20'000 ? 110 : 190);
+    const std::uint64_t shared = pick < 110 ? 0 : pick - 110;
+    const std::uint64_t id =
+        pick < 110 ? 1 + pick
+                   : (shared % 5 < 3 ? 1 : 251) + (shared % 5) + (256 * (1 + (shared / 5)));
     const auto found = reference.find(id);
     ASSERT_EQ(table.find(id), found == reference.end() ? kNone : found->second);
     if (found != reference.end() && random() % 2 == 0) {
@@ -94,9 +103,29 @@ TEST(HandleTable, FindsWhatAMapFindsThroughInsertsAndErases) {
       table.insert(handle);
       reference.emplace(id, handle);
     }
+    ASSERT_LE(table.away_from_home(), reference.size());
+    steps_with_entries_away += table.away_from_home() != 0 ? 1 : 0;
+    steps_with_all_at_home += table.away_from_home() == 0 && !reference.empty() ? 1 : 0;
+    if (step % 500 == 0) {
+      for (const auto& [known_id, handle] : reference) {
+        ASSERT_EQ(table.find(known_id), handle) << "at step " << step;
+      }
+    }
   }
+  // Both ways of erasing were taken: with entries to shift back, and with none.
+  EXPECT_GT(steps_with_entries_away, 1000U);
+  EXPECT_GT(steps_with_all_at_home, 1000U);
   for (const auto& [id, handle] : reference) {
     EXPECT_EQ(table.find(id), handle);
+  }
+  // Emptied, nothing is away from home, however it got there.
+  while (!reference.empty()) {
+    table.erase(reference.begin()->second);
+    reference.erase(reference.begin());
+  }
+  EXPECT_EQ(table.away_from_home(), 0U);
+  for (std::uint64_t id = 1; id <= 300; ++id) {
+    EXPECT_EQ(table.find(id), kNone);
   }
 }
 

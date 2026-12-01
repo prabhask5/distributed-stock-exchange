@@ -39,7 +39,8 @@ class Process {
   std::optional<int> exit_status_;
 };
 
-/// A TCP port on loopback that was free a moment ago.
+/// A TCP port that was free on every interface a moment ago, from a range
+/// the kernel does not hand out by itself.
 [[nodiscard]] std::uint16_t free_port();
 
 /// A new empty directory under the system temporary directory.

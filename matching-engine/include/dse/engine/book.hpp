@@ -96,6 +96,14 @@ class OrderPool {
   [[nodiscard]] Order& operator[](Handle handle) noexcept { return orders_[handle]; }
   [[nodiscard]] const Order& operator[](Handle handle) const noexcept { return orders_[handle]; }
 
+  /// Asks the processor to fetch the order's two cache lines: for an order
+  /// that is about to be read, while there is other work to do meanwhile.
+  void prefetch(Handle handle) const noexcept {
+    const auto* const bytes = reinterpret_cast<const char*>(&orders_[handle]);  // NOLINT
+    __builtin_prefetch(bytes);
+    __builtin_prefetch(bytes + 64);  // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+  }
+
  private:
   std::vector<Order> orders_;
   Handle free_ = kNone;
@@ -150,6 +158,11 @@ struct ByAccount {
 /// An open-addressing hash table from a key that the order itself holds to
 /// the order's handle (spec 04). A slot is four bytes; keys are read from the
 /// pool. Linear probing, deletion by shifting back, never more than half full.
+///
+/// The table counts the entries that are not in the slot their key hashes
+/// to. Ids that count up hash to slots of their own, so that count is nearly
+/// always 0, and then deleting is emptying one slot: no entry can want to
+/// move back, and the keys of the entries behind it need not be read.
 template <class Index>
 class HandleTable {
  public:
@@ -170,11 +183,13 @@ class HandleTable {
 
   /// The order's key must not be in the table.
   void insert(Handle handle) noexcept {
-    std::size_t slot = home(Index::key((*pool_)[handle]));
+    const std::size_t wanted = home(Index::key((*pool_)[handle]));
+    std::size_t slot = wanted;
     while (slots_[slot] != kNone) {
       slot = (slot + 1) & mask();
     }
     slots_[slot] = handle;
+    away_from_home_ += slot != wanted ? 1 : 0;
   }
 
   /// Puts `replacement`, which has the same key, where `handle` is.
@@ -184,18 +199,30 @@ class HandleTable {
 
   /// The order must be in the table, and still hold the key it was inserted with.
   void erase(Handle handle) noexcept {
-    std::size_t hole = slot_of(handle);
-    for (std::size_t slot = (hole + 1) & mask(); slots_[slot] != kNone;
+    const std::size_t home_of_erased = home(Index::key((*pool_)[handle]));
+    std::size_t hole = home_of_erased;
+    while (slots_[hole] != handle) {
+      hole = (hole + 1) & mask();
+    }
+    away_from_home_ -= hole != home_of_erased ? 1 : 0;
+    for (std::size_t slot = (hole + 1) & mask(); away_from_home_ != 0 && slots_[slot] != kNone;
          slot = (slot + 1) & mask()) {
       // An entry may move back into the hole unless its home lies after the hole on its way here.
       const std::size_t wanted = home(Index::key((*pool_)[slots_[slot]]));
       if (((slot - wanted) & mask()) >= ((slot - hole) & mask())) {
         slots_[hole] = slots_[slot];
+        away_from_home_ -= hole == wanted ? 1 : 0;
         hole = slot;
       }
     }
     slots_[hole] = kNone;
   }
+
+  /// Asks the processor to fetch the slot a key hashes to.
+  void prefetch(const Key& key) const noexcept { __builtin_prefetch(&slots_[home(key)]); }
+
+  /// How many entries are not in the slot their key hashes to.
+  [[nodiscard]] std::size_t away_from_home() const noexcept { return away_from_home_; }
 
  private:
   [[nodiscard]] std::size_t mask() const noexcept { return slots_.size() - 1; }
@@ -212,6 +239,7 @@ class HandleTable {
 
   const OrderPool* pool_;
   std::vector<Handle> slots_;
+  std::size_t away_from_home_ = 0;
 };
 
 /// Orders in the order they arrived, linked through the orders themselves:

@@ -811,6 +811,11 @@ class Market {
     Sweep result = Sweep::left_over;
     for (Handle resting = resting_side.best(pool_); resting != kNone && remaining > 0;) {
       Order& other = pool_[resting];
+      if (!rehearsal) {
+        // A filled order leaves the indexes and its account's ring: what that
+        // touches is asked for now, and is there when the fill has been reported.
+        prefetch_unindex(other);
+      }
       if (!at_market &&
           (order.side == Side::buy ? other.price > order.price : other.price < order.price)) {
         break;
@@ -825,6 +830,9 @@ class Market {
         level_price = other.price;
       }
       const Handle next = resting_side.after(pool_, resting);
+      if (next != kNone) {
+        pool_.prefetch(next);
+      }
 
       if (other.account_id == order.account_id) {
         // Self-trade prevention, by the incoming order's instruction (spec 05).
@@ -947,6 +955,7 @@ class Market {
   /// to the gateway that asked, then its level.
   void close(Book& book, Handle handle, const Input& request) {
     Order& order = pool_[handle];
+    prefetch_unindex(order);
     Aggregate level;
     const bool was_in_the_book = take_out(book, handle, level);
     Report report =
@@ -1951,7 +1960,12 @@ class Market {
     // Into its step of the clock, for the reference price. The steps that
     // have passed since the last trade take the places of the oldest, which
     // are out of the five minutes now.
-    const std::int64_t number = now_ / step_;
+    if (step_of_ != now_) {
+      // One division for all the trades of an input.
+      step_of_ = now_;
+      step_number_ = now_ / step_;
+    }
+    const std::int64_t number = step_number_;
     if (number != book.latest_step) {
       const std::int64_t passed = number - book.latest_step;
       const auto places = static_cast<std::int64_t>(Book::kSteps);
@@ -2041,6 +2055,14 @@ class Market {
       pool_[newest].account_next = handle;
       pool_[oldest].account_prev = handle;
     }
+  }
+
+  /// Asks for the memory `unindex` will touch for this order.
+  void prefetch_unindex(const Order& order) const noexcept {
+    by_order_id_.prefetch(order.order_id);
+    by_client_order_id_.prefetch({order.gateway_id, order.client_order_id});
+    pool_.prefetch(order.account_prev);
+    pool_.prefetch(order.account_next);
   }
 
   void unindex(Handle handle) noexcept {
@@ -2177,6 +2199,9 @@ class Market {
   std::int64_t widen_at_ = 0;
   /// Ten session-seconds on the wall clock: the step the reference price's trades are kept by.
   std::int64_t step_;
+  /// The step `now_` is in, worked out at the first trade of an input.
+  std::int64_t step_of_ = -1;
+  std::int64_t step_number_ = 0;
   // Scratch for the crosses and the end of the day, with room for every order.
   std::vector<Interest> buy_interest_;
   std::vector<Interest> sell_interest_;
