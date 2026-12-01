@@ -151,6 +151,8 @@ The publisher also keeps its own **view** of each book, built only from the mark
 
 Two things about messaging came out of building it and are in spec 03: an engine's outputs are keep-last, so that its publisher never waits for a reader; and a participant that dies together with its discovery server is never announced as gone, which is still to be handled.
 
+- **Accounts** (`accounts.hpp`). Guests, GitHub sign-in, reset and merge are one request, `ACCOUNT_CHANGE`, each with a key chosen by its asker: the change and the key commit together, so a request asked again is answered and not repeated. Nothing is ever rewritten to make a change: a **reset** is rows of `adjustments`, and a **merge** points the guest at the GitHub account (`merged_into`), after which the guest's starting balance, executions and adjustments count for that account. Balances and positions therefore stay a sum over rows that only grow, and `rebuild` can always make them again. What gateways must know goes out as `AccountEvent`, written with the change and published after its commit.
+
 ## Performance
 
 `budgets.toml` holds the numbers; `scripts/bench.sh` runs the benchmarks (`dse-bench-engine`, `dse-bench-bitmap`) and the `budgets` stage fails when one is exceeded. The rows cover latency per operation, throughput in process without and with the journal, and replay speed. The hot path (gateway decode → engine match → report encode) does not allocate, lock, throw, log synchronously, or use `std::string`, `std::map`, `std::function` or `shared_ptr`; a no-allocation check holds it.

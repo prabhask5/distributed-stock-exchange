@@ -9,6 +9,7 @@
 
 #include "dds_loopback.hpp"
 #include "dse/common/http.hpp"
+#include "dse/data/accounts.hpp"
 #include "dse/data/ledger.hpp"
 #include "dse/data/migrations.hpp"
 #include "dse/data/reference.hpp"
@@ -195,6 +196,33 @@ struct Exchange {
     return request;
   }
 
+  static wire::ServiceRequest account_change(wire::AccountAction action, std::uint64_t key,
+                                             std::uint64_t account = 0, std::uint64_t other = 0) {
+    wire::AccountChangeRequest body;
+    body.action(action);
+    body.request_key(key);
+    body.account_id(account);
+    body.other_account_id(other);
+    wire::ServiceRequest request;
+    request.protocol_version(wire::PROTOCOL_VERSION);
+    request.requester_id(77);
+    request.correlation_id(key);
+    request.body().account_change(body);
+    return request;
+  }
+
+  static wire::ServiceRequest account_load(std::uint64_t account, const std::string& after = "") {
+    wire::AccountLoadRequest body;
+    body.account_id(account);
+    body.after_symbol(after);
+    wire::ServiceRequest request;
+    request.protocol_version(wire::PROTOCOL_VERSION);
+    request.requester_id(77);
+    request.correlation_id(1);
+    request.body().account_load(body);
+    return request;
+  }
+
   Scratch scratch;
   DdsLoopback loopback;
   std::unique_ptr<Store> store;
@@ -296,7 +324,187 @@ TEST(Rpc, TheSameRequestAgainGetsTheSameAnswer) {
   EXPECT_EQ(first.body().last_prices().prices().size(), 59U);
 }
 
+// --- accounts ------------------------------------------------------------------------
+
+TEST(Rpc, AGatewayMakesAGuestLoadsItResetsItAndIsToldOfTheReset) {
+  Exchange exchange(70);
+  const std::vector<std::string> partition{dds::shard_partition(3)};
+  auto events = exchange.engine->reader(dds::kAccountEvents, partition).value();
+  ASSERT_TRUE(eventually([&] { return events.matched() == 1; }));
+
+  const wire::ServiceReply made =
+      exchange.ask(Exchange::account_change(wire::AccountAction::CREATE_GUEST, 41));
+  ASSERT_EQ(made.status(), wire::RpcStatus::RPC_OK);
+  const std::uint64_t account = made.body().account_change().account_id();
+  EXPECT_EQ(account, static_cast<std::uint64_t>(kFirstAccountId));
+  EXPECT_FALSE(made.body().account_change().existed());
+  // Asked again (the answer was lost, say): the same account, not another.
+  const wire::ServiceReply again =
+      exchange.ask(Exchange::account_change(wire::AccountAction::CREATE_GUEST, 41));
+  EXPECT_TRUE(again == made);
+
+  wire::ServiceReply loaded = exchange.ask(Exchange::account_load(account));
+  ASSERT_EQ(loaded.status(), wire::RpcStatus::RPC_OK);
+  EXPECT_EQ(loaded.body().account().account_id(), account);
+  EXPECT_EQ(loaded.body().account().kind(), wire::AccountKind::GUEST);
+  EXPECT_EQ(loaded.body().account().cash(), kStartingBalance);
+  EXPECT_EQ(loaded.body().account().self_trade_prevention(),
+            wire::SelfTradePrevention::CANCEL_NEWEST);
+  EXPECT_STREQ(loaded.body().account().display_name().c_str(), guest_name(41).c_str());
+  EXPECT_TRUE(loaded.body().account().positions().empty());
+  EXPECT_TRUE(loaded.body().account().last_page());
+
+  // It buys one share of each of the 70 symbols: more positions than a page holds.
+  ASSERT_TRUE(
+      exchange.store->write_now([&](Database& database) -> std::expected<void, std::string> {
+        auto ledger = Ledger::on(database);
+        if (!ledger) {
+          return std::unexpected(ledger.error());
+        }
+        for (int i = 0; i < 70; ++i) {
+          Execution e;
+          e.market_id = 1;
+          e.report_seq = i + 1;
+          e.account_id = static_cast<std::int64_t>(account);
+          e.order_id = i + 1;
+          e.exec_type = code::kTrade;
+          e.symbol = std::format("S{:03}", i);
+          e.last_quantity = 1;
+          e.last_price = 100'000;
+          e.trade_id = i + 1;
+          if (auto applied = ledger->apply(e); !applied) {
+            return std::unexpected(applied.error());
+          }
+        }
+        return {};
+      }));
+  loaded = exchange.ask(Exchange::account_load(account));
+  ASSERT_EQ(loaded.body().account().positions().size(), 64U);
+  EXPECT_FALSE(loaded.body().account().last_page());
+  EXPECT_EQ(loaded.body().account().cash(), kStartingBalance - (std::int64_t{70} * 100'000));
+  EXPECT_STREQ(loaded.body().account().positions()[63].symbol().c_str(), "S063");
+  loaded = exchange.ask(Exchange::account_load(account, "S063"));
+  ASSERT_EQ(loaded.body().account().positions().size(), 6U);
+  EXPECT_TRUE(loaded.body().account().last_page());
+  EXPECT_EQ(loaded.body().account().positions()[5].quantity(), 1);
+
+  // Reset: committed when it is answered, and the gateways are told.
+  const wire::ServiceReply reset =
+      exchange.ask(Exchange::account_change(wire::AccountAction::RESET, 42, account));
+  ASSERT_EQ(reset.status(), wire::RpcStatus::RPC_OK);
+  EXPECT_EQ(exchange.server->account_changes(), 3U);
+  EXPECT_EQ(exchange.server->publish_events(), 1U);
+  const auto told = collect(events, 1);
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0].kind(), wire::AccountEventKind::ACCOUNT_RESET);
+  EXPECT_EQ(told[0].account_id(), account);
+  EXPECT_EQ(told[0].event_seq(), 1U);
+  EXPECT_EQ(exchange.server->publish_events(), 0U) << "an event is published once";
+  loaded = exchange.ask(Exchange::account_load(account));
+  EXPECT_EQ(loaded.body().account().cash(), kStartingBalance);
+  EXPECT_TRUE(loaded.body().account().positions().empty());
+  EXPECT_EQ(exchange.store->read([](Database& database) { return ledger_is_consistent(database); }),
+            true);
+}
+
+TEST(Rpc, AGuestSignsInWithGitHubAndAnotherIsMergedIntoTheAccount) {
+  Exchange exchange(2);
+  const std::vector<std::string> partition{dds::shard_partition(3)};
+  auto events = exchange.engine->reader(dds::kAccountEvents, partition).value();
+  ASSERT_TRUE(eventually([&] { return events.matched() == 1; }));
+  const auto guest = [&](std::uint64_t key) {
+    return exchange.ask(Exchange::account_change(wire::AccountAction::CREATE_GUEST, key))
+        .body()
+        .account_change()
+        .account_id();
+  };
+  const auto sign_in = [&](std::uint64_t key, std::uint64_t guest_id) {
+    wire::ServiceRequest request =
+        Exchange::account_change(wire::AccountAction::SIGN_IN_GITHUB, key, guest_id);
+    request.body().account_change().github_id(583231);
+    request.body().account_change().github_login("octocat");
+    return exchange.ask(request);
+  };
+
+  // The first sign-in makes the guest the GitHub account.
+  const std::uint64_t first = guest(1);
+  wire::ServiceReply signed_in = sign_in(2, first);
+  ASSERT_EQ(signed_in.status(), wire::RpcStatus::RPC_OK);
+  EXPECT_EQ(signed_in.body().account_change().account_id(), first);
+  EXPECT_FALSE(signed_in.body().account_change().existed());
+  wire::ServiceReply loaded = exchange.ask(Exchange::account_load(first));
+  EXPECT_EQ(loaded.body().account().kind(), wire::AccountKind::GITHUB);
+  EXPECT_STREQ(loaded.body().account().display_name().c_str(), "octocat");
+
+  // On another device, as another guest: the account is found, and the guest merged into it.
+  const std::uint64_t second = guest(3);
+  signed_in = sign_in(4, second);
+  EXPECT_EQ(signed_in.body().account_change().account_id(), first);
+  EXPECT_TRUE(signed_in.body().account_change().existed());
+  wire::ServiceRequest merge =
+      Exchange::account_change(wire::AccountAction::MERGE, 5, second, first);
+  merge.body().account_change().keep(wire::MergeKeep::KEEP_BOTH);
+  const wire::ServiceReply merged = exchange.ask(merge);
+  ASSERT_EQ(merged.status(), wire::RpcStatus::RPC_OK);
+  EXPECT_EQ(merged.body().account_change().account_id(), first);
+  loaded = exchange.ask(Exchange::account_load(first));
+  EXPECT_EQ(loaded.body().account().cash(), 2 * kStartingBalance);
+  EXPECT_EQ(exchange.ask(Exchange::account_load(second)).status(), wire::RpcStatus::RPC_NOT_FOUND);
+
+  EXPECT_EQ(exchange.server->publish_events(), 2U);
+  const auto told = collect(events, 2);
+  ASSERT_EQ(told.size(), 2U);
+  EXPECT_EQ(told[0].kind(), wire::AccountEventKind::ACCOUNT_CHANGED);
+  EXPECT_EQ(told[0].account_id(), first);
+  EXPECT_EQ(told[0].other_account_id(), second);
+  EXPECT_EQ(told[1].kind(), wire::AccountEventKind::ACCOUNT_MERGED);
+  EXPECT_EQ(told[1].account_id(), second);
+  EXPECT_EQ(told[1].other_account_id(), first);
+}
+
+TEST(Rpc, AnAccountChangeThatCannotBeMadeIsAnsweredWithWhy) {
+  Exchange exchange(2);
+  EXPECT_EQ(exchange.ask(Exchange::account_load(5)).status(), wire::RpcStatus::RPC_NOT_FOUND);
+  EXPECT_EQ(exchange.ask(Exchange::account_change(wire::AccountAction::RESET, 1, 5)).status(),
+            wire::RpcStatus::RPC_NOT_FOUND);
+  EXPECT_EQ(exchange.ask(Exchange::account_change(wire::AccountAction::CREATE_GUEST, 0)).status(),
+            wire::RpcStatus::RPC_INVALID)
+      << "a change has a key";
+  const wire::ServiceReply sign_in =
+      exchange.ask(Exchange::account_change(wire::AccountAction::SIGN_IN_GITHUB, 2));
+  EXPECT_EQ(sign_in.status(), wire::RpcStatus::RPC_INVALID) << "no GitHub user";
+  EXPECT_EQ(sign_in.body()._d(), wire::RpcKind::ACCOUNT_CHANGE);
+  // An action of a later version of the contract.
+  wire::ServiceRequest later = Exchange::account_change(wire::AccountAction::RESET, 3, 5);
+  // A number that has no name in this build, on purpose.
+  // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
+  later.body().account_change().action(static_cast<wire::AccountAction>(99));
+  EXPECT_EQ(exchange.ask(later).status(), wire::RpcStatus::RPC_INVALID);
+  EXPECT_EQ(exchange.server->publish_events(), 0U);
+}
+
 // --- the process -------------------------------------------------------------------
+
+/// Asks until it is answered. That each end has found the other does not say
+/// that the service's writer of answers has found this reader yet, and an
+/// answer written before that is not sent; a request asked again is answered
+/// the same. Without an answer the test fails and the reply is `RPC_BUSY`.
+wire::ServiceReply ask_until_answered(dds::Writer<wire::ServiceRequest>& requests,
+                                      dds::Reader<wire::ServiceReply>& replies,
+                                      const wire::ServiceRequest& request) {
+  for (int attempt = 0; attempt < 20; ++attempt) {
+    EXPECT_TRUE(requests.write(request));
+    for (const wire::ServiceReply& reply : collect(replies, 1, std::chrono::seconds(1))) {
+      if (reply.correlation_id() == request.correlation_id()) {
+        return reply;
+      }
+    }
+  }
+  ADD_FAILURE() << "no answer to request " << request.correlation_id();
+  wire::ServiceReply none;
+  none.status(wire::RpcStatus::RPC_BUSY);
+  return none;
+}
 
 /// `dse-data-service` running in a data directory of the test's, with a
 /// discovery server of its own, and a gateway beside it on the same domain.
@@ -360,18 +568,60 @@ TEST(DataServiceProcess, SeedsAnEmptyDatabasePublishesItAndAnswersAnEngine) {
   auto requests = service.gateway->writer(dds::kRpcRequests, partition.front()).value();
   auto replies = service.gateway->reader(dds::kRpcReplies, partition).value();
   ASSERT_TRUE(eventually([&] { return requests.matched() == 1 && replies.matched() == 1; }));
-  ASSERT_TRUE(requests.write(Exchange::last_prices(1, "", 9)));
-  const auto answer = collect(replies, 1);
-  ASSERT_EQ(answer.size(), 1U);
-  ASSERT_EQ(answer[0].status(), wire::RpcStatus::RPC_OK);
-  EXPECT_EQ(answer[0].body().last_prices().prices().size(), 8U);
-  EXPECT_STREQ(answer[0].body().last_prices().prices()[0].symbol().c_str(), "DRAXL");
-  EXPECT_EQ(answer[0].body().last_prices().prices()[0].previous_close(), 8'725'000);
+  const auto answer = ask_until_answered(requests, replies, Exchange::last_prices(1, "", 9));
+  ASSERT_EQ(answer.status(), wire::RpcStatus::RPC_OK);
+  ASSERT_EQ(answer.body().last_prices().prices().size(), 8U);
+  EXPECT_STREQ(answer.body().last_prices().prices()[0].symbol().c_str(), "DRAXL");
+  EXPECT_EQ(answer.body().last_prices().prices()[0].previous_close(), 8'725'000);
 
   service.stop();
   EXPECT_THAT(service.process->standard_output(), HasSubstr("3 markets, 24 instruments"));
   EXPECT_THAT(service.process->standard_output(), HasSubstr("published 27 reference records"));
   EXPECT_EQ(service.process->standard_error(), "");
+}
+
+TEST(DataServiceProcess, MakesAccountsTellsOfTheirChangesAndKeepsThem) {
+  const Scratch scratch;
+  const std::vector<std::string> partition{dds::shard_partition(0)};
+  std::uint64_t account = 0;
+  {
+    const Running service(scratch);
+    ASSERT_TRUE(service.ready()) << service.process->standard_error();
+    auto requests = service.gateway->writer(dds::kRpcRequests, partition.front()).value();
+    auto replies = service.gateway->reader(dds::kRpcReplies, partition).value();
+    auto events = service.gateway->reader(dds::kAccountEvents, partition).value();
+    ASSERT_TRUE(eventually([&] {
+      return requests.matched() == 1 && replies.matched() == 1 && events.matched() == 1;
+    }));
+
+    const auto made = ask_until_answered(
+        requests, replies, Exchange::account_change(wire::AccountAction::CREATE_GUEST, 11));
+    ASSERT_EQ(made.status(), wire::RpcStatus::RPC_OK);
+    account = made.body().account_change().account_id();
+
+    ASSERT_EQ(ask_until_answered(requests, replies,
+                                 Exchange::account_change(wire::AccountAction::RESET, 12, account))
+                  .status(),
+              wire::RpcStatus::RPC_OK);
+    const auto told = collect(events, 1);
+    ASSERT_EQ(told.size(), 1U);
+    EXPECT_EQ(told[0].kind(), wire::AccountEventKind::ACCOUNT_RESET);
+    EXPECT_EQ(told[0].account_id(), account);
+    service.stop();
+  }
+  // The account is there after a restart, and the event is not told again.
+  const Running again(scratch);
+  ASSERT_TRUE(again.ready()) << again.process->standard_error();
+  auto requests = again.gateway->writer(dds::kRpcRequests, partition.front()).value();
+  auto replies = again.gateway->reader(dds::kRpcReplies, partition).value();
+  auto events = again.gateway->reader(dds::kAccountEvents, partition).value();
+  ASSERT_TRUE(eventually(
+      [&] { return requests.matched() == 1 && replies.matched() == 1 && events.matched() == 1; }));
+  const auto loaded = ask_until_answered(requests, replies, Exchange::account_load(account));
+  ASSERT_EQ(loaded.status(), wire::RpcStatus::RPC_OK);
+  EXPECT_EQ(loaded.body().account().cash(), kStartingBalance);
+  EXPECT_THAT(collect(events, 1, std::chrono::milliseconds(500)), ::testing::IsEmpty());
+  again.stop();
 }
 
 TEST(DataServiceProcess, KeepsItsDatabaseAcrossRestartsUnlessToldToReset) {

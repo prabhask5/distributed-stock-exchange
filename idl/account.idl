@@ -16,7 +16,10 @@ enum AccountEventKind {
   /// `amount` was added to the account's cash.
   ACCOUNT_CREDITED,
   /// Another gateway wants the account's lease: release it.
-  LEASE_KICK
+  LEASE_KICK,
+  /// The account took over what guest `other_account_id` had, in place of or
+  /// beside its own: its cash and positions are to be loaded again.
+  ACCOUNT_CHANGED
 };
 
 @appendable

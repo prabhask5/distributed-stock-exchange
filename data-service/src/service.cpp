@@ -128,9 +128,16 @@ class DataService final : public RunningService {
 
     rpc_thread_ = std::thread([this, health = &context.health] {
       std::uint64_t lost = 0;
+      // The events a crash kept back, then those of each change as it is made.
+      rpc_->publish_events();
+      std::uint64_t changes = 0;
       while (!stopping_) {
         if (rpc_->wait(std::chrono::milliseconds(5))) {
           rpc_->poll();
+        }
+        if (const std::uint64_t now_changes = rpc_->account_changes(); now_changes != changes) {
+          changes = now_changes;
+          rpc_->publish_events();
         }
         recorder_->poll(std::chrono::steady_clock::now().time_since_epoch().count());
         if (const std::uint64_t now_lost = recorder_->counters().lost_reports; now_lost != lost) {

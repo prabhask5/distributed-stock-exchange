@@ -32,8 +32,11 @@ On `SIGTERM` it stops answering, leaves DDS, commits what is queued and closes t
 | Table | Contents |
 |---|---|
 | `markets`, `holidays`, `instruments`, `tick_rules` | Reference data; replaces the old `instruments.properties` JSON blob with typed columns. A market's schedule is columns of its row |
-| `accounts` | id, kind (`guest`, `github`, `bot`), display name, GitHub id and login, created, last seen, settings (STP mode), starting balance |
-| `balances`, `positions` | Cash and shares per account, updated from execution reports. `applied` holds, per market, the last `report_seq` and market-data `stream_seq` applied: what makes applying idempotent and where to go on from after a restart |
+| `accounts` | id, kind (`guest`, `github`, `bot`), display name, GitHub id and login, created, last seen, settings (STP mode), starting balance; for a guest that was merged the account it was merged into, for one given up when it was closed; the count of its events |
+| `adjustments` | Cash and shares given or taken other than by a trade (reset, merge, credit) |
+| `account_requests` | The account changes asked for, by the asker's key, with what each gave |
+| `account_events` | What gateways are told of an account, and whether it has been published |
+| `balances`, `positions` | Cash and shares per account, updated from execution reports and adjustments; a guest that was merged has none of its own, and its trades count for the account it was merged into. `applied` holds, per market, the last `report_seq` and market-data `stream_seq` applied: what makes applying idempotent and where to go on from after a restart |
 | `credentials` | FIX credentials (SenderCompID, argon2id hash) and API tokens (hash, prefix for display, scopes), created and last used, revoked |
 | `orders`, `executions` | Every order's latest state and every execution report, for order status, history and audit |
 | `last_prices` | Per symbol, the last trade and the previous close from the market's statistics: what an engine starts from |
@@ -50,7 +53,7 @@ All over `dse.rpc.v1` (spec 03), idempotent by correlation id:
 
 - **Reference data:** published on `dse.ref.v1` (transient-local) and re-published on change. One record per market (with its schedule and holidays) and per instrument, keyed, so a participant that joins later gets the latest of each; a record's `revision` counts its changes. An instrument without a tick table of its own is published with the exchange's, so that no consumer has to know it.
 - **Engine seeding:** last prices and previous closes for a market's symbols, when an engine starts without a journal. `LAST_PRICES` answers a market's symbols in symbol order, 64 to a page, the next page asked for with the last symbol of the one before; a symbol that has not traded has its reference price as previous close and no last price (0). A market the service does not have is `RPC_NOT_FOUND`.
-- **Accounts:** load an account with balances, positions and open orders (gateway at logon); apply reset and merge (and publish `AccountEvent`); create guests (rate-limited per source address, spec 13).
+- **Accounts:** load an account with balances and positions (gateway at logon); create guests, sign in with GitHub, reset and merge (and publish `AccountEvent`). See "Accounts" below.
 - **Credentials:** verify FIX logons and API tokens; create, list, revoke.
 - **Leases:** acquire, renew (every 5 s, expiry 15 s), release. Acquiring an account held by another gateway sends that gateway a `kick` and grants the lease when it releases or expires.
 - **History:** candles, trades, day stats, order and execution history, paged.
@@ -61,13 +64,25 @@ Every reply carries the request's requester and correlation ids and a body of th
 
 Balances and positions are derived state: `dse-data-service rebuild` recomputes them from executions and must match (tested).
 
+## Accounts
+
+`accounts.hpp`. A gateway loads an account with `ACCOUNT_LOAD` and changes one with `ACCOUNT_CHANGE`.
+
+- **Load.** Who the account is, its cash, and its positions by symbol, 64 to a page, the next page asked for with the last symbol of the one before. An account that was merged or closed is `RPC_NOT_FOUND`. (Its open orders are an order status request.)
+- **A change has a key**, a random 64-bit number its asker chooses, never 0. The change and its key are one transaction, committed before the answer; the same key again is answered with what the change gave the first time and nothing is done twice. A key used for one action and then for another is `RPC_INVALID`.
+- **A guest** (`CREATE_GUEST`) gets the next account id from 1,000,000 (the ids below are for bots and seeds), $100,000 as starting balance and as cash, and a generated name, `swift-otter-4821`, from its key. The limit on how many guests one address may make is the gateway's (spec 13): the data service does not see addresses.
+- **Signing in with GitHub** (`SIGN_IN_GITHUB`, with the user's GitHub id and login). If that user has an account, it is the answer, with `existed` set, under the login they have now; the guest the request names is left as it is, and the gateway offers the merge. If they have none and the request names a guest, the guest becomes their account: the same id, so its cash, positions, open orders and history are untouched. If it names none, a new account is made. A login is 1 to 39 letters, digits and hyphens.
+- **Reset** (`RESET`). Cash goes back to the starting balance and the positions go; the executions stay. It is written as adjustments (the cash and the shares taken or given), so that balances and positions remain what starting balances, executions and adjustments add up to. The gateway cancels the account's open orders before it asks; a fill that arrives after the reset is applied like any other.
+- **Merge** (`MERGE`, a guest into a GitHub account; anything else is `RPC_INVALID`). `KEEP_GITHUB`: the guest is closed; what it had stays in the books under its id and is nobody's. `KEEP_BOTH`: the guest is merged into the GitHub account, which then has the cash and positions of both, and both starting balances count for it (a later reset is to their sum; a return is measured against it, so merging guests does not buy a better one). `KEEP_GUEST`: the GitHub account is emptied first, by adjustments, and then takes what the guest has. A merged guest's executions keep its id; whatever its open orders still trade moves the GitHub account's cash and shares, and its history is read with the account's.
+- **Events.** A reset is told as `ACCOUNT_RESET`; a merge as `ACCOUNT_MERGED` for the guest (with the GitHub account as the other) and, unless the guest was only closed, `ACCOUNT_CHANGED` for the GitHub account, whose gateway loads it again. An event is numbered per account (`event_seq`), written in the transaction of its change, published after the commit and then marked; one a crash kept back is published at the next start, so an event may come twice and a consumer drops what it has seen by its number.
+
 ## Recording the engines' output
 
 - **What is kept** (`ledger.hpp`). Every execution report as published. An order's row is brought up to date by each report about it (accepted, trade, cancelled, replaced, expired, restated); a rejected new order has no order, and the answers to cancels and mass cancels change none. A trade moves cash (price × quantity) and shares between nothing and the account: a buy pays and receives, a sale the reverse, a broken trade undoes its trade; a position that comes to 0 has no row. An account nobody created (a test's) counts from nothing. Prints are kept once by trade id; a symbol's last price and previous close follow its statistics, a statistics message without a trade (the end of a day) leaving the last price as it is.
 - **Exactly once.** A market's reports are applied in the order of `report_seq`, and one at or before the last applied is dropped; the report, its effects and the new position in the stream are one transaction. So whatever is delivered or asked for twice changes nothing, and a crash loses at most what was not yet committed, which is asked for again.
 - **Following the streams** (`recorder.hpp`). For each market the service reads the execution reports and the market data. A message ahead of a missing one is kept aside (up to 100,000) while the engine is asked for the missing range (spec 03); a request unanswered for 2 s is made again; an answer that brought something is followed by the next request at once, since an answer is at most 4,096 messages. When it starts, and then every 5 s, each stream asks for whatever follows what it has: that is how it catches up after being down, and how the end of a stream that was lost with nothing after it is found.
 - **What the engine no longer keeps is lost**, and said so: the count of lost execution reports is logged as an error and `/health` is `degraded: <n> execution reports lost` from then on. Lost market data costs prints in the history, and is counted.
-- **`rebuild`** (the service stopped): compares balances and positions with what the accounts' starting balances and the executions give, says whether they match, and makes them again if they do not. Exit status 1 when the database cannot be used.
+- **`rebuild`** (the service stopped): compares balances and positions with what the accounts' starting balances, the executions and the adjustments give (those of a merged guest for the account it was merged into), says whether they match, and makes them again if they do not. Exit status 1 when the database cannot be used.
 
 ## Acceptance criteria
 

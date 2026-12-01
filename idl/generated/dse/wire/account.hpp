@@ -63,7 +63,8 @@ enum class AccountEventKind : int32_t
     ACCOUNT_RESET,
     ACCOUNT_MERGED,
     ACCOUNT_CREDITED,
-    LEASE_KICK
+    LEASE_KICK,
+    ACCOUNT_CHANGED
 };
 /*!
  * @brief This class represents the structure AccountEvent defined by the user in the IDL file.

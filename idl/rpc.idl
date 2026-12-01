@@ -137,6 +137,48 @@ struct AccountPage {
   boolean last_page;
 };
 
+enum AccountAction {
+  /// A new guest account with the starting balance.
+  CREATE_GUEST,
+  /// A GitHub user signs in: their account, the guest `account_id` made
+  /// theirs when they have none, or a new one.
+  SIGN_IN_GITHUB,
+  /// Cash back to the starting balance and no positions.
+  RESET,
+  /// Guest `account_id` ends and GitHub account `other_account_id` goes on, with what `keep` says.
+  MERGE
+};
+
+enum MergeKeep {
+  /// The GitHub account takes over what the guest has, in place of its own.
+  KEEP_GUEST,
+  /// The guest account is closed and nothing of it is kept.
+  KEEP_GITHUB,
+  /// The GitHub account has what both had.
+  KEEP_BOTH
+};
+
+@appendable
+struct AccountChangeRequest {
+  AccountAction action;
+  /// Chosen at random by the asker for this change: the same key again is the
+  /// same change, answered as before and not made twice.
+  uint64 request_key;
+  uint64 account_id;
+  uint64 other_account_id;
+  uint64 github_id;
+  string<39> github_login;
+  MergeKeep keep;
+};
+
+@appendable
+struct AccountChangeReply {
+  /// The account that the asker goes on with.
+  uint64 account_id;
+  /// For a sign-in: whether the GitHub user had an account before it.
+  boolean existed;
+};
+
 enum LeaseAction {
   ACQUIRE,
   RENEW,
@@ -186,7 +228,8 @@ enum RpcKind {
   ORDER_STATUS,
   ACCOUNT_LOAD,
   LEASE,
-  CREDENTIAL_CHECK
+  CREDENTIAL_CHECK,
+  ACCOUNT_CHANGE
 };
 
 @appendable
@@ -203,6 +246,8 @@ union RpcRequestBody switch (RpcKind) {
     LeaseRequest lease;
   case CREDENTIAL_CHECK:
     CredentialCheckRequest credential_check;
+  case ACCOUNT_CHANGE:
+    AccountChangeRequest account_change;
 };
 
 @appendable
@@ -236,6 +281,8 @@ union RpcReplyBody switch (RpcKind) {
     LeaseReply lease;
   case CREDENTIAL_CHECK:
     CredentialCheckReply credential_check;
+  case ACCOUNT_CHANGE:
+    AccountChangeReply account_change;
 };
 
 @appendable
