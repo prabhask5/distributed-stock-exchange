@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 
+#include "dse/data/credentials.hpp"
 #include "dse/data/store.hpp"
 #include "dse/dds/participant.hpp"
 #include "dse/wire/rpc.hpp"
@@ -19,8 +20,10 @@ namespace dse::data {
 /// kind, whatever the status: a request asked twice is answered the same
 /// twice. Kinds this service does not serve yet are `RPC_INVALID`. `now`
 /// (Unix nanoseconds) is the time of a change the request makes.
+/// `checker` remembers the passwords it has verified; without one each is
+/// verified the long way.
 [[nodiscard]] wire::ServiceReply answer(Store& store, const wire::ServiceRequest& request,
-                                        std::int64_t now = 0);
+                                        std::int64_t now = 0, CredentialChecker* checker = nullptr);
 
 class RpcServer {
  public:
@@ -40,7 +43,7 @@ class RpcServer {
   /// those of the changes just made, and at a start those a crash kept back.
   /// Returns how many there were.
   std::size_t publish_events();
-  /// How many account changes have been asked for.
+  /// How many requests that may have an event to tell (account changes, leases) have come.
   [[nodiscard]] std::uint64_t account_changes() const noexcept;
 
   /// Waits until a request is there; false after `timeout` without one.

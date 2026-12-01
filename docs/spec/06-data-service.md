@@ -37,12 +37,12 @@ On `SIGTERM` it stops answering, leaves DDS, commits what is queued and closes t
 | `account_requests` | The account changes asked for, by the asker's key, with what each gave |
 | `account_events` | What gateways are told of an account, and whether it has been published |
 | `balances`, `positions` | Cash and shares per account, updated from execution reports and adjustments; a guest that was merged has none of its own, and its trades count for the account it was merged into. `applied` holds, per market, the last `report_seq` and market-data `stream_seq` applied: what makes applying idempotent and where to go on from after a restart |
-| `credentials` | FIX credentials (SenderCompID, argon2id hash) and API tokens (hash, prefix for display, scopes), created and last used, revoked |
+| `credentials` | FIX credentials (SenderCompID, argon2id hash, cancel on disconnect) and API tokens (SHA-256, first characters for display, scope), the owner's label, created and last used, revoked |
 | `orders`, `executions` | Every order's latest state and every execution report, for order status, history and audit |
 | `last_prices` | Per symbol, the last trade and the previous close from the market's statistics: what an engine starts from |
 | `trades` | Every print, with conditions |
 | `candles` | OHLCV per symbol at 1 s, 1 m, 5 m, 1 h, 1 day, built incrementally from trades; 1 s candles are kept for 2 trading days |
-| `leases` | Which gateway holds each active account, with expiry |
+| `leases` | Which gateway holds each active account, with expiry, and the gateway that has asked for it meanwhile |
 | `day_stats` | Per symbol per trading day: open, high, low, close, volume, VWAP |
 
 Retention: executions and orders of guest accounts idle for 30 days are deleted with the account; trades and candles are kept (bounded by `DSE_RETENTION_DAYS`, default 365 trading days).
@@ -76,6 +76,30 @@ Balances and positions are derived state: `dse-data-service rebuild` recomputes 
 - **Merge** (`MERGE`, a guest into a GitHub account; anything else is `RPC_INVALID`). `KEEP_GITHUB`: the guest is closed; what it had stays in the books under its id and is nobody's. `KEEP_BOTH`: the guest is merged into the GitHub account, which then has the cash and positions of both, and both starting balances count for it (a later reset is to their sum; a return is measured against it, so merging guests does not buy a better one). `KEEP_GUEST`: the GitHub account is emptied first, by adjustments, and then takes what the guest has. A merged guest's executions keep its id; whatever its open orders still trade moves the GitHub account's cash and shares, and its history is read with the account's.
 - **Events.** A reset is told as `ACCOUNT_RESET`; a merge as `ACCOUNT_MERGED` for the guest (with the GitHub account as the other) and, unless the guest was only closed, `ACCOUNT_CHANGED` for the GitHub account, whose gateway loads it again. An event is numbered per account (`event_seq`), written in the transaction of its change, published after the commit and then marked; one a crash kept back is published at the next start, so an event may come twice and a consumer drops what it has seen by its number.
 
+## Leases
+
+`leases.hpp`. An account's orders are taken by one gateway at a time: the one that holds its lease. A lease lasts 15 s from when it is given or renewed; a gateway renews every 5 s and takes the account's orders only while the last answer it has says the account is its own and that time has not passed. Times are Unix nanoseconds of the data service's clock; a gateway allows for the difference between the clocks (spec 07).
+
+- **Acquire or renew** an account that nobody holds, or whose lease has run out: it is the asker's, for 15 s. An account that does not exist, or was merged or closed, is `RPC_NOT_FOUND`.
+- **The holder renews** and its lease is extended, unless another gateway has asked for the account: then the renewal is refused and the lease ends when it was going to. So an account changes hands 15 s after it is asked for at the latest, whether or not the holder hears of it.
+- **Acquire an account another gateway holds**: refused, with who holds it and until when. The first such request from a gateway tells the holder to let go: `AccountEvent` `LEASE_KICK` with the holder's `gateway_id`. The asker asks again until it is given the account.
+- **Release**, by the holder: the account is nobody's at once. From anyone else it changes nothing.
+- A lease is a row written before its answer, so a data service that restarts knows who held what.
+
+Requests from one gateway arrive in the order it sent them and so do the answers; a gateway that releases an account stops taking its orders when it sends the release and takes no notice of answers to what it asked before.
+
+## Credentials
+
+`credentials.hpp`. A FIX credential is a SenderCompID and a password; an API token is one string beginning `dse_`. Both are made by the gateway, which shows the secret to its owner once and sends it here with `CREDENTIAL_CHANGE`; neither is kept.
+
+- **A FIX password** is kept as its argon2id hash (libsodium's `crypto_pwhash_str`, two passes over 19 MiB, the least OWASP's password storage guidance gives for argon2id; the passwords are long and random, and the hash is against someone who has the database). It is 16 to 128 printable characters without spaces. The SenderCompID is made here from the request's key: `DSE-` and ten letters and digits. A FIX credential trades, and may ask for its orders to be cancelled when its session ends.
+- **A token** is kept as its SHA-256 and found by it; its first 12 characters are kept to show which one it is. It is 40 to 128 characters and its scope is `read` or `trade`.
+- **Made with a key**, like an account change: the same key again gives the same credential. An account has at most 20 credentials that are not revoked; a 21st is `RPC_INVALID`.
+- **Checked** with `CREDENTIAL_CHECK`: the answer says whether what was presented is valid, and if so the account, the credential, its scope and whether to cancel on disconnect. A wrong password is an answer (`valid` false), not an error. A password that was verified is remembered by its SHA-256 for 60 s, in memory, so that a client reconnecting in a loop does not cost 19 MiB and some tens of milliseconds each time; whether the credential is revoked is looked up every time. A credential of an account that was merged or closed is not valid.
+- **Listed** oldest first, 64 to a page, with when each was made and last used (recorded with the next batch of writes) and whether it is revoked. **Revoked** credentials stay listed and are good for nothing from the moment the revocation is answered.
+
+Limits on wrong attempts per address are the gateway's (spec 13).
+
 ## Recording the engines' output
 
 - **What is kept** (`ledger.hpp`). Every execution report as published. An order's row is brought up to date by each report about it (accepted, trade, cancelled, replaced, expired, restated); a rejected new order has no order, and the answers to cancels and mass cancels change none. A trade moves cash (price × quantity) and shares between nothing and the account: a buy pays and receives, a sale the reverse, a broken trade undoes its trade; a position that comes to 0 has no row. An account nobody created (a test's) counts from nothing. Prints are kept once by trade id; a symbol's last price and previous close follow its statistics, a statistics message without a trade (the end of a day) leaving the last price as it is.
@@ -89,6 +113,6 @@ Balances and positions are derived state: `dse-data-service rebuild` recomputes 
 - [x] Crash at random points under load (kill -9 in a loop): no acknowledged execution is lost or applied twice; balances equal a rebuild from executions. `DataServiceRecovery.KilledAgainAndAgainUnderLoadItKeepsEveryExecutionExactlyOnce` (the engine's real publisher at 1,000 trades a second, six kills, 40,000 reports), `DataServiceRecovery.RebuildMakesDamagedBalancesAndPositionsAgain`, `Recorder.*` (7), `Ledger.*` (9).
 - [x] Migration tests: empty → latest; each N-1 → N; N-1 binary on an N database. `Migrations.AnEmptyDatabaseGetsEveryMigrationInOrderAndRecordsThem`, `Migrations.EachVersionIsBroughtToTheNextAndADatabaseUpToDateIsLeftAlone`, `Migrations.AnOlderBinaryRunsOnANewerDatabaseOnlyIfWhatWasAddedAllowsIt`, `Migrations.AFailingMigrationLeavesTheDatabaseAsItWas`, `Migrations.TheBuiltInOnesApplyToAnEmptyDatabase`, `Store.ADatabaseFromANewerServiceThatNeedsItIsRefused`.
 - [ ] Every RPC is idempotent under duplicate delivery (property test).
-- [ ] Lease handover between two gateways never lets both accept orders for the account (fake clock, randomized timings).
+- [x] Lease handover between two gateways never lets both accept orders for the account (fake clock, randomized timings). `Lease.HoweverTheMessagesAreDelayedOnlyOneGatewayAcceptsOrders`: three gateways acquiring, renewing and releasing at random over 60,000 steps, requests and answers late by up to 8 s; it fails (391 moments of two holders) when a lease is taken to end 2 s early. `Lease.*` (7).
 - [ ] Candle building is exact against a reference built from the trade list for random trade streams.
 - [ ] Sustains the engine benchmark's output rate (spec 11) without growing its input queue.

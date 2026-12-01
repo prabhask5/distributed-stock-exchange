@@ -23,6 +23,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 - The engine's publisher: every output numbered per market and per stream, written to DDS, and kept so that a consumer that missed a range gets it again.
 - `dse-matching-engine` runs the matching core: it starts from the data service's reference data and last prices, takes order requests, journals, matches and publishes, writes snapshots while it runs and recovers from them and the journal at start, and refuses to start for a market that another engine owns. `DSE_MARKETS`, `DSE_ENGINE_THREADS`, `DSE_IDLE`, `DSE_CPU_AFFINITY`, `DSE_JOURNAL_SYNC`, `DSE_JOURNAL_SEGMENT_RECORDS`, `DSE_MAX_ORDERS`, `DSE_RETRANSMIT_WINDOW`, `DSE_SNAPSHOT_RECORDS` and `DSE_SNAPSHOT_INTERVAL` configure it.
 - Accounts in the data service: guest accounts with $100,000 of play money and a generated name, GitHub sign-in that turns a guest into the user's account, reset to the starting balance, and merging a guest into a GitHub account (keep either, or both), each told to the gateways as an account event.
+- Leases in the data service (an account is active on one gateway at a time, handed over within 15 s of being asked for) and credentials (FIX credentials kept as argon2id hashes, API tokens as SHA-256; made, checked, listed, revoked).
 
 ### Changed
 

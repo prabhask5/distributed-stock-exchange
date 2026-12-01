@@ -74,7 +74,8 @@ std::expected<void, std::string> run(Database& database, std::string_view sql,
 
 /// Tells the gateways: the account's next event.
 std::expected<void, std::string> tell(Database& database, std::int64_t account_id,
-                                      std::int64_t kind, std::int64_t other_account_id) {
+                                      std::int64_t kind, std::int64_t other_account_id,
+                                      std::int64_t gateway_id = 0) {
   if (auto counted =
           run(database, "UPDATE accounts SET event_seq = event_seq + 1 WHERE account_id = ?",
               {account_id});
@@ -82,9 +83,10 @@ std::expected<void, std::string> tell(Database& database, std::int64_t account_i
     return counted;
   }
   return run(database,
-             "INSERT INTO account_events (account_id, event_seq, kind, other_account_id)"
-             " SELECT account_id, event_seq, ?2, ?3 FROM accounts WHERE account_id = ?1",
-             {account_id, kind, other_account_id});
+             "INSERT INTO account_events (account_id, event_seq, kind, other_account_id,"
+             " gateway_id) SELECT account_id, event_seq, ?2, ?3, ?4 FROM accounts"
+             " WHERE account_id = ?1",
+             {account_id, kind, other_account_id, gateway_id});
 }
 
 /// Takes from the account, as adjustments, everything it has beyond `cash_left`.
@@ -414,9 +416,15 @@ std::expected<AccountChanged, std::string> change_account(Database& database,
   return changed;
 }
 
+std::expected<void, std::string> tell_gateway(Database& database, std::int64_t account_id,
+                                              std::int64_t kind, std::int64_t gateway_id) {
+  return tell(database, account_id, kind, 0, gateway_id);
+}
+
 std::expected<std::vector<AccountEventRow>, std::string> unpublished_events(Database& database) {
   auto rows = database.prepare(
-      "SELECT account_id, event_seq, kind, other_account_id, amount FROM account_events"
+      "SELECT account_id, event_seq, kind, other_account_id, amount, gateway_id"
+      " FROM account_events"
       " WHERE published = 0 ORDER BY account_id, event_seq");
   if (!rows) {
     return Error(std::move(rows.error()));
@@ -434,7 +442,8 @@ std::expected<std::vector<AccountEventRow>, std::string> unpublished_events(Data
                       .event_seq = rows->integer(1),
                       .kind = rows->integer(2),
                       .other_account_id = rows->integer(3),
-                      .amount = rows->integer(4)});
+                      .amount = rows->integer(4),
+                      .gateway_id = rows->integer(5)});
   }
 }
 

@@ -55,6 +55,9 @@ constexpr uint32_t dse_wire_ServiceReply_max_cdr_typesize {13888UL};
 constexpr uint32_t dse_wire_ServiceReply_max_key_cdr_typesize {0UL};
 
 
+constexpr uint32_t dse_wire_CredentialPage_max_cdr_typesize {12298UL};
+constexpr uint32_t dse_wire_CredentialPage_max_key_cdr_typesize {0UL};
+
 constexpr uint32_t dse_wire_Position_max_cdr_typesize {32UL};
 constexpr uint32_t dse_wire_Position_max_key_cdr_typesize {0UL};
 
@@ -69,17 +72,20 @@ constexpr uint32_t dse_wire_LastPricesRequest_max_cdr_typesize {21UL};
 constexpr uint32_t dse_wire_LastPricesRequest_max_key_cdr_typesize {0UL};
 
 
+constexpr uint32_t dse_wire_CredentialChangeRequest_max_cdr_typesize {245UL};
+constexpr uint32_t dse_wire_CredentialChangeRequest_max_key_cdr_typesize {0UL};
+
 
 constexpr uint32_t dse_wire_Candle_max_cdr_typesize {64UL};
 constexpr uint32_t dse_wire_Candle_max_key_cdr_typesize {0UL};
 
-constexpr uint32_t dse_wire_CredentialCheckReply_max_cdr_typesize {25UL};
+constexpr uint32_t dse_wire_CredentialCheckReply_max_cdr_typesize {32UL};
 constexpr uint32_t dse_wire_CredentialCheckReply_max_key_cdr_typesize {0UL};
 
 constexpr uint32_t dse_wire_AccountLoadRequest_max_cdr_typesize {29UL};
 constexpr uint32_t dse_wire_AccountLoadRequest_max_key_cdr_typesize {0UL};
 
-constexpr uint32_t dse_wire_ServiceRequest_max_cdr_typesize {245UL};
+constexpr uint32_t dse_wire_ServiceRequest_max_cdr_typesize {277UL};
 constexpr uint32_t dse_wire_ServiceRequest_max_key_cdr_typesize {0UL};
 
 constexpr uint32_t dse_wire_HistoryRequest_max_cdr_typesize {64UL};
@@ -92,12 +98,16 @@ constexpr uint32_t dse_wire_OrderStatusRequest_max_key_cdr_typesize {0UL};
 constexpr uint32_t dse_wire_CredentialCheckRequest_max_cdr_typesize {213UL};
 constexpr uint32_t dse_wire_CredentialCheckRequest_max_key_cdr_typesize {0UL};
 
+constexpr uint32_t dse_wire_CredentialInfo_max_cdr_typesize {193UL};
+constexpr uint32_t dse_wire_CredentialInfo_max_key_cdr_typesize {0UL};
+
 
 constexpr uint32_t dse_wire_AccountChangeRequest_max_cdr_typesize {88UL};
 constexpr uint32_t dse_wire_AccountChangeRequest_max_key_cdr_typesize {0UL};
 
 constexpr uint32_t dse_wire_AccountChangeReply_max_cdr_typesize {17UL};
 constexpr uint32_t dse_wire_AccountChangeReply_max_key_cdr_typesize {0UL};
+
 
 
 
@@ -180,6 +190,18 @@ eProsima_user_DllExport void serialize_key(
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,
         const dse::wire::CredentialCheckReply& data);
+
+eProsima_user_DllExport void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::CredentialChangeRequest& data);
+
+eProsima_user_DllExport void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::CredentialInfo& data);
+
+eProsima_user_DllExport void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::CredentialPage& data);
 
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,

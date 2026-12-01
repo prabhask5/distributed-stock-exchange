@@ -566,6 +566,21 @@ TEST(WireRpcRequest, AccountChange) {
   check<ServiceRequestPubSubType>("rpc_request.account_change", rpc_request_with(body));
 }
 
+TEST(WireRpcRequest, CredentialChange) {
+  CredentialChangeRequest change;
+  change.action(CredentialAction::CREATE_API_TOKEN);
+  change.request_key(0x1122334455667788ULL);
+  change.account_id(1'000'042);
+  change.credential_id(7);
+  change.secret("dse_FAKEFAKE_0123456789abcdefghijklmnopqrstuv");
+  change.label("dashboard");
+  change.scope(TokenScope::SCOPE_TRADE);
+  change.cancel_on_disconnect(true);
+  RpcRequestBody body;
+  body.credential_change(change);
+  check<ServiceRequestPubSubType>("rpc_request.credential_change", rpc_request_with(body));
+}
+
 TEST(WireRpcRequest, Lease) {
   LeaseRequest lease;
   lease.action(LeaseAction::RENEW);
@@ -691,6 +706,25 @@ TEST(WireRpcReply, AccountChange) {
                                 rpc_reply_with(RpcStatus::RPC_OK, body));
 }
 
+TEST(WireRpcReply, Credentials) {
+  CredentialInfo info;
+  info.credential_id(7);
+  info.kind(CredentialKind::FIX_LOGON);
+  info.identity("DSE-ABCDEFGH23");
+  info.label("trading bot");
+  info.scope(TokenScope::SCOPE_TRADE);
+  info.cancel_on_disconnect(true);
+  info.created_at(1'800'000'000'000'000'000);
+  info.last_used_at(1'800'000'015'000'000'000);
+  info.revoked(false);
+  CredentialPage page;
+  page.credentials({info});
+  page.last_page(true);
+  RpcReplyBody body;
+  body.credentials(page);
+  check<ServiceReplyPubSubType>("rpc_reply.credentials", rpc_reply_with(RpcStatus::RPC_OK, body));
+}
+
 TEST(WireRpcReply, Lease) {
   LeaseReply lease;
   lease.granted(false);
@@ -707,6 +741,7 @@ TEST(WireRpcReply, CredentialCheck) {
   credential_check.account_id(42);
   credential_check.credential_id(3);
   credential_check.cancel_on_disconnect(true);
+  credential_check.scope(TokenScope::SCOPE_TRADE);
   RpcReplyBody body;
   body.credential_check(credential_check);
   check<ServiceReplyPubSubType>("rpc_reply.credential_check",

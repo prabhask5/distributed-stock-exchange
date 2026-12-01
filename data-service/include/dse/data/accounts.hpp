@@ -63,6 +63,8 @@ struct AccountEventRow {
   std::int64_t kind = 0;
   std::int64_t other_account_id = 0;
   std::int64_t amount = 0;
+  /// The gateway it is for; 0 for every gateway holding the account.
+  std::int64_t gateway_id = 0;
 
   friend bool operator==(const AccountEventRow&, const AccountEventRow&) = default;
 };
@@ -70,9 +72,18 @@ namespace event_kind {
 inline constexpr std::int64_t kReset = 0;
 inline constexpr std::int64_t kMerged = 1;
 inline constexpr std::int64_t kCredited = 2;
+/// Another gateway wants the account: the gateway named is to release it.
+inline constexpr std::int64_t kLeaseKick = 3;
 /// The account's cash and positions were changed by a merge: load it again.
 inline constexpr std::int64_t kChanged = 4;
 }  // namespace event_kind
+
+/// Writes the account's next event, for `gateway_id` alone, inside a
+/// transaction of the caller's.
+[[nodiscard]] std::expected<void, std::string> tell_gateway(Database& database,
+                                                            std::int64_t account_id,
+                                                            std::int64_t kind,
+                                                            std::int64_t gateway_id);
 
 /// The events not yet published, each account's in order.
 [[nodiscard]] std::expected<std::vector<AccountEventRow>, std::string> unpublished_events(
