@@ -1,6 +1,6 @@
 # 04 — Matching engine
 
-The engine is rewritten, not refactored. The original (`reference/original/matching-engine`, a liquibook-style design on `std::multimap<OrderPrice, shared_ptr<Order>>` with string order ids) is the behavioural reference for what features existed; spec 05 is the reference for how they must behave.
+The engine is rewritten, not refactored. The original (a liquibook-style design on `std::multimap<OrderPrice, shared_ptr<Order>>` with string order ids) is the behavioural reference for what features existed; spec 05 is the reference for how they must behave.
 
 ## Threads and data flow
 
