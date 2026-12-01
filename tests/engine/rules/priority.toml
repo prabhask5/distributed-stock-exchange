@@ -18,7 +18,7 @@ then = [
   "trade cl=2 order=2 buy 100 ACME @10.05 leaves=0 cum=100 notional=1002.00 filled 100@10.02 trade=1 aggressor",
   "print ACME 100@10.02 buy trade=1",
   "level ACME ask 10.02 0 0",
-  "statistics ACME open=10.02 high=10.02 low=10.02 last=10.02 volume=100 notional=1002.00",
+  "statistics ACME open=10.02 high=10.02 low=10.02 last=10.02 volume=100 notional=1002.00 bands=9.50..10.50",
 ]
 
 [[case]]
@@ -34,7 +34,7 @@ then = [
   "trade cl=3 order=3 buy 100 ACME @10.03 leaves=0 cum=100 notional=1002.00 filled 100@10.02 trade=1 aggressor",
   "print ACME 100@10.02 buy trade=1",
   "level ACME ask 10.02 0 0",
-  "statistics ACME open=10.02 high=10.02 low=10.02 last=10.02 volume=100 notional=1002.00",
+  "statistics ACME open=10.02 high=10.02 low=10.02 last=10.02 volume=100 notional=1002.00 bands=9.50..10.50",
 ]
 
 [[case]]
@@ -50,7 +50,7 @@ then = [
   "trade cl=3 order=3 sell 100 ACME @10.00 leaves=0 cum=100 notional=1000.00 filled 100@10.00 trade=1 aggressor",
   "print ACME 100@10.00 sell trade=1",
   "level ACME bid 10.00 100 1",
-  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=100 notional=1000.00",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=100 notional=1000.00 bands=9.50..10.50",
 ]
 
 [[case]]
@@ -72,7 +72,7 @@ then = [
   "print ACME 100@10.02 buy trade=2",
   "level ACME ask 10.02 0 0",
   "level ACME bid 10.02 50 1",
-  "statistics ACME open=10.01 high=10.02 low=10.01 last=10.02 volume=200 notional=2003.00",
+  "statistics ACME open=10.01 high=10.02 low=10.01 last=10.02 volume=200 notional=2003.00 bands=9.50..10.50",
 ]
 
 [[case]]
@@ -95,48 +95,52 @@ then = [
   "trade cl=4 order=4 buy 70 ACME @10.01 leaves=0 cum=70 notional=700.70 filled 10@10.01 trade=3 aggressor",
   "print ACME 10@10.01 buy trade=3",
   "level ACME ask 10.01 20 1",
-  "statistics ACME open=10.01 high=10.01 low=10.01 last=10.01 volume=70 notional=700.70",
+  "statistics ACME open=10.01 high=10.01 low=10.01 last=10.01 volume=70 notional=700.70 bands=9.50..10.50",
 ]
 
 [[case]]
+# PENNY's ladder window reaches from about $0.30 to $0.70; in the first
+# seconds of continuous trading its bands are $0.20 to $0.80.
 name = "prices far outside the ladder's window keep price then time priority"
+start = 392
 setup = [
-  "new 1 1 buy 10 ACME @1.00",
-  "new 2 2 buy 10 ACME @0.50",
-  "new 3 3 buy 10 ACME @1.00",
-  "new 4 4 buy 10 ACME @9.99",
-  "new 5 5 buy 10 ACME @90.00",
-  "new 6 6 buy 10 ACME @95.00",
-  "new 7 7 buy 10 ACME @90.00",
+  "new 1 1 buy 10 PENNY @0.25",
+  "new 2 2 buy 10 PENNY @0.22",
+  "new 3 3 buy 10 PENNY @0.25",
+  "new 4 4 buy 10 PENNY @0.50",
+  "new 5 5 buy 10 PENNY @0.72",
+  "new 6 6 buy 10 PENNY @0.75",
+  "new 7 7 buy 10 PENNY @0.72",
 ]
-when = ["new 8 8 sell 65 ACME @0.50"]
+when = ["new 8 8 sell 65 PENNY @0.21"]
 then = [
-  "accepted cl=8 order=8 sell 65 ACME @0.50 leaves=65 open",
-  "trade cl=6 order=6 buy 10 ACME @95.00 leaves=0 cum=10 notional=950.00 filled 10@95.00 trade=1",
-  "trade cl=8 order=8 sell 65 ACME @0.50 leaves=55 cum=10 notional=950.00 partial 10@95.00 trade=1 aggressor",
-  "print ACME 10@95.00 sell trade=1",
-  "level ACME bid 95.00 0 0",
-  "trade cl=5 order=5 buy 10 ACME @90.00 leaves=0 cum=10 notional=900.00 filled 10@90.00 trade=2",
-  "trade cl=8 order=8 sell 65 ACME @0.50 leaves=45 cum=20 notional=1850.00 partial 10@90.00 trade=2 aggressor",
-  "print ACME 10@90.00 sell trade=2",
-  "trade cl=7 order=7 buy 10 ACME @90.00 leaves=0 cum=10 notional=900.00 filled 10@90.00 trade=3",
-  "trade cl=8 order=8 sell 65 ACME @0.50 leaves=35 cum=30 notional=2750.00 partial 10@90.00 trade=3 aggressor",
-  "print ACME 10@90.00 sell trade=3",
-  "level ACME bid 90.00 0 0",
-  "trade cl=4 order=4 buy 10 ACME @9.99 leaves=0 cum=10 notional=99.90 filled 10@9.99 trade=4",
-  "trade cl=8 order=8 sell 65 ACME @0.50 leaves=25 cum=40 notional=2849.90 partial 10@9.99 trade=4 aggressor",
-  "print ACME 10@9.99 sell trade=4",
-  "level ACME bid 9.99 0 0",
-  "trade cl=1 order=1 buy 10 ACME @1.00 leaves=0 cum=10 notional=10.00 filled 10@1.00 trade=5",
-  "trade cl=8 order=8 sell 65 ACME @0.50 leaves=15 cum=50 notional=2859.90 partial 10@1.00 trade=5 aggressor",
-  "print ACME 10@1.00 sell trade=5",
-  "trade cl=3 order=3 buy 10 ACME @1.00 leaves=0 cum=10 notional=10.00 filled 10@1.00 trade=6",
-  "trade cl=8 order=8 sell 65 ACME @0.50 leaves=5 cum=60 notional=2869.90 partial 10@1.00 trade=6 aggressor",
-  "print ACME 10@1.00 sell trade=6",
-  "level ACME bid 1.00 0 0",
-  "trade cl=2 order=2 buy 10 ACME @0.50 leaves=5 cum=5 notional=2.50 partial 5@0.50 trade=7",
-  "trade cl=8 order=8 sell 65 ACME @0.50 leaves=0 cum=65 notional=2872.40 filled 5@0.50 trade=7 aggressor",
-  "print ACME 5@0.50 sell trade=7",
-  "level ACME bid 0.50 5 1",
-  "statistics ACME open=95.00 high=95.00 low=0.50 last=0.50 volume=65 notional=2872.40",
+  "accepted cl=8 order=8 sell 65 PENNY @0.21 leaves=65 open",
+  "trade cl=6 order=6 buy 10 PENNY @0.75 leaves=0 cum=10 notional=7.50 filled 10@0.75 trade=1",
+  "trade cl=8 order=8 sell 65 PENNY @0.21 leaves=55 cum=10 notional=7.50 partial 10@0.75 trade=1 aggressor",
+  "print PENNY 10@0.75 sell trade=1",
+  "level PENNY bid 0.75 0 0",
+  "trade cl=5 order=5 buy 10 PENNY @0.72 leaves=0 cum=10 notional=7.20 filled 10@0.72 trade=2",
+  "trade cl=8 order=8 sell 65 PENNY @0.21 leaves=45 cum=20 notional=14.70 partial 10@0.72 trade=2 aggressor",
+  "print PENNY 10@0.72 sell trade=2",
+  "trade cl=7 order=7 buy 10 PENNY @0.72 leaves=0 cum=10 notional=7.20 filled 10@0.72 trade=3",
+  "trade cl=8 order=8 sell 65 PENNY @0.21 leaves=35 cum=30 notional=21.90 partial 10@0.72 trade=3 aggressor",
+  "print PENNY 10@0.72 sell trade=3",
+  "level PENNY bid 0.72 0 0",
+  "trade cl=4 order=4 buy 10 PENNY @0.50 leaves=0 cum=10 notional=5.00 filled 10@0.50 trade=4",
+  "trade cl=8 order=8 sell 65 PENNY @0.21 leaves=25 cum=40 notional=26.90 partial 10@0.50 trade=4 aggressor",
+  "print PENNY 10@0.50 sell trade=4",
+  "level PENNY bid 0.50 0 0",
+  "trade cl=1 order=1 buy 10 PENNY @0.25 leaves=0 cum=10 notional=2.50 filled 10@0.25 trade=5",
+  "trade cl=8 order=8 sell 65 PENNY @0.21 leaves=15 cum=50 notional=29.40 partial 10@0.25 trade=5 aggressor",
+  "print PENNY 10@0.25 sell trade=5",
+  "trade cl=3 order=3 buy 10 PENNY @0.25 leaves=0 cum=10 notional=2.50 filled 10@0.25 trade=6",
+  "trade cl=8 order=8 sell 65 PENNY @0.21 leaves=5 cum=60 notional=31.90 partial 10@0.25 trade=6 aggressor",
+  "print PENNY 10@0.25 sell trade=6",
+  "level PENNY bid 0.25 0 0",
+  "trade cl=2 order=2 buy 10 PENNY @0.22 leaves=5 cum=5 notional=1.10 partial 5@0.22 trade=7",
+  "trade cl=8 order=8 sell 65 PENNY @0.21 leaves=0 cum=65 notional=33.00 filled 5@0.22 trade=7 aggressor",
+  "print PENNY 5@0.22 sell trade=7",
+  "level PENNY bid 0.22 5 1",
+  "statistics PENNY open=0.75 high=0.75 low=0.22 last=0.22 volume=65 notional=33.00 ref=0.4871 bands=0.1871..0.7871",
 ]
+

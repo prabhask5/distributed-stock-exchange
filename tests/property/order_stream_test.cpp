@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <format>
 #include <map>
 #include <set>
 #include <thread>
@@ -55,6 +56,18 @@ struct Exchange {
   /// What the engine has seen of each stream.
   std::array<std::uint64_t, kGateways> received{};
   std::array<std::set<std::uint64_t>, kGateways> known_orders;
+  /// What went wrong first. The streams go on from one run of the property
+  /// to the next, so once one has failed the smaller runs tried after it
+  /// fail for what it left behind, and theirs is the failure that is printed.
+  std::string first_failure;
+
+  void note(const std::string& what) {
+    if (first_failure.empty()) {
+      first_failure =
+          std::format("{} (gateways have sent {} and {}, the engine has seen {} and {})", what,
+                      sent[0], sent[1], received[0], received[1]);
+    }
+  }
 
   Exchange() {
     const std::vector<std::string> market{market_partition(1)};
@@ -127,6 +140,10 @@ struct Exchange {
   /// Checks one request the engine took against what it has seen of the stream.
   void arrive(const wire::OrderRequest& request) {
     const auto gateway = static_cast<std::size_t>(request.gateway_id());
+    if (request.gateway_seq() != received.at(gateway) + 1) {
+      note(std::format("request {} of gateway {} arrived after its request {}",
+                       request.gateway_seq(), gateway, received.at(gateway)));
+    }
     RC_ASSERT(request.gateway_seq() == received.at(gateway) + 1);
     received.at(gateway) = request.gateway_seq();
     auto& known = known_orders.at(gateway);
@@ -188,7 +205,11 @@ TEST(OrderStream, ACancelNeverOvertakesItsOrder) {
           arrived += exchange.reader.take([&](const wire::OrderRequest& r) { exchange.arrive(r); });
         };
         for (const Step& step : steps) {
-          RC_ASSERT(exchange.writers.at(step.gateway).write(exchange.request(step)));
+          const bool written = exchange.writers.at(step.gateway).write(exchange.request(step));
+          if (!written) {
+            exchange.note(std::format("gateway {}'s writer did not take a request", step.gateway));
+          }
+          RC_ASSERT(written);
           if (step.pause_after) {
             take();
             std::this_thread::yield();
@@ -196,6 +217,10 @@ TEST(OrderStream, ACancelNeverOvertakesItsOrder) {
         }
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
         while (arrived < steps.size()) {
+          if (std::chrono::steady_clock::now() >= deadline) {
+            exchange.note(
+                std::format("only {} of {} requests arrived in 30 s", arrived, steps.size()));
+          }
           RC_ASSERT(std::chrono::steady_clock::now() < deadline);
           if (exchange.reader.wait(std::chrono::milliseconds(20))) {
             take();
@@ -203,7 +228,7 @@ TEST(OrderStream, ACancelNeverOvertakesItsOrder) {
         }
         RC_ASSERT(arrived == steps.size());
       });
-  EXPECT_TRUE(held);
+  EXPECT_TRUE(held) << "what failed first: " << exchange.first_failure;
   // The property is empty if nothing was ever lost and repaired on the way.
   EXPECT_GT(exchange.sent[0] + exchange.sent[1], 500U);
 }

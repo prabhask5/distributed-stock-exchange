@@ -99,6 +99,7 @@ add_executable(
   engine/replay/replay_test.cpp
   engine/rules_test.cpp
   engine/sequencer_test.cpp
+  unit/engine/bands_test.cpp
   unit/engine/bitmap_test.cpp
   unit/engine/book_test.cpp
   unit/engine/outbox_test.cpp

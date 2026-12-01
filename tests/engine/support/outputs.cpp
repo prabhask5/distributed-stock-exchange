@@ -30,7 +30,11 @@ constexpr std::array<std::string_view, 6> kStatus{"open",     "partial",  "fille
 constexpr std::array<std::string_view, 4> kCondition{"regular", "opening", "closing", "reopening"};
 constexpr std::array<std::string_view, 6> kPhase{"closed",       "pre_open", "continuous",
                                                  "closing_call", "paused",   "halted"};
-constexpr std::array<std::string_view, 3> kTimer{"wake", "phase_end", "indicative"};
+constexpr std::array<std::string_view, 7> kTimer{
+    "wake", "phase_end", "indicative", "bands", "limit_state", "reopen", "symbol_indicative"};
+constexpr std::array<std::string_view, 3> kHalt{"resumed", "limit_state_pause", "administrative"};
+constexpr std::array<std::string_view, 7> kAdmin{
+    "halt", "resume", "halt_market", "resume_market", "band", "cancel_account", "end_day"};
 constexpr std::array<std::string_view, 17> kReason{"none",
                                                    "unknown_symbol",
                                                    "market_closed",
@@ -223,11 +227,28 @@ std::string to_text(const Output& output) {
           previous = std::format(" previous_close={}", price_text(statistics.previous_close));
         }
       }
-      return std::format("statistics {}{} open={} high={} low={} last={} volume={} notional={}",
-                         statistics.symbol.text().data(), previous, price_text(statistics.open),
-                         price_text(statistics.high), price_text(statistics.low),
-                         price_text(statistics.last), statistics.volume,
-                         price_text(statistics.notional));
+      std::string text = std::format(
+          "statistics {}{} open={} high={} low={} last={} volume={} notional={}",
+          statistics.symbol.text().data(), previous, price_text(statistics.open),
+          price_text(statistics.high), price_text(statistics.low), price_text(statistics.last),
+          statistics.volume, price_text(statistics.notional));
+      if (statistics.reference_price != statistics.previous_close) {
+        text += std::format(" ref={}", price_text(statistics.reference_price));
+      }
+      text += std::format(" bands={}..{}", price_text(statistics.lower_band),
+                          price_text(statistics.upper_band));
+      if (statistics.limit_state != 0) {
+        text += " limit";
+      }
+      return text;
+    }
+    std::string operator()(const HaltUpdate& halt) const {
+      std::string text = std::format("halt {} {}", halt.symbol.text().data(),
+                                     kHalt.at(static_cast<std::size_t>(halt.reason)));
+      if (halt.scheduled_reopen != 0) {
+        text += std::format(" until={}", time_text(halt.scheduled_reopen));
+      }
+      return text;
     }
     std::string operator()(const PhaseUpdate& phase) const {
       return std::format(
@@ -247,9 +268,13 @@ std::string to_text(const Output& output) {
       return text;
     }
     std::string operator()(const TimerRequest& request) const {
-      return std::format("timer {} at={}",
-                         kTimer.at(static_cast<std::size_t>(timer_kind(request.timer_id))),
-                         time_text(request.due));
+      const TimerKind kind = timer_kind(request.timer_id);
+      std::string text = std::format("timer {}", kTimer.at(static_cast<std::size_t>(kind)));
+      if (kind >= TimerKind::limit_state) {
+        text += std::format(" {}",
+                            kReferencePrices.at(timer_book(request.timer_id)).symbol.text().data());
+      }
+      return text + std::format(" at={}", time_text(request.due));
     }
   };
   return std::visit(Visitor{}, output);
@@ -261,11 +286,38 @@ std::optional<Input> parse_input(std::string_view line, std::string& error) {
     error = std::format("'{}': {}", line, why);
     return std::nullopt;
   };
+  Input input;
+  input.gateway_id = 1;
+  if (!words.empty() && words[0] == "admin") {
+    std::size_t action = 0;
+    if (words.size() < 2 || !parse_name(words[1], kAdmin, action)) {
+      return fail("admin halt|resume|halt_market|resume_market|band|cancel_account|end_day");
+    }
+    input.kind = InputKind::admin;
+    input.gateway_id = 0;
+    input.admin_action = static_cast<AdminAction>(action);
+    const bool about_a_symbol = input.admin_action == AdminAction::halt_symbol ||
+                                input.admin_action == AdminAction::resume_symbol ||
+                                input.admin_action == AdminAction::set_band_percent;
+    if (about_a_symbol) {
+      if (words.size() < 3) {
+        return fail("which symbol");
+      }
+      input.symbol = Symbol(words[2]);
+    }
+    if (input.admin_action == AdminAction::set_band_percent &&
+        (words.size() < 4 || !parse_number(words[3], input.quantity))) {
+      return fail("admin band <symbol> <hundredths of a percent>");
+    }
+    if (input.admin_action == AdminAction::cancel_account_orders &&
+        (words.size() < 3 || !parse_number(words[2], input.account_id))) {
+      return fail("admin cancel_account <account>");
+    }
+    return input;
+  }
   if (words.size() < 3) {
     return fail("too short");
   }
-  Input input;
-  input.gateway_id = 1;
   if (!parse_number(words[1], input.account_id) || !parse_number(words[2], input.client_order_id)) {
     return fail("account and id are numbers");
   }
@@ -391,7 +443,7 @@ std::optional<Input> parse_input(std::string_view line, std::string& error) {
     input.kind = InputKind::timer;
     return input;
   }
-  return fail("starts with new, cancel, replace, masscancel or timer");
+  return fail("starts with new, cancel, replace, masscancel, timer or admin");
 }
 
 std::string to_text(const Input& input) {
@@ -431,6 +483,17 @@ std::string to_text(const Input& input) {
     case InputKind::timer:
       text = std::format("timer {} {}", input.account_id, input.client_order_id);
       break;
+    case InputKind::admin:
+      text = std::format("admin {}", kAdmin.at(static_cast<std::size_t>(input.admin_action)));
+      if (input.admin_action == AdminAction::cancel_account_orders) {
+        text += std::format(" {}", input.account_id);
+      } else if (input.symbol != Symbol()) {
+        text += " " + symbol;
+      }
+      if (input.admin_action == AdminAction::set_band_percent) {
+        text += std::format(" {}", input.quantity);
+      }
+      return text;
   }
   if (input.order_id != 0) {
     text += std::format(" order={}", input.order_id & kOrderNumberMask);

@@ -65,16 +65,26 @@ class Model {
     bool has_traded = false;
     bool traded_this_input = false;
     Indicative published;
+    /// Every trade of the trading day, when and at what price: what the reference price follows.
+    std::vector<std::pair<std::int64_t, Price>> trades;
+    /// An operator's band percentage, in hundredths of a percent; 0 for the rule's.
+    std::int64_t band_percent = 0;
+    HaltReason halt = HaltReason::not_halted;
+    std::int64_t halt_due = 0;
+    std::uint32_t generation = 0;
+    bool bands_moved = false;
+    bool tell = false;
   };
 
   enum class Outcome : std::uint8_t { filled, left_over, cancelled };
-  enum class Cross : std::uint8_t { opening, closing };
+  enum class Cross : std::uint8_t { opening, closing, reopening };
 
   void new_order(const Input& input);
   void cancel(const Input& input);
   void replace(const Input& input);
   void mass_cancel(const Input& input);
   void timer(const Input& input);
+  void admin(const Input& input);
 
   void place(Book& book, std::uint64_t order_id);
   void enter(Book& book, std::uint64_t order_id);
@@ -83,7 +93,29 @@ class Model {
 
   void enter_phase(const PhaseWindow& window);
   void arm_indicative();
+  void end_phases();
   void end_day();
+  void finish_all();
+
+  // Price bands, limit state, pauses and halts.
+  /// How long `session_seconds` of a 6 h 30 min session last on this schedule's clock.
+  [[nodiscard]] std::int64_t wall(std::int64_t session_seconds) const;
+  [[nodiscard]] bool trading(const Book& book) const;
+  void record_trade(Book& book, Price price, Quantity quantity);
+  void follow(Book& book);
+  void set_bands(Book& book) const;
+  void set_width();
+  void conform(Book& book);
+  void watch(Book& book);
+  void pause(Book& book, HaltReason reason, std::int64_t due);
+  void resume(Book& book);
+  void reopen(Book& book);
+  void arm_symbol_indicative(const Book& book);
+  void publish_indicative(Book& book, Cross kind);
+  [[nodiscard]] std::uint64_t symbol_timer(const Book& book, TimerKind kind) const;
+  [[nodiscard]] static bool takes_part(const Order& order, Cross kind);
+  /// An order's limit as a cross sees it: the band when it is beyond the band.
+  [[nodiscard]] static Price within_bands(const Book& book, const Order& order);
   [[nodiscard]] bool calling() const;
   [[nodiscard]] bool past_cutoff() const;
   [[nodiscard]] bool locked_for_the_close(const Order& order) const;
@@ -125,6 +157,9 @@ class Model {
   std::int64_t phase_due_ = 0;
   std::uint32_t generation_ = 0;
   std::uint64_t session_ = 0;
+  /// Whether the bands are at twice their width: set when a phase begins and when a bands timer
+  /// comes.
+  bool doubled_ = true;
   std::uint64_t orders_accepted_ = 0;
   std::uint64_t reports_ = 0;
   std::uint64_t trades_ = 0;

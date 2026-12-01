@@ -80,7 +80,7 @@ then = [
   "trade cl=4 order=3 sell 60 ACME @10.00 leaves=0 cum=60 notional=600.00 filled 60@10.00 trade=1 aggressor",
   "print ACME 60@10.00 sell trade=1",
   "level ACME bid 10.00 100 1",
-  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=60 notional=600.00",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=60 notional=600.00 bands=9.50..10.50",
 ]
 
 [[case]]
@@ -97,7 +97,7 @@ then = [
   "trade cl=4 order=3 sell 60 ACME @10.00 leaves=0 cum=60 notional=600.00 filled 60@10.00 trade=1 aggressor",
   "print ACME 60@10.00 sell trade=1",
   "level ACME bid 10.00 190 2",
-  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=60 notional=600.00",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=60 notional=600.00 bands=9.50..10.50",
 ]
 
 [[case]]
@@ -115,7 +115,7 @@ then = [
   "print ACME 40@10.00 buy trade=1",
   "level ACME ask 10.00 0 0",
   "level ACME bid 10.00 60 1",
-  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=40 notional=400.00",
+  "statistics ACME open=10.00 high=10.00 low=10.00 last=10.00 volume=40 notional=400.00 bands=9.50..10.50",
 ]
 
 [[case]]

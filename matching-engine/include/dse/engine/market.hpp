@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "dse/engine/bands.hpp"
 #include "dse/engine/book.hpp"
 #include "dse/engine/types.hpp"
 
@@ -56,7 +57,8 @@ class Market {
         by_account_(pool_, config.max_orders),
         symbol_slots_(std::bit_ceil((instruments.size() * 2) + 2), kNoBook),
         schedule_(config.schedule),
-        max_gtc_days_(config.max_gtc_days) {
+        max_gtc_days_(config.max_gtc_days),
+        step_(std::max<std::int64_t>(1, wall_time(config.schedule, kReferenceStep))) {
     books_.reserve(instruments.size());
     for (const Instrument& instrument : instruments) {
       std::size_t slot = mix(instrument.symbol.key) & (symbol_slots_.size() - 1);
@@ -105,6 +107,9 @@ class Market {
       case InputKind::timer:
         timer(input.client_order_id);
         break;
+      case InputKind::admin:
+        admin(input);
+        break;
     }
 #ifdef DSE_CHECK_INVARIANTS
     if (!check_invariants()) {
@@ -117,6 +122,16 @@ class Market {
   [[nodiscard]] std::uint16_t market_id() const noexcept { return market_id_; }
   /// The phase the market is in; `closed` before its first input.
   [[nodiscard]] Phase phase() const noexcept { return phase_; }
+  /// The position on the symbol's tick grid at which the window of its ladders starts; -1 for a
+  /// symbol the market does not have.
+  [[nodiscard]] std::int64_t window_base(Symbol symbol) const noexcept {
+    for (const Book& book : books_) {
+      if (book.symbol == symbol) {
+        return book.bids.base();
+      }
+    }
+    return -1;
+  }
 
   /// Appends everything a market with the same instruments needs to carry on
   /// exactly as this one would (spec 04, snapshots). Only between inputs.
@@ -133,7 +148,8 @@ class Market {
                       .session = session_,
                       .generation = generation_,
                       .phase = phase_,
-                      .started = static_cast<std::uint8_t>(started_ ? 1 : 0)});
+                      .started = static_cast<std::uint8_t>(started_ ? 1 : 0),
+                      .doubled = static_cast<std::uint8_t>(doubled_ ? 1 : 0)});
     put(out, static_cast<std::uint32_t>(books_.size()));
     for (const Book& book : books_) {
       put(out, book.symbol.key);
@@ -144,6 +160,14 @@ class Market {
                                .imbalance_side = book.published.imbalance_side,
                                .has_price = static_cast<std::uint8_t>(book.published.has_price),
                                .has_traded = static_cast<std::uint8_t>(book.has_traded)});
+      put(out, SavedHalt{.band_override = book.band_override,
+                         .halt_due = book.halt_due,
+                         .generation = book.generation,
+                         .halt = book.halt});
+      for (const typename Book::Step& step : book.steps) {
+        put(out, step);
+      }
+      put(out, book.latest_step);
       // Each ladder's orders in priority order, each queue's as they arrived:
       // put back in this order, they queue as they did.
       for (const Ladder* ladder : {&book.bids, &book.asks, &book.buy_stops, &book.sell_stops}) {
@@ -197,12 +221,32 @@ class Market {
     session_ = day.session;
     generation_ = day.generation;
     started_ = day.started != 0;
+    doubled_ = day.doubled != 0;
+    if (phase_ == Phase::continuous) {
+      plan_bands();
+    }
     std::vector<Handle> loaded;
     for (Book& book : books_) {
       std::uint64_t symbol = 0;
       SavedIndicative indicative;
+      SavedHalt halt;
       if (!get(in, symbol) || symbol != book.symbol.key || !get(in, book.statistics) ||
-          !get(in, indicative)) {
+          !get(in, indicative) || !get(in, halt) || halt.halt > HaltReason::administrative) {
+        return false;
+      }
+      book.band_override = halt.band_override;
+      book.halt_due = halt.halt_due;
+      book.generation = halt.generation;
+      book.halt = halt.halt;
+      book.recent = {};
+      for (typename Book::Step& step : book.steps) {
+        if (!get(in, step)) {
+          return false;
+        }
+        book.recent.sum += step.sum;
+        book.recent.count += step.count;
+      }
+      if (!get(in, book.latest_step)) {
         return false;
       }
       book.published = {.symbol = book.symbol,
@@ -268,6 +312,9 @@ class Market {
     for (const Handle handle : loaded) {
       index(handle);
     }
+    for (Book& book : books_) {
+      recentre(book);
+    }
     return check_invariants();
   }
 
@@ -311,8 +358,22 @@ class Market {
       // During a call the book fills up without matching: only continuous trading keeps it apart.
       const Handle bid = first_divisible(book.bids);
       const Handle ask = first_divisible(book.asks);
-      if (phase_ == Phase::continuous && bid != kNone && ask != kNone &&
-          pool_[bid].price >= pool_[ask].price) {
+      if (trading(book) && bid != kNone && ask != kNone && pool_[bid].price >= pool_[ask].price) {
+        return false;
+      }
+      // No bid rests above the upper band and no offer below the lower.
+      const Handle best_bid = book.bids.best(pool_);
+      const Handle best_ask = book.asks.best(pool_);
+      if ((best_bid != kNone && pool_[best_bid].price > book.statistics.upper_band) ||
+          (best_ask != kNone && pool_[best_ask].price < book.statistics.lower_band)) {
+        return false;
+      }
+      // In limit state exactly when it trades and a quote is at a band.
+      const bool at_a_band =
+          trading(book) &&
+          ((best_bid != kNone && pool_[best_bid].price == book.statistics.upper_band) ||
+           (best_ask != kNone && pool_[best_ask].price == book.statistics.lower_band));
+      if (at_a_band != (book.statistics.limit_state != 0)) {
         return false;
       }
     }
@@ -322,7 +383,9 @@ class Market {
  private:
   static constexpr std::uint16_t kNoBook = 0xFFFF;
   static constexpr unsigned kOrderIdBits = 48;
-  static constexpr std::uint32_t kSnapshotVersion = 2;
+  static constexpr std::uint32_t kSnapshotVersion = 3;
+  /// The widest band an operator can set for a symbol: 50 %, in hundredths of a percent.
+  static constexpr std::int64_t kMaxBandPercent = 5'000;
 
   /// Where the market is in its trading day, as a snapshot holds it.
   struct SavedDay {
@@ -334,8 +397,19 @@ class Market {
     std::uint32_t generation = 0;
     Phase phase = Phase::closed;
     std::uint8_t started = 0;
-    std::array<std::uint8_t, 2> reserved{};
+    std::uint8_t doubled = 0;
+    std::uint8_t reserved = 0;
   };
+
+  /// A symbol's band setting and its pause or halt.
+  struct SavedHalt {
+    std::int64_t band_override = 0;
+    std::int64_t halt_due = 0;
+    std::uint32_t generation = 0;
+    HaltReason halt = HaltReason::not_halted;
+    std::array<std::uint8_t, 3> reserved{};
+  };
+  static_assert(std::has_unique_object_representations_v<SavedHalt>);
   static_assert(std::has_unique_object_representations_v<SavedDay>);
 
   /// A symbol's last published indicative and whether it has traded today.
@@ -409,16 +483,32 @@ class Market {
   }
 
   struct Book {
-    Book(const Instrument& instrument, std::size_t levels)
-        : symbol(instrument.symbol),
-          grid(instrument),
-          bids(false, levels, base_for(instrument, levels)),
-          asks(true, levels, base_for(instrument, levels)),
-          buy_stops(true, levels, base_for(instrument, levels)),
-          sell_stops(false, levels, base_for(instrument, levels)) {
+    Book(const Instrument& traded, std::size_t levels)
+        : symbol(traded.symbol),
+          grid(traded),
+          bids(false, levels, base_for(traded, levels)),
+          asks(true, levels, base_for(traded, levels)),
+          buy_stops(true, levels, base_for(traded, levels)),
+          sell_stops(false, levels, base_for(traded, levels)),
+          instrument(traded) {
       statistics.symbol = symbol;
       statistics.previous_close = instrument.reference_price;
+      statistics.reference_price = instrument.reference_price;
+      // Wide, as outside continuous trading; a market sets them again when it starts.
+      const Bands bands =
+          bands_around(instrument, instrument.reference_price,
+                       band_width(instrument.reference_price, instrument.tier, true));
+      statistics.lower_band = bands.lower;
+      statistics.upper_band = bands.upper;
     }
+
+    /// The trades of one ten-session-second step of the clock: their prices added up, and how many.
+    struct Step {
+      std::int64_t sum = 0;
+      std::int64_t count = 0;
+    };
+    /// Five session-minutes of steps.
+    static constexpr std::size_t kSteps = 30;
 
     /// The window's first grid position: the reference price in the middle.
     static std::int64_t base_for(const Instrument& instrument, std::size_t levels) {
@@ -442,11 +532,34 @@ class Market {
     Statistics statistics;
     /// What was last published as this symbol's indicative, in the current call.
     Indicative published;
+    /// An operator's band percentage for the symbol, in hundredths of a percent; 0 for the rule's.
+    std::int64_t band_override = 0;
+    /// The trades of the last five session-minutes, by step of the clock,
+    /// each step in the place its number has in the ring; the step of the
+    /// latest trade; and all the steps together, whose mean is what the
+    /// reference price follows.
+    std::array<Step, kSteps> steps{};
+    std::int64_t latest_step = 0;
+    Step recent;
+    /// Why the symbol is not trading though its market may be, and when a pause is due to end.
+    HaltReason halt = HaltReason::not_halted;
+    std::int64_t halt_due = 0;
+    /// Counts the symbol's limit states, pauses and halts: what its timers are checked against.
+    std::uint32_t generation = 0;
     /// Whether it has traded on this trading day.
     bool has_traded = false;
     /// The trades since stops were last looked at, and since the input began.
     bool trades_to_check = false;
     bool traded_this_input = false;
+    /// The bands have moved and the book has not been brought inside them yet.
+    bool bands_moved = false;
+    /// Its statistics have changed since they were last published.
+    bool tell = false;
+    /// Something has happened that can put it in limit state: an order has
+    /// come to rest at a band, the bands have moved, or it trades again.
+    bool look_at_bands = true;
+    /// What the bands are worked out from; not needed while matching.
+    Instrument instrument;
     Price lowest_unchecked = 0;
     Price highest_unchecked = 0;
   };
@@ -555,6 +668,11 @@ class Market {
     } else if ((has_limit && !book.grid.index(limit_price)) ||
                (order.waiting_stop && !book.grid.index(stop_price))) {
       reason = RejectReason::invalid_price_increment;
+    } else if (order.held && has_limit &&
+               (limit_price < book.statistics.lower_band ||
+                limit_price > book.statistics.upper_band)) {
+      // An order for a cross is not brought to the band.
+      reason = RejectReason::price_outside_bands;
     } else if (const Handle other =
                    by_client_order_id_.find({input.gateway_id, input.client_order_id});
                other != kNone && other != handle) {
@@ -628,6 +746,7 @@ class Market {
       Book& book = books_[pool_[handle].book];
       if ((only == nullptr || only == &book) && !locked_for_the_close(pool_[handle])) {
         close(book, handle, input);
+        finish(book);
         ++cancelled;
       }
       handle = next;
@@ -694,6 +813,11 @@ class Market {
       Order& other = pool_[resting];
       if (!at_market &&
           (order.side == Side::buy ? other.price > order.price : other.price < order.price)) {
+        break;
+      }
+      // Nothing trades outside the bands: that is as far as any order sweeps.
+      if (order.side == Side::buy ? other.price > book.statistics.upper_band
+                                  : other.price < book.statistics.lower_band) {
         break;
       }
       if (other.price != level_price) {
@@ -846,16 +970,23 @@ class Market {
       return;
     }
     if (order.waiting_stop) {
-      if (phase_ == Phase::continuous && book.has_traded &&
-          stop_reached(order, book.statistics.last)) {
-        order.waiting_stop = false;
-        enter(book, handle);
-      } else {
+      if (!(trading(book) && book.has_traded && stop_reached(order, book.statistics.last))) {
         wait(book, handle);
+        return;
       }
-      return;
+      // Reached already: it goes on as the limit or market order it becomes.
+      order.waiting_stop = false;
     }
-    if (phase_ == Phase::continuous) {
+    // A limit beyond the band on its aggressive side is brought to the band.
+    const bool has_limit = order.type == OrderType::limit || order.type == OrderType::stop_limit;
+    const Price band =
+        order.side == Side::buy ? book.statistics.upper_band : book.statistics.lower_band;
+    if (has_limit &&
+        (order.side == Side::buy ? order.limit_price > band : order.limit_price < band)) {
+      order.limit_price = band;
+      emit(describe(order, ExecType::restated, order.client_order_id, 0));
+    }
+    if (trading(book)) {
       enter(book, handle);
       return;
     }
@@ -882,6 +1013,9 @@ class Market {
     const Aggregate level = (order.side == Side::buy ? book.bids : book.asks)
                                 .push(pool_, handle, book.grid.index_at_or_below(order.price));
     emit_level(book, order.side, order.price, level);
+    book.look_at_bands =
+        book.look_at_bands || order.price == (order.side == Side::buy ? book.statistics.upper_band
+                                                                      : book.statistics.lower_band);
   }
 
   /// Keeps an order for a cross.
@@ -906,7 +1040,7 @@ class Market {
 
   // --- the trading day ----------------------------------------------------------
 
-  enum class Cross : std::uint8_t { opening, closing };
+  enum class Cross : std::uint8_t { opening, closing, reopening };
 
   /// An order as a cross sees it.
   struct Interest {
@@ -930,6 +1064,12 @@ class Market {
     return phase_ == Phase::pre_open || phase_ == Phase::closing_call;
   }
 
+  /// Whether the symbol's orders match as they come: its market is in
+  /// continuous trading and it is neither paused nor halted.
+  [[nodiscard]] bool trading(const Book& book) const noexcept {
+    return phase_ == Phase::continuous && book.halt == HaltReason::not_halted;
+  }
+
   /// An at-the-close order after the cutoff: it can no longer be cancelled or changed.
   [[nodiscard]] bool locked_for_the_close(const Order& order) const noexcept {
     return order.time_in_force == TimeInForce::at_the_close && past_cutoff();
@@ -943,23 +1083,133 @@ class Market {
   void start() {
     started_ = true;
     enter_phase(phase_at(schedule_, now_));
+    settle_all();
+  }
+
+  /// Everything a change of phase or of the bands leaves to do in each book.
+  void settle_all() {
+    for (Book& book : books_) {
+      finish(book);
+    }
+  }
+
+  /// When the bands of the continuous phase in `window_` narrow, and when they widen again:
+  /// 15 session-minutes after its scheduled start and 25 before its end (spec 05).
+  void plan_bands() noexcept {
+    narrow_at_ = window_.begin + wall_time(schedule_, kNarrowAfter);
+    widen_at_ = window_.end - wall_time(schedule_, kWidenBefore);
   }
 
   void timer(std::uint64_t id) {
-    if (timer_generation(id) != generation_) {
-      return;  // of a phase that has ended, or the wake that started the market
-    }
-    if (timer_kind(id) == TimerKind::phase_end) {
-      end_phases();
-    } else if (timer_kind(id) == TimerKind::indicative && calling()) {
-      for (Book& book : books_) {
-        publish_indicative(book);
-      }
-      arm_indicative();
+    const std::uint32_t generation = timer_generation(id);
+    switch (timer_kind(id)) {
+      case TimerKind::wake:
+        break;
+      case TimerKind::phase_end:
+        if (generation == generation_) {
+          end_phases();
+        }
+        break;
+      case TimerKind::bands:
+        if (generation == generation_) {
+          widen_or_narrow();
+          settle_all();
+        }
+        break;
+      case TimerKind::indicative:
+        if (generation == generation_ && calling()) {
+          for (Book& book : books_) {
+            if (book.halt == HaltReason::not_halted) {
+              publish_indicative(book);
+            }
+          }
+          arm_indicative();
+        }
+        break;
+      case TimerKind::limit_state:
+      case TimerKind::reopen:
+      case TimerKind::symbol_indicative:
+        if (timer_book(id) < books_.size() && generation == books_[timer_book(id)].generation) {
+          symbol_timer(books_[timer_book(id)], timer_kind(id));
+        }
+        break;
     }
   }
 
-  /// Makes `window` the market's phase, says so, and asks to be told when it ends.
+  void symbol_timer(Book& book, TimerKind kind) {
+    if (kind == TimerKind::limit_state) {
+      // Fifteen session-seconds in limit state: a pause of five session-minutes.
+      if (book.statistics.limit_state != 0) {
+        pause(book, HaltReason::limit_state_pause, now_ + wall_time(schedule_, kPause));
+        finish(book);
+      }
+    } else if (kind == TimerKind::reopen) {
+      if (book.halt == HaltReason::limit_state_pause) {
+        reopen(book);
+      }
+    } else if (book.halt != HaltReason::not_halted && phase_ == Phase::continuous) {
+      publish_indicative(book);
+      arm_symbol_indicative(book);
+    }
+  }
+
+  [[nodiscard]] std::uint64_t symbol_timer_id(const Book& book, TimerKind kind) const noexcept {
+    return timer_id(kind, static_cast<std::uint16_t>(&book - books_.data()), book.generation);
+  }
+
+  /// Stops the symbol's trading: for a pause until `due`, for a halt until an operator resumes it.
+  void pause(Book& book, HaltReason reason, std::int64_t due) {
+    book.look_at_bands = true;
+    book.halt = reason;
+    book.halt_due = due;
+    ++book.generation;
+    if (book.statistics.limit_state != 0) {
+      book.statistics.limit_state = 0;
+      book.tell = true;
+    }
+    sink_->halt(HaltUpdate{.symbol = book.symbol, .scheduled_reopen = due, .reason = reason});
+    if (reason == HaltReason::limit_state_pause) {
+      sink_->timer(TimerRequest{.due = due,
+                                .timer_id = symbol_timer_id(book, TimerKind::reopen),
+                                .market_id = market_id_});
+    }
+    if (phase_ == Phase::continuous) {
+      book.published = Indicative{.symbol = book.symbol};
+      arm_symbol_indicative(book);
+    }
+  }
+
+  /// Asks for the next second's indicative of a symbol that waits for its
+  /// reopening cross, if it waits that long.
+  void arm_symbol_indicative(const Book& book) {
+    const std::int64_t next = now_ + kNanosecondsPerSecond;
+    if (book.halt == HaltReason::administrative || next < book.halt_due) {
+      sink_->timer(TimerRequest{.due = next,
+                                .timer_id = symbol_timer_id(book, TimerKind::symbol_indicative),
+                                .market_id = market_id_});
+    }
+  }
+
+  /// Ends the symbol's pause or halt. In continuous trading that is its
+  /// reopening cross and then trading; otherwise it is in its market's phase again.
+  void reopen(Book& book) {
+    if (phase_ == Phase::continuous) {
+      cross(book, Cross::reopening);
+    }
+    resume(book);
+    finish(book);
+  }
+
+  void resume(Book& book) {
+    book.look_at_bands = true;
+    book.halt = HaltReason::not_halted;
+    book.halt_due = 0;
+    ++book.generation;
+    sink_->halt(HaltUpdate{.symbol = book.symbol});
+  }
+
+  /// Makes `window` the market's phase, says so, and asks to be told when it
+  /// ends. What that leaves to do in the books is for `settle_all`.
   void enter_phase(const PhaseWindow& window) {
     window_ = window;
     phase_ = window.phase;
@@ -973,6 +1223,27 @@ class Market {
     sink_->timer(TimerRequest{.due = phase_due_,
                               .timer_id = timer_id(TimerKind::phase_end, 0, generation_),
                               .market_id = market_id_});
+    if (phase_ == Phase::continuous) {
+      plan_bands();
+      for (const std::int64_t due : {narrow_at_, widen_at_}) {
+        if (narrow_at_ < widen_at_ && due > now_ && due < window_.end) {
+          sink_->timer(TimerRequest{.due = due,
+                                    .timer_id = timer_id(TimerKind::bands, 0, generation_),
+                                    .market_id = market_id_});
+        }
+      }
+    }
+    widen_or_narrow();
+    for (Book& book : books_) {
+      book.look_at_bands = true;
+      if (book.halt == HaltReason::limit_state_pause) {
+        // Continuous trading has ended under a pause: the symbol goes with its market.
+        resume(book);
+      } else if (book.halt == HaltReason::administrative && phase_ == Phase::continuous) {
+        book.published = Indicative{.symbol = book.symbol};
+        arm_symbol_indicative(book);
+      }
+    }
     if (calling()) {
       // A call starts with nothing indicated for any symbol.
       for (Book& book : books_) {
@@ -1003,16 +1274,101 @@ class Market {
         }
       }
       enter_phase(phase_at(schedule_, window_.end));
-      if (ending == Phase::pre_open || ending == Phase::closing_call) {
-        // What the crosses' prints reached, and the day's figures with them.
-        for (Book& book : books_) {
-          finish(book);
-        }
-      }
+      // What the crosses' prints reached, and the day's figures with them.
+      settle_all();
       if (ending == Phase::closing_call) {
         end_day();
       }
     }
+  }
+
+  // --- an operator's commands -----------------------------------------------------
+
+  void admin(const Input& input) {
+    Book* const book = find_book(input.symbol);
+    switch (input.admin_action) {
+      case AdminAction::halt_symbol:
+        if (book != nullptr) {
+          halt(*book);
+        }
+        break;
+      case AdminAction::resume_symbol:
+        if (book != nullptr && book->halt == HaltReason::administrative) {
+          reopen(*book);
+        }
+        break;
+      case AdminAction::halt_market:
+        for (Book& each : books_) {
+          halt(each);
+        }
+        break;
+      case AdminAction::resume_market:
+        for (Book& each : books_) {
+          if (each.halt == HaltReason::administrative) {
+            reopen(each);
+          }
+        }
+        break;
+      case AdminAction::set_band_percent:
+        if (book != nullptr && input.quantity >= 0 && input.quantity <= kMaxBandPercent) {
+          book->band_override = input.quantity;
+          set_bands(*book);
+          finish(*book);
+        }
+        break;
+      case AdminAction::cancel_account_orders:
+        cancel_account(input.account_id);
+        break;
+      case AdminAction::end_trading_day:
+        end_day_early();
+        break;
+    }
+  }
+
+  void halt(Book& book) {
+    if (book.halt != HaltReason::administrative) {
+      pause(book, HaltReason::administrative, 0);
+      finish(book);
+    }
+  }
+
+  /// Every open order of the account, oldest first, whatever it is and
+  /// whenever: each is reported cancelled to the gateway it came through.
+  void cancel_account(std::uint64_t account_id) {
+    // The oldest is where the account's orders are found from; cancelled, the next one is.
+    for (Handle handle = by_account_.find(account_id); handle != kNone;
+         handle = by_account_.find(account_id)) {
+      Order& order = pool_[handle];
+      Book& book = books_[order.book];
+      Aggregate level;
+      const bool was_in_the_book = take_out(book, handle, level);
+      emit(describe(order, ExecType::canceled, order.client_order_id, 0));
+      if (was_in_the_book) {
+        emit_level(book, order.side, order.price, level);
+      }
+      unindex(handle);
+      pool_.release(handle);
+      finish(book);
+    }
+  }
+
+  /// The closing crosses now, wherever the day is, and the market is closed
+  /// until the pre-open that would have followed.
+  void end_day_early() {
+    if (phase_ == Phase::closed) {
+      return;
+    }
+    for (Book& book : books_) {
+      cross(book, Cross::closing);
+    }
+    PhaseWindow next = window_;
+    while (next.phase != Phase::closed) {
+      next = phase_at(schedule_, next.end);
+    }
+    next.begin = now_;
+    enter_phase(next);
+    settle_all();
+    end_day();
   }
 
   /// After the closing cross: orders that do not outlive the day expire, and
@@ -1045,6 +1401,12 @@ class Market {
       book.statistics.volume = 0;
       book.statistics.notional = 0;
       book.has_traded = false;
+      // The new day's bands are around the previous close.
+      book.statistics.reference_price = book.statistics.previous_close;
+      book.steps = {};
+      book.recent = {};
+      set_bands(book);
+      book.tell = true;
     }
     // Oldest first.
     std::ranges::sort(scratch_handles_, {},
@@ -1060,6 +1422,38 @@ class Market {
       }
       unindex(handle);
       pool_.release(handle);
+    }
+    for (Book& book : books_) {
+      recentre(book);
+    }
+    // The books inside their new bands, and each symbol's figures as the new day begins with them.
+    settle_all();
+  }
+
+  /// Keeps the ladders' windows around where the symbol trades: when its
+  /// reference price is more than a quarter of the window from the window's
+  /// middle, the window is put around it and every order back in its place.
+  /// Nothing a market puts out depends on where the window is.
+  void recentre(Book& book) {
+    const std::int64_t centre = book.grid.index_at_or_below(
+        std::clamp<Price>(book.statistics.reference_price, 1, kMaxPrice));
+    const auto window = static_cast<std::int64_t>(book.bids.window());
+    const std::int64_t middle = book.bids.base() + (window / 2);
+    if (std::max(centre, middle) - std::min(centre, middle) <= window / 4) {
+      return;
+    }
+    const std::int64_t base = std::max<std::int64_t>(0, centre - (window / 2));
+    for (Ladder* const ladder : {&book.bids, &book.asks, &book.buy_stops, &book.sell_stops}) {
+      // Out from the best on and in again in the same order: each price's queue is as it was.
+      scratch_handles_.clear();
+      for (Handle handle = ladder->best(pool_); handle != kNone; handle = ladder->best(pool_)) {
+        ladder->remove(pool_, handle);
+        scratch_handles_.push_back(handle);
+      }
+      ladder->rebase(base);
+      for (const Handle handle : scratch_handles_) {
+        ladder->push(pool_, handle, book.grid.index_at_or_below(pool_[handle].price));
+      }
     }
   }
 
@@ -1083,7 +1477,7 @@ class Market {
   /// Whether a held order takes part in this kind of cross.
   [[nodiscard]] static bool takes_part(const Order& order, Cross kind) noexcept {
     if (order.time_in_force == TimeInForce::at_the_open) {
-      return kind != Cross::closing;
+      return kind == Cross::opening;
     }
     if (order.time_in_force == TimeInForce::at_the_close) {
       return kind == Cross::closing;
@@ -1098,6 +1492,11 @@ class Market {
   void gather(Book& book, Side side, Cross kind, std::vector<Interest>& interest) {
     interest.clear();
     held_limits_.clear();
+    // A limit beyond the band stands for the band: it keeps its place, and nothing trades outside.
+    const auto within = [&book, side](Price price) {
+      return side == Side::buy ? std::min(price, book.statistics.upper_band)
+                               : std::max(price, book.statistics.lower_band);
+    };
     const Queue& queue = side == Side::buy ? book.held_bids : book.held_asks;
     for (Handle handle = queue.first(); handle != kNone; handle = Queue::after(pool_, handle)) {
       const Order& order = pool_[handle];
@@ -1126,12 +1525,12 @@ class Market {
       }
       for (; held != held_limits_.end() && !better(side, order.price, pool_[*held].limit_price);
            ++held) {
-        interest.push_back({*held, pool_[*held].limit_price, pool_[*held].leaves, false});
+        interest.push_back({*held, within(pool_[*held].limit_price), pool_[*held].leaves, false});
       }
-      interest.push_back({handle, order.price, order.leaves, false});
+      interest.push_back({handle, within(order.price), order.leaves, false});
     }
     for (; held != held_limits_.end(); ++held) {
-      interest.push_back({*held, pool_[*held].limit_price, pool_[*held].leaves, false});
+      interest.push_back({*held, within(pool_[*held].limit_price), pool_[*held].leaves, false});
     }
   }
 
@@ -1143,7 +1542,7 @@ class Market {
   /// The price of a cross (spec 05): the one at which the most trades; among
   /// those, the one that leaves the least unmatched; among those, the one
   /// closest to `reference`; among those, the higher.
-  [[nodiscard]] CrossPrice cross_price(Price reference) const noexcept {
+  [[nodiscard]] CrossPrice cross_price(const Book& book, Price reference) const noexcept {
     CrossPrice best;
     Quantity market_buys = 0;
     Quantity limit_buys = 0;
@@ -1183,7 +1582,10 @@ class Market {
         return from > reference ? from - reference : reference - from;
       };
       // Prices come in rising order, so at a tie on everything the later one is the higher.
-      if (matched > 0 &&
+      // A cross is inside the bands like any trade: a price outside them is no candidate.
+      const bool inside =
+          price >= book.statistics.lower_band && price <= book.statistics.upper_band;
+      if (inside && matched > 0 &&
           (matched > best.matched ||
            (matched == best.matched &&
             (unmatched < best_unmatched ||
@@ -1210,10 +1612,12 @@ class Market {
 
   /// Publishes what the symbol's cross would do now, if that has changed.
   void publish_indicative(Book& book) {
-    const Cross kind = phase_ == Phase::pre_open ? Cross::opening : Cross::closing;
+    const Cross kind = phase_ == Phase::continuous ? Cross::reopening
+                       : phase_ == Phase::pre_open ? Cross::opening
+                                                   : Cross::closing;
     gather(book, Side::buy, kind, buy_interest_);
     gather(book, Side::sell, kind, sell_interest_);
-    const CrossPrice found = cross_price(reference_for(book, kind));
+    const CrossPrice found = cross_price(book, reference_for(book, kind));
     Indicative indicative{.symbol = book.symbol};
     if (found.found) {
       indicative.has_price = true;
@@ -1233,13 +1637,17 @@ class Market {
 
   /// A single-price cross of one symbol (spec 05): everything that can trade
   /// at the cross price does, at that price, in the order `gather` gives.
-  /// Then the held orders that were only for this cross are cancelled.
+  /// Then the held orders that were only for this cross are cancelled. A
+  /// symbol under an administrative halt has no opening or closing cross:
+  /// the orders that were only for it are cancelled all the same.
   void cross(Book& book, Cross kind) {
     gather(book, Side::buy, kind, buy_interest_);
     gather(book, Side::sell, kind, sell_interest_);
-    const CrossPrice found = cross_price(reference_for(book, kind));
-    const TradeCondition condition =
-        kind == Cross::opening ? TradeCondition::opening_cross : TradeCondition::closing_cross;
+    const bool runs = kind == Cross::reopening || book.halt != HaltReason::administrative;
+    const CrossPrice found = runs ? cross_price(book, reference_for(book, kind)) : CrossPrice{};
+    const TradeCondition condition = kind == Cross::opening   ? TradeCondition::opening_cross
+                                     : kind == Cross::closing ? TradeCondition::closing_cross
+                                                              : TradeCondition::reopening_cross;
     changed_bids_.clear();
     changed_asks_.clear();
     std::size_t buy = 0;
@@ -1370,7 +1778,82 @@ class Market {
     }
     if (book.traded_this_input) {
       book.traded_this_input = false;
+      book.tell = true;
+      follow(book);
+    }
+    if (book.bands_moved) {
+      book.bands_moved = false;
+      book.tell = true;
+      book.look_at_bands = true;
+      conform(book);
+    }
+    // No bid is above the upper band and no offer below the lower, so the
+    // symbol is in limit state exactly when an order rests at one of them.
+    if (book.look_at_bands || book.statistics.limit_state != 0) {
+      book.look_at_bands = false;
+      watch(book);
+    }
+    if (book.tell) {
+      book.tell = false;
       sink_->statistics(book.statistics);
+    }
+  }
+
+  /// Brings the book inside bands that have moved: the bids above the upper
+  /// band and the offers below the lower one go to the band, behind what is
+  /// there, the best first. Their old levels are told, then each order is
+  /// reported restated, then the band's level.
+  void conform(Book& book) {
+    for (const Side side : {Side::buy, Side::sell}) {
+      Ladder& ladder = side == Side::buy ? book.bids : book.asks;
+      const Price band =
+          side == Side::buy ? book.statistics.upper_band : book.statistics.lower_band;
+      scratch_handles_.clear();
+      for (Handle handle = ladder.best(pool_);
+           handle != kNone && better(side, pool_[handle].price, band);
+           handle = ladder.best(pool_)) {
+        const Price price = pool_[handle].price;
+        const Aggregate level = ladder.remove(pool_, handle);
+        scratch_handles_.push_back(handle);
+        if (level.count == 0) {
+          emit_level(book, side, price, level);
+        }
+      }
+      Aggregate level;
+      for (const Handle handle : scratch_handles_) {
+        Order& order = pool_[handle];
+        order.limit_price = band;
+        order.price = band;
+        level = ladder.push(pool_, handle, book.grid.index_at_or_below(band));
+        emit(describe(order, ExecType::restated, order.client_order_id, 0));
+      }
+      if (!scratch_handles_.empty()) {
+        emit_level(book, side, band, level);
+      }
+    }
+  }
+
+  /// Limit state (spec 05): the best offer is at the lower band or the best
+  /// bid at the upper one, in a symbol that is trading. Entering it starts
+  /// the fifteen session-seconds after which the symbol pauses.
+  void watch(Book& book) {
+    bool at_a_band = false;
+    if (trading(book)) {
+      const Handle bid = book.bids.best(pool_);
+      const Handle ask = book.asks.best(pool_);
+      at_a_band = (bid != kNone && pool_[bid].price == book.statistics.upper_band) ||
+                  (ask != kNone && pool_[ask].price == book.statistics.lower_band);
+    }
+    if (at_a_band == (book.statistics.limit_state != 0)) {
+      return;
+    }
+    book.statistics.limit_state = at_a_band ? 1 : 0;
+    book.tell = true;
+    if (at_a_band) {
+      ++book.generation;
+      sink_->timer(TimerRequest{.due = now_ + wall_time(schedule_, kLimitState),
+                                .timer_id = symbol_timer_id(book, TimerKind::limit_state),
+                                .market_id = market_id_});
     }
   }
 
@@ -1410,6 +1893,17 @@ class Market {
     if (((at_the_open || at_the_close) && is_stop) || (at_the_open && phase_ != Phase::pre_open) ||
         (at_the_close && past_cutoff())) {
       return RejectReason::tif_not_valid_in_phase;
+    }
+    // A paused or halted symbol takes orders for its reopening, not ones that cannot wait for it.
+    if (book.halt != HaltReason::not_halted &&
+        (input.time_in_force == TimeInForce::immediate_or_cancel ||
+         input.time_in_force == TimeInForce::fill_or_kill)) {
+      return RejectReason::symbol_halted;
+    }
+    // An order for a cross is not brought to the band: its price is inside, or it is refused.
+    if ((at_the_open || at_the_close) && has_limit &&
+        (input.price < book.statistics.lower_band || input.price > book.statistics.upper_band)) {
+      return RejectReason::price_outside_bands;
     }
     if (by_client_order_id_.find({input.gateway_id, input.client_order_id}) != kNone) {
       return RejectReason::duplicate_client_order_id;
@@ -1453,8 +1947,28 @@ class Market {
     return order.side == Side::buy ? book.bids : book.asks;
   }
 
-  static void record_trade(Book& book, Price price, Quantity quantity,
-                           std::int64_t notional) noexcept {
+  void record_trade(Book& book, Price price, Quantity quantity, std::int64_t notional) noexcept {
+    // Into its step of the clock, for the reference price. The steps that
+    // have passed since the last trade take the places of the oldest, which
+    // are out of the five minutes now.
+    const std::int64_t number = now_ / step_;
+    if (number != book.latest_step) {
+      const std::int64_t passed = number - book.latest_step;
+      const auto places = static_cast<std::int64_t>(Book::kSteps);
+      for (std::int64_t k = 1; k <= (passed < 0 || passed > places ? places : passed); ++k) {
+        typename Book::Step& old =
+            book.steps.at(static_cast<std::size_t>((book.latest_step + k) % places));
+        book.recent.sum -= old.sum;
+        book.recent.count -= old.count;
+        old = {};
+      }
+      book.latest_step = number;
+    }
+    typename Book::Step& step = book.steps.at(static_cast<std::size_t>(number) % Book::kSteps);
+    step.sum += price;
+    ++step.count;
+    book.recent.sum += price;
+    ++book.recent.count;
     Statistics& statistics = book.statistics;
     if (!book.has_traded) {
       book.has_traded = true;
@@ -1472,6 +1986,44 @@ class Market {
     book.lowest_unchecked = std::min(book.lowest_unchecked, price);
     book.highest_unchecked = std::max(book.highest_unchecked, price);
     book.traded_this_input = true;
+  }
+
+  /// The reference price follows the trades (spec 05): after an input that
+  /// traded, it becomes the mean price of the trades of the last five
+  /// session-minutes if that mean is one percent or more away from it. The
+  /// bands move with it.
+  void follow(Book& book) noexcept {
+    if (book.recent.count == 0) {
+      return;
+    }
+    const Price mean = book.recent.sum / book.recent.count;
+    const Price reference = book.statistics.reference_price;
+    const Price away = mean > reference ? mean - reference : reference - mean;
+    if (away * 100 >= reference) {
+      book.statistics.reference_price = mean;
+      set_bands(book);
+    }
+  }
+
+  /// Puts the symbol's bands where its reference price and the time of day say.
+  void set_bands(Book& book) noexcept {
+    const Price reference = book.statistics.reference_price;
+    const Bands bands =
+        bands_around(book.instrument, reference,
+                     band_width(reference, book.instrument.tier, doubled_, book.band_override));
+    if (bands.lower != book.statistics.lower_band || bands.upper != book.statistics.upper_band) {
+      book.statistics.lower_band = bands.lower;
+      book.statistics.upper_band = bands.upper;
+      book.bands_moved = true;
+    }
+  }
+
+  /// The bands are twice as wide except in the middle of continuous trading.
+  void widen_or_narrow() noexcept {
+    doubled_ = phase_ != Phase::continuous || now_ < narrow_at_ || now_ >= widen_at_;
+    for (Book& book : books_) {
+      set_bands(book);
+    }
   }
 
   void index(Handle handle) noexcept {
@@ -1619,6 +2171,12 @@ class Market {
   std::uint32_t generation_ = 0;
   /// Counts the trading days that have closed.
   std::uint64_t session_ = 0;
+  /// Whether the bands are at twice their width now, and when that changes in continuous trading.
+  bool doubled_ = true;
+  std::int64_t narrow_at_ = 0;
+  std::int64_t widen_at_ = 0;
+  /// Ten session-seconds on the wall clock: the step the reference price's trades are kept by.
+  std::int64_t step_;
   // Scratch for the crosses and the end of the day, with room for every order.
   std::vector<Interest> buy_interest_;
   std::vector<Interest> sell_interest_;

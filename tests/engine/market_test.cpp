@@ -96,5 +96,45 @@ TEST(Market, ALadderOfAnyWindowSizeGivesTheSameAnswers) {
   EXPECT_FALSE(small_window.empty());
 }
 
+TEST(Market, TheLadderWindowFollowsTheReferencePriceFromDayToDayAndNothingElseChanges) {
+  // PENNY's window is $0.2048 either way; its close at $0.65 is more than a quarter of that off.
+  Pair pair;
+  const std::int64_t base = pair.engine.window_base(Symbol("PENNY"));
+  const std::int64_t acme = pair.engine.window_base(Symbol("ACME"));
+  std::size_t compared = 0;
+  const auto give = [&](const char* line) {
+    pair.process(read(line));
+    ASSERT_TRUE(pair.recorder.outputs == pair.model.outputs()) << line;
+    ASSERT_TRUE(pair.engine.check_invariants()) << line;
+    compared += pair.recorder.outputs.size();
+  };
+  const auto until = [&](std::int64_t seconds) {
+    while (pair.advance(seconds * kNanosecondsPerSecond)) {
+      ASSERT_TRUE(pair.recorder.outputs == pair.model.outputs());
+      ASSERT_TRUE(pair.engine.check_invariants());
+    }
+  };
+  // Good-till-cancel orders on both sides, at prices inside and outside the first window.
+  for (const char* const line :
+       {"new 1 1 buy 10 PENNY @0.40 gtc", "new 1 2 buy 10 PENNY @0.25 gtc",
+        "new 1 3 buy 20 PENNY @0.40 gtc", "new 2 4 sell 10 PENNY @0.75 gtc",
+        "new 2 5 sell 10 PENNY @0.95 gtc", "new 2 6 sell 30 PENNY @0.75 gtc",
+        "new 2 7 sell 10 PENNY stop 0.30 gtc", "new 3 8 sell 10 PENNY @0.65",
+        "new 4 9 buy 10 PENNY @0.65"}) {
+    give(line);
+  }
+  EXPECT_EQ(pair.engine.window_base(Symbol("PENNY")), base) << "not during the day";
+  until(700);
+  // The next day's continuous trading: the window is around the close, 1,500 ticks up.
+  EXPECT_EQ(pair.engine.window_base(Symbol("PENNY")), base + 1'500);
+  EXPECT_EQ(pair.engine.window_base(Symbol("ACME")), acme) << "ACME did not trade";
+  for (const char* const line :
+       {"new 5 10 buy 35 PENNY @0.75", "new 5 11 sell 25 PENNY @0.40", "cancel 1 12 2 PENNY",
+        "new 5 13 buy 20 PENNY @0.80", "masscancel 2 14"}) {
+    give(line);
+  }
+  EXPECT_GT(compared, 30U);
+}
+
 }  // namespace
 }  // namespace dse::engine::test

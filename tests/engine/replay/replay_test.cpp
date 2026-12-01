@@ -42,6 +42,10 @@ Input next_input(std::mt19937_64& random, std::uint64_t id) {
                                                          : 100'000;
     const Price tick = input.symbol == Symbol("PENNY") ? 1 : 100;
     input.price = centre + ((static_cast<Price>(pick(0, 12)) - 6) * tick);
+    if (pick(1, 40) == 1) {
+      // Beyond the bands: brought to one, where it may put the symbol in limit state.
+      input.price = input.side == Side::buy ? centre * 2 : centre / 2;
+    }
     input.stop_price = centre + ((static_cast<Price>(pick(0, 12)) - 6) * tick);
     input.quantity = static_cast<Quantity>(pick(1, 9)) * 10;
     const std::uint64_t type = pick(1, 10);
@@ -56,9 +60,17 @@ Input next_input(std::mt19937_64& random, std::uint64_t id) {
     input.original_client_order_id = id - pick(1, 200);
     input.quantity = static_cast<Quantity>(pick(1, 9)) * 10;
     input.price = 100'000;
-  } else {
+  } else if (roll == 99) {
     input.kind = InputKind::mass_cancel;
     input.scope = MassCancelScope::all_orders;
+  } else {
+    // An operator: a halt, more often its end, or a band narrow enough to be reached.
+    input.kind = InputKind::admin;
+    const std::uint64_t what = pick(1, 10);
+    input.admin_action = what <= 2   ? AdminAction::halt_symbol
+                         : what <= 6 ? AdminAction::resume_symbol
+                                     : AdminAction::set_band_percent;
+    input.quantity = static_cast<Quantity>(pick(0, 4)) * 50;
   }
   return input;
 }
@@ -272,6 +284,78 @@ TEST(Replay, AMarketSavedDuringACallCrossesAndClosesExactlyAsTheOneThatSavedIt) 
     compared += copy_outputs.outputs.size();
   }
   EXPECT_GT(compared, 20U);
+  std::vector<std::byte> original_end;
+  std::vector<std::byte> copy_end;
+  pair.engine.save(original_end);
+  copy.save(copy_end);
+  EXPECT_TRUE(original_end == copy_end);
+}
+
+// A market saved with one symbol paused after a limit state, one under an
+// operator's halt and band, and a reference price that has followed trades.
+TEST(Replay, AMarketSavedDuringAPauseAndAHaltReopensExactlyAsTheOneThatSavedIt) {
+  Pair pair(4096, 4096, 400 * kNanosecondsPerSecond);
+  const auto give = [&pair](const char* line) {
+    std::string error;
+    pair.process(parse_input(line, error).value_or(Input{}));
+  };
+  for (const char* const line :
+       {"new 1 1 sell 10 ACME @10.20", "new 2 2 buy 10 ACME @10.20", "new 3 3 buy 100 ACME @11.00",
+        "admin band PENNY 100", "new 4 4 sell 50 PENNY @0.52", "admin halt PENNY",
+        "new 5 5 buy 50 PENNY @0.53", "new 6 6 buy 20 BIG @500.00"}) {
+    give(line);
+  }
+  // Fifteen session-seconds later ACME pauses; orders for its reopening come in.
+  while (pair.advance(400'500'000'000)) {
+  }
+  give("new 7 7 sell 60 ACME @10.40");
+  give("new 8 8 sell 20 ACME market");
+  std::vector<std::byte> saved;
+  pair.engine.save(saved);
+
+  Recorder copy_outputs;
+  Market<Recorder> copy({.market_id = kMarketId, .max_orders = 4096, .schedule = kTestSchedule},
+                        kInstruments, copy_outputs);
+  std::span<const std::byte> remaining = saved;
+  ASSERT_TRUE(copy.load(remaining));
+  EXPECT_TRUE(remaining.empty());
+
+  // Both get the same from here: the timers of the pause, the operator, orders, the day's end.
+  std::size_t compared = 0;
+  bool reopened = false;
+  const auto same_after = [&](const Input& input) {
+    Input stamped = input;
+    stamped.input_seq = pair.inputs;
+    stamped.timestamp = pair.now;
+    copy_outputs.outputs.clear();
+    copy.process(stamped);
+    ASSERT_TRUE(copy_outputs.outputs == pair.recorder.outputs) << "at " << time_text(pair.now);
+    compared += copy_outputs.outputs.size();
+    for (const Output& output : copy_outputs.outputs) {
+      const Trade* const trade = std::get_if<Trade>(&output);
+      reopened = reopened || (trade != nullptr && trade->symbol == Symbol("ACME") &&
+                              trade->condition == TradeCondition::reopening_cross);
+    }
+  };
+  const auto timers_until = [&](std::int64_t time) {
+    while (pair.advance(time)) {
+      Input timer;
+      timer.kind = InputKind::timer;
+      timer.client_order_id = pair.last_timer;
+      same_after(timer);
+    }
+  };
+  timers_until(404 * kNanosecondsPerSecond);
+  EXPECT_TRUE(reopened) << "the pause ended with its cross in the copy too";
+  for (const char* const line :
+       {"admin resume PENNY", "new 9 9 buy 10 PENNY @0.60", "new 9 10 sell 10 ACME @9.00"}) {
+    std::string error;
+    const Input input = parse_input(line, error).value_or(Input{});
+    pair.process(input);
+    same_after(input);
+  }
+  timers_until(700 * kNanosecondsPerSecond);
+  EXPECT_GT(compared, 60U);
   std::vector<std::byte> original_end;
   std::vector<std::byte> copy_end;
   pair.engine.save(original_end);

@@ -1,6 +1,7 @@
 # The matching core (spec 04): books and the rules of spec 05, free of messaging and of the clock.
 add_library(
   dse_engine STATIC
+  src/bands.cpp
   src/bitmap.cpp
   src/crc32c.cpp
   src/idle.cpp
