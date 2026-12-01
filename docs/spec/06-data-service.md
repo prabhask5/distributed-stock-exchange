@@ -43,6 +43,7 @@ On `SIGTERM` it stops answering, leaves DDS, commits what is queued and closes t
 | `trades` | Every print, with conditions |
 | `candles` | Open, high, low, close, volume and notional per symbol at 1 s, 1 m, 5 m and 1 h, built incrementally from the prints; 1 s candles are kept for 2 trading days |
 | `leases` | Which gateway holds each active account, with expiry, and the gateway that has asked for it meanwhile |
+| `equity_marks`, `leaderboard`, `leaderboard_run` | Each account's equity at the start of the trading day; the board as last worked out, by period and rank; when that was |
 | `day_stats` | Per symbol per trading day: when the day starts, open, high, low, close, volume, notional (the VWAP is the notional over the volume) |
 
 Retention: executions and orders of guest accounts idle for 30 days are deleted with the account; trades and candles are kept (bounded by `DSE_RETENTION_DAYS`, default 365 trading days).
@@ -58,7 +59,7 @@ All over `dse.rpc.v1` (spec 03), idempotent by correlation id:
 - **Leases:** acquire, renew (every 5 s, expiry 15 s), release. Acquiring an account held by another gateway sends that gateway a `kick` and grants the lease when it releases or expires.
 - **History:** candles, trades, day stats, order and execution history, paged.
 - **Order status:** FIX `OrderMassStatusRequest` answers from `orders`.
-- **Leaderboard:** computed every 10 s from balances, positions and last prices; humans only.
+- **Leaderboard:** computed every 10 s from balances, positions and last prices; humans only. See "Leaderboard" below.
 
 Every reply carries the request's requester and correlation ids and a body of the kind that was asked, whatever its status: `RPC_VERSION_MISMATCH` for a request in another protocol version, `RPC_NOT_FOUND`, `RPC_INVALID` for a request the service cannot make sense of, `RPC_BUSY` when the database could not be read. Requests that only read are idempotent as they are; those that change something say below how a repeat is recognized.
 
@@ -110,6 +111,16 @@ Limits on wrong attempts per address are the gateway's (spec 13).
 - **Executions** of an account, with those of the guests merged into it, of one symbol or of all.
 - **Order of rows and pages.** All four are newest first, within [`from_time`, `to_time`), where a `to_time` of 0 is no upper bound. Candles and days are in the order of their start, prints of their trade id, and executions of their time, with the later market and `report_seq` first among those of one moment. A page that has more after it gives a `next_cursor` to ask the next with: the start of its last candle, the id of its last print, or its last report's market (in the high 16 bits) and `report_seq`; rows recorded meanwhile do not shift the pages.
 - **Order status** is the latest state of an account's orders (and of its merged guests'), each as the last execution report that changed it, by order id from the lowest; of its open orders only, or of all. The cursor is the last order id of the page before.
+
+## Leaderboard
+
+`leaderboard.hpp`. Worked out when the service starts and every 10 s after, with the next batch of writes, and read as it was last worked out (`LEADERBOARD`: the first 64 of a period, the asker's own place, how many accounts are on the board, and when it was worked out).
+
+- **Who is on it**: guest and GitHub accounts that someone can use (not merged, not closed) and that have traded at least once. Bots are not.
+- **Equity** is cash and positions, each at its symbol's last price: the last trade of today, the previous close until there is one, the reference price until the symbol has ever traded.
+- **Since the account was made** (`PERIOD_ALL`): equity against the starting balance, with those of the guests merged into the account, in hundredths of a percent, rounded towards zero.
+- **Over the day** (`PERIOD_DAY`): equity against the account's mark, which is its equity at the first working-out of the trading day at which it was on the board; an account that starts trading during the day is marked then. The trading day is that of the market with the lowest id, by its schedule. A reset or a merge removes the account's mark, so that its day starts over from what it then has.
+- **Order**: best return first; of equal returns, the older account.
 
 ## Recording the engines' output
 

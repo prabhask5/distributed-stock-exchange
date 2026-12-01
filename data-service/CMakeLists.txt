@@ -20,6 +20,7 @@ add_library(
   src/credentials.cpp
   src/database.cpp
   src/history.cpp
+  src/leaderboard.cpp
   src/leases.cpp
   src/ledger.cpp
   src/migrations.cpp

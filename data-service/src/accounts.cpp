@@ -244,6 +244,12 @@ std::expected<AccountChanged, std::string> reset(Database& database, const Accou
       !taken) {
     return Error(std::move(taken.error()));
   }
+  // Its return over the day is measured from here.
+  if (auto unmarked =
+          run(database, "DELETE FROM equity_marks WHERE account_id = ?", {change.account_id});
+      !unmarked) {
+    return Error(std::move(unmarked.error()));
+  }
   if (auto told = tell(database, change.account_id, event_kind::kReset, 0); !told) {
     return Error(std::move(told.error()));
   }
@@ -337,6 +343,12 @@ std::expected<AccountChanged, std::string> merge(Database& database, const Accou
     if (auto told = tell(database, github_id, event_kind::kChanged, guest_id); !told) {
       return Error(std::move(told.error()));
     }
+  }
+  // The GitHub account's return over the day is measured from what it has now.
+  if (auto unmarked = run(database, "DELETE FROM equity_marks WHERE account_id IN (?, ?)",
+                          {guest_id, github_id});
+      !unmarked) {
+    return Error(std::move(unmarked.error()));
   }
   if (auto told = tell(database, guest_id, event_kind::kMerged, github_id); !told) {
     return Error(std::move(told.error()));

@@ -581,6 +581,15 @@ TEST(WireRpcRequest, CredentialChange) {
   check<ServiceRequestPubSubType>("rpc_request.credential_change", rpc_request_with(body));
 }
 
+TEST(WireRpcRequest, Leaderboard) {
+  LeaderboardRequest leaderboard;
+  leaderboard.period(LeaderboardPeriod::PERIOD_ALL);
+  leaderboard.account_id(1'000'042);
+  RpcRequestBody body;
+  body.leaderboard(leaderboard);
+  check<ServiceRequestPubSubType>("rpc_request.leaderboard", rpc_request_with(body));
+}
+
 TEST(WireRpcRequest, Lease) {
   LeaseRequest lease;
   lease.action(LeaseAction::RENEW);
@@ -723,6 +732,31 @@ TEST(WireRpcReply, Credentials) {
   RpcReplyBody body;
   body.credentials(page);
   check<ServiceReplyPubSubType>("rpc_reply.credentials", rpc_reply_with(RpcStatus::RPC_OK, body));
+}
+
+TEST(WireRpcReply, Leaderboard) {
+  LeaderboardRow first;
+  first.rank(1);
+  first.account_id(1'000'007);
+  first.display_name("octocat");
+  first.kind(AccountKind::GITHUB);
+  first.equity(1'100'000'000);
+  first.return_bp(1000);
+  LeaderboardRow own;
+  own.rank(42);
+  own.account_id(1'000'042);
+  own.display_name("swift-otter-4821");
+  own.kind(AccountKind::GUEST);
+  own.equity(950'000'000);
+  own.return_bp(-500);
+  LeaderboardPage page;
+  page.rows({first});
+  page.own(own);
+  page.accounts(57);
+  page.computed_at(1'800'000'000'000'000'000);
+  RpcReplyBody body;
+  body.leaderboard(page);
+  check<ServiceReplyPubSubType>("rpc_reply.leaderboard", rpc_reply_with(RpcStatus::RPC_OK, body));
 }
 
 TEST(WireRpcReply, Lease) {

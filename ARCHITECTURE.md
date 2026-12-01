@@ -158,6 +158,8 @@ Two things about messaging came out of building it and are in spec 03: an engine
 
 - **Candles and history** (`ledger.hpp`, `history.hpp`). A print updates its four candles and its day's statistics in the transaction that records it, so they are never behind and never count a print twice. Which trading day a print is in comes from the market's schedule, with the engine's own code: the schedule lives in `common/` (`dse_schedule`) for that. History is read newest first with cursors that name a row, not an offset, so pages hold still while new rows arrive.
 
+- **Leaderboard** (`leaderboard.hpp`): one SQL statement over balances, positions and last prices every 10 s, written to a table that requests read. The day's return is measured from a mark taken at the first working-out of the trading day.
+
 ## Performance
 
 `budgets.toml` holds the numbers; `scripts/bench.sh` runs the benchmarks (`dse-bench-engine`, `dse-bench-bitmap`) and the `budgets` stage fails when one is exceeded. The rows cover latency per operation, throughput in process without and with the journal, and replay speed. The hot path (gateway decode → engine match → report encode) does not allocate, lock, throw, log synchronously, or use `std::string`, `std::map`, `std::function` or `shared_ptr`; a no-allocation check holds it.

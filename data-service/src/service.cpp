@@ -6,6 +6,7 @@
 #include <thread>
 
 #include "dse/common/log.hpp"
+#include "dse/data/leaderboard.hpp"
 #include "dse/data/ledger.hpp"
 #include "dse/data/recorder.hpp"
 #include "dse/data/reference.hpp"
@@ -131,7 +132,16 @@ class DataService final : public RunningService {
       // The events a crash kept back, then those of each change as it is made.
       rpc_->publish_events();
       std::uint64_t changes = 0;
+      std::int64_t board_due = 0;
       while (!stopping_) {
+        // The leaderboard, with the next batch of writes: at the start and every 10 s.
+        if (const std::int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                         std::chrono::system_clock::now().time_since_epoch())
+                                         .count();
+            now >= board_due) {
+          board_due = now + kLeaderboardEvery;
+          store_->write([now](Database& database) { return refresh_leaderboard(database, now); });
+        }
         if (rpc_->wait(std::chrono::milliseconds(5))) {
           rpc_->poll();
         }

@@ -4246,6 +4246,550 @@ void register_CredentialPage_type_identifier(
                     "dse::wire::CredentialPage already registered in TypeObjectRegistry for a different type.");
         }
     }
+}void register_LeaderboardPeriod_type_identifier(
+        TypeIdentifierPair& type_ids_LeaderboardPeriod)
+{
+    ReturnCode_t return_code_LeaderboardPeriod {eprosima::fastdds::dds::RETCODE_OK};
+    return_code_LeaderboardPeriod =
+        eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+        "dse::wire::LeaderboardPeriod", type_ids_LeaderboardPeriod);
+    if (eprosima::fastdds::dds::RETCODE_OK != return_code_LeaderboardPeriod)
+    {
+        EnumTypeFlag enum_flags_LeaderboardPeriod = 0;
+        BitBound bit_bound_LeaderboardPeriod = 32;
+        CommonEnumeratedHeader common_LeaderboardPeriod = TypeObjectUtils::build_common_enumerated_header(bit_bound_LeaderboardPeriod);
+        QualifiedTypeName type_name_LeaderboardPeriod = "dse::wire::LeaderboardPeriod";
+        eprosima::fastcdr::optional<AppliedBuiltinTypeAnnotations> type_ann_builtin_LeaderboardPeriod;
+        eprosima::fastcdr::optional<AppliedAnnotationSeq> ann_custom_LeaderboardPeriod;
+        CompleteTypeDetail detail_LeaderboardPeriod = TypeObjectUtils::build_complete_type_detail(type_ann_builtin_LeaderboardPeriod, ann_custom_LeaderboardPeriod, type_name_LeaderboardPeriod.to_string());
+        CompleteEnumeratedHeader header_LeaderboardPeriod = TypeObjectUtils::build_complete_enumerated_header(common_LeaderboardPeriod, detail_LeaderboardPeriod);
+        CompleteEnumeratedLiteralSeq literal_seq_LeaderboardPeriod;
+        {
+            EnumeratedLiteralFlag flags_PERIOD_DAY = TypeObjectUtils::build_enumerated_literal_flag(false);
+            CommonEnumeratedLiteral common_PERIOD_DAY = TypeObjectUtils::build_common_enumerated_literal(0, flags_PERIOD_DAY);
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_PERIOD_DAY;
+            ann_custom_LeaderboardPeriod.reset();
+            MemberName name_PERIOD_DAY = "PERIOD_DAY";
+            CompleteMemberDetail detail_PERIOD_DAY = TypeObjectUtils::build_complete_member_detail(name_PERIOD_DAY, member_ann_builtin_PERIOD_DAY, ann_custom_LeaderboardPeriod);
+            CompleteEnumeratedLiteral literal_PERIOD_DAY = TypeObjectUtils::build_complete_enumerated_literal(common_PERIOD_DAY, detail_PERIOD_DAY);
+            TypeObjectUtils::add_complete_enumerated_literal(literal_seq_LeaderboardPeriod, literal_PERIOD_DAY);
+        }
+        {
+            EnumeratedLiteralFlag flags_PERIOD_ALL = TypeObjectUtils::build_enumerated_literal_flag(false);
+            CommonEnumeratedLiteral common_PERIOD_ALL = TypeObjectUtils::build_common_enumerated_literal(1, flags_PERIOD_ALL);
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_PERIOD_ALL;
+            ann_custom_LeaderboardPeriod.reset();
+            MemberName name_PERIOD_ALL = "PERIOD_ALL";
+            CompleteMemberDetail detail_PERIOD_ALL = TypeObjectUtils::build_complete_member_detail(name_PERIOD_ALL, member_ann_builtin_PERIOD_ALL, ann_custom_LeaderboardPeriod);
+            CompleteEnumeratedLiteral literal_PERIOD_ALL = TypeObjectUtils::build_complete_enumerated_literal(common_PERIOD_ALL, detail_PERIOD_ALL);
+            TypeObjectUtils::add_complete_enumerated_literal(literal_seq_LeaderboardPeriod, literal_PERIOD_ALL);
+        }
+        CompleteEnumeratedType enumerated_type_LeaderboardPeriod = TypeObjectUtils::build_complete_enumerated_type(enum_flags_LeaderboardPeriod, header_LeaderboardPeriod,
+                literal_seq_LeaderboardPeriod);
+        if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                TypeObjectUtils::build_and_register_enumerated_type_object(enumerated_type_LeaderboardPeriod, type_name_LeaderboardPeriod.to_string(), type_ids_LeaderboardPeriod))
+        {
+            EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                "dse::wire::LeaderboardPeriod already registered in TypeObjectRegistry for a different type.");
+        }
+    }
+}// TypeIdentifier is returned by reference: dependent structures/unions are registered in this same method
+void register_LeaderboardRequest_type_identifier(
+        TypeIdentifierPair& type_ids_LeaderboardRequest)
+{
+
+    ReturnCode_t return_code_LeaderboardRequest {eprosima::fastdds::dds::RETCODE_OK};
+    return_code_LeaderboardRequest =
+        eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+        "dse::wire::LeaderboardRequest", type_ids_LeaderboardRequest);
+    if (eprosima::fastdds::dds::RETCODE_OK != return_code_LeaderboardRequest)
+    {
+        StructTypeFlag struct_flags_LeaderboardRequest = TypeObjectUtils::build_struct_type_flag(eprosima::fastdds::dds::xtypes::ExtensibilityKind::APPENDABLE,
+                false, false);
+        QualifiedTypeName type_name_LeaderboardRequest = "dse::wire::LeaderboardRequest";
+        eprosima::fastcdr::optional<AppliedBuiltinTypeAnnotations> type_ann_builtin_LeaderboardRequest;
+        eprosima::fastcdr::optional<AppliedAnnotationSeq> ann_custom_LeaderboardRequest;
+        AppliedAnnotationSeq tmp_ann_custom_LeaderboardRequest;
+        eprosima::fastcdr::optional<AppliedVerbatimAnnotation> verbatim_LeaderboardRequest;
+        if (!tmp_ann_custom_LeaderboardRequest.empty())
+        {
+            ann_custom_LeaderboardRequest = tmp_ann_custom_LeaderboardRequest;
+        }
+
+        CompleteTypeDetail detail_LeaderboardRequest = TypeObjectUtils::build_complete_type_detail(type_ann_builtin_LeaderboardRequest, ann_custom_LeaderboardRequest, type_name_LeaderboardRequest.to_string());
+        CompleteStructHeader header_LeaderboardRequest;
+        header_LeaderboardRequest = TypeObjectUtils::build_complete_struct_header(TypeIdentifier(), detail_LeaderboardRequest);
+        CompleteStructMemberSeq member_seq_LeaderboardRequest;
+        {
+            TypeIdentifierPair type_ids_period;
+            ReturnCode_t return_code_period {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_period =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::LeaderboardPeriod", type_ids_period);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_period)
+            {
+                ::dse::wire::register_LeaderboardPeriod_type_identifier(type_ids_period);
+            }
+            StructMemberFlag member_flags_period = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_period = 0x00000000;
+            bool common_period_ec {false};
+            CommonStructMember common_period {TypeObjectUtils::build_common_struct_member(member_id_period, member_flags_period, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_period, common_period_ec))};
+            if (!common_period_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure period member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_period = "period";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_period;
+            ann_custom_LeaderboardRequest.reset();
+            CompleteMemberDetail detail_period = TypeObjectUtils::build_complete_member_detail(name_period, member_ann_builtin_period, ann_custom_LeaderboardRequest);
+            CompleteStructMember member_period = TypeObjectUtils::build_complete_struct_member(common_period, detail_period);
+            TypeObjectUtils::add_complete_struct_member(member_seq_LeaderboardRequest, member_period);
+        }
+        {
+            TypeIdentifierPair type_ids_account_id;
+            ReturnCode_t return_code_account_id {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_account_id =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint64_t", type_ids_account_id);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_account_id)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "account_id Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_account_id = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_account_id = 0x00000001;
+            bool common_account_id_ec {false};
+            CommonStructMember common_account_id {TypeObjectUtils::build_common_struct_member(member_id_account_id, member_flags_account_id, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_account_id, common_account_id_ec))};
+            if (!common_account_id_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure account_id member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_account_id = "account_id";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_account_id;
+            ann_custom_LeaderboardRequest.reset();
+            CompleteMemberDetail detail_account_id = TypeObjectUtils::build_complete_member_detail(name_account_id, member_ann_builtin_account_id, ann_custom_LeaderboardRequest);
+            CompleteStructMember member_account_id = TypeObjectUtils::build_complete_struct_member(common_account_id, detail_account_id);
+            TypeObjectUtils::add_complete_struct_member(member_seq_LeaderboardRequest, member_account_id);
+        }
+        CompleteStructType struct_type_LeaderboardRequest = TypeObjectUtils::build_complete_struct_type(struct_flags_LeaderboardRequest, header_LeaderboardRequest, member_seq_LeaderboardRequest);
+        if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                TypeObjectUtils::build_and_register_struct_type_object(struct_type_LeaderboardRequest, type_name_LeaderboardRequest.to_string(), type_ids_LeaderboardRequest))
+        {
+            EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                    "dse::wire::LeaderboardRequest already registered in TypeObjectRegistry for a different type.");
+        }
+    }
+}// TypeIdentifier is returned by reference: dependent structures/unions are registered in this same method
+void register_LeaderboardRow_type_identifier(
+        TypeIdentifierPair& type_ids_LeaderboardRow)
+{
+
+    ReturnCode_t return_code_LeaderboardRow {eprosima::fastdds::dds::RETCODE_OK};
+    return_code_LeaderboardRow =
+        eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+        "dse::wire::LeaderboardRow", type_ids_LeaderboardRow);
+    if (eprosima::fastdds::dds::RETCODE_OK != return_code_LeaderboardRow)
+    {
+        StructTypeFlag struct_flags_LeaderboardRow = TypeObjectUtils::build_struct_type_flag(eprosima::fastdds::dds::xtypes::ExtensibilityKind::APPENDABLE,
+                false, false);
+        QualifiedTypeName type_name_LeaderboardRow = "dse::wire::LeaderboardRow";
+        eprosima::fastcdr::optional<AppliedBuiltinTypeAnnotations> type_ann_builtin_LeaderboardRow;
+        eprosima::fastcdr::optional<AppliedAnnotationSeq> ann_custom_LeaderboardRow;
+        AppliedAnnotationSeq tmp_ann_custom_LeaderboardRow;
+        eprosima::fastcdr::optional<AppliedVerbatimAnnotation> verbatim_LeaderboardRow;
+        if (!tmp_ann_custom_LeaderboardRow.empty())
+        {
+            ann_custom_LeaderboardRow = tmp_ann_custom_LeaderboardRow;
+        }
+
+        CompleteTypeDetail detail_LeaderboardRow = TypeObjectUtils::build_complete_type_detail(type_ann_builtin_LeaderboardRow, ann_custom_LeaderboardRow, type_name_LeaderboardRow.to_string());
+        CompleteStructHeader header_LeaderboardRow;
+        header_LeaderboardRow = TypeObjectUtils::build_complete_struct_header(TypeIdentifier(), detail_LeaderboardRow);
+        CompleteStructMemberSeq member_seq_LeaderboardRow;
+        {
+            TypeIdentifierPair type_ids_rank;
+            ReturnCode_t return_code_rank {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_rank =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint32_t", type_ids_rank);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_rank)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "rank Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_rank = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_rank = 0x00000000;
+            bool common_rank_ec {false};
+            CommonStructMember common_rank {TypeObjectUtils::build_common_struct_member(member_id_rank, member_flags_rank, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_rank, common_rank_ec))};
+            if (!common_rank_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure rank member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_rank = "rank";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_rank;
+            ann_custom_LeaderboardRow.reset();
+            CompleteMemberDetail detail_rank = TypeObjectUtils::build_complete_member_detail(name_rank, member_ann_builtin_rank, ann_custom_LeaderboardRow);
+            CompleteStructMember member_rank = TypeObjectUtils::build_complete_struct_member(common_rank, detail_rank);
+            TypeObjectUtils::add_complete_struct_member(member_seq_LeaderboardRow, member_rank);
+        }
+        {
+            TypeIdentifierPair type_ids_account_id;
+            ReturnCode_t return_code_account_id {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_account_id =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint64_t", type_ids_account_id);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_account_id)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "account_id Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_account_id = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_account_id = 0x00000001;
+            bool common_account_id_ec {false};
+            CommonStructMember common_account_id {TypeObjectUtils::build_common_struct_member(member_id_account_id, member_flags_account_id, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_account_id, common_account_id_ec))};
+            if (!common_account_id_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure account_id member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_account_id = "account_id";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_account_id;
+            ann_custom_LeaderboardRow.reset();
+            CompleteMemberDetail detail_account_id = TypeObjectUtils::build_complete_member_detail(name_account_id, member_ann_builtin_account_id, ann_custom_LeaderboardRow);
+            CompleteStructMember member_account_id = TypeObjectUtils::build_complete_struct_member(common_account_id, detail_account_id);
+            TypeObjectUtils::add_complete_struct_member(member_seq_LeaderboardRow, member_account_id);
+        }
+        {
+            TypeIdentifierPair type_ids_display_name;
+            ReturnCode_t return_code_display_name {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_display_name =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "anonymous_string_64", type_ids_display_name);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_display_name)
+            {
+                {
+                    SBound bound = static_cast<SBound>(64);
+                    StringSTypeDefn string_sdefn = TypeObjectUtils::build_string_s_type_defn(bound);
+                    if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                            TypeObjectUtils::build_and_register_s_string_type_identifier(string_sdefn,
+                            "anonymous_string_64", type_ids_display_name))
+                    {
+                        EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                            "anonymous_string_64 already registered in TypeObjectRegistry for a different type.");
+                    }
+                }
+            }
+            StructMemberFlag member_flags_display_name = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_display_name = 0x00000002;
+            bool common_display_name_ec {false};
+            CommonStructMember common_display_name {TypeObjectUtils::build_common_struct_member(member_id_display_name, member_flags_display_name, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_display_name, common_display_name_ec))};
+            if (!common_display_name_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure display_name member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_display_name = "display_name";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_display_name;
+            ann_custom_LeaderboardRow.reset();
+            CompleteMemberDetail detail_display_name = TypeObjectUtils::build_complete_member_detail(name_display_name, member_ann_builtin_display_name, ann_custom_LeaderboardRow);
+            CompleteStructMember member_display_name = TypeObjectUtils::build_complete_struct_member(common_display_name, detail_display_name);
+            TypeObjectUtils::add_complete_struct_member(member_seq_LeaderboardRow, member_display_name);
+        }
+        {
+            TypeIdentifierPair type_ids_kind;
+            ReturnCode_t return_code_kind {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_kind =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::AccountKind", type_ids_kind);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_kind)
+            {
+                ::dse::wire::register_AccountKind_type_identifier(type_ids_kind);
+            }
+            StructMemberFlag member_flags_kind = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_kind = 0x00000003;
+            bool common_kind_ec {false};
+            CommonStructMember common_kind {TypeObjectUtils::build_common_struct_member(member_id_kind, member_flags_kind, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_kind, common_kind_ec))};
+            if (!common_kind_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure kind member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_kind = "kind";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_kind;
+            ann_custom_LeaderboardRow.reset();
+            CompleteMemberDetail detail_kind = TypeObjectUtils::build_complete_member_detail(name_kind, member_ann_builtin_kind, ann_custom_LeaderboardRow);
+            CompleteStructMember member_kind = TypeObjectUtils::build_complete_struct_member(common_kind, detail_kind);
+            TypeObjectUtils::add_complete_struct_member(member_seq_LeaderboardRow, member_kind);
+        }
+        {
+            TypeIdentifierPair type_ids_equity;
+            ReturnCode_t return_code_equity {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_equity =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_int64_t", type_ids_equity);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_equity)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "equity Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_equity = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_equity = 0x00000004;
+            bool common_equity_ec {false};
+            CommonStructMember common_equity {TypeObjectUtils::build_common_struct_member(member_id_equity, member_flags_equity, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_equity, common_equity_ec))};
+            if (!common_equity_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure equity member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_equity = "equity";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_equity;
+            ann_custom_LeaderboardRow.reset();
+            CompleteMemberDetail detail_equity = TypeObjectUtils::build_complete_member_detail(name_equity, member_ann_builtin_equity, ann_custom_LeaderboardRow);
+            CompleteStructMember member_equity = TypeObjectUtils::build_complete_struct_member(common_equity, detail_equity);
+            TypeObjectUtils::add_complete_struct_member(member_seq_LeaderboardRow, member_equity);
+        }
+        {
+            TypeIdentifierPair type_ids_return_bp;
+            ReturnCode_t return_code_return_bp {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_return_bp =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_int64_t", type_ids_return_bp);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_return_bp)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "return_bp Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_return_bp = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_return_bp = 0x00000005;
+            bool common_return_bp_ec {false};
+            CommonStructMember common_return_bp {TypeObjectUtils::build_common_struct_member(member_id_return_bp, member_flags_return_bp, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_return_bp, common_return_bp_ec))};
+            if (!common_return_bp_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure return_bp member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_return_bp = "return_bp";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_return_bp;
+            ann_custom_LeaderboardRow.reset();
+            CompleteMemberDetail detail_return_bp = TypeObjectUtils::build_complete_member_detail(name_return_bp, member_ann_builtin_return_bp, ann_custom_LeaderboardRow);
+            CompleteStructMember member_return_bp = TypeObjectUtils::build_complete_struct_member(common_return_bp, detail_return_bp);
+            TypeObjectUtils::add_complete_struct_member(member_seq_LeaderboardRow, member_return_bp);
+        }
+        CompleteStructType struct_type_LeaderboardRow = TypeObjectUtils::build_complete_struct_type(struct_flags_LeaderboardRow, header_LeaderboardRow, member_seq_LeaderboardRow);
+        if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                TypeObjectUtils::build_and_register_struct_type_object(struct_type_LeaderboardRow, type_name_LeaderboardRow.to_string(), type_ids_LeaderboardRow))
+        {
+            EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                    "dse::wire::LeaderboardRow already registered in TypeObjectRegistry for a different type.");
+        }
+    }
+}// TypeIdentifier is returned by reference: dependent structures/unions are registered in this same method
+void register_LeaderboardPage_type_identifier(
+        TypeIdentifierPair& type_ids_LeaderboardPage)
+{
+
+    ReturnCode_t return_code_LeaderboardPage {eprosima::fastdds::dds::RETCODE_OK};
+    return_code_LeaderboardPage =
+        eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+        "dse::wire::LeaderboardPage", type_ids_LeaderboardPage);
+    if (eprosima::fastdds::dds::RETCODE_OK != return_code_LeaderboardPage)
+    {
+        StructTypeFlag struct_flags_LeaderboardPage = TypeObjectUtils::build_struct_type_flag(eprosima::fastdds::dds::xtypes::ExtensibilityKind::APPENDABLE,
+                false, false);
+        QualifiedTypeName type_name_LeaderboardPage = "dse::wire::LeaderboardPage";
+        eprosima::fastcdr::optional<AppliedBuiltinTypeAnnotations> type_ann_builtin_LeaderboardPage;
+        eprosima::fastcdr::optional<AppliedAnnotationSeq> ann_custom_LeaderboardPage;
+        AppliedAnnotationSeq tmp_ann_custom_LeaderboardPage;
+        eprosima::fastcdr::optional<AppliedVerbatimAnnotation> verbatim_LeaderboardPage;
+        if (!tmp_ann_custom_LeaderboardPage.empty())
+        {
+            ann_custom_LeaderboardPage = tmp_ann_custom_LeaderboardPage;
+        }
+
+        CompleteTypeDetail detail_LeaderboardPage = TypeObjectUtils::build_complete_type_detail(type_ann_builtin_LeaderboardPage, ann_custom_LeaderboardPage, type_name_LeaderboardPage.to_string());
+        CompleteStructHeader header_LeaderboardPage;
+        header_LeaderboardPage = TypeObjectUtils::build_complete_struct_header(TypeIdentifier(), detail_LeaderboardPage);
+        CompleteStructMemberSeq member_seq_LeaderboardPage;
+        {
+            TypeIdentifierPair type_ids_rows;
+            ReturnCode_t return_code_rows {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_rows =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "anonymous_sequence_dse_wire_LeaderboardRow_64", type_ids_rows);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_rows)
+            {
+                return_code_rows =
+                    eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                    "dse::wire::LeaderboardRow", type_ids_rows);
+
+                if (eprosima::fastdds::dds::RETCODE_OK != return_code_rows)
+                {
+                    ::dse::wire::register_LeaderboardRow_type_identifier(type_ids_rows);
+                }
+                bool element_identifier_anonymous_sequence_dse_wire_LeaderboardRow_64_ec {false};
+                TypeIdentifier* element_identifier_anonymous_sequence_dse_wire_LeaderboardRow_64 {new TypeIdentifier(TypeObjectUtils::retrieve_complete_type_identifier(type_ids_rows, element_identifier_anonymous_sequence_dse_wire_LeaderboardRow_64_ec))};
+                if (!element_identifier_anonymous_sequence_dse_wire_LeaderboardRow_64_ec)
+                {
+                    EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Sequence element TypeIdentifier inconsistent.");
+                    return;
+                }
+                EquivalenceKind equiv_kind_anonymous_sequence_dse_wire_LeaderboardRow_64 = EK_COMPLETE;
+                if (TK_NONE == type_ids_rows.type_identifier2()._d())
+                {
+                    equiv_kind_anonymous_sequence_dse_wire_LeaderboardRow_64 = EK_BOTH;
+                }
+                CollectionElementFlag element_flags_anonymous_sequence_dse_wire_LeaderboardRow_64 = 0;
+                PlainCollectionHeader header_anonymous_sequence_dse_wire_LeaderboardRow_64 = TypeObjectUtils::build_plain_collection_header(equiv_kind_anonymous_sequence_dse_wire_LeaderboardRow_64, element_flags_anonymous_sequence_dse_wire_LeaderboardRow_64);
+                {
+                    SBound bound = static_cast<SBound>(64);
+                    PlainSequenceSElemDefn seq_sdefn = TypeObjectUtils::build_plain_sequence_s_elem_defn(header_anonymous_sequence_dse_wire_LeaderboardRow_64, bound,
+                                eprosima::fastcdr::external<TypeIdentifier>(element_identifier_anonymous_sequence_dse_wire_LeaderboardRow_64));
+                    if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                            TypeObjectUtils::build_and_register_s_sequence_type_identifier(seq_sdefn, "anonymous_sequence_dse_wire_LeaderboardRow_64", type_ids_rows))
+                    {
+                        EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                            "anonymous_sequence_dse_wire_LeaderboardRow_64 already registered in TypeObjectRegistry for a different type.");
+                    }
+                }
+            }
+            StructMemberFlag member_flags_rows = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_rows = 0x00000000;
+            bool common_rows_ec {false};
+            CommonStructMember common_rows {TypeObjectUtils::build_common_struct_member(member_id_rows, member_flags_rows, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_rows, common_rows_ec))};
+            if (!common_rows_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure rows member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_rows = "rows";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_rows;
+            ann_custom_LeaderboardPage.reset();
+            CompleteMemberDetail detail_rows = TypeObjectUtils::build_complete_member_detail(name_rows, member_ann_builtin_rows, ann_custom_LeaderboardPage);
+            CompleteStructMember member_rows = TypeObjectUtils::build_complete_struct_member(common_rows, detail_rows);
+            TypeObjectUtils::add_complete_struct_member(member_seq_LeaderboardPage, member_rows);
+        }
+        {
+            TypeIdentifierPair type_ids_own;
+            ReturnCode_t return_code_own {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_own =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::LeaderboardRow", type_ids_own);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_own)
+            {
+                ::dse::wire::register_LeaderboardRow_type_identifier(type_ids_own);
+            }
+            StructMemberFlag member_flags_own = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_own = 0x00000001;
+            bool common_own_ec {false};
+            CommonStructMember common_own {TypeObjectUtils::build_common_struct_member(member_id_own, member_flags_own, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_own, common_own_ec))};
+            if (!common_own_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure own member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_own = "own";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_own;
+            ann_custom_LeaderboardPage.reset();
+            CompleteMemberDetail detail_own = TypeObjectUtils::build_complete_member_detail(name_own, member_ann_builtin_own, ann_custom_LeaderboardPage);
+            CompleteStructMember member_own = TypeObjectUtils::build_complete_struct_member(common_own, detail_own);
+            TypeObjectUtils::add_complete_struct_member(member_seq_LeaderboardPage, member_own);
+        }
+        {
+            TypeIdentifierPair type_ids_accounts;
+            ReturnCode_t return_code_accounts {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_accounts =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint32_t", type_ids_accounts);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_accounts)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "accounts Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_accounts = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_accounts = 0x00000002;
+            bool common_accounts_ec {false};
+            CommonStructMember common_accounts {TypeObjectUtils::build_common_struct_member(member_id_accounts, member_flags_accounts, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_accounts, common_accounts_ec))};
+            if (!common_accounts_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure accounts member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_accounts = "accounts";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_accounts;
+            ann_custom_LeaderboardPage.reset();
+            CompleteMemberDetail detail_accounts = TypeObjectUtils::build_complete_member_detail(name_accounts, member_ann_builtin_accounts, ann_custom_LeaderboardPage);
+            CompleteStructMember member_accounts = TypeObjectUtils::build_complete_struct_member(common_accounts, detail_accounts);
+            TypeObjectUtils::add_complete_struct_member(member_seq_LeaderboardPage, member_accounts);
+        }
+        {
+            TypeIdentifierPair type_ids_computed_at;
+            ReturnCode_t return_code_computed_at {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_computed_at =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_int64_t", type_ids_computed_at);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_computed_at)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "computed_at Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_computed_at = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_computed_at = 0x00000003;
+            bool common_computed_at_ec {false};
+            CommonStructMember common_computed_at {TypeObjectUtils::build_common_struct_member(member_id_computed_at, member_flags_computed_at, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_computed_at, common_computed_at_ec))};
+            if (!common_computed_at_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure computed_at member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_computed_at = "computed_at";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_computed_at;
+            ann_custom_LeaderboardPage.reset();
+            CompleteMemberDetail detail_computed_at = TypeObjectUtils::build_complete_member_detail(name_computed_at, member_ann_builtin_computed_at, ann_custom_LeaderboardPage);
+            CompleteStructMember member_computed_at = TypeObjectUtils::build_complete_struct_member(common_computed_at, detail_computed_at);
+            TypeObjectUtils::add_complete_struct_member(member_seq_LeaderboardPage, member_computed_at);
+        }
+        CompleteStructType struct_type_LeaderboardPage = TypeObjectUtils::build_complete_struct_type(struct_flags_LeaderboardPage, header_LeaderboardPage, member_seq_LeaderboardPage);
+        if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                TypeObjectUtils::build_and_register_struct_type_object(struct_type_LeaderboardPage, type_name_LeaderboardPage.to_string(), type_ids_LeaderboardPage))
+        {
+            EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                    "dse::wire::LeaderboardPage already registered in TypeObjectRegistry for a different type.");
+        }
+    }
 }void register_RpcKind_type_identifier(
         TypeIdentifierPair& type_ids_RpcKind)
 {
@@ -4343,6 +4887,16 @@ void register_CredentialPage_type_identifier(
             CompleteMemberDetail detail_CREDENTIAL_CHANGE = TypeObjectUtils::build_complete_member_detail(name_CREDENTIAL_CHANGE, member_ann_builtin_CREDENTIAL_CHANGE, ann_custom_RpcKind);
             CompleteEnumeratedLiteral literal_CREDENTIAL_CHANGE = TypeObjectUtils::build_complete_enumerated_literal(common_CREDENTIAL_CHANGE, detail_CREDENTIAL_CHANGE);
             TypeObjectUtils::add_complete_enumerated_literal(literal_seq_RpcKind, literal_CREDENTIAL_CHANGE);
+        }
+        {
+            EnumeratedLiteralFlag flags_LEADERBOARD = TypeObjectUtils::build_enumerated_literal_flag(false);
+            CommonEnumeratedLiteral common_LEADERBOARD = TypeObjectUtils::build_common_enumerated_literal(8, flags_LEADERBOARD);
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_LEADERBOARD;
+            ann_custom_RpcKind.reset();
+            MemberName name_LEADERBOARD = "LEADERBOARD";
+            CompleteMemberDetail detail_LEADERBOARD = TypeObjectUtils::build_complete_member_detail(name_LEADERBOARD, member_ann_builtin_LEADERBOARD, ann_custom_RpcKind);
+            CompleteEnumeratedLiteral literal_LEADERBOARD = TypeObjectUtils::build_complete_enumerated_literal(common_LEADERBOARD, detail_LEADERBOARD);
+            TypeObjectUtils::add_complete_enumerated_literal(literal_seq_RpcKind, literal_LEADERBOARD);
         }
         CompleteEnumeratedType enumerated_type_RpcKind = TypeObjectUtils::build_complete_enumerated_type(enum_flags_RpcKind, header_RpcKind,
                 literal_seq_RpcKind);
@@ -4646,6 +5200,36 @@ void register_RpcRequestBody_type_identifier(
             CompleteMemberDetail detail_credential_change = TypeObjectUtils::build_complete_member_detail(name_credential_change, member_ann_builtin_credential_change, ann_custom_RpcRequestBody);
             CompleteUnionMember member_credential_change = TypeObjectUtils::build_complete_union_member(common_credential_change, detail_credential_change);
             TypeObjectUtils::add_complete_union_member(member_seq_RpcRequestBody, member_credential_change);
+        }
+        {
+            return_code_RpcRequestBody =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::LeaderboardRequest", type_ids_RpcRequestBody);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_RpcRequestBody)
+            {
+                ::dse::wire::register_LeaderboardRequest_type_identifier(type_ids_RpcRequestBody);
+            }
+            UnionMemberFlag member_flags_leaderboard = TypeObjectUtils::build_union_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false);
+            UnionCaseLabelSeq label_seq_leaderboard;
+            TypeObjectUtils::add_union_case_label(label_seq_leaderboard, static_cast<int32_t>(dse::wire::RpcKind::LEADERBOARD));
+            MemberId member_id_leaderboard = 0x00000009;
+            bool common_leaderboard_ec {false};
+            CommonUnionMember common_leaderboard {TypeObjectUtils::build_common_union_member(member_id_leaderboard,
+                    member_flags_leaderboard, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_RpcRequestBody,
+                        common_leaderboard_ec), label_seq_leaderboard)};
+            if (!common_leaderboard_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Union leaderboard member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_leaderboard = "leaderboard";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_leaderboard;
+            ann_custom_RpcRequestBody.reset();
+            CompleteMemberDetail detail_leaderboard = TypeObjectUtils::build_complete_member_detail(name_leaderboard, member_ann_builtin_leaderboard, ann_custom_RpcRequestBody);
+            CompleteUnionMember member_leaderboard = TypeObjectUtils::build_complete_union_member(common_leaderboard, detail_leaderboard);
+            TypeObjectUtils::add_complete_union_member(member_seq_RpcRequestBody, member_leaderboard);
         }
         CompleteUnionType union_type_RpcRequestBody = TypeObjectUtils::build_complete_union_type(union_flags_RpcRequestBody, header_RpcRequestBody, discriminator_RpcRequestBody,
                 member_seq_RpcRequestBody);
@@ -5179,6 +5763,36 @@ void register_RpcReplyBody_type_identifier(
             CompleteMemberDetail detail_credentials = TypeObjectUtils::build_complete_member_detail(name_credentials, member_ann_builtin_credentials, ann_custom_RpcReplyBody);
             CompleteUnionMember member_credentials = TypeObjectUtils::build_complete_union_member(common_credentials, detail_credentials);
             TypeObjectUtils::add_complete_union_member(member_seq_RpcReplyBody, member_credentials);
+        }
+        {
+            return_code_RpcReplyBody =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::LeaderboardPage", type_ids_RpcReplyBody);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_RpcReplyBody)
+            {
+                ::dse::wire::register_LeaderboardPage_type_identifier(type_ids_RpcReplyBody);
+            }
+            UnionMemberFlag member_flags_leaderboard = TypeObjectUtils::build_union_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false);
+            UnionCaseLabelSeq label_seq_leaderboard;
+            TypeObjectUtils::add_union_case_label(label_seq_leaderboard, static_cast<int32_t>(dse::wire::RpcKind::LEADERBOARD));
+            MemberId member_id_leaderboard = 0x00000009;
+            bool common_leaderboard_ec {false};
+            CommonUnionMember common_leaderboard {TypeObjectUtils::build_common_union_member(member_id_leaderboard,
+                    member_flags_leaderboard, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_RpcReplyBody,
+                        common_leaderboard_ec), label_seq_leaderboard)};
+            if (!common_leaderboard_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Union leaderboard member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_leaderboard = "leaderboard";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_leaderboard;
+            ann_custom_RpcReplyBody.reset();
+            CompleteMemberDetail detail_leaderboard = TypeObjectUtils::build_complete_member_detail(name_leaderboard, member_ann_builtin_leaderboard, ann_custom_RpcReplyBody);
+            CompleteUnionMember member_leaderboard = TypeObjectUtils::build_complete_union_member(common_leaderboard, detail_leaderboard);
+            TypeObjectUtils::add_complete_union_member(member_seq_RpcReplyBody, member_leaderboard);
         }
         CompleteUnionType union_type_RpcReplyBody = TypeObjectUtils::build_complete_union_type(union_flags_RpcReplyBody, header_RpcReplyBody, discriminator_RpcReplyBody,
                 member_seq_RpcReplyBody);
