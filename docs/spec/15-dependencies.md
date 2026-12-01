@@ -15,7 +15,7 @@ Every dependency has a line here saying why; adding one means adding its line in
 | toml++ | Optional configuration file | Boost.PropertyTree INI files |
 | ankerl::unordered_dense | Fast hash maps outside the engine's custom id map | `std::unordered_map` |
 | mimalloc | Allocator for the services | glibc malloc |
-| libsodium or Argon2 reference library | argon2id hashing | plaintext passwords |
+| libsodium | argon2id hashing of credentials (`crypto_pwhash`), and random tokens | plaintext passwords |
 | OpenSSL | TLS for the optional built-in FIX TLS and the OAuth client | new |
 | HdrHistogram_c | Latency histograms for metrics and benchmarks | new |
 | GoogleTest, RapidCheck, Google Benchmark | Tests and benchmarks | none existed |

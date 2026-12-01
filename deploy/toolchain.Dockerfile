@@ -28,6 +28,7 @@ ARG LLVM_VERSION=19
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ca-certificates curl git zip unzip tar pkg-config make \
+      autoconf autoconf-archive automake libtool \
       cmake ninja-build ccache cmake-format shellcheck python3 perl default-jre-headless \
       clang-${LLVM_VERSION} clang-tidy-${LLVM_VERSION} clang-format-${LLVM_VERSION} \
       lld-${LLVM_VERSION} llvm-${LLVM_VERSION} libclang-rt-${LLVM_VERSION}-dev \

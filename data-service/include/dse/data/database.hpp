@@ -1,0 +1,109 @@
+#pragma once
+
+#include <cstdint>
+#include <expected>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <string_view>
+
+struct sqlite3;
+struct sqlite3_stmt;
+
+/// SQLite as the data service uses it (spec 06): one file in WAL mode,
+/// errors as values, statements prepared once and reused.
+namespace dse::data {
+
+class Statement;
+
+/// One connection to the database file.
+class Database {
+ public:
+  enum class Access : std::uint8_t {
+    /// The writer: creates the file if it is not there.
+    read_write,
+    /// A reader: sees what was committed when each of its statements began.
+    read_only,
+  };
+
+  /// Opens `file` in WAL mode with `synchronous=NORMAL`: a commit survives
+  /// the process being killed, and the file is never left inconsistent.
+  [[nodiscard]] static std::expected<Database, std::string> open(
+      const std::filesystem::path& file, Access access = Access::read_write);
+
+  Database(Database&&) noexcept;
+  Database& operator=(Database&&) noexcept;
+  Database(const Database&) = delete;
+  Database& operator=(const Database&) = delete;
+  ~Database();
+
+  /// Runs SQL that returns nothing, one or more statements.
+  [[nodiscard]] std::expected<void, std::string> execute(std::string_view sql);
+
+  /// A statement to bind, step and reset. It must not outlive the database.
+  [[nodiscard]] std::expected<Statement, std::string> prepare(std::string_view sql);
+
+  /// Runs `work` in a transaction: committed when it returns a value,
+  /// rolled back when it returns an error, which is then returned.
+  template <class Work>
+  [[nodiscard]] std::expected<void, std::string> transaction(Work work) {
+    if (auto begun = execute("BEGIN IMMEDIATE"); !begun) {
+      return begun;
+    }
+    std::expected<void, std::string> done = work();
+    if (done) {
+      done = execute("COMMIT");
+    }
+    if (!done) {
+      // Whatever the rollback says, the first error is the one to report.
+      [[maybe_unused]] const auto rolled_back = execute("ROLLBACK");
+    }
+    return done;
+  }
+
+  /// How many rows the last insert, update or delete changed.
+  [[nodiscard]] std::int64_t changes() const noexcept;
+
+ private:
+  explicit Database(sqlite3* handle) noexcept : handle_(handle) {}
+  [[nodiscard]] std::string error() const;
+
+  sqlite3* handle_ = nullptr;
+};
+
+/// A prepared statement. Parameters are numbered from 1 and columns from 0,
+/// as SQLite numbers them.
+class Statement {
+ public:
+  Statement(Statement&&) noexcept;
+  Statement& operator=(Statement&&) noexcept;
+  Statement(const Statement&) = delete;
+  Statement& operator=(const Statement&) = delete;
+  ~Statement();
+
+  Statement& bind(int parameter, std::int64_t value);
+  /// The text is copied.
+  Statement& bind(int parameter, std::string_view text);
+  Statement& bind_null(int parameter);
+
+  /// The next row: true when there is one to read, false when the statement is done.
+  [[nodiscard]] std::expected<bool, std::string> step();
+
+  /// Runs a statement that returns no rows, and makes it ready to bind again.
+  [[nodiscard]] std::expected<void, std::string> run();
+
+  /// Ready to bind and step again; the bindings are cleared.
+  void reset() noexcept;
+
+  [[nodiscard]] std::int64_t integer(int column) const noexcept;
+  [[nodiscard]] std::string text(int column) const;
+  [[nodiscard]] bool is_null(int column) const noexcept;
+
+ private:
+  friend class Database;
+  explicit Statement(sqlite3_stmt* handle) noexcept : handle_(handle) {}
+
+  sqlite3_stmt* handle_ = nullptr;
+};
+
+}  // namespace dse::data

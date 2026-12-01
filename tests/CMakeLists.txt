@@ -119,6 +119,16 @@ gtest_discover_tests(
   PROPERTIES LABELS unit
   TIMEOUT 600)
 
+# The data service's storage (spec 06), label `unit`: SQLite, migrations, the seed, the store.
+add_executable(dse_data_tests data/database_test.cpp data/migrations_test.cpp data/seed_test.cpp
+                              data/store_test.cpp)
+target_compile_definitions(dse_data_tests PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_link_libraries(dse_data_tests PRIVATE dse_data dse_warnings GTest::gmock GTest::gtest_main)
+gtest_discover_tests(
+  dse_data_tests
+  PROPERTIES LABELS unit
+  TIMEOUT 300)
+
 # Benchmarks (spec 11): scripts/bench.sh runs them on the release build against budgets.toml. Not in
 # a sanitizer build: the engine benchmark replaces operator new to count allocations, which is the
 # sanitizers' to replace, and nothing is measured there anyway.

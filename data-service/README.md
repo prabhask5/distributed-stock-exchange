@@ -2,6 +2,8 @@
 
 `dse-data-service`. The system of record: it will keep accounts and credentials, instruments and markets, executions, trades, candles and last prices, and serve reference data, history and order status. Specified in [docs/spec/06-data-service.md](../docs/spec/06-data-service.md).
 
+Its storage is the library `dse_data` under `include/dse/data/`: SQLite in WAL mode with errors as values, the schema migrations of `migrations/` built into the binary and applied at start, the seed of `deploy/seed/` (the markets and instruments an empty database starts with), and the store, in which one thread writes in batched transactions and readers have connections of their own. It is tested in `tests/data/` and not yet wired into the binary.
+
 Today the binary is a process skeleton: it reads its configuration ([docs/configuration.md](../docs/configuration.md)), serves `/health` and `/metrics` on `DSE_HEALTH_ADDR`, and stops cleanly on `SIGTERM` or `SIGINT`.
 
 ```

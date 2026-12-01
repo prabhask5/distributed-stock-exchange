@@ -9,11 +9,18 @@ The system of record. The original kept an in-memory SQLite database and wrote i
 - The repository commits no database. `deploy/seed/` holds the seed as SQL/TOML text (markets, schedules, instruments with tick tables, tiers, sector, display names, starting reference prices); the service loads it into an empty database, or on `DSE_SEED=reset` (previews).
 - Hot data the gateways read often (instruments, last prices, account snapshots) is cached in memory with explicit invalidation; the original's LRU credential cache is replaced by argon2id verification results cached for 60 s per (credential, hash) pair.
 
+How the storage library (`dse_data`, `data-service/include/dse/data/`) does it:
+
+- **Connections** (`database.hpp`). The writer's connection sets WAL and `synchronous=NORMAL`: a commit survives the process being killed, and the file is never left inconsistent. Readers open the file read-only and see what was committed when each of their statements began; they are not blocked by a write in progress. Errors are values (`std::expected`), never exceptions.
+- **Migrations** (`migrations.hpp`). The files are built into the binary in the order of their numbers, which start at 1 and have no gaps (the build fails otherwise). At start the ones the database does not have are applied in one transaction, so a failing migration leaves the database as it was, and each is recorded in `schema_version` with the time. A migration is taken to be additive: a database that has it still runs with the binary of the schema before it. One that is not says so in a first line `-- runs-with: N`, the oldest schema whose binary can still use the database. A binary that finds a database ahead of it starts, changing nothing, if every migration beyond its own allows its schema, and otherwise refuses with the schema the database needs. That is what makes a rollback of the service safe, and what stops an unsafe one.
+- **The seed** (`seed.hpp`) is every `*.toml` file of the seed directory, in name order, read as one: `[[market]]` tables (id, name, and optionally the schedule kind, the phases' lengths in seconds, `max_gtc_days`, holidays as `yyyymmdd`; the defaults are the compressed four-hour day of spec 05) and `[[instrument]]` tables (symbol, market, name, sector, reference price, and optionally tier, round lot, the simulator's yearly volatility in hundredths of a percent, and a tick table). Prices are dollars as text (`"48.20"`), so that none is rounded on the way in. An unknown key, a value of the wrong type or out of range, a reference price off its tick table, a repeated market or symbol, or an instrument of a market that is not there is an error; all of them are reported at once, each with the file and the market or instrument it is about. The seed is loaded in one transaction into a database that has no markets; a database that has reference data keeps it.
+- **The store** (`store.hpp`). One thread owns the writer's connection. A queued write is committed with the others of its batch, in the order queued, when the batch has waited 50 ms or holds 10,000 rows. A write someone waits for (`write_now`) is a transaction of its own, committed, with everything queued before it, when the call returns. A write that fails is a mistake in the service, not in its input: its batch is rolled back and written again one write to a transaction, so that only the failing write is lost, and it is counted. Reads borrow one of a few read-only connections for their duration.
+
 ## Data held
 
 | Table | Contents |
 |---|---|
-| `markets`, `schedules`, `instruments` | Reference data; replaces the old `instruments.properties` JSON blob with typed columns |
+| `markets`, `holidays`, `instruments`, `tick_rules` | Reference data; replaces the old `instruments.properties` JSON blob with typed columns. A market's schedule is columns of its row |
 | `accounts` | id, kind (`guest`, `github`, `bot`), display name, GitHub id and login, created, last seen, settings (STP mode), starting balance |
 | `balances`, `positions` | Cash and shares per account, updated from execution reports, with the last applied `market_seq` per market for idempotency |
 | `credentials` | FIX credentials (SenderCompID, argon2id hash) and API tokens (hash, prefix for display, scopes), created and last used, revoked |
@@ -43,7 +50,7 @@ Balances and positions are derived state: `dse-data-service rebuild` recomputes 
 ## Acceptance criteria
 
 - [ ] Crash at random points under load (kill -9 in a loop): no acknowledged execution is lost or applied twice; balances equal a rebuild from executions.
-- [ ] Migration tests: empty → latest; each N-1 → N; N-1 binary on an N database.
+- [x] Migration tests: empty → latest; each N-1 → N; N-1 binary on an N database. `Migrations.AnEmptyDatabaseGetsEveryMigrationInOrderAndRecordsThem`, `Migrations.EachVersionIsBroughtToTheNextAndADatabaseUpToDateIsLeftAlone`, `Migrations.AnOlderBinaryRunsOnANewerDatabaseOnlyIfWhatWasAddedAllowsIt`, `Migrations.AFailingMigrationLeavesTheDatabaseAsItWas`, `Migrations.TheBuiltInOnesApplyToAnEmptyDatabase`, `Store.ADatabaseFromANewerServiceThatNeedsItIsRefused`.
 - [ ] Every RPC is idempotent under duplicate delivery (property test).
 - [ ] Lease handover between two gateways never lets both accept orders for the account (fake clock, randomized timings).
 - [ ] Candle building is exact against a reference built from the trade list for random trade streams.
