@@ -185,6 +185,8 @@ if(NOT DSE_SANITIZER)
   add_executable(dse-bench-engine bench/engine_bench.cpp)
   target_link_libraries(dse-bench-engine PRIVATE dse_engine dse_warnings
                                                  hdr_histogram::hdr_histogram_static)
+  add_executable(dse-bench-record bench/record_bench.cpp)
+  target_link_libraries(dse-bench-record PRIVATE dse_data dse_warnings)
   add_executable(dse-bench-bitmap bench/bitmap_bench.cpp)
   target_link_libraries(dse-bench-bitmap PRIVATE dse_engine dse_warnings benchmark::benchmark)
 endif()

@@ -137,6 +137,8 @@ The library `dse_engine` (`matching-engine/include/dse/engine/`) knows nothing o
 
 The engine thread puts outputs on a ring to the publisher and never drops one. The publisher numbers them (`market_seq`), keeps recent ones for retransmission (`Outbox`, memory touched only as it fills), converts them to wire types with reused objects (publishing allocates nothing), and writes them. The order of outputs is specified: a fill is the resting report, the incoming report and the trade print; a level update follows the event that changed it; statistics come last; triggered stops follow.
 
+A consumer that missed outputs asks for them again, and the publisher answers from the `Outbox` **64 messages to a turn**, publishing what is new first each turn, so that one consumer far behind does not delay the others.
+
 The publisher also keeps its own **view** of each book, built only from the market data it publishes (`view.hpp`), and writes **book snapshots** from that view: every symbol once per interval, spread across it. Because snapshots come from the published stream, not the matching thread, a snapshot and the stream can't disagree (`Publisher.ASnapshotAndTheUpdatesAfterItAreTheBookOfAConsumerThatSawEveryUpdate`).
 
 ## The data service

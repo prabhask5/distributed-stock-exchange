@@ -16,7 +16,7 @@ report=0
 runs=${DSE_BENCH_RUNS:-5}
 
 cmake --preset release >/dev/null
-cmake --build --preset release --target dse-bench-engine dse-bench-bitmap dse-matching-engine \
+cmake --build --preset release --target dse-bench-engine dse-bench-bitmap dse-bench-record dse-matching-engine \
   dse-data-service
 
 results=build/release/bench-results.txt
@@ -26,6 +26,10 @@ for run in $(seq 1 "$runs"); do
   build/release/tests/dse-bench-engine >>"$results"
 done
 
+for run in 1 2 3; do
+  echo "store benchmark, run $run of 3" >&2
+  build/release/tests/dse-bench-record >>"$results"
+done
 for run in 1 2 3; do
   echo "idle engine, run $run of 3" >&2
   tests/bench/idle_cpu.sh build/release >>"$results"

@@ -116,7 +116,10 @@ struct Exchange {
   /// `reports` execution reports and, of the market data, the print of every trade.
   [[nodiscard]] bool settle(std::int64_t reports) {
     return eventually([&] {
-      publisher->poll();
+      // As the engine's publisher thread does: until there is nothing to do.
+      // An answer goes out a slice to a turn.
+      while (publisher->poll() != 0) {
+      }
       now += 20'000'000;
       recorder->poll(now);
       std::this_thread::sleep_for(std::chrono::milliseconds(2));
