@@ -47,6 +47,7 @@ constexpr uint32_t dse_wire_HistoryPage_max_key_cdr_typesize {0UL};
 
 
 
+
 constexpr uint32_t dse_wire_LeaseReply_max_cdr_typesize {24UL};
 constexpr uint32_t dse_wire_LeaseReply_max_key_cdr_typesize {0UL};
 
@@ -90,6 +91,13 @@ constexpr uint32_t dse_wire_OrderStatusRequest_max_key_cdr_typesize {0UL};
 
 constexpr uint32_t dse_wire_CredentialCheckRequest_max_cdr_typesize {213UL};
 constexpr uint32_t dse_wire_CredentialCheckRequest_max_key_cdr_typesize {0UL};
+
+
+constexpr uint32_t dse_wire_AccountChangeRequest_max_cdr_typesize {88UL};
+constexpr uint32_t dse_wire_AccountChangeRequest_max_key_cdr_typesize {0UL};
+
+constexpr uint32_t dse_wire_AccountChangeReply_max_cdr_typesize {17UL};
+constexpr uint32_t dse_wire_AccountChangeReply_max_key_cdr_typesize {0UL};
 
 
 
@@ -148,6 +156,14 @@ eProsima_user_DllExport void serialize_key(
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,
         const dse::wire::AccountPage& data);
+
+eProsima_user_DllExport void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::AccountChangeRequest& data);
+
+eProsima_user_DllExport void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::AccountChangeReply& data);
 
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,

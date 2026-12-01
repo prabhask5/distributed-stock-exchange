@@ -13,8 +13,15 @@ add_custom_command(
   COMMENT "Embedding the data service's migrations"
   VERBATIM)
 
-add_library(dse_data STATIC src/database.cpp src/ledger.cpp src/migrations.cpp src/seed.cpp
-                            src/store.cpp "${migrations_source}")
+add_library(
+  dse_data STATIC
+  src/accounts.cpp
+  src/database.cpp
+  src/ledger.cpp
+  src/migrations.cpp
+  src/seed.cpp
+  src/store.cpp
+  "${migrations_source}")
 target_include_directories(dse_data PUBLIC include)
 target_link_libraries(
   dse_data

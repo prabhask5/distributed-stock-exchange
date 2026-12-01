@@ -14,6 +14,7 @@ enum Sql : std::uint8_t {
   kInsertExecution,
   kUpsertOrder,
   kMoveCash,
+  kGetOwner,
   kGetPosition,
   kMoveShares,
   kDropEmptyPosition,
@@ -47,6 +48,9 @@ constexpr std::array<std::string_view, kStatements> kSql{
     " cumulative_notional = ?15, status = ?16, updated_time = ?17, updated_seq = ?18",
     "INSERT INTO balances (account_id, cash) VALUES (?1, ?2)"
     " ON CONFLICT (account_id) DO UPDATE SET cash = cash + ?2",
+    // The account whose cash and shares an account's trades move: itself,
+    // unless it was merged into another.
+    "SELECT COALESCE((SELECT merged_into FROM accounts WHERE account_id = ?1), ?1)",
     "SELECT quantity FROM positions WHERE account_id = ? AND symbol = ?",
     // A position that would come to nothing is first written as the amount
     // moved, which is never 0, and then dropped by the next statement.
@@ -70,21 +74,31 @@ constexpr std::array<std::string_view, kStatements> kSql{
 /// trade moves them back.
 constexpr std::string_view kExpectedBalances =
     "SELECT account_id, SUM(cash) AS cash FROM ("
-    " SELECT account_id, starting_balance AS cash FROM accounts"
+    " SELECT COALESCE(merged_into, account_id) AS account_id, starting_balance AS cash"
+    " FROM accounts"
     " UNION ALL"
-    " SELECT account_id,"
+    " SELECT COALESCE((SELECT merged_into FROM accounts a WHERE a.account_id = e.account_id),"
+    "  e.account_id),"
     "  (CASE WHEN side = 0 THEN -1 ELSE 1 END) * (CASE WHEN exec_type = 9 THEN -1 ELSE 1 END)"
     "  * last_price * last_quantity"
-    " FROM executions WHERE exec_type IN (1, 9)"
+    " FROM executions e WHERE exec_type IN (1, 9)"
+    " UNION ALL"
+    " SELECT COALESCE((SELECT merged_into FROM accounts a WHERE a.account_id = j.account_id),"
+    "  j.account_id), j.cash FROM adjustments j"
     ") GROUP BY account_id";
 
 // The sum has a name of its own: `quantity` in HAVING would be the report's column.
 constexpr std::string_view kExpectedPositions =
-    "SELECT account_id, symbol, SUM("
-    " (CASE WHEN side = 0 THEN 1 ELSE -1 END) * (CASE WHEN exec_type = 9 THEN -1 ELSE 1 END)"
-    " * last_quantity) AS held"
-    " FROM executions WHERE exec_type IN (1, 9)"
-    " GROUP BY account_id, symbol HAVING held != 0";
+    "SELECT account_id, symbol, SUM(moved) AS held FROM ("
+    " SELECT COALESCE((SELECT merged_into FROM accounts a WHERE a.account_id = e.account_id),"
+    "  e.account_id) AS account_id, symbol,"
+    "  (CASE WHEN side = 0 THEN 1 ELSE -1 END) * (CASE WHEN exec_type = 9 THEN -1 ELSE 1 END)"
+    "  * last_quantity AS moved"
+    " FROM executions e WHERE exec_type IN (1, 9)"
+    " UNION ALL"
+    " SELECT COALESCE((SELECT merged_into FROM accounts a WHERE a.account_id = j.account_id),"
+    "  j.account_id), j.symbol, j.quantity FROM adjustments j WHERE j.symbol IS NOT NULL"
+    ") GROUP BY account_id, symbol HAVING held != 0";
 
 /// One number from a statement that returns one row of one column; `otherwise` for no row.
 std::expected<std::int64_t, std::string> one_number(Statement& statement, std::int64_t otherwise) {
@@ -208,26 +222,31 @@ std::expected<bool, std::string> Ledger::apply(const Execution& e) {
     const std::int64_t bought = e.side == code::kBuy ? 1 : -1;
     const std::int64_t way = e.exec_type == code::kTradeBreak ? -bought : bought;
     const std::int64_t shares = way * e.last_quantity;
+    statements_[kGetOwner].bind(1, e.account_id);
+    const auto owner = one_number(statements_[kGetOwner], e.account_id);
+    if (!owner) {
+      return std::unexpected(owner.error());
+    }
     if (auto moved = statements_[kMoveCash]
-                         .bind(1, e.account_id)
+                         .bind(1, *owner)
                          .bind(2, -way * e.last_price * e.last_quantity)
                          .run();
         !moved) {
       return std::unexpected(std::move(moved.error()));
     }
     // Whether the position comes to nothing has to be known before it is written.
-    statements_[kGetPosition].bind(1, e.account_id).bind(2, e.symbol);
+    statements_[kGetPosition].bind(1, *owner).bind(2, e.symbol);
     const auto held = one_number(statements_[kGetPosition], 0);
     if (!held) {
       return std::unexpected(held.error());
     }
     if (auto moved =
-            statements_[kMoveShares].bind(1, e.account_id).bind(2, e.symbol).bind(3, shares).run();
+            statements_[kMoveShares].bind(1, *owner).bind(2, e.symbol).bind(3, shares).run();
         !moved) {
       return std::unexpected(std::move(moved.error()));
     }
     if (auto dropped = statements_[kDropEmptyPosition]
-                           .bind(1, e.account_id)
+                           .bind(1, *owner)
                            .bind(2, e.symbol)
                            .bind(3, shares)
                            .bind(4, *held + shares)

@@ -3375,6 +3375,542 @@ private:
 
 };
 /*!
+ * @brief This class represents the enumeration AccountAction defined by the user in the IDL file.
+ * @ingroup rpc
+ */
+enum class AccountAction : int32_t
+{
+    CREATE_GUEST,
+    SIGN_IN_GITHUB,
+    RESET,
+    MERGE
+};
+/*!
+ * @brief This class represents the enumeration MergeKeep defined by the user in the IDL file.
+ * @ingroup rpc
+ */
+enum class MergeKeep : int32_t
+{
+    KEEP_GUEST,
+    KEEP_GITHUB,
+    KEEP_BOTH
+};
+/*!
+ * @brief This class represents the structure AccountChangeRequest defined by the user in the IDL file.
+ * @ingroup rpc
+ */
+class AccountChangeRequest
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport AccountChangeRequest()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~AccountChangeRequest()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object AccountChangeRequest that will be copied.
+     */
+    eProsima_user_DllExport AccountChangeRequest(
+            const AccountChangeRequest& x)
+    {
+                    m_action = x.m_action;
+
+                    m_request_key = x.m_request_key;
+
+                    m_account_id = x.m_account_id;
+
+                    m_other_account_id = x.m_other_account_id;
+
+                    m_github_id = x.m_github_id;
+
+                    m_github_login = x.m_github_login;
+
+                    m_keep = x.m_keep;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object AccountChangeRequest that will be copied.
+     */
+    eProsima_user_DllExport AccountChangeRequest(
+            AccountChangeRequest&& x) noexcept
+    {
+        m_action = x.m_action;
+        m_request_key = x.m_request_key;
+        m_account_id = x.m_account_id;
+        m_other_account_id = x.m_other_account_id;
+        m_github_id = x.m_github_id;
+        m_github_login = std::move(x.m_github_login);
+        m_keep = x.m_keep;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object AccountChangeRequest that will be copied.
+     */
+    eProsima_user_DllExport AccountChangeRequest& operator =(
+            const AccountChangeRequest& x)
+    {
+
+                    m_action = x.m_action;
+
+                    m_request_key = x.m_request_key;
+
+                    m_account_id = x.m_account_id;
+
+                    m_other_account_id = x.m_other_account_id;
+
+                    m_github_id = x.m_github_id;
+
+                    m_github_login = x.m_github_login;
+
+                    m_keep = x.m_keep;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object AccountChangeRequest that will be copied.
+     */
+    eProsima_user_DllExport AccountChangeRequest& operator =(
+            AccountChangeRequest&& x) noexcept
+    {
+
+        m_action = x.m_action;
+        m_request_key = x.m_request_key;
+        m_account_id = x.m_account_id;
+        m_other_account_id = x.m_other_account_id;
+        m_github_id = x.m_github_id;
+        m_github_login = std::move(x.m_github_login);
+        m_keep = x.m_keep;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x AccountChangeRequest object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const AccountChangeRequest& x) const
+    {
+        return (m_action == x.m_action &&
+           m_request_key == x.m_request_key &&
+           m_account_id == x.m_account_id &&
+           m_other_account_id == x.m_other_account_id &&
+           m_github_id == x.m_github_id &&
+           m_github_login == x.m_github_login &&
+           m_keep == x.m_keep);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x AccountChangeRequest object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const AccountChangeRequest& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function sets a value in member action
+     * @param _action New value for member action
+     */
+    eProsima_user_DllExport void action(
+            AccountAction _action)
+    {
+        m_action = _action;
+    }
+
+    /*!
+     * @brief This function returns the value of member action
+     * @return Value of member action
+     */
+    eProsima_user_DllExport AccountAction action() const
+    {
+        return m_action;
+    }
+
+    /*!
+     * @brief This function returns a reference to member action
+     * @return Reference to member action
+     */
+    eProsima_user_DllExport AccountAction& action()
+    {
+        return m_action;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member request_key
+     * @param _request_key New value for member request_key
+     */
+    eProsima_user_DllExport void request_key(
+            uint64_t _request_key)
+    {
+        m_request_key = _request_key;
+    }
+
+    /*!
+     * @brief This function returns the value of member request_key
+     * @return Value of member request_key
+     */
+    eProsima_user_DllExport uint64_t request_key() const
+    {
+        return m_request_key;
+    }
+
+    /*!
+     * @brief This function returns a reference to member request_key
+     * @return Reference to member request_key
+     */
+    eProsima_user_DllExport uint64_t& request_key()
+    {
+        return m_request_key;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member account_id
+     * @param _account_id New value for member account_id
+     */
+    eProsima_user_DllExport void account_id(
+            uint64_t _account_id)
+    {
+        m_account_id = _account_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member account_id
+     * @return Value of member account_id
+     */
+    eProsima_user_DllExport uint64_t account_id() const
+    {
+        return m_account_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member account_id
+     * @return Reference to member account_id
+     */
+    eProsima_user_DllExport uint64_t& account_id()
+    {
+        return m_account_id;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member other_account_id
+     * @param _other_account_id New value for member other_account_id
+     */
+    eProsima_user_DllExport void other_account_id(
+            uint64_t _other_account_id)
+    {
+        m_other_account_id = _other_account_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member other_account_id
+     * @return Value of member other_account_id
+     */
+    eProsima_user_DllExport uint64_t other_account_id() const
+    {
+        return m_other_account_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member other_account_id
+     * @return Reference to member other_account_id
+     */
+    eProsima_user_DllExport uint64_t& other_account_id()
+    {
+        return m_other_account_id;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member github_id
+     * @param _github_id New value for member github_id
+     */
+    eProsima_user_DllExport void github_id(
+            uint64_t _github_id)
+    {
+        m_github_id = _github_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member github_id
+     * @return Value of member github_id
+     */
+    eProsima_user_DllExport uint64_t github_id() const
+    {
+        return m_github_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member github_id
+     * @return Reference to member github_id
+     */
+    eProsima_user_DllExport uint64_t& github_id()
+    {
+        return m_github_id;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member github_login
+     * @param _github_login New value to be copied in member github_login
+     */
+    eProsima_user_DllExport void github_login(
+            const eprosima::fastcdr::fixed_string<39>& _github_login)
+    {
+        m_github_login = _github_login;
+    }
+
+    /*!
+     * @brief This function moves the value in member github_login
+     * @param _github_login New value to be moved in member github_login
+     */
+    eProsima_user_DllExport void github_login(
+            eprosima::fastcdr::fixed_string<39>&& _github_login)
+    {
+        m_github_login = std::move(_github_login);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member github_login
+     * @return Constant reference to member github_login
+     */
+    eProsima_user_DllExport const eprosima::fastcdr::fixed_string<39>& github_login() const
+    {
+        return m_github_login;
+    }
+
+    /*!
+     * @brief This function returns a reference to member github_login
+     * @return Reference to member github_login
+     */
+    eProsima_user_DllExport eprosima::fastcdr::fixed_string<39>& github_login()
+    {
+        return m_github_login;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member keep
+     * @param _keep New value for member keep
+     */
+    eProsima_user_DllExport void keep(
+            MergeKeep _keep)
+    {
+        m_keep = _keep;
+    }
+
+    /*!
+     * @brief This function returns the value of member keep
+     * @return Value of member keep
+     */
+    eProsima_user_DllExport MergeKeep keep() const
+    {
+        return m_keep;
+    }
+
+    /*!
+     * @brief This function returns a reference to member keep
+     * @return Reference to member keep
+     */
+    eProsima_user_DllExport MergeKeep& keep()
+    {
+        return m_keep;
+    }
+
+
+
+private:
+
+    AccountAction m_action{AccountAction::CREATE_GUEST};
+    uint64_t m_request_key{0};
+    uint64_t m_account_id{0};
+    uint64_t m_other_account_id{0};
+    uint64_t m_github_id{0};
+    eprosima::fastcdr::fixed_string<39> m_github_login;
+    MergeKeep m_keep{MergeKeep::KEEP_GUEST};
+
+};
+/*!
+ * @brief This class represents the structure AccountChangeReply defined by the user in the IDL file.
+ * @ingroup rpc
+ */
+class AccountChangeReply
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport AccountChangeReply()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~AccountChangeReply()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object AccountChangeReply that will be copied.
+     */
+    eProsima_user_DllExport AccountChangeReply(
+            const AccountChangeReply& x)
+    {
+                    m_account_id = x.m_account_id;
+
+                    m_existed = x.m_existed;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object AccountChangeReply that will be copied.
+     */
+    eProsima_user_DllExport AccountChangeReply(
+            AccountChangeReply&& x) noexcept
+    {
+        m_account_id = x.m_account_id;
+        m_existed = x.m_existed;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object AccountChangeReply that will be copied.
+     */
+    eProsima_user_DllExport AccountChangeReply& operator =(
+            const AccountChangeReply& x)
+    {
+
+                    m_account_id = x.m_account_id;
+
+                    m_existed = x.m_existed;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object AccountChangeReply that will be copied.
+     */
+    eProsima_user_DllExport AccountChangeReply& operator =(
+            AccountChangeReply&& x) noexcept
+    {
+
+        m_account_id = x.m_account_id;
+        m_existed = x.m_existed;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x AccountChangeReply object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const AccountChangeReply& x) const
+    {
+        return (m_account_id == x.m_account_id &&
+           m_existed == x.m_existed);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x AccountChangeReply object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const AccountChangeReply& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function sets a value in member account_id
+     * @param _account_id New value for member account_id
+     */
+    eProsima_user_DllExport void account_id(
+            uint64_t _account_id)
+    {
+        m_account_id = _account_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member account_id
+     * @return Value of member account_id
+     */
+    eProsima_user_DllExport uint64_t account_id() const
+    {
+        return m_account_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member account_id
+     * @return Reference to member account_id
+     */
+    eProsima_user_DllExport uint64_t& account_id()
+    {
+        return m_account_id;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member existed
+     * @param _existed New value for member existed
+     */
+    eProsima_user_DllExport void existed(
+            bool _existed)
+    {
+        m_existed = _existed;
+    }
+
+    /*!
+     * @brief This function returns the value of member existed
+     * @return Value of member existed
+     */
+    eProsima_user_DllExport bool existed() const
+    {
+        return m_existed;
+    }
+
+    /*!
+     * @brief This function returns a reference to member existed
+     * @return Reference to member existed
+     */
+    eProsima_user_DllExport bool& existed()
+    {
+        return m_existed;
+    }
+
+
+
+private:
+
+    uint64_t m_account_id{0};
+    bool m_existed{false};
+
+};
+/*!
  * @brief This class represents the enumeration LeaseAction defined by the user in the IDL file.
  * @ingroup rpc
  */
@@ -4249,7 +4785,8 @@ enum class RpcKind : int32_t
     ORDER_STATUS,
     ACCOUNT_LOAD,
     LEASE,
-    CREDENTIAL_CHECK
+    CREDENTIAL_CHECK,
+    ACCOUNT_CHANGE
 };
 /*!
  * @brief This class represents the union RpcRequestBody defined by the user in the IDL file.
@@ -4319,6 +4856,10 @@ public:
                             credential_check_() = x.m_credential_check;
                             break;
 
+                        case 0x00000007:
+                            account_change_() = x.m_account_change;
+                            break;
+
         }
     }
 
@@ -4355,6 +4896,10 @@ public:
 
                         case 0x00000006:
                             credential_check_() = std::move(x.m_credential_check);
+                            break;
+
+                        case 0x00000007:
+                            account_change_() = std::move(x.m_account_change);
                             break;
 
         }
@@ -4395,6 +4940,10 @@ public:
                             credential_check_() = x.m_credential_check;
                             break;
 
+                        case 0x00000007:
+                            account_change_() = x.m_account_change;
+                            break;
+
         }
 
         return *this;
@@ -4433,6 +4982,10 @@ public:
 
                         case 0x00000006:
                             credential_check_() = std::move(x.m_credential_check);
+                            break;
+
+                        case 0x00000007:
+                            account_change_() = std::move(x.m_account_change);
                             break;
 
         }
@@ -4479,6 +5032,10 @@ public:
 
                                                     case 0x00000006:
                                                         ret_value = (x.m_credential_check == m_credential_check);
+                                                        break;
+
+                                                    case 0x00000007:
+                                                        ret_value = (x.m_account_change == m_account_change);
                                                         break;
 
                     }
@@ -4552,6 +5109,13 @@ public:
 
                         case dse::wire::RpcKind::CREDENTIAL_CHECK:
                             if (0x00000006 == selected_member_)
+                            {
+                                valid_discriminator = true;
+                            }
+                            break;
+
+                        case dse::wire::RpcKind::ACCOUNT_CHANGE:
+                            if (0x00000007 == selected_member_)
                             {
                                 valid_discriminator = true;
                             }
@@ -4894,6 +5458,59 @@ public:
     }
 
 
+    /*!
+     * @brief This function copies the value in member account_change
+     * @param _account_change New value to be copied in member account_change
+     */
+    eProsima_user_DllExport void account_change(
+            const AccountChangeRequest& _account_change)
+    {
+        account_change_() = _account_change;
+        m__d = dse::wire::RpcKind::ACCOUNT_CHANGE;
+    }
+
+    /*!
+     * @brief This function moves the value in member account_change
+     * @param _account_change New value to be moved in member account_change
+     */
+    eProsima_user_DllExport void account_change(
+            AccountChangeRequest&& _account_change)
+    {
+        account_change_() = _account_change;
+        m__d = dse::wire::RpcKind::ACCOUNT_CHANGE;
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member account_change
+     * @return Constant reference to member account_change
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport const AccountChangeRequest& account_change() const
+    {
+        if (0x00000007 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_account_change;
+    }
+
+    /*!
+     * @brief This function returns a reference to member account_change
+     * @return Reference to member account_change
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport AccountChangeRequest& account_change()
+    {
+        if (0x00000007 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_account_change;
+    }
+
+
     void _default()
     {
         if (member_destructor_)
@@ -5033,6 +5650,27 @@ private:
                 return m_credential_check;
             }
 
+            AccountChangeRequest& account_change_()
+            {
+                if (0x00000007 != selected_member_)
+                {
+                    if (member_destructor_)
+                    {
+                        member_destructor_();
+                    }
+
+                    selected_member_ = 0x00000007;
+                    member_destructor_ = [&]()
+                    {
+                        m_account_change.~AccountChangeRequest();
+                    };
+                    new(&m_account_change) AccountChangeRequest();
+
+                }
+
+                return m_account_change;
+            }
+
 
     RpcKind m__d {dse::wire::RpcKind::LAST_PRICES};
 
@@ -5044,6 +5682,7 @@ private:
         AccountLoadRequest m_account_load;
         LeaseRequest m_lease;
         CredentialCheckRequest m_credential_check;
+        AccountChangeRequest m_account_change;
     };
 
     uint32_t selected_member_ {0x0FFFFFFFu};
@@ -5374,6 +6013,10 @@ public:
                             credential_check_() = x.m_credential_check;
                             break;
 
+                        case 0x00000007:
+                            account_change_() = x.m_account_change;
+                            break;
+
         }
     }
 
@@ -5410,6 +6053,10 @@ public:
 
                         case 0x00000006:
                             credential_check_() = std::move(x.m_credential_check);
+                            break;
+
+                        case 0x00000007:
+                            account_change_() = std::move(x.m_account_change);
                             break;
 
         }
@@ -5450,6 +6097,10 @@ public:
                             credential_check_() = x.m_credential_check;
                             break;
 
+                        case 0x00000007:
+                            account_change_() = x.m_account_change;
+                            break;
+
         }
 
         return *this;
@@ -5488,6 +6139,10 @@ public:
 
                         case 0x00000006:
                             credential_check_() = std::move(x.m_credential_check);
+                            break;
+
+                        case 0x00000007:
+                            account_change_() = std::move(x.m_account_change);
                             break;
 
         }
@@ -5534,6 +6189,10 @@ public:
 
                                                     case 0x00000006:
                                                         ret_value = (x.m_credential_check == m_credential_check);
+                                                        break;
+
+                                                    case 0x00000007:
+                                                        ret_value = (x.m_account_change == m_account_change);
                                                         break;
 
                     }
@@ -5607,6 +6266,13 @@ public:
 
                         case dse::wire::RpcKind::CREDENTIAL_CHECK:
                             if (0x00000006 == selected_member_)
+                            {
+                                valid_discriminator = true;
+                            }
+                            break;
+
+                        case dse::wire::RpcKind::ACCOUNT_CHANGE:
+                            if (0x00000007 == selected_member_)
                             {
                                 valid_discriminator = true;
                             }
@@ -5949,6 +6615,59 @@ public:
     }
 
 
+    /*!
+     * @brief This function copies the value in member account_change
+     * @param _account_change New value to be copied in member account_change
+     */
+    eProsima_user_DllExport void account_change(
+            const AccountChangeReply& _account_change)
+    {
+        account_change_() = _account_change;
+        m__d = dse::wire::RpcKind::ACCOUNT_CHANGE;
+    }
+
+    /*!
+     * @brief This function moves the value in member account_change
+     * @param _account_change New value to be moved in member account_change
+     */
+    eProsima_user_DllExport void account_change(
+            AccountChangeReply&& _account_change)
+    {
+        account_change_() = _account_change;
+        m__d = dse::wire::RpcKind::ACCOUNT_CHANGE;
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member account_change
+     * @return Constant reference to member account_change
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport const AccountChangeReply& account_change() const
+    {
+        if (0x00000007 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_account_change;
+    }
+
+    /*!
+     * @brief This function returns a reference to member account_change
+     * @return Reference to member account_change
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport AccountChangeReply& account_change()
+    {
+        if (0x00000007 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_account_change;
+    }
+
+
     void _default()
     {
         if (member_destructor_)
@@ -6088,6 +6807,27 @@ private:
                 return m_credential_check;
             }
 
+            AccountChangeReply& account_change_()
+            {
+                if (0x00000007 != selected_member_)
+                {
+                    if (member_destructor_)
+                    {
+                        member_destructor_();
+                    }
+
+                    selected_member_ = 0x00000007;
+                    member_destructor_ = [&]()
+                    {
+                        m_account_change.~AccountChangeReply();
+                    };
+                    new(&m_account_change) AccountChangeReply();
+
+                }
+
+                return m_account_change;
+            }
+
 
     RpcKind m__d {dse::wire::RpcKind::LAST_PRICES};
 
@@ -6099,6 +6839,7 @@ private:
         AccountPage m_account;
         LeaseReply m_lease;
         CredentialCheckReply m_credential_check;
+        AccountChangeReply m_account_change;
     };
 
     uint32_t selected_member_ {0x0FFFFFFFu};

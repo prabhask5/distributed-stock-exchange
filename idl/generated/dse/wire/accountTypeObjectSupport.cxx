@@ -99,6 +99,16 @@ void register_AccountEventKind_type_identifier(
             CompleteEnumeratedLiteral literal_LEASE_KICK = TypeObjectUtils::build_complete_enumerated_literal(common_LEASE_KICK, detail_LEASE_KICK);
             TypeObjectUtils::add_complete_enumerated_literal(literal_seq_AccountEventKind, literal_LEASE_KICK);
         }
+        {
+            EnumeratedLiteralFlag flags_ACCOUNT_CHANGED = TypeObjectUtils::build_enumerated_literal_flag(false);
+            CommonEnumeratedLiteral common_ACCOUNT_CHANGED = TypeObjectUtils::build_common_enumerated_literal(4, flags_ACCOUNT_CHANGED);
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_ACCOUNT_CHANGED;
+            ann_custom_AccountEventKind.reset();
+            MemberName name_ACCOUNT_CHANGED = "ACCOUNT_CHANGED";
+            CompleteMemberDetail detail_ACCOUNT_CHANGED = TypeObjectUtils::build_complete_member_detail(name_ACCOUNT_CHANGED, member_ann_builtin_ACCOUNT_CHANGED, ann_custom_AccountEventKind);
+            CompleteEnumeratedLiteral literal_ACCOUNT_CHANGED = TypeObjectUtils::build_complete_enumerated_literal(common_ACCOUNT_CHANGED, detail_ACCOUNT_CHANGED);
+            TypeObjectUtils::add_complete_enumerated_literal(literal_seq_AccountEventKind, literal_ACCOUNT_CHANGED);
+        }
         CompleteEnumeratedType enumerated_type_AccountEventKind = TypeObjectUtils::build_complete_enumerated_type(enum_flags_AccountEventKind, header_AccountEventKind,
                 literal_seq_AccountEventKind);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==

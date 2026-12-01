@@ -17,8 +17,10 @@ namespace dse::data {
 /// The answer to one request, worked out from the database. The reply has
 /// the request's requester and correlation ids and a body of the request's
 /// kind, whatever the status: a request asked twice is answered the same
-/// twice. Kinds this service does not serve yet are `RPC_INVALID`.
-[[nodiscard]] wire::ServiceReply answer(Store& store, const wire::ServiceRequest& request);
+/// twice. Kinds this service does not serve yet are `RPC_INVALID`. `now`
+/// (Unix nanoseconds) is the time of a change the request makes.
+[[nodiscard]] wire::ServiceReply answer(Store& store, const wire::ServiceRequest& request,
+                                        std::int64_t now = 0);
 
 class RpcServer {
  public:
@@ -33,6 +35,13 @@ class RpcServer {
 
   /// Answers every request that has arrived. Returns how many.
   std::size_t poll();
+
+  /// Publishes the account events (`dse.account.v1`) that have not been:
+  /// those of the changes just made, and at a start those a crash kept back.
+  /// Returns how many there were.
+  std::size_t publish_events();
+  /// How many account changes have been asked for.
+  [[nodiscard]] std::uint64_t account_changes() const noexcept;
 
   /// Waits until a request is there; false after `timeout` without one.
   [[nodiscard]] bool wait(std::chrono::milliseconds timeout);

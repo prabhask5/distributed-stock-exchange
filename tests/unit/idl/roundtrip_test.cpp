@@ -552,6 +552,20 @@ TEST(WireRpcRequest, AccountLoad) {
   check<ServiceRequestPubSubType>("rpc_request.account_load", rpc_request_with(body));
 }
 
+TEST(WireRpcRequest, AccountChange) {
+  AccountChangeRequest change;
+  change.action(AccountAction::MERGE);
+  change.request_key(0x1122334455667788ULL);
+  change.account_id(1'000'042);
+  change.other_account_id(1'000'007);
+  change.github_id(583231);
+  change.github_login("octocat");
+  change.keep(MergeKeep::KEEP_BOTH);
+  RpcRequestBody body;
+  body.account_change(change);
+  check<ServiceRequestPubSubType>("rpc_request.account_change", rpc_request_with(body));
+}
+
 TEST(WireRpcRequest, Lease) {
   LeaseRequest lease;
   lease.action(LeaseAction::RENEW);
@@ -665,6 +679,16 @@ TEST(WireRpcReply, Account) {
   RpcReplyBody body;
   body.account(account);
   check<ServiceReplyPubSubType>("rpc_reply.account", rpc_reply_with(RpcStatus::RPC_OK, body));
+}
+
+TEST(WireRpcReply, AccountChange) {
+  AccountChangeReply changed;
+  changed.account_id(1'000'007);
+  changed.existed(true);
+  RpcReplyBody body;
+  body.account_change(changed);
+  check<ServiceReplyPubSubType>("rpc_reply.account_change",
+                                rpc_reply_with(RpcStatus::RPC_OK, body));
 }
 
 TEST(WireRpcReply, Lease) {
