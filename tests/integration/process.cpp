@@ -122,17 +122,33 @@ std::string Process::standard_output() const { return read_file(directory_ / "ou
 std::string Process::standard_error() const { return read_file(directory_ / "err.txt"); }
 
 std::uint16_t free_port() {
-  const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
-  sockaddr_in address{};
-  address.sin_family = AF_INET;
-  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-  socklen_t length = sizeof address;
-  if (fd < 0 || ::bind(fd, reinterpret_cast<const sockaddr*>(&address), sizeof address) != 0 ||
-      ::getsockname(fd, reinterpret_cast<sockaddr*>(&address), &length) != 0) {
-    throw std::runtime_error("cannot find a free port");
+  // Below the range the kernel hands out by itself (32768 and up on Linux):
+  // the tests running beside this one get their ports from there all the
+  // time, and one of them would now and then take a port between this
+  // function finding it free and the service under test binding it. Each
+  // test process starts at a place of its own in the range.
+  constexpr int kFirst = 20'000;
+  constexpr int kPorts = 10'000;
+  static int next = static_cast<int>(::getpid()) * 37;
+  for (int tries = 0; tries < kPorts; ++tries) {
+    const auto port = static_cast<std::uint16_t>(kFirst + (next++ % kPorts));
+    const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) {
+      break;
+    }
+    // On every interface: a service may be told to listen on all of them.
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_ANY);
+    address.sin_port = htons(port);
+    const bool is_free =
+        ::bind(fd, reinterpret_cast<const sockaddr*>(&address), sizeof address) == 0;
+    ::close(fd);
+    if (is_free) {
+      return port;
+    }
   }
-  ::close(fd);
-  return ntohs(address.sin_port);
+  throw std::runtime_error("cannot find a free port");
 }
 
 }  // namespace dse::test
