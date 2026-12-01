@@ -211,6 +211,54 @@ struct Exchange {
     return request;
   }
 
+  static wire::ServiceRequest lease(wire::LeaseAction action, std::uint64_t account,
+                                    std::uint64_t gateway) {
+    wire::LeaseRequest body;
+    body.action(action);
+    body.account_id(account);
+    body.gateway_id(gateway);
+    wire::ServiceRequest request;
+    request.protocol_version(wire::PROTOCOL_VERSION);
+    request.requester_id(77);
+    request.correlation_id(gateway);
+    request.body().lease(body);
+    return request;
+  }
+
+  static wire::ServiceRequest credential_change(wire::CredentialAction action, std::uint64_t key,
+                                                std::uint64_t account,
+                                                const std::string& secret = "") {
+    wire::CredentialChangeRequest body;
+    body.action(action);
+    body.request_key(key);
+    body.account_id(account);
+    body.secret(secret);
+    body.label("bot");
+    body.scope(wire::TokenScope::SCOPE_READ);
+    body.cancel_on_disconnect(true);
+    wire::ServiceRequest request;
+    request.protocol_version(wire::PROTOCOL_VERSION);
+    request.requester_id(77);
+    request.correlation_id(key);
+    request.body().credential_change(body);
+    return request;
+  }
+
+  static wire::ServiceRequest credential_check(wire::CredentialKind kind,
+                                               const std::string& identity,
+                                               const std::string& secret) {
+    wire::CredentialCheckRequest body;
+    body.kind(kind);
+    body.identity(identity);
+    body.secret(secret);
+    wire::ServiceRequest request;
+    request.protocol_version(wire::PROTOCOL_VERSION);
+    request.requester_id(77);
+    request.correlation_id(3);
+    request.body().credential_check(body);
+    return request;
+  }
+
   static wire::ServiceRequest account_load(std::uint64_t account, const std::string& after = "") {
     wire::AccountLoadRequest body;
     body.account_id(account);
@@ -481,6 +529,135 @@ TEST(Rpc, AnAccountChangeThatCannotBeMadeIsAnsweredWithWhy) {
   later.body().account_change().action(static_cast<wire::AccountAction>(99));
   EXPECT_EQ(exchange.ask(later).status(), wire::RpcStatus::RPC_INVALID);
   EXPECT_EQ(exchange.server->publish_events(), 0U);
+}
+
+// --- leases and credentials ------------------------------------------------------------
+
+TEST(Rpc, AnAccountIsOneGatewaysAtATimeAndTheHolderIsToldWhenAnotherWantsIt) {
+  Exchange exchange(2);
+  const std::vector<std::string> partition{dds::shard_partition(3)};
+  auto events = exchange.engine->reader(dds::kAccountEvents, partition).value();
+  ASSERT_TRUE(eventually([&] { return events.matched() == 1; }));
+  const std::uint64_t account =
+      exchange.ask(Exchange::account_change(wire::AccountAction::CREATE_GUEST, 1))
+          .body()
+          .account_change()
+          .account_id();
+
+  const wire::ServiceReply first =
+      exchange.ask(Exchange::lease(wire::LeaseAction::ACQUIRE, account, 501));
+  ASSERT_EQ(first.status(), wire::RpcStatus::RPC_OK);
+  EXPECT_TRUE(first.body().lease().granted());
+  EXPECT_EQ(first.body().lease().holder_gateway_id(), 501U);
+  const std::int64_t expires = first.body().lease().expires_at();
+  EXPECT_GT(expires, 1'700'000'000'000'000'000) << "Unix nanoseconds";
+
+  const wire::ServiceReply second =
+      exchange.ask(Exchange::lease(wire::LeaseAction::ACQUIRE, account, 502));
+  ASSERT_EQ(second.status(), wire::RpcStatus::RPC_OK);
+  EXPECT_FALSE(second.body().lease().granted());
+  EXPECT_EQ(second.body().lease().holder_gateway_id(), 501U);
+  EXPECT_EQ(second.body().lease().expires_at(), expires);
+  EXPECT_EQ(exchange.server->publish_events(), 1U);
+  const auto told = collect(events, 1);
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0].kind(), wire::AccountEventKind::LEASE_KICK);
+  EXPECT_EQ(told[0].account_id(), account);
+  EXPECT_EQ(told[0].gateway_id(), 501U);
+
+  // The holder lets go, and the account is the other's.
+  EXPECT_EQ(exchange.ask(Exchange::lease(wire::LeaseAction::RELEASE, account, 501))
+                .body()
+                .lease()
+                .holder_gateway_id(),
+            0U);
+  const wire::ServiceReply third =
+      exchange.ask(Exchange::lease(wire::LeaseAction::ACQUIRE, account, 502));
+  EXPECT_TRUE(third.body().lease().granted());
+  EXPECT_EQ(third.body().lease().holder_gateway_id(), 502U);
+
+  EXPECT_EQ(exchange.ask(Exchange::lease(wire::LeaseAction::ACQUIRE, 5, 501)).status(),
+            wire::RpcStatus::RPC_NOT_FOUND);
+  EXPECT_EQ(exchange.ask(Exchange::lease(wire::LeaseAction::ACQUIRE, account, 0)).status(),
+            wire::RpcStatus::RPC_INVALID);
+}
+
+TEST(Rpc, CredentialsAreMadeCheckedListedAndRevoked) {
+  const std::string password = "FAKE-password-0123456789";
+  const std::string token = "dse_FAKEFAKE_0123456789abcdefghijklmnopqrstuv";
+  Exchange exchange(2);
+  const std::uint64_t account =
+      exchange.ask(Exchange::account_change(wire::AccountAction::CREATE_GUEST, 1))
+          .body()
+          .account_change()
+          .account_id();
+
+  const wire::ServiceReply made = exchange.ask(Exchange::credential_change(
+      wire::CredentialAction::CREATE_FIX_CREDENTIAL, 10, account, password));
+  ASSERT_EQ(made.status(), wire::RpcStatus::RPC_OK);
+  ASSERT_EQ(made.body().credentials().credentials().size(), 1U);
+  const wire::CredentialInfo fix = made.body().credentials().credentials()[0];
+  EXPECT_EQ(fix.kind(), wire::CredentialKind::FIX_LOGON);
+  EXPECT_THAT(std::string(fix.identity().c_str()), ::testing::StartsWith("DSE-"));
+  EXPECT_STREQ(fix.label().c_str(), "bot");
+  EXPECT_TRUE(fix.cancel_on_disconnect());
+  EXPECT_EQ(fix.scope(), wire::TokenScope::SCOPE_TRADE) << "a FIX credential trades";
+  ASSERT_EQ(exchange
+                .ask(Exchange::credential_change(wire::CredentialAction::CREATE_API_TOKEN, 11,
+                                                 account, token))
+                .status(),
+            wire::RpcStatus::RPC_OK);
+
+  // A FIX logon and a token, right and wrong: wrong is an answer, not an error.
+  wire::ServiceReply checked = exchange.ask(Exchange::credential_check(
+      wire::CredentialKind::FIX_LOGON, fix.identity().c_str(), password));
+  ASSERT_EQ(checked.status(), wire::RpcStatus::RPC_OK);
+  EXPECT_TRUE(checked.body().credential_check().valid());
+  EXPECT_EQ(checked.body().credential_check().account_id(), account);
+  EXPECT_EQ(checked.body().credential_check().credential_id(), fix.credential_id());
+  EXPECT_TRUE(checked.body().credential_check().cancel_on_disconnect());
+  checked = exchange.ask(Exchange::credential_check(wire::CredentialKind::FIX_LOGON,
+                                                    fix.identity().c_str(), password + "x"));
+  ASSERT_EQ(checked.status(), wire::RpcStatus::RPC_OK);
+  EXPECT_FALSE(checked.body().credential_check().valid());
+  EXPECT_EQ(checked.body().credential_check().account_id(), 0U);
+  checked = exchange.ask(Exchange::credential_check(wire::CredentialKind::API_TOKEN, "", token));
+  EXPECT_TRUE(checked.body().credential_check().valid());
+  EXPECT_EQ(checked.body().credential_check().scope(), wire::TokenScope::SCOPE_READ);
+  EXPECT_EQ(checked.body().credential_check().account_id(), account);
+
+  // Listed oldest first, with when each was last used.
+  exchange.store->flush();
+  const wire::ServiceReply listed = exchange.ask(
+      Exchange::credential_change(wire::CredentialAction::LIST_CREDENTIALS, 0, account));
+  ASSERT_EQ(listed.status(), wire::RpcStatus::RPC_OK);
+  ASSERT_EQ(listed.body().credentials().credentials().size(), 2U);
+  EXPECT_TRUE(listed.body().credentials().last_page());
+  EXPECT_EQ(listed.body().credentials().credentials()[0].credential_id(), fix.credential_id());
+  EXPECT_GT(listed.body().credentials().credentials()[0].last_used_at(), 0);
+  EXPECT_STREQ(listed.body().credentials().credentials()[1].identity().c_str(), "dse_FAKEFAKE");
+
+  // Revoked, it logs nobody on.
+  wire::ServiceRequest revoke =
+      Exchange::credential_change(wire::CredentialAction::REVOKE_CREDENTIAL, 0, account);
+  revoke.body().credential_change().credential_id(fix.credential_id());
+  const wire::ServiceReply revoked = exchange.ask(revoke);
+  ASSERT_EQ(revoked.status(), wire::RpcStatus::RPC_OK);
+  EXPECT_TRUE(revoked.body().credentials().credentials()[0].revoked());
+  checked = exchange.ask(Exchange::credential_check(wire::CredentialKind::FIX_LOGON,
+                                                    fix.identity().c_str(), password));
+  EXPECT_FALSE(checked.body().credential_check().valid());
+
+  EXPECT_EQ(exchange
+                .ask(Exchange::credential_change(wire::CredentialAction::CREATE_FIX_CREDENTIAL, 12,
+                                                 account, "FAKE-short"))
+                .status(),
+            wire::RpcStatus::RPC_INVALID);
+  EXPECT_EQ(exchange
+                .ask(Exchange::credential_change(wire::CredentialAction::CREATE_FIX_CREDENTIAL, 13,
+                                                 5, password))
+                .status(),
+            wire::RpcStatus::RPC_NOT_FOUND);
 }
 
 // --- the process -------------------------------------------------------------------

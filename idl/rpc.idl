@@ -214,12 +214,68 @@ struct CredentialCheckRequest {
   string<128> secret;
 };
 
+enum TokenScope {
+  /// Market data, the account, its orders and history.
+  SCOPE_READ,
+  /// And placing, replacing and cancelling orders.
+  SCOPE_TRADE
+};
+
 @appendable
 struct CredentialCheckReply {
   boolean valid;
   uint64 account_id;
   uint64 credential_id;
   boolean cancel_on_disconnect;
+  /// What an API token may do; a FIX credential trades.
+  TokenScope scope;
+};
+
+enum CredentialAction {
+  /// A FIX credential with `secret` as its password; the answer has its SenderCompID.
+  CREATE_FIX_CREDENTIAL,
+  /// An API token: `secret` is the whole token, which its maker shows once.
+  CREATE_API_TOKEN,
+  /// The account's credentials after `credential_id`, oldest first.
+  LIST_CREDENTIALS,
+  /// `credential_id` is good for nothing from now on.
+  REVOKE_CREDENTIAL
+};
+
+@appendable
+struct CredentialChangeRequest {
+  CredentialAction action;
+  /// As an account change's key: the same key again is the same credential.
+  uint64 request_key;
+  uint64 account_id;
+  uint64 credential_id;
+  string<128> secret;
+  /// The owner's name for it.
+  string<64> label;
+  TokenScope scope;
+  boolean cancel_on_disconnect;
+};
+
+@appendable
+struct CredentialInfo {
+  uint64 credential_id;
+  CredentialKind kind;
+  /// A FIX credential's SenderCompID; of a token, its first characters.
+  string<64> identity;
+  string<64> label;
+  TokenScope scope;
+  boolean cancel_on_disconnect;
+  int64 created_at;
+  /// 0 if never.
+  int64 last_used_at;
+  boolean revoked;
+};
+
+@appendable
+struct CredentialPage {
+  /// The one made or revoked, or a page of a list.
+  sequence<CredentialInfo, RPC_PAGE_ROWS> credentials;
+  boolean last_page;
 };
 
 enum RpcKind {
@@ -229,7 +285,8 @@ enum RpcKind {
   ACCOUNT_LOAD,
   LEASE,
   CREDENTIAL_CHECK,
-  ACCOUNT_CHANGE
+  ACCOUNT_CHANGE,
+  CREDENTIAL_CHANGE
 };
 
 @appendable
@@ -248,6 +305,8 @@ union RpcRequestBody switch (RpcKind) {
     CredentialCheckRequest credential_check;
   case ACCOUNT_CHANGE:
     AccountChangeRequest account_change;
+  case CREDENTIAL_CHANGE:
+    CredentialChangeRequest credential_change;
 };
 
 @appendable
@@ -283,6 +342,8 @@ union RpcReplyBody switch (RpcKind) {
     CredentialCheckReply credential_check;
   case ACCOUNT_CHANGE:
     AccountChangeReply account_change;
+  case CREDENTIAL_CHANGE:
+    CredentialPage credentials;
 };
 
 @appendable

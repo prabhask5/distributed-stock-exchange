@@ -153,6 +153,9 @@ Two things about messaging came out of building it and are in spec 03: an engine
 
 - **Accounts** (`accounts.hpp`). Guests, GitHub sign-in, reset and merge are one request, `ACCOUNT_CHANGE`, each with a key chosen by its asker: the change and the key commit together, so a request asked again is answered and not repeated. Nothing is ever rewritten to make a change: a **reset** is rows of `adjustments`, and a **merge** points the guest at the GitHub account (`merged_into`), after which the guest's starting balance, executions and adjustments count for that account. Balances and positions therefore stay a sum over rows that only grow, and `rebuild` can always make them again. What gateways must know goes out as `AccountEvent`, written with the change and published after its commit.
 
+- **Leases** (`leases.hpp`) are what makes risk in the gateway correct: one gateway at a time takes an account's orders. A lease is 15 s, renewed every 5; one that another gateway has asked for is not renewed, so the handover needs no cooperation from the holder, only time. `LEASE_KICK` makes it immediate when the holder hears it.
+- **Credentials** (`credentials.hpp`). The gateway makes the secret and shows it once; the data service keeps an argon2id hash of a FIX password and the SHA-256 of a token. Verifying a password is slow on purpose, so a verified one is remembered for a minute by its hash, in memory.
+
 ## Performance
 
 `budgets.toml` holds the numbers; `scripts/bench.sh` runs the benchmarks (`dse-bench-engine`, `dse-bench-bitmap`) and the `budgets` stage fails when one is exceeded. The rows cover latency per operation, throughput in process without and with the journal, and replay speed. The hot path (gateway decode → engine match → report encode) does not allocate, lock, throw, log synchronously, or use `std::string`, `std::map`, `std::function` or `shared_ptr`; a no-allocation check holds it.

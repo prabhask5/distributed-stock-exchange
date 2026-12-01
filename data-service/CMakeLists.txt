@@ -1,5 +1,6 @@
 find_package(unofficial-sqlite3 CONFIG REQUIRED)
 find_package(tomlplusplus CONFIG REQUIRED)
+find_package(unofficial-sodium CONFIG REQUIRED)
 
 # The migrations as a source file, written again whenever one of them changes.
 set(migrations_source "${CMAKE_CURRENT_BINARY_DIR}/migrations_generated.cpp")
@@ -16,7 +17,9 @@ add_custom_command(
 add_library(
   dse_data STATIC
   src/accounts.cpp
+  src/credentials.cpp
   src/database.cpp
+  src/leases.cpp
   src/ledger.cpp
   src/migrations.cpp
   src/seed.cpp
@@ -26,7 +29,8 @@ target_include_directories(dse_data PUBLIC include)
 target_link_libraries(
   dse_data
   PUBLIC dse_common
-  PRIVATE unofficial::sqlite3::sqlite3 tomlplusplus::tomlplusplus dse_warnings)
+  PRIVATE unofficial::sqlite3::sqlite3 tomlplusplus::tomlplusplus unofficial-sodium::sodium
+          dse_warnings)
 
 # The service around the storage: reference data on DDS, the answers to requests, the process.
 add_library(dse_data_service STATIC src/recorder.cpp src/reference.cpp src/rpc.cpp src/service.cpp)

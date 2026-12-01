@@ -4541,6 +4541,15 @@ private:
 
 };
 /*!
+ * @brief This class represents the enumeration TokenScope defined by the user in the IDL file.
+ * @ingroup rpc
+ */
+enum class TokenScope : int32_t
+{
+    SCOPE_READ,
+    SCOPE_TRADE
+};
+/*!
  * @brief This class represents the structure CredentialCheckReply defined by the user in the IDL file.
  * @ingroup rpc
  */
@@ -4577,6 +4586,8 @@ public:
 
                     m_cancel_on_disconnect = x.m_cancel_on_disconnect;
 
+                    m_scope = x.m_scope;
+
     }
 
     /*!
@@ -4590,6 +4601,7 @@ public:
         m_account_id = x.m_account_id;
         m_credential_id = x.m_credential_id;
         m_cancel_on_disconnect = x.m_cancel_on_disconnect;
+        m_scope = x.m_scope;
     }
 
     /*!
@@ -4608,6 +4620,8 @@ public:
 
                     m_cancel_on_disconnect = x.m_cancel_on_disconnect;
 
+                    m_scope = x.m_scope;
+
         return *this;
     }
 
@@ -4623,6 +4637,7 @@ public:
         m_account_id = x.m_account_id;
         m_credential_id = x.m_credential_id;
         m_cancel_on_disconnect = x.m_cancel_on_disconnect;
+        m_scope = x.m_scope;
         return *this;
     }
 
@@ -4636,7 +4651,8 @@ public:
         return (m_valid == x.m_valid &&
            m_account_id == x.m_account_id &&
            m_credential_id == x.m_credential_id &&
-           m_cancel_on_disconnect == x.m_cancel_on_disconnect);
+           m_cancel_on_disconnect == x.m_cancel_on_disconnect &&
+           m_scope == x.m_scope);
     }
 
     /*!
@@ -4765,6 +4781,35 @@ public:
     }
 
 
+    /*!
+     * @brief This function sets a value in member scope
+     * @param _scope New value for member scope
+     */
+    eProsima_user_DllExport void scope(
+            TokenScope _scope)
+    {
+        m_scope = _scope;
+    }
+
+    /*!
+     * @brief This function returns the value of member scope
+     * @return Value of member scope
+     */
+    eProsima_user_DllExport TokenScope scope() const
+    {
+        return m_scope;
+    }
+
+    /*!
+     * @brief This function returns a reference to member scope
+     * @return Reference to member scope
+     */
+    eProsima_user_DllExport TokenScope& scope()
+    {
+        return m_scope;
+    }
+
+
 
 private:
 
@@ -4772,6 +4817,1029 @@ private:
     uint64_t m_account_id{0};
     uint64_t m_credential_id{0};
     bool m_cancel_on_disconnect{false};
+    TokenScope m_scope{TokenScope::SCOPE_READ};
+
+};
+/*!
+ * @brief This class represents the enumeration CredentialAction defined by the user in the IDL file.
+ * @ingroup rpc
+ */
+enum class CredentialAction : int32_t
+{
+    CREATE_FIX_CREDENTIAL,
+    CREATE_API_TOKEN,
+    LIST_CREDENTIALS,
+    REVOKE_CREDENTIAL
+};
+/*!
+ * @brief This class represents the structure CredentialChangeRequest defined by the user in the IDL file.
+ * @ingroup rpc
+ */
+class CredentialChangeRequest
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport CredentialChangeRequest()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~CredentialChangeRequest()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object CredentialChangeRequest that will be copied.
+     */
+    eProsima_user_DllExport CredentialChangeRequest(
+            const CredentialChangeRequest& x)
+    {
+                    m_action = x.m_action;
+
+                    m_request_key = x.m_request_key;
+
+                    m_account_id = x.m_account_id;
+
+                    m_credential_id = x.m_credential_id;
+
+                    m_secret = x.m_secret;
+
+                    m_label = x.m_label;
+
+                    m_scope = x.m_scope;
+
+                    m_cancel_on_disconnect = x.m_cancel_on_disconnect;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object CredentialChangeRequest that will be copied.
+     */
+    eProsima_user_DllExport CredentialChangeRequest(
+            CredentialChangeRequest&& x) noexcept
+    {
+        m_action = x.m_action;
+        m_request_key = x.m_request_key;
+        m_account_id = x.m_account_id;
+        m_credential_id = x.m_credential_id;
+        m_secret = std::move(x.m_secret);
+        m_label = std::move(x.m_label);
+        m_scope = x.m_scope;
+        m_cancel_on_disconnect = x.m_cancel_on_disconnect;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object CredentialChangeRequest that will be copied.
+     */
+    eProsima_user_DllExport CredentialChangeRequest& operator =(
+            const CredentialChangeRequest& x)
+    {
+
+                    m_action = x.m_action;
+
+                    m_request_key = x.m_request_key;
+
+                    m_account_id = x.m_account_id;
+
+                    m_credential_id = x.m_credential_id;
+
+                    m_secret = x.m_secret;
+
+                    m_label = x.m_label;
+
+                    m_scope = x.m_scope;
+
+                    m_cancel_on_disconnect = x.m_cancel_on_disconnect;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object CredentialChangeRequest that will be copied.
+     */
+    eProsima_user_DllExport CredentialChangeRequest& operator =(
+            CredentialChangeRequest&& x) noexcept
+    {
+
+        m_action = x.m_action;
+        m_request_key = x.m_request_key;
+        m_account_id = x.m_account_id;
+        m_credential_id = x.m_credential_id;
+        m_secret = std::move(x.m_secret);
+        m_label = std::move(x.m_label);
+        m_scope = x.m_scope;
+        m_cancel_on_disconnect = x.m_cancel_on_disconnect;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x CredentialChangeRequest object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const CredentialChangeRequest& x) const
+    {
+        return (m_action == x.m_action &&
+           m_request_key == x.m_request_key &&
+           m_account_id == x.m_account_id &&
+           m_credential_id == x.m_credential_id &&
+           m_secret == x.m_secret &&
+           m_label == x.m_label &&
+           m_scope == x.m_scope &&
+           m_cancel_on_disconnect == x.m_cancel_on_disconnect);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x CredentialChangeRequest object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const CredentialChangeRequest& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function sets a value in member action
+     * @param _action New value for member action
+     */
+    eProsima_user_DllExport void action(
+            CredentialAction _action)
+    {
+        m_action = _action;
+    }
+
+    /*!
+     * @brief This function returns the value of member action
+     * @return Value of member action
+     */
+    eProsima_user_DllExport CredentialAction action() const
+    {
+        return m_action;
+    }
+
+    /*!
+     * @brief This function returns a reference to member action
+     * @return Reference to member action
+     */
+    eProsima_user_DllExport CredentialAction& action()
+    {
+        return m_action;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member request_key
+     * @param _request_key New value for member request_key
+     */
+    eProsima_user_DllExport void request_key(
+            uint64_t _request_key)
+    {
+        m_request_key = _request_key;
+    }
+
+    /*!
+     * @brief This function returns the value of member request_key
+     * @return Value of member request_key
+     */
+    eProsima_user_DllExport uint64_t request_key() const
+    {
+        return m_request_key;
+    }
+
+    /*!
+     * @brief This function returns a reference to member request_key
+     * @return Reference to member request_key
+     */
+    eProsima_user_DllExport uint64_t& request_key()
+    {
+        return m_request_key;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member account_id
+     * @param _account_id New value for member account_id
+     */
+    eProsima_user_DllExport void account_id(
+            uint64_t _account_id)
+    {
+        m_account_id = _account_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member account_id
+     * @return Value of member account_id
+     */
+    eProsima_user_DllExport uint64_t account_id() const
+    {
+        return m_account_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member account_id
+     * @return Reference to member account_id
+     */
+    eProsima_user_DllExport uint64_t& account_id()
+    {
+        return m_account_id;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member credential_id
+     * @param _credential_id New value for member credential_id
+     */
+    eProsima_user_DllExport void credential_id(
+            uint64_t _credential_id)
+    {
+        m_credential_id = _credential_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member credential_id
+     * @return Value of member credential_id
+     */
+    eProsima_user_DllExport uint64_t credential_id() const
+    {
+        return m_credential_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member credential_id
+     * @return Reference to member credential_id
+     */
+    eProsima_user_DllExport uint64_t& credential_id()
+    {
+        return m_credential_id;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member secret
+     * @param _secret New value to be copied in member secret
+     */
+    eProsima_user_DllExport void secret(
+            const eprosima::fastcdr::fixed_string<128>& _secret)
+    {
+        m_secret = _secret;
+    }
+
+    /*!
+     * @brief This function moves the value in member secret
+     * @param _secret New value to be moved in member secret
+     */
+    eProsima_user_DllExport void secret(
+            eprosima::fastcdr::fixed_string<128>&& _secret)
+    {
+        m_secret = std::move(_secret);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member secret
+     * @return Constant reference to member secret
+     */
+    eProsima_user_DllExport const eprosima::fastcdr::fixed_string<128>& secret() const
+    {
+        return m_secret;
+    }
+
+    /*!
+     * @brief This function returns a reference to member secret
+     * @return Reference to member secret
+     */
+    eProsima_user_DllExport eprosima::fastcdr::fixed_string<128>& secret()
+    {
+        return m_secret;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member label
+     * @param _label New value to be copied in member label
+     */
+    eProsima_user_DllExport void label(
+            const eprosima::fastcdr::fixed_string<64>& _label)
+    {
+        m_label = _label;
+    }
+
+    /*!
+     * @brief This function moves the value in member label
+     * @param _label New value to be moved in member label
+     */
+    eProsima_user_DllExport void label(
+            eprosima::fastcdr::fixed_string<64>&& _label)
+    {
+        m_label = std::move(_label);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member label
+     * @return Constant reference to member label
+     */
+    eProsima_user_DllExport const eprosima::fastcdr::fixed_string<64>& label() const
+    {
+        return m_label;
+    }
+
+    /*!
+     * @brief This function returns a reference to member label
+     * @return Reference to member label
+     */
+    eProsima_user_DllExport eprosima::fastcdr::fixed_string<64>& label()
+    {
+        return m_label;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member scope
+     * @param _scope New value for member scope
+     */
+    eProsima_user_DllExport void scope(
+            TokenScope _scope)
+    {
+        m_scope = _scope;
+    }
+
+    /*!
+     * @brief This function returns the value of member scope
+     * @return Value of member scope
+     */
+    eProsima_user_DllExport TokenScope scope() const
+    {
+        return m_scope;
+    }
+
+    /*!
+     * @brief This function returns a reference to member scope
+     * @return Reference to member scope
+     */
+    eProsima_user_DllExport TokenScope& scope()
+    {
+        return m_scope;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member cancel_on_disconnect
+     * @param _cancel_on_disconnect New value for member cancel_on_disconnect
+     */
+    eProsima_user_DllExport void cancel_on_disconnect(
+            bool _cancel_on_disconnect)
+    {
+        m_cancel_on_disconnect = _cancel_on_disconnect;
+    }
+
+    /*!
+     * @brief This function returns the value of member cancel_on_disconnect
+     * @return Value of member cancel_on_disconnect
+     */
+    eProsima_user_DllExport bool cancel_on_disconnect() const
+    {
+        return m_cancel_on_disconnect;
+    }
+
+    /*!
+     * @brief This function returns a reference to member cancel_on_disconnect
+     * @return Reference to member cancel_on_disconnect
+     */
+    eProsima_user_DllExport bool& cancel_on_disconnect()
+    {
+        return m_cancel_on_disconnect;
+    }
+
+
+
+private:
+
+    CredentialAction m_action{CredentialAction::CREATE_FIX_CREDENTIAL};
+    uint64_t m_request_key{0};
+    uint64_t m_account_id{0};
+    uint64_t m_credential_id{0};
+    eprosima::fastcdr::fixed_string<128> m_secret;
+    eprosima::fastcdr::fixed_string<64> m_label;
+    TokenScope m_scope{TokenScope::SCOPE_READ};
+    bool m_cancel_on_disconnect{false};
+
+};
+/*!
+ * @brief This class represents the structure CredentialInfo defined by the user in the IDL file.
+ * @ingroup rpc
+ */
+class CredentialInfo
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport CredentialInfo()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~CredentialInfo()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object CredentialInfo that will be copied.
+     */
+    eProsima_user_DllExport CredentialInfo(
+            const CredentialInfo& x)
+    {
+                    m_credential_id = x.m_credential_id;
+
+                    m_kind = x.m_kind;
+
+                    m_identity = x.m_identity;
+
+                    m_label = x.m_label;
+
+                    m_scope = x.m_scope;
+
+                    m_cancel_on_disconnect = x.m_cancel_on_disconnect;
+
+                    m_created_at = x.m_created_at;
+
+                    m_last_used_at = x.m_last_used_at;
+
+                    m_revoked = x.m_revoked;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object CredentialInfo that will be copied.
+     */
+    eProsima_user_DllExport CredentialInfo(
+            CredentialInfo&& x) noexcept
+    {
+        m_credential_id = x.m_credential_id;
+        m_kind = x.m_kind;
+        m_identity = std::move(x.m_identity);
+        m_label = std::move(x.m_label);
+        m_scope = x.m_scope;
+        m_cancel_on_disconnect = x.m_cancel_on_disconnect;
+        m_created_at = x.m_created_at;
+        m_last_used_at = x.m_last_used_at;
+        m_revoked = x.m_revoked;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object CredentialInfo that will be copied.
+     */
+    eProsima_user_DllExport CredentialInfo& operator =(
+            const CredentialInfo& x)
+    {
+
+                    m_credential_id = x.m_credential_id;
+
+                    m_kind = x.m_kind;
+
+                    m_identity = x.m_identity;
+
+                    m_label = x.m_label;
+
+                    m_scope = x.m_scope;
+
+                    m_cancel_on_disconnect = x.m_cancel_on_disconnect;
+
+                    m_created_at = x.m_created_at;
+
+                    m_last_used_at = x.m_last_used_at;
+
+                    m_revoked = x.m_revoked;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object CredentialInfo that will be copied.
+     */
+    eProsima_user_DllExport CredentialInfo& operator =(
+            CredentialInfo&& x) noexcept
+    {
+
+        m_credential_id = x.m_credential_id;
+        m_kind = x.m_kind;
+        m_identity = std::move(x.m_identity);
+        m_label = std::move(x.m_label);
+        m_scope = x.m_scope;
+        m_cancel_on_disconnect = x.m_cancel_on_disconnect;
+        m_created_at = x.m_created_at;
+        m_last_used_at = x.m_last_used_at;
+        m_revoked = x.m_revoked;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x CredentialInfo object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const CredentialInfo& x) const
+    {
+        return (m_credential_id == x.m_credential_id &&
+           m_kind == x.m_kind &&
+           m_identity == x.m_identity &&
+           m_label == x.m_label &&
+           m_scope == x.m_scope &&
+           m_cancel_on_disconnect == x.m_cancel_on_disconnect &&
+           m_created_at == x.m_created_at &&
+           m_last_used_at == x.m_last_used_at &&
+           m_revoked == x.m_revoked);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x CredentialInfo object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const CredentialInfo& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function sets a value in member credential_id
+     * @param _credential_id New value for member credential_id
+     */
+    eProsima_user_DllExport void credential_id(
+            uint64_t _credential_id)
+    {
+        m_credential_id = _credential_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member credential_id
+     * @return Value of member credential_id
+     */
+    eProsima_user_DllExport uint64_t credential_id() const
+    {
+        return m_credential_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member credential_id
+     * @return Reference to member credential_id
+     */
+    eProsima_user_DllExport uint64_t& credential_id()
+    {
+        return m_credential_id;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member kind
+     * @param _kind New value for member kind
+     */
+    eProsima_user_DllExport void kind(
+            CredentialKind _kind)
+    {
+        m_kind = _kind;
+    }
+
+    /*!
+     * @brief This function returns the value of member kind
+     * @return Value of member kind
+     */
+    eProsima_user_DllExport CredentialKind kind() const
+    {
+        return m_kind;
+    }
+
+    /*!
+     * @brief This function returns a reference to member kind
+     * @return Reference to member kind
+     */
+    eProsima_user_DllExport CredentialKind& kind()
+    {
+        return m_kind;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member identity
+     * @param _identity New value to be copied in member identity
+     */
+    eProsima_user_DllExport void identity(
+            const eprosima::fastcdr::fixed_string<64>& _identity)
+    {
+        m_identity = _identity;
+    }
+
+    /*!
+     * @brief This function moves the value in member identity
+     * @param _identity New value to be moved in member identity
+     */
+    eProsima_user_DllExport void identity(
+            eprosima::fastcdr::fixed_string<64>&& _identity)
+    {
+        m_identity = std::move(_identity);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member identity
+     * @return Constant reference to member identity
+     */
+    eProsima_user_DllExport const eprosima::fastcdr::fixed_string<64>& identity() const
+    {
+        return m_identity;
+    }
+
+    /*!
+     * @brief This function returns a reference to member identity
+     * @return Reference to member identity
+     */
+    eProsima_user_DllExport eprosima::fastcdr::fixed_string<64>& identity()
+    {
+        return m_identity;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member label
+     * @param _label New value to be copied in member label
+     */
+    eProsima_user_DllExport void label(
+            const eprosima::fastcdr::fixed_string<64>& _label)
+    {
+        m_label = _label;
+    }
+
+    /*!
+     * @brief This function moves the value in member label
+     * @param _label New value to be moved in member label
+     */
+    eProsima_user_DllExport void label(
+            eprosima::fastcdr::fixed_string<64>&& _label)
+    {
+        m_label = std::move(_label);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member label
+     * @return Constant reference to member label
+     */
+    eProsima_user_DllExport const eprosima::fastcdr::fixed_string<64>& label() const
+    {
+        return m_label;
+    }
+
+    /*!
+     * @brief This function returns a reference to member label
+     * @return Reference to member label
+     */
+    eProsima_user_DllExport eprosima::fastcdr::fixed_string<64>& label()
+    {
+        return m_label;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member scope
+     * @param _scope New value for member scope
+     */
+    eProsima_user_DllExport void scope(
+            TokenScope _scope)
+    {
+        m_scope = _scope;
+    }
+
+    /*!
+     * @brief This function returns the value of member scope
+     * @return Value of member scope
+     */
+    eProsima_user_DllExport TokenScope scope() const
+    {
+        return m_scope;
+    }
+
+    /*!
+     * @brief This function returns a reference to member scope
+     * @return Reference to member scope
+     */
+    eProsima_user_DllExport TokenScope& scope()
+    {
+        return m_scope;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member cancel_on_disconnect
+     * @param _cancel_on_disconnect New value for member cancel_on_disconnect
+     */
+    eProsima_user_DllExport void cancel_on_disconnect(
+            bool _cancel_on_disconnect)
+    {
+        m_cancel_on_disconnect = _cancel_on_disconnect;
+    }
+
+    /*!
+     * @brief This function returns the value of member cancel_on_disconnect
+     * @return Value of member cancel_on_disconnect
+     */
+    eProsima_user_DllExport bool cancel_on_disconnect() const
+    {
+        return m_cancel_on_disconnect;
+    }
+
+    /*!
+     * @brief This function returns a reference to member cancel_on_disconnect
+     * @return Reference to member cancel_on_disconnect
+     */
+    eProsima_user_DllExport bool& cancel_on_disconnect()
+    {
+        return m_cancel_on_disconnect;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member created_at
+     * @param _created_at New value for member created_at
+     */
+    eProsima_user_DllExport void created_at(
+            int64_t _created_at)
+    {
+        m_created_at = _created_at;
+    }
+
+    /*!
+     * @brief This function returns the value of member created_at
+     * @return Value of member created_at
+     */
+    eProsima_user_DllExport int64_t created_at() const
+    {
+        return m_created_at;
+    }
+
+    /*!
+     * @brief This function returns a reference to member created_at
+     * @return Reference to member created_at
+     */
+    eProsima_user_DllExport int64_t& created_at()
+    {
+        return m_created_at;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member last_used_at
+     * @param _last_used_at New value for member last_used_at
+     */
+    eProsima_user_DllExport void last_used_at(
+            int64_t _last_used_at)
+    {
+        m_last_used_at = _last_used_at;
+    }
+
+    /*!
+     * @brief This function returns the value of member last_used_at
+     * @return Value of member last_used_at
+     */
+    eProsima_user_DllExport int64_t last_used_at() const
+    {
+        return m_last_used_at;
+    }
+
+    /*!
+     * @brief This function returns a reference to member last_used_at
+     * @return Reference to member last_used_at
+     */
+    eProsima_user_DllExport int64_t& last_used_at()
+    {
+        return m_last_used_at;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member revoked
+     * @param _revoked New value for member revoked
+     */
+    eProsima_user_DllExport void revoked(
+            bool _revoked)
+    {
+        m_revoked = _revoked;
+    }
+
+    /*!
+     * @brief This function returns the value of member revoked
+     * @return Value of member revoked
+     */
+    eProsima_user_DllExport bool revoked() const
+    {
+        return m_revoked;
+    }
+
+    /*!
+     * @brief This function returns a reference to member revoked
+     * @return Reference to member revoked
+     */
+    eProsima_user_DllExport bool& revoked()
+    {
+        return m_revoked;
+    }
+
+
+
+private:
+
+    uint64_t m_credential_id{0};
+    CredentialKind m_kind{CredentialKind::FIX_LOGON};
+    eprosima::fastcdr::fixed_string<64> m_identity;
+    eprosima::fastcdr::fixed_string<64> m_label;
+    TokenScope m_scope{TokenScope::SCOPE_READ};
+    bool m_cancel_on_disconnect{false};
+    int64_t m_created_at{0};
+    int64_t m_last_used_at{0};
+    bool m_revoked{false};
+
+};
+/*!
+ * @brief This class represents the structure CredentialPage defined by the user in the IDL file.
+ * @ingroup rpc
+ */
+class CredentialPage
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport CredentialPage()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~CredentialPage()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object CredentialPage that will be copied.
+     */
+    eProsima_user_DllExport CredentialPage(
+            const CredentialPage& x)
+    {
+                    m_credentials = x.m_credentials;
+
+                    m_last_page = x.m_last_page;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object CredentialPage that will be copied.
+     */
+    eProsima_user_DllExport CredentialPage(
+            CredentialPage&& x) noexcept
+    {
+        m_credentials = std::move(x.m_credentials);
+        m_last_page = x.m_last_page;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object CredentialPage that will be copied.
+     */
+    eProsima_user_DllExport CredentialPage& operator =(
+            const CredentialPage& x)
+    {
+
+                    m_credentials = x.m_credentials;
+
+                    m_last_page = x.m_last_page;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object CredentialPage that will be copied.
+     */
+    eProsima_user_DllExport CredentialPage& operator =(
+            CredentialPage&& x) noexcept
+    {
+
+        m_credentials = std::move(x.m_credentials);
+        m_last_page = x.m_last_page;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x CredentialPage object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const CredentialPage& x) const
+    {
+        return (m_credentials == x.m_credentials &&
+           m_last_page == x.m_last_page);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x CredentialPage object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const CredentialPage& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function copies the value in member credentials
+     * @param _credentials New value to be copied in member credentials
+     */
+    eProsima_user_DllExport void credentials(
+            const std::vector<CredentialInfo>& _credentials)
+    {
+        m_credentials = _credentials;
+    }
+
+    /*!
+     * @brief This function moves the value in member credentials
+     * @param _credentials New value to be moved in member credentials
+     */
+    eProsima_user_DllExport void credentials(
+            std::vector<CredentialInfo>&& _credentials)
+    {
+        m_credentials = std::move(_credentials);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member credentials
+     * @return Constant reference to member credentials
+     */
+    eProsima_user_DllExport const std::vector<CredentialInfo>& credentials() const
+    {
+        return m_credentials;
+    }
+
+    /*!
+     * @brief This function returns a reference to member credentials
+     * @return Reference to member credentials
+     */
+    eProsima_user_DllExport std::vector<CredentialInfo>& credentials()
+    {
+        return m_credentials;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member last_page
+     * @param _last_page New value for member last_page
+     */
+    eProsima_user_DllExport void last_page(
+            bool _last_page)
+    {
+        m_last_page = _last_page;
+    }
+
+    /*!
+     * @brief This function returns the value of member last_page
+     * @return Value of member last_page
+     */
+    eProsima_user_DllExport bool last_page() const
+    {
+        return m_last_page;
+    }
+
+    /*!
+     * @brief This function returns a reference to member last_page
+     * @return Reference to member last_page
+     */
+    eProsima_user_DllExport bool& last_page()
+    {
+        return m_last_page;
+    }
+
+
+
+private:
+
+    std::vector<CredentialInfo> m_credentials;
+    bool m_last_page{false};
 
 };
 /*!
@@ -4786,7 +5854,8 @@ enum class RpcKind : int32_t
     ACCOUNT_LOAD,
     LEASE,
     CREDENTIAL_CHECK,
-    ACCOUNT_CHANGE
+    ACCOUNT_CHANGE,
+    CREDENTIAL_CHANGE
 };
 /*!
  * @brief This class represents the union RpcRequestBody defined by the user in the IDL file.
@@ -4860,6 +5929,10 @@ public:
                             account_change_() = x.m_account_change;
                             break;
 
+                        case 0x00000008:
+                            credential_change_() = x.m_credential_change;
+                            break;
+
         }
     }
 
@@ -4900,6 +5973,10 @@ public:
 
                         case 0x00000007:
                             account_change_() = std::move(x.m_account_change);
+                            break;
+
+                        case 0x00000008:
+                            credential_change_() = std::move(x.m_credential_change);
                             break;
 
         }
@@ -4944,6 +6021,10 @@ public:
                             account_change_() = x.m_account_change;
                             break;
 
+                        case 0x00000008:
+                            credential_change_() = x.m_credential_change;
+                            break;
+
         }
 
         return *this;
@@ -4986,6 +6067,10 @@ public:
 
                         case 0x00000007:
                             account_change_() = std::move(x.m_account_change);
+                            break;
+
+                        case 0x00000008:
+                            credential_change_() = std::move(x.m_credential_change);
                             break;
 
         }
@@ -5036,6 +6121,10 @@ public:
 
                                                     case 0x00000007:
                                                         ret_value = (x.m_account_change == m_account_change);
+                                                        break;
+
+                                                    case 0x00000008:
+                                                        ret_value = (x.m_credential_change == m_credential_change);
                                                         break;
 
                     }
@@ -5116,6 +6205,13 @@ public:
 
                         case dse::wire::RpcKind::ACCOUNT_CHANGE:
                             if (0x00000007 == selected_member_)
+                            {
+                                valid_discriminator = true;
+                            }
+                            break;
+
+                        case dse::wire::RpcKind::CREDENTIAL_CHANGE:
+                            if (0x00000008 == selected_member_)
                             {
                                 valid_discriminator = true;
                             }
@@ -5511,6 +6607,59 @@ public:
     }
 
 
+    /*!
+     * @brief This function copies the value in member credential_change
+     * @param _credential_change New value to be copied in member credential_change
+     */
+    eProsima_user_DllExport void credential_change(
+            const CredentialChangeRequest& _credential_change)
+    {
+        credential_change_() = _credential_change;
+        m__d = dse::wire::RpcKind::CREDENTIAL_CHANGE;
+    }
+
+    /*!
+     * @brief This function moves the value in member credential_change
+     * @param _credential_change New value to be moved in member credential_change
+     */
+    eProsima_user_DllExport void credential_change(
+            CredentialChangeRequest&& _credential_change)
+    {
+        credential_change_() = _credential_change;
+        m__d = dse::wire::RpcKind::CREDENTIAL_CHANGE;
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member credential_change
+     * @return Constant reference to member credential_change
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport const CredentialChangeRequest& credential_change() const
+    {
+        if (0x00000008 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_credential_change;
+    }
+
+    /*!
+     * @brief This function returns a reference to member credential_change
+     * @return Reference to member credential_change
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport CredentialChangeRequest& credential_change()
+    {
+        if (0x00000008 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_credential_change;
+    }
+
+
     void _default()
     {
         if (member_destructor_)
@@ -5671,6 +6820,27 @@ private:
                 return m_account_change;
             }
 
+            CredentialChangeRequest& credential_change_()
+            {
+                if (0x00000008 != selected_member_)
+                {
+                    if (member_destructor_)
+                    {
+                        member_destructor_();
+                    }
+
+                    selected_member_ = 0x00000008;
+                    member_destructor_ = [&]()
+                    {
+                        m_credential_change.~CredentialChangeRequest();
+                    };
+                    new(&m_credential_change) CredentialChangeRequest();
+
+                }
+
+                return m_credential_change;
+            }
+
 
     RpcKind m__d {dse::wire::RpcKind::LAST_PRICES};
 
@@ -5683,6 +6853,7 @@ private:
         LeaseRequest m_lease;
         CredentialCheckRequest m_credential_check;
         AccountChangeRequest m_account_change;
+        CredentialChangeRequest m_credential_change;
     };
 
     uint32_t selected_member_ {0x0FFFFFFFu};
@@ -6017,6 +7188,10 @@ public:
                             account_change_() = x.m_account_change;
                             break;
 
+                        case 0x00000008:
+                            credentials_() = x.m_credentials;
+                            break;
+
         }
     }
 
@@ -6057,6 +7232,10 @@ public:
 
                         case 0x00000007:
                             account_change_() = std::move(x.m_account_change);
+                            break;
+
+                        case 0x00000008:
+                            credentials_() = std::move(x.m_credentials);
                             break;
 
         }
@@ -6101,6 +7280,10 @@ public:
                             account_change_() = x.m_account_change;
                             break;
 
+                        case 0x00000008:
+                            credentials_() = x.m_credentials;
+                            break;
+
         }
 
         return *this;
@@ -6143,6 +7326,10 @@ public:
 
                         case 0x00000007:
                             account_change_() = std::move(x.m_account_change);
+                            break;
+
+                        case 0x00000008:
+                            credentials_() = std::move(x.m_credentials);
                             break;
 
         }
@@ -6193,6 +7380,10 @@ public:
 
                                                     case 0x00000007:
                                                         ret_value = (x.m_account_change == m_account_change);
+                                                        break;
+
+                                                    case 0x00000008:
+                                                        ret_value = (x.m_credentials == m_credentials);
                                                         break;
 
                     }
@@ -6273,6 +7464,13 @@ public:
 
                         case dse::wire::RpcKind::ACCOUNT_CHANGE:
                             if (0x00000007 == selected_member_)
+                            {
+                                valid_discriminator = true;
+                            }
+                            break;
+
+                        case dse::wire::RpcKind::CREDENTIAL_CHANGE:
+                            if (0x00000008 == selected_member_)
                             {
                                 valid_discriminator = true;
                             }
@@ -6668,6 +7866,59 @@ public:
     }
 
 
+    /*!
+     * @brief This function copies the value in member credentials
+     * @param _credentials New value to be copied in member credentials
+     */
+    eProsima_user_DllExport void credentials(
+            const CredentialPage& _credentials)
+    {
+        credentials_() = _credentials;
+        m__d = dse::wire::RpcKind::CREDENTIAL_CHANGE;
+    }
+
+    /*!
+     * @brief This function moves the value in member credentials
+     * @param _credentials New value to be moved in member credentials
+     */
+    eProsima_user_DllExport void credentials(
+            CredentialPage&& _credentials)
+    {
+        credentials_() = _credentials;
+        m__d = dse::wire::RpcKind::CREDENTIAL_CHANGE;
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member credentials
+     * @return Constant reference to member credentials
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport const CredentialPage& credentials() const
+    {
+        if (0x00000008 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_credentials;
+    }
+
+    /*!
+     * @brief This function returns a reference to member credentials
+     * @return Reference to member credentials
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport CredentialPage& credentials()
+    {
+        if (0x00000008 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_credentials;
+    }
+
+
     void _default()
     {
         if (member_destructor_)
@@ -6828,6 +8079,27 @@ private:
                 return m_account_change;
             }
 
+            CredentialPage& credentials_()
+            {
+                if (0x00000008 != selected_member_)
+                {
+                    if (member_destructor_)
+                    {
+                        member_destructor_();
+                    }
+
+                    selected_member_ = 0x00000008;
+                    member_destructor_ = [&]()
+                    {
+                        m_credentials.~CredentialPage();
+                    };
+                    new(&m_credentials) CredentialPage();
+
+                }
+
+                return m_credentials;
+            }
+
 
     RpcKind m__d {dse::wire::RpcKind::LAST_PRICES};
 
@@ -6840,6 +8112,7 @@ private:
         LeaseReply m_lease;
         CredentialCheckReply m_credential_check;
         AccountChangeReply m_account_change;
+        CredentialPage m_credentials;
     };
 
     uint32_t selected_member_ {0x0FFFFFFFu};

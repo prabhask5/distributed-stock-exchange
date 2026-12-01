@@ -4,6 +4,8 @@
 #include <vector>
 
 #include "dse/data/accounts.hpp"
+#include "dse/data/credentials.hpp"
+#include "dse/data/leases.hpp"
 
 #include "dse/dds/topics.hpp"
 
@@ -83,7 +85,162 @@ void empty_body(wire::RpcKind kind, wire::RpcReplyBody& body) {
     case wire::RpcKind::ACCOUNT_CHANGE:
       body.account_change(wire::AccountChangeReply{});
       break;
+    case wire::RpcKind::CREDENTIAL_CHANGE:
+      body.credentials(wire::CredentialPage{});
+      break;
   }
+}
+
+wire::RpcStatus status_of(ChangeStatus status) {
+  switch (status) {
+    case ChangeStatus::not_found:
+      return wire::RpcStatus::RPC_NOT_FOUND;
+    case ChangeStatus::invalid:
+      return wire::RpcStatus::RPC_INVALID;
+    case ChangeStatus::done:
+      break;
+  }
+  return wire::RpcStatus::RPC_OK;
+}
+
+/// A lease request: decided and written in a transaction, committed before the answer.
+wire::RpcStatus lease_request(Store& store, const wire::LeaseRequest& request, std::int64_t now,
+                              wire::LeaseReply& reply) {
+  LeaseAction action = LeaseAction::acquire;
+  switch (request.action()) {
+    case wire::LeaseAction::ACQUIRE:
+      break;
+    case wire::LeaseAction::RENEW:
+      action = LeaseAction::renew;
+      break;
+    case wire::LeaseAction::RELEASE:
+      action = LeaseAction::release;
+      break;
+    default:
+      return wire::RpcStatus::RPC_INVALID;
+  }
+  if (request.gateway_id() == 0) {
+    return wire::RpcStatus::RPC_INVALID;
+  }
+  LeaseAnswer answer;
+  const auto written = store.write_now([&](Database& database) {
+    return lease(database, action, static_cast<std::int64_t>(request.account_id()),
+                 static_cast<std::int64_t>(request.gateway_id()), now)
+        .transform([&](const LeaseAnswer& given) { answer = given; });
+  });
+  if (!written) {
+    return wire::RpcStatus::RPC_BUSY;
+  }
+  if (!answer.known) {
+    return wire::RpcStatus::RPC_NOT_FOUND;
+  }
+  reply.granted(answer.granted);
+  reply.holder_gateway_id(static_cast<std::uint64_t>(answer.holder_gateway_id));
+  reply.expires_at(answer.expires_at);
+  return wire::RpcStatus::RPC_OK;
+}
+
+wire::CredentialInfo to_wire(const Credential& credential) {
+  wire::CredentialInfo info;
+  info.credential_id(static_cast<std::uint64_t>(credential.credential_id));
+  info.kind(credential.kind == "fix" ? wire::CredentialKind::FIX_LOGON
+                                     : wire::CredentialKind::API_TOKEN);
+  info.identity(credential.identity);
+  info.label(credential.label);
+  info.scope(credential.scope == scope::kRead ? wire::TokenScope::SCOPE_READ
+                                              : wire::TokenScope::SCOPE_TRADE);
+  info.cancel_on_disconnect(credential.cancel_on_disconnect);
+  info.created_at(credential.created_at);
+  info.last_used_at(credential.last_used_at);
+  info.revoked(credential.revoked);
+  return info;
+}
+
+/// What a client presented: valid or not is an answer, not an error.
+wire::RpcStatus credential_check(Store& store, CredentialChecker& checker,
+                                 const wire::CredentialCheckRequest& request, std::int64_t now,
+                                 wire::CredentialCheckReply& reply) {
+  const auto checked = store.read([&](Database& database) {
+    return request.kind() == wire::CredentialKind::FIX_LOGON
+               ? checker.fix_logon(database, request.identity().c_str(), request.secret().c_str(),
+                                   now)
+               : CredentialChecker::api_token(database, request.secret().c_str());
+  });
+  if (!checked) {
+    return wire::RpcStatus::RPC_BUSY;
+  }
+  reply.valid(checked->valid);
+  if (checked->valid) {
+    const Credential& credential = checked->credential;
+    reply.account_id(static_cast<std::uint64_t>(credential.account_id));
+    reply.credential_id(static_cast<std::uint64_t>(credential.credential_id));
+    reply.cancel_on_disconnect(credential.cancel_on_disconnect);
+    reply.scope(credential.scope == scope::kRead ? wire::TokenScope::SCOPE_READ
+                                                 : wire::TokenScope::SCOPE_TRADE);
+    // When it was last used need not be exact: with the next batch.
+    store.write([id = credential.credential_id, now](Database& database) {
+      return mark_used(database, id, now);
+    });
+  }
+  return wire::RpcStatus::RPC_OK;
+}
+
+wire::RpcStatus credential_change(Store& store, const wire::CredentialChangeRequest& request,
+                                  std::int64_t now, wire::CredentialPage& page) {
+  const auto account = static_cast<std::int64_t>(request.account_id());
+  page.last_page(true);
+  if (request.action() == wire::CredentialAction::LIST_CREDENTIALS) {
+    // One more than a page holds says whether another page follows.
+    const auto listed = store.read([&](Database& database) {
+      return list_credentials(database, account, static_cast<std::int64_t>(request.credential_id()),
+                              std::int64_t{wire::RPC_PAGE_ROWS} + 1);
+    });
+    if (!listed) {
+      return wire::RpcStatus::RPC_BUSY;
+    }
+    for (const Credential& credential : *listed) {
+      if (page.credentials().size() == wire::RPC_PAGE_ROWS) {
+        page.last_page(false);
+        break;
+      }
+      page.credentials().push_back(to_wire(credential));
+    }
+    return wire::RpcStatus::RPC_OK;
+  }
+  CredentialChange change;
+  switch (request.action()) {
+    case wire::CredentialAction::CREATE_FIX_CREDENTIAL:
+      change.action = CredentialAction::create_fix;
+      break;
+    case wire::CredentialAction::CREATE_API_TOKEN:
+      change.action = CredentialAction::create_token;
+      break;
+    case wire::CredentialAction::REVOKE_CREDENTIAL:
+      change.action = CredentialAction::revoke;
+      break;
+    default:
+      return wire::RpcStatus::RPC_INVALID;
+  }
+  change.request_key = request.request_key();
+  change.account_id = account;
+  change.credential_id = static_cast<std::int64_t>(request.credential_id());
+  change.secret = request.secret().c_str();
+  change.label = request.label().c_str();
+  change.scope = request.scope() == wire::TokenScope::SCOPE_READ ? scope::kRead : scope::kTrade;
+  change.cancel_on_disconnect = request.cancel_on_disconnect();
+  CredentialChanged changed;
+  const auto written = store.write_now([&](Database& database) {
+    return change_credential(database, change, now).transform([&](const CredentialChanged& made) {
+      changed = made;
+    });
+  });
+  if (!written) {
+    return wire::RpcStatus::RPC_BUSY;
+  }
+  if (changed.status == ChangeStatus::done) {
+    page.credentials().push_back(to_wire(changed.credential));
+  }
+  return status_of(changed.status);
 }
 
 /// One page of an account: who it is, its cash, and its positions by symbol.
@@ -192,13 +349,8 @@ wire::RpcStatus account_change(Store& store, const wire::AccountChangeRequest& r
   if (!written) {
     return wire::RpcStatus::RPC_BUSY;
   }
-  switch (changed.status) {
-    case ChangeStatus::not_found:
-      return wire::RpcStatus::RPC_NOT_FOUND;
-    case ChangeStatus::invalid:
-      return wire::RpcStatus::RPC_INVALID;
-    case ChangeStatus::done:
-      break;
+  if (changed.status != ChangeStatus::done) {
+    return status_of(changed.status);
   }
   reply.account_id(static_cast<std::uint64_t>(changed.account_id));
   reply.existed(changed.existed);
@@ -207,7 +359,8 @@ wire::RpcStatus account_change(Store& store, const wire::AccountChangeRequest& r
 
 }  // namespace
 
-wire::ServiceReply answer(Store& store, const wire::ServiceRequest& request, std::int64_t now) {
+wire::ServiceReply answer(Store& store, const wire::ServiceRequest& request, std::int64_t now,
+                          CredentialChecker* checker) {
   wire::ServiceReply reply;
   reply.protocol_version(wire::PROTOCOL_VERSION);
   reply.requester_id(request.requester_id());
@@ -243,10 +396,34 @@ wire::ServiceReply answer(Store& store, const wire::ServiceRequest& request, std
       }
       break;
     }
+    case wire::RpcKind::LEASE: {
+      wire::LeaseReply lease;
+      reply.status(lease_request(store, request.body().lease(), now, lease));
+      if (reply.status() == wire::RpcStatus::RPC_OK) {
+        reply.body().lease(lease);
+      }
+      break;
+    }
+    case wire::RpcKind::CREDENTIAL_CHECK: {
+      CredentialChecker once;
+      wire::CredentialCheckReply checked;
+      reply.status(credential_check(store, checker != nullptr ? *checker : once,
+                                    request.body().credential_check(), now, checked));
+      if (reply.status() == wire::RpcStatus::RPC_OK) {
+        reply.body().credential_check(checked);
+      }
+      break;
+    }
+    case wire::RpcKind::CREDENTIAL_CHANGE: {
+      wire::CredentialPage page;
+      reply.status(credential_change(store, request.body().credential_change(), now, page));
+      if (reply.status() == wire::RpcStatus::RPC_OK) {
+        reply.body().credentials(page);
+      }
+      break;
+    }
     case wire::RpcKind::HISTORY:
     case wire::RpcKind::ORDER_STATUS:
-    case wire::RpcKind::LEASE:
-    case wire::RpcKind::CREDENTIAL_CHECK:
       reply.status(wire::RpcStatus::RPC_INVALID);
       break;
   }
@@ -258,6 +435,7 @@ struct RpcServer::State {
   dds::Reader<wire::ServiceRequest> requests;
   dds::Writer<wire::ServiceReply> replies;
   dds::Writer<wire::AccountEvent> events;
+  CredentialChecker checker;
   std::uint64_t refused = 0;
   std::uint64_t changes = 0;
 };
@@ -293,8 +471,12 @@ std::size_t RpcServer::poll() {
     const std::int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
                                  std::chrono::system_clock::now().time_since_epoch())
                                  .count();
-    state_->refused += state_->replies.write(answer(*state_->store, request, now)) ? 0 : 1;
-    state_->changes += request.body()._d() == wire::RpcKind::ACCOUNT_CHANGE ? 1 : 0;
+    state_->refused +=
+        state_->replies.write(answer(*state_->store, request, now, &state_->checker)) ? 0 : 1;
+    // A change of an account, and a lease that is asked for, may have something to tell.
+    const wire::RpcKind kind = request.body()._d();
+    state_->changes +=
+        kind == wire::RpcKind::ACCOUNT_CHANGE || kind == wire::RpcKind::LEASE ? 1 : 0;
   });
 }
 
@@ -310,6 +492,7 @@ std::size_t RpcServer::publish_events() {
     event.account_id(static_cast<std::uint64_t>(row.account_id));
     event.other_account_id(static_cast<std::uint64_t>(row.other_account_id));
     event.amount(row.amount);
+    event.gateway_id(static_cast<std::uint64_t>(row.gateway_id));
     event.event_seq(static_cast<std::uint64_t>(row.event_seq));
     if (!state_->events.write(event)) {
       ++state_->refused;

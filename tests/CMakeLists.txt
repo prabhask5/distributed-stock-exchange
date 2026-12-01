@@ -155,8 +155,16 @@ gtest_discover_tests(
   TIMEOUT 600)
 
 # The data service's storage (spec 06), label `unit`: SQLite, migrations, the seed, the store.
-add_executable(dse_data_tests data/accounts_test.cpp data/database_test.cpp data/ledger_test.cpp
-                              data/migrations_test.cpp data/seed_test.cpp data/store_test.cpp)
+add_executable(
+  dse_data_tests
+  data/accounts_test.cpp
+  data/credentials_test.cpp
+  data/database_test.cpp
+  data/leases_test.cpp
+  data/ledger_test.cpp
+  data/migrations_test.cpp
+  data/seed_test.cpp
+  data/store_test.cpp)
 target_compile_definitions(dse_data_tests PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(dse_data_tests PRIVATE dse_data dse_warnings GTest::gmock GTest::gtest_main)
 gtest_discover_tests(
