@@ -26,6 +26,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 - Leases in the data service (an account is active on one gateway at a time, handed over within 15 s of being asked for) and credentials (FIX credentials kept as argon2id hashes, API tokens as SHA-256; made, checked, listed, revoked).
 - Candles (1 s, 1 m, 5 m, 1 h) and day statistics built in the data service as trades are recorded, and history over RPC: candles, trading days, prints, an account's executions and the status of its orders, in pages.
 - The leaderboard in the data service: human accounts that have traded, by return over the current trading day and since they were made, worked out every 10 s.
+- The gateway's pre-trade risk and rate limits as a library: cash and shares set aside for every open order, limits per order and per account, and a token bucket per session.
 
 ### Changed
 

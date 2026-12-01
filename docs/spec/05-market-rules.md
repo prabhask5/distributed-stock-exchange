@@ -112,7 +112,7 @@ How the engine publishes it (the messages are in spec 03):
 
 ## Rejections
 
-Reasons are an enumeration with fixed text (golden-tested), shared by FIX `58`/`103` and the web API: unknown symbol, market closed, symbol halted, invalid price increment, invalid quantity, price outside bands (only for at-the-open/at-the-close limit prices), TIF not valid in this phase, duplicate client order id, unknown order, too late to cancel, exchange busy, insufficient buying power, insufficient shares, order too large, rate limit exceeded, and protocol version mismatch.
+Reasons are an enumeration with fixed text (golden-tested), shared by FIX `58`/`103` and the web API: unknown symbol, market closed, symbol halted, invalid price increment, invalid quantity, price outside bands (only for at-the-open/at-the-close limit prices), TIF not valid in this phase, duplicate client order id, unknown order, too late to cancel, exchange busy, insufficient buying power, insufficient shares, order too large, rate limit exceeded, protocol version mismatch, too many open orders, and request pending (a replacement of the order is on its way; the last two are the gateway's, spec 07). The texts are those words (`Reasons.EveryReasonHasItsFixedText`).
 
 ## Acceptance criteria
 

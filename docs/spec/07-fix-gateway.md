@@ -37,6 +37,17 @@ On every new order or replace, before publishing to the engine:
 3. Per account: buy notional reserved against cash; sell quantity reserved against shares; at most 500 open orders; the reservations are released on cancel, expiry or fill.
 4. Rate limits per session: 50 messages/s sustained with bursts of 100 for FIX, lower for the web and guests (spec 13). Excess messages are rejected with `rate limit exceeded`; a session that keeps exceeding is logged out.
 
+How the reservations work (`risk.hpp`, `AccountRisk`):
+
+- **An order sets aside from the moment the gateway takes it**, before the engine has it: a buy its limit price for every share still to fill, a sell the shares. An order without a limit price (market, stop) sets aside at the far band of the moment, the most it can trade at. If the engine rejects the order, it is freed.
+- **There is no short selling**: a sell needs the shares, less those other sells have set aside. Shares bought can be sold at once, and the cash of a sale spent at once.
+- **A fill** moves cash and shares and frees what was set aside for the part filled; a buy that fills below its limit frees the difference.
+- **A replacement** is one at a time for an order (`request pending` for another while it is on its way to the engine). Until the engine answers, the order sets aside the most it could take whichever way things go: replaced at once (the new terms for what is left), or filled entirely on its old terms first and then replaced for whatever the new quantity adds. The larger of the two alone is not enough: one share at $100 replaced by ten at $10 costs no more, but the share can fill at $100 before the replacement arrives, and nine at $10 would then be open unpaid for. When the engine makes the replacement the order goes on under its new id and terms; when it refuses, the order is as it was.
+- **An order the exchange changed** (its price brought to a band, its quantity cut by self-trade prevention) sets aside what it is afterwards.
+- **Refusals**, in this order: `invalid quantity`; `order too large` (more than 1,000,000 shares or $10,000,000 at its reserve price); `duplicate client order id` (of an order that is open); `too many open orders` (500); `insufficient buying power` or `insufficient shares`.
+
+**Rate limits** (`rate_limit.hpp`) are a token bucket per session: the sustained rate, and the burst that may come at once (spec 13). A message beyond it is refused with `rate limit exceeded`. A session is logged out when the messages refused since its bucket was last full number more than twice the burst; one that pauses until the bucket is full starts over.
+
 Risk state comes from the data service at logon and is kept in the gateway, which is correct because the account's lease guarantees that only this gateway accepts its orders. When the lease is lost (kick or expiry) the gateway cancels nothing (orders belong to the account, not the session), stops accepting orders for the account and disconnects its sessions. **Cancel on disconnect** is a per-credential option (default on for FIX, off for the web), implemented as a mass cancel.
 
 ## Market data fan-out
@@ -52,7 +63,7 @@ The gateway subscribes to the market-data partitions its clients need, keeps a b
 - [ ] FIX session conformance suite (`tests/fix/session`): logon variants, bad credentials, heartbeat and test request, resend request and gap fill, sequence too low, logout, garbled messages, wrong `TargetCompID`.
 - [ ] Application suite: every supported message with valid and invalid variants, golden FIX output.
 - [ ] Two clients on different gateways trade with each other; cancel and replace chains; mass cancel by symbol and all; order mass status after a gateway restart.
-- [ ] Risk: random sequences of orders, fills and cancels never let reserved cash or shares go negative or exceed the balance (property test).
+- [x] Risk: random sequences of orders, fills and cancels never let reserved cash or shares go negative or exceed the balance (property test). `Risk.RandomOrdersFillsAndCancelsNeverSetAsideMoreThanTheAccountHas`: four runs of 60,000 steps (orders, partial fills at the price or better, cancels, replacements asked for, made and refused); after every step what is set aside is exactly what the open orders call for and within the account's cash and shares, cash never goes below nothing and no share is sold that is not held. It found the rule for a pending replacement above. `Risk.*` (10 more), `RateLimit.*` (3).
 - [ ] Conflation: a stalled consumer's queue stays bounded while a fast consumer sees every update.
 - [ ] FIX decoder fuzzing (libFuzzer over QuickFIX's parser with our dictionary) runs in CI without findings.
 - [ ] Clients tested against: QuickFIX/J and `simplefix` (Python) in the end-to-end suite.

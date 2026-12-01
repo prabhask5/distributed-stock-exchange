@@ -728,6 +728,26 @@ void register_Side_type_identifier(
             CompleteEnumeratedLiteral literal_PROTOCOL_VERSION_MISMATCH = TypeObjectUtils::build_complete_enumerated_literal(common_PROTOCOL_VERSION_MISMATCH, detail_PROTOCOL_VERSION_MISMATCH);
             TypeObjectUtils::add_complete_enumerated_literal(literal_seq_RejectReason, literal_PROTOCOL_VERSION_MISMATCH);
         }
+        {
+            EnumeratedLiteralFlag flags_TOO_MANY_OPEN_ORDERS = TypeObjectUtils::build_enumerated_literal_flag(false);
+            CommonEnumeratedLiteral common_TOO_MANY_OPEN_ORDERS = TypeObjectUtils::build_common_enumerated_literal(17, flags_TOO_MANY_OPEN_ORDERS);
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_TOO_MANY_OPEN_ORDERS;
+            ann_custom_RejectReason.reset();
+            MemberName name_TOO_MANY_OPEN_ORDERS = "TOO_MANY_OPEN_ORDERS";
+            CompleteMemberDetail detail_TOO_MANY_OPEN_ORDERS = TypeObjectUtils::build_complete_member_detail(name_TOO_MANY_OPEN_ORDERS, member_ann_builtin_TOO_MANY_OPEN_ORDERS, ann_custom_RejectReason);
+            CompleteEnumeratedLiteral literal_TOO_MANY_OPEN_ORDERS = TypeObjectUtils::build_complete_enumerated_literal(common_TOO_MANY_OPEN_ORDERS, detail_TOO_MANY_OPEN_ORDERS);
+            TypeObjectUtils::add_complete_enumerated_literal(literal_seq_RejectReason, literal_TOO_MANY_OPEN_ORDERS);
+        }
+        {
+            EnumeratedLiteralFlag flags_REQUEST_PENDING = TypeObjectUtils::build_enumerated_literal_flag(false);
+            CommonEnumeratedLiteral common_REQUEST_PENDING = TypeObjectUtils::build_common_enumerated_literal(18, flags_REQUEST_PENDING);
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_REQUEST_PENDING;
+            ann_custom_RejectReason.reset();
+            MemberName name_REQUEST_PENDING = "REQUEST_PENDING";
+            CompleteMemberDetail detail_REQUEST_PENDING = TypeObjectUtils::build_complete_member_detail(name_REQUEST_PENDING, member_ann_builtin_REQUEST_PENDING, ann_custom_RejectReason);
+            CompleteEnumeratedLiteral literal_REQUEST_PENDING = TypeObjectUtils::build_complete_enumerated_literal(common_REQUEST_PENDING, detail_REQUEST_PENDING);
+            TypeObjectUtils::add_complete_enumerated_literal(literal_seq_RejectReason, literal_REQUEST_PENDING);
+        }
         CompleteEnumeratedType enumerated_type_RejectReason = TypeObjectUtils::build_complete_enumerated_type(enum_flags_RejectReason, header_RejectReason,
                 literal_seq_RejectReason);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==

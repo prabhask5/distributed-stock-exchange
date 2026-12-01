@@ -39,7 +39,8 @@ static_assert(
     same(RejectReason::duplicate_client_order_id, wire::RejectReason::DUPLICATE_CLIENT_ORDER_ID) &&
     same(RejectReason::too_late_to_cancel, wire::RejectReason::TOO_LATE_TO_CANCEL) &&
     same(RejectReason::exchange_busy, wire::RejectReason::EXCHANGE_BUSY) &&
-    same(RejectReason::protocol_version_mismatch, wire::RejectReason::PROTOCOL_VERSION_MISMATCH));
+    same(RejectReason::protocol_version_mismatch, wire::RejectReason::PROTOCOL_VERSION_MISMATCH) &&
+    same(RejectReason::request_pending, wire::RejectReason::REQUEST_PENDING));
 static_assert(same(ExecType::order_accepted, wire::ExecType::ORDER_ACCEPTED) &&
               same(ExecType::trade, wire::ExecType::TRADE) &&
               same(ExecType::canceled, wire::ExecType::CANCELED) &&

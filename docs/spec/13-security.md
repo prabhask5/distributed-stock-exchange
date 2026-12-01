@@ -19,7 +19,7 @@ The public instance invites anonymous, possibly hostile visitors. There is no re
 |---|---|
 | Guest creation | 5 per source address per hour, 50 per /24 per hour; optional Turnstile |
 | FIX logon attempts | 10 per address per minute, then 15-minute block |
-| Messages per session | FIX 50/s (burst 100); web 20/s (burst 40); guests 10/s |
+| Messages per session | FIX 50/s (burst 100); web 20/s (burst 40); guests 10/s (burst 20). Beyond it a message is refused; a session that keeps at it is logged out (spec 07) |
 | Open orders per account | 500 |
 | WebSocket connections | 5 per account, 20 per source address |
 | Message size | FIX 4 KB, WebSocket 16 KB, HTTP body 64 KB |

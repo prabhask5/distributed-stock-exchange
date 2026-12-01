@@ -176,6 +176,15 @@ gtest_discover_tests(
   PROPERTIES LABELS unit
   TIMEOUT 300)
 
+# The gateway's core (spec 07), label `unit`: risk, rate limits, the words of a refusal.
+add_executable(dse_gateway_tests gateway/rate_limit_test.cpp gateway/risk_test.cpp)
+target_link_libraries(dse_gateway_tests PRIVATE dse_gateway dse_warnings GTest::gmock
+                                                GTest::gtest_main)
+gtest_discover_tests(
+  dse_gateway_tests
+  PROPERTIES LABELS unit
+  TIMEOUT 300)
+
 # Benchmarks (spec 11): scripts/bench.sh runs them on the release build against budgets.toml. Not in
 # a sanitizer build: the engine benchmark replaces operator new to count allocations, which is the
 # sanitizers' to replace, and nothing is measured there anyway.

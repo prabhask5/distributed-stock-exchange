@@ -57,6 +57,9 @@ enum class RejectReason : std::uint8_t {
   order_too_large,
   rate_limit_exceeded,
   protocol_version_mismatch,
+  // The two below are the gateway's (spec 07); an engine never gives them.
+  too_many_open_orders,
+  request_pending,
 };
 enum class ExecType : std::uint8_t {
   order_accepted,
