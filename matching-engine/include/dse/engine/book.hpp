@@ -39,6 +39,8 @@ struct Order {
   bool all_or_none = false;
   /// A stop that has not been triggered: on a stop ladder, unseen.
   bool waiting_stop = false;
+  /// Held for a cross: in its book's queue of such orders, on no ladder.
+  bool held = false;
   SelfTradePrevention self_trade_prevention = SelfTradePrevention::cancel_newest;
   OrderType type = OrderType::limit;
   TimeInForce time_in_force = TimeInForce::day;
@@ -210,6 +212,46 @@ class HandleTable {
 
   const OrderPool* pool_;
   std::vector<Handle> slots_;
+};
+
+/// Orders in the order they arrived, linked through the orders themselves:
+/// the orders a book holds for its next cross (spec 05).
+class Queue {
+ public:
+  [[nodiscard]] Handle first() const noexcept { return head_; }
+  [[nodiscard]] static Handle after(const OrderPool& pool, Handle handle) noexcept {
+    return pool[handle].next;
+  }
+
+  void push(OrderPool& pool, Handle handle) noexcept {
+    Order& order = pool[handle];
+    order.prev = tail_;
+    order.next = kNone;
+    if (tail_ != kNone) {
+      pool[tail_].next = handle;
+    } else {
+      head_ = handle;
+    }
+    tail_ = handle;
+  }
+
+  void remove(OrderPool& pool, Handle handle) noexcept {
+    const Order& order = pool[handle];
+    if (order.prev != kNone) {
+      pool[order.prev].next = order.next;
+    } else {
+      head_ = order.next;
+    }
+    if (order.next != kNone) {
+      pool[order.next].prev = order.prev;
+    } else {
+      tail_ = order.prev;
+    }
+  }
+
+ private:
+  Handle head_ = kNone;
+  Handle tail_ = kNone;
 };
 
 /// Prices to positions on a ladder and back, by the instrument's tick table:

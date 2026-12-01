@@ -155,7 +155,8 @@ TEST(Outbox, ItsCountersSurviveASnapshotAndTheOutputsBeforeItAreNoLongerKept) {
 
 TEST(RingSink, PutsEveryOutputOnTheRingStampedWithItsInput) {
   SpscRing<OutputRecord> ring(8);
-  RingSink sink(ring);
+  SpscRing<TimerRequest> timers(8);
+  RingSink sink(ring, timers);
   sink.begin(3, 1234);
   sink.report(Report{.exec_id = 1});
   sink.trade(Trade{.trade_id = 2});
@@ -174,6 +175,20 @@ TEST(RingSink, PutsEveryOutputOnTheRingStampedWithItsInput) {
   ASSERT_TRUE(ring.try_pop(record));
   EXPECT_EQ(std::get<Statistics>(record.body).volume, 4);
   EXPECT_FALSE(ring.try_pop(record));
+
+  // A phase and an indicative go the same way; a timer request goes to the sequencer.
+  sink.phase(PhaseUpdate{.phase = Phase::pre_open});
+  sink.indicative(Indicative{.price = 5, .has_price = true});
+  sink.timer(TimerRequest{.due = 99, .timer_id = 7, .market_id = 3});
+  ASSERT_TRUE(ring.try_pop(record));
+  EXPECT_EQ(std::get<PhaseUpdate>(record.body).phase, Phase::pre_open);
+  ASSERT_TRUE(ring.try_pop(record));
+  EXPECT_EQ(std::get<Indicative>(record.body).price, 5);
+  EXPECT_FALSE(ring.try_pop(record));
+  TimerRequest request;
+  ASSERT_TRUE(timers.try_pop(request));
+  EXPECT_EQ(request.due, 99);
+  EXPECT_FALSE(timers.try_pop(request));
 }
 
 // --- the wire types ------------------------------------------------------------

@@ -37,10 +37,14 @@ std::uint64_t last_durable(const std::string& output) {
 TEST(JournalRecovery, AfterEveryKillTheJournalHoldsAllThatWasSaidToBeDurable) {
   const std::filesystem::path directory = dse::test::make_temporary_directory() / "journal";
   std::mt19937_64 random(2026);
+  // At least this many kills, and as many more as it takes for the journal to
+  // run into its second segment: how fast it grows is the disk's business.
   constexpr int kKills = 25;
+  constexpr int kMostKills = 400;
   std::uint64_t held_before = 0;
 
-  for (int round = 0; round < kKills; ++round) {
+  for (int round = 0; round < kKills || (held_before <= kTortureSegment && round < kMostKills);
+       ++round) {
     SCOPED_TRACE(round);
     std::uint64_t said_durable = 0;
     {

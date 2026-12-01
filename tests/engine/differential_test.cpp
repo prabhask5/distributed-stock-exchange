@@ -65,7 +65,8 @@ class Stream {
     input.gateway_id = pick(1, 2);
     input.account_id = pick(1, 6);
     input.client_order_id = ++last_client_order_id_.at(input.gateway_id);
-    input.timestamp = (time_ += static_cast<std::int64_t>(pick(1, 1'000'000)));
+    // About four of the test schedule's five-minute trading days in a stream of 20,000 inputs.
+    input.timestamp = (time_ += static_cast<std::int64_t>(pick(0, 120'000'000)));
 
     const std::uint64_t roll = pick(1, 100);
     if (open_orders > kCrowded || (roll > 99 && chance(60))) {
@@ -83,7 +84,7 @@ class Stream {
   }
 
   /// Learns from what the input caused which orders exist.
-  void observe(const Input& input, const std::vector<Output>& outputs) {
+  void observe(const std::vector<Output>& outputs) {
     for (const Output& output : outputs) {
       const Report* const report = std::get_if<Report>(&output);
       if (report == nullptr || report->order_id == 0) {
@@ -119,7 +120,6 @@ class Stream {
         known_.at(pick(0, kRemembered - 1)) = known;
       }
     }
-    static_cast<void>(input);
   }
 
  private:
@@ -183,16 +183,17 @@ class Stream {
     // A stop is usually on the far side of the market from where it would trade.
     input.stop_price = price_near(input.symbol, chance(80) ? opposite(input.side) : input.side);
     const std::uint64_t tif = pick(1, 100);
-    input.time_in_force = tif <= 50   ? TimeInForce::day
-                          : tif <= 65 ? TimeInForce::good_till_cancel
-                          : tif <= 80 ? TimeInForce::immediate_or_cancel
-                          : tif <= 90 ? TimeInForce::fill_or_kill
-                          : tif <= 98 ? TimeInForce::good_till_date
-                          : tif <= 99 ? TimeInForce::at_the_open
+    input.time_in_force = tif <= 45   ? TimeInForce::day
+                          : tif <= 60 ? TimeInForce::good_till_cancel
+                          : tif <= 72 ? TimeInForce::immediate_or_cancel
+                          : tif <= 80 ? TimeInForce::fill_or_kill
+                          : tif <= 88 ? TimeInForce::good_till_date
+                          : tif <= 94 ? TimeInForce::at_the_open
                                       : TimeInForce::at_the_close;
     input.all_or_none = chance(8);
     input.self_trade_prevention = static_cast<SelfTradePrevention>(pick(0, 4));
-    input.expire_time = time_ + 1'000'000'000;
+    // Good till some moment in the next ten minutes: this trading day's close or one of the next.
+    input.expire_time = time_ + static_cast<std::int64_t>(pick(0, 600)) * kNanosecondsPerSecond;
     if (chance(1) && !known_.empty()) {
       // An id that may still belong to an open order.
       const Known& other = known_.at(pick(0, known_.size() - 1));
@@ -231,18 +232,31 @@ class Stream {
   }
 
   std::mt19937_64 random_;
-  std::int64_t time_ = 0;
+  std::int64_t time_ = kTestStart;
   std::array<std::uint64_t, 3> last_client_order_id_{};
   std::vector<Known> known_;
 };
 
-/// Whether engine and model disagree on `inputs`, or the engine breaks its
-/// invariants; `where` is the first input at which they do.
+// Good-till-cancel orders last three trading days here, so that some expire within a stream.
+constexpr std::uint32_t kGtcDays = 3;
+
+bool same(const Pair& pair) {
+  return pair.recorder.outputs == pair.model.outputs() && pair.engine.check_invariants();
+}
+
+/// Whether engine and model disagree on `inputs`, each given at its time with
+/// the timers that come due before it, or the engine breaks its invariants;
+/// `where` is the first input at which they do.
 bool differ(const std::vector<Input>& inputs, std::size_t& where) {
-  Pair pair(kPoolSize);
+  Pair pair(kPoolSize, 4096, kTestStart, kGtcDays);
   for (where = 0; where < inputs.size(); ++where) {
+    while (pair.advance(inputs[where].timestamp)) {
+      if (!same(pair)) {
+        return true;
+      }
+    }
     pair.process(inputs[where]);
-    if (pair.recorder.outputs != pair.model.outputs() || !pair.engine.check_invariants()) {
+    if (!same(pair)) {
       return true;
     }
   }
@@ -268,12 +282,38 @@ std::vector<Input> minimize(std::vector<Input> inputs) {
   return inputs;
 }
 
-std::string describe(const std::vector<Input>& inputs) {
+/// The stream as text, each input after the moment it is given at.
+std::string written(const std::vector<Input>& inputs) {
   std::string text;
-  Pair pair(kPoolSize);
+  std::int64_t time = -1;
   for (const Input& input : inputs) {
-    pair.process(input);
+    if (input.timestamp != time) {
+      time = input.timestamp;
+      text += "at " + time_text(time) + "\n";
+    }
     text += to_text(input) + "\n";
+  }
+  return text;
+}
+
+std::string describe(const std::vector<Input>& inputs) {
+  std::string text = written(inputs);
+  Pair pair(kPoolSize, 4096, kTestStart, kGtcDays);
+  bool agreed = true;
+  for (const Input& input : inputs) {
+    // Stops at the first difference, whether a timer or the input shows it.
+    while (agreed && pair.advance(input.timestamp)) {
+      agreed = same(pair);
+    }
+    if (!agreed) {
+      text += "at a timer before: " + to_text(input) + "\n";
+      break;
+    }
+    pair.process(input);
+    agreed = same(pair);
+    if (!agreed) {
+      break;
+    }
   }
   text += "the engine:\n";
   for (const std::string& line : Pair::lines(pair.recorder.outputs)) {
@@ -296,9 +336,7 @@ void save(const std::vector<Input>& inputs, std::uint64_t seed) {
     return;
   }
   std::ofstream file(std::filesystem::path(directory) / std::format("seed-{}.inputs", seed));
-  for (const Input& input : inputs) {
-    file << to_text(input) << '\n';
-  }
+  file << written(inputs);
 }
 
 TEST(Differential, EngineAndModelAgreeOnRandomStreams) {
@@ -314,27 +352,21 @@ TEST(Differential, EngineAndModelAgreeOnRandomStreams) {
     std::uint64_t stop_fills = 0;
     std::uint64_t outside_window = 0;
     std::uint32_t deepest_book = 0;
+    std::uint64_t phases = 0;
+    std::uint64_t indicatives = 0;
+    std::uint64_t cross_trades = 0;
   } seen;
   for (std::uint64_t seed = first_seed; seed < first_seed + streams; ++seed) {
     Stream stream(seed);
-    Pair pair(kPoolSize);
+    Pair pair(kPoolSize, 4096, kTestStart, kGtcDays);
     std::vector<Input> inputs;
     inputs.reserve(length);
-    for (std::uint64_t i = 0; i < length; ++i) {
-      inputs.push_back(stream.next(pair.engine.open_orders()));
-      pair.process(inputs.back());
-      const bool same = pair.recorder.outputs == pair.model.outputs();
-      // The invariants cost a walk of every level: always at a difference, otherwise now and then.
-      if (!same || (i % 97 == 0 && !pair.engine.check_invariants())) {
-        const std::vector<Input> smallest = minimize(inputs);
-        save(smallest, seed);
-        FAIL() << "seed " << seed << " differs at input " << i << "; the shortest stream that "
-               << "still does (" << smallest.size() << " inputs):\n"
-               << describe(smallest);
-      }
+    // What an input, or a timer, made happen; and the stream learns which orders exist.
+    const auto count = [&] {
       for (const Output& output : pair.model.outputs()) {
         trades += std::holds_alternative<Trade>(output) ? 1 : 0;
         reports += std::holds_alternative<Report>(output) ? 1 : 0;
+        seen.phases += std::holds_alternative<PhaseUpdate>(output) ? 1 : 0;
         if (const Report* const report = std::get_if<Report>(&output)) {
           ++seen.exec_types.at(static_cast<std::size_t>(report->exec_type));
           ++seen.reasons.at(static_cast<std::size_t>(report->reject_reason));
@@ -344,10 +376,36 @@ TEST(Differential, EngineAndModelAgreeOnRandomStreams) {
         } else if (const LevelUpdate* const level = std::get_if<LevelUpdate>(&output)) {
           // ACME's window is $10 ± $20.48: these levels are in the lists outside it.
           seen.outside_window += level->symbol == Symbol("ACME") && level->price > 400'000 ? 1 : 0;
+        } else if (const Indicative* const indicative = std::get_if<Indicative>(&output)) {
+          seen.indicatives += indicative->has_price ? 1 : 0;
+        } else if (const Trade* const trade = std::get_if<Trade>(&output)) {
+          seen.cross_trades += trade->condition != TradeCondition::regular ? 1 : 0;
         }
       }
       seen.deepest_book = std::max(seen.deepest_book, pair.engine.open_orders());
-      stream.observe(inputs.back(), pair.model.outputs());
+      stream.observe(pair.model.outputs());
+    };
+    for (std::uint64_t i = 0; i < length; ++i) {
+      inputs.push_back(stream.next(pair.engine.open_orders()));
+      // The timers due before the input come first, and must agree too.
+      bool agreed = true;
+      while (agreed && pair.advance(inputs.back().timestamp)) {
+        agreed = pair.recorder.outputs == pair.model.outputs();
+        count();
+      }
+      if (agreed) {
+        pair.process(inputs.back());
+        agreed = pair.recorder.outputs == pair.model.outputs();
+      }
+      // The invariants cost a walk of every level: always at a difference, otherwise now and then.
+      if (!agreed || (i % 97 == 0 && !pair.engine.check_invariants())) {
+        const std::vector<Input> smallest = minimize(inputs);
+        save(smallest, seed);
+        FAIL() << "seed " << seed << " differs at input " << i << "; the shortest stream that "
+               << "still does (" << smallest.size() << " inputs):\n"
+               << describe(smallest);
+      }
+      count();
     }
     ASSERT_TRUE(pair.engine.check_invariants()) << "seed " << seed;
   }
@@ -356,23 +414,28 @@ TEST(Differential, EngineAndModelAgreeOnRandomStreams) {
   EXPECT_GT(reports, streams * length);
   // Each of these is a path through the engine; a full-length run takes all of them often.
   if (streams * length >= kFullRun) {
-    for (const ExecType happened : {ExecType::order_accepted, ExecType::trade, ExecType::canceled,
-                                    ExecType::replaced, ExecType::rejected, ExecType::restated,
-                                    ExecType::cancel_rejected, ExecType::mass_cancel_done}) {
+    for (const ExecType happened :
+         {ExecType::order_accepted, ExecType::trade, ExecType::canceled, ExecType::replaced,
+          ExecType::rejected, ExecType::expired, ExecType::restated, ExecType::cancel_rejected,
+          ExecType::mass_cancel_done}) {
       EXPECT_GT(seen.exec_types.at(static_cast<std::size_t>(happened)), 1000U)
           << "execution type " << static_cast<int>(happened);
     }
     for (const RejectReason happened :
-         {RejectReason::unknown_symbol, RejectReason::invalid_price_increment,
-          RejectReason::invalid_quantity, RejectReason::tif_not_valid_in_phase,
-          RejectReason::duplicate_client_order_id, RejectReason::unknown_order,
-          RejectReason::too_late_to_cancel}) {
+         {RejectReason::unknown_symbol, RejectReason::market_closed,
+          RejectReason::invalid_price_increment, RejectReason::invalid_quantity,
+          RejectReason::tif_not_valid_in_phase, RejectReason::duplicate_client_order_id,
+          RejectReason::unknown_order, RejectReason::too_late_to_cancel}) {
       EXPECT_GT(seen.reasons.at(static_cast<std::size_t>(happened)), 1000U)
           << "reject reason " << static_cast<int>(happened);
     }
     EXPECT_GT(seen.stop_fills, 10'000U);
     EXPECT_GT(seen.outside_window, 1000U);
     EXPECT_GT(seen.deepest_book, 300U);
+    // Every stream runs through several trading days: four phases a day, crosses twice.
+    EXPECT_GT(seen.phases, streams * 12);
+    EXPECT_GT(seen.indicatives, 1000U);
+    EXPECT_GT(seen.cross_trades, 1000U);
   }
   RecordProperty("inputs", std::to_string(streams * length));
   RecordProperty("trades", std::to_string(trades));
@@ -391,14 +454,20 @@ TEST(Differential, SavedFailingStreamsAgreeNow) {
     ++files;
     std::ifstream file(entry.path());
     std::vector<Input> inputs;
+    std::int64_t time = 0;
     for (std::string line; std::getline(file, line);) {
       if (line.empty() || line.starts_with('#')) {
+        continue;
+      }
+      if (line.starts_with("at ")) {
+        time = static_cast<std::int64_t>(std::stod(line.substr(3)) * 1e9);
         continue;
       }
       std::string error;
       const auto input = parse_input(line, error);
       ASSERT_TRUE(input.has_value()) << error;
       inputs.push_back(input.value_or(Input{}));
+      inputs.back().timestamp = time;
     }
     ASSERT_FALSE(inputs.empty());
     std::size_t where = 0;

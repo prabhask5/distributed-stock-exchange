@@ -21,6 +21,13 @@
 //   when  = ["new 2 2 buy 100 ACME @10.02"]    # the inputs under test
 //   then  = ["accepted cl=2 …", "trade …"]     # every output of `when`, in order
 //
+// A line `at <seconds>` moves the clock; the timers that come due on the way
+// are inputs too, and what they cause is output like any other. The trading
+// day is that of tests/engine/support/markets.hpp, and a case starts at 400 s,
+// in continuous trading, unless it says `start = <seconds>`. `{open}` stands
+// for the moment of the opening cross and `{before-open}` for the nanosecond
+// before it; `max_gtc_days = <n>` shortens the life of good-till-cancel orders.
+//
 // The lines are those of tests/engine/support/outputs.hpp. Accounts, ids and
 // order numbers are small integers; the market is ACME ($10), PENNY ($0.50)
 // and BIG ($500).
@@ -31,6 +38,9 @@ namespace {
 struct Case {
   std::string file;
   std::string name;
+  /// When the case begins, in seconds, and how long a good-till-cancel order lasts in it.
+  double start = 400;
+  std::uint32_t max_gtc_days = 90;
   std::vector<std::string> setup;
   std::vector<std::string> when;
   std::vector<std::string> then;
@@ -66,6 +76,8 @@ std::vector<Case> load_cases() {
       const toml::table& table = *node.as_table();
       cases.push_back({.file = file.filename().string(),
                        .name = table["name"].value_or(std::string{}),
+                       .start = table["start"].value_or(400.0),
+                       .max_gtc_days = table["max_gtc_days"].value_or(std::uint32_t{90}),
                        .setup = strings(table, "setup"),
                        .when = strings(table, "when"),
                        .then = strings(table, "then")});
@@ -81,19 +93,49 @@ TEST_P(Rules, EngineAndModelDoWhatTheTableSays) {
   ASSERT_FALSE(rule.name.empty());
   ASSERT_FALSE(rule.when.empty()) << "a case needs `when`";
 
-  Pair pair;
+  const auto start = static_cast<std::int64_t>(rule.start * 1e9);
+  Pair pair(4096, 4096, start, rule.max_gtc_days);
+  // `{open}` in a line is the moment of the opening cross of the first
+  // pre-open at or after the case's start, which nobody is told beforehand.
+  // `{before-open}` is the nanosecond before it.
+  PhaseWindow pre_open = phase_at(kTestSchedule, start);
+  while (pre_open.phase != Phase::pre_open) {
+    pre_open = phase_at(kTestSchedule, pre_open.end);
+  }
+  const std::int64_t open = opening_cross_time(pre_open, kMarketId);
+  const auto with_times = [open](std::string line) {
+    for (const auto& [token, time] : {std::pair{std::string("{open}"), open},
+                                      std::pair{std::string("{before-open}"), open - 1}}) {
+      for (auto at = line.find(token); at != std::string::npos; at = line.find(token)) {
+        line.replace(at, token.size(), time_text(time));
+      }
+    }
+    return line;
+  };
   std::vector<std::string> from_engine;
   std::vector<std::string> from_model;
-  const auto give = [&](const std::string& line, bool checked) {
-    std::string error;
-    const auto input = parse_input(line, error);
-    ASSERT_TRUE(input.has_value()) << error;
-    pair.process(input.value_or(Input{}));
+  const auto collect = [&](const std::string& line, bool checked) {
     ASSERT_TRUE(pair.engine.check_invariants()) << "after: " << line;
     if (checked) {
       std::ranges::move(Pair::lines(pair.recorder.outputs), std::back_inserter(from_engine));
       std::ranges::move(Pair::lines(pair.model.outputs()), std::back_inserter(from_model));
     }
+  };
+  const auto give = [&](const std::string& written, bool checked) {
+    const std::string line = with_times(written);
+    if (line.starts_with("at ")) {
+      // The clock moves on to that second; every timer due on the way comes due.
+      const std::int64_t time = static_cast<std::int64_t>(std::stod(line.substr(3)) * 1e9);
+      while (pair.advance(time)) {
+        collect(line, checked);
+      }
+      return;
+    }
+    std::string error;
+    const auto input = parse_input(line, error);
+    ASSERT_TRUE(input.has_value()) << error;
+    pair.process(input.value_or(Input{}));
+    collect(line, checked);
   };
   for (const std::string& line : rule.setup) {
     give(line, false);
@@ -101,8 +143,13 @@ TEST_P(Rules, EngineAndModelDoWhatTheTableSays) {
   for (const std::string& line : rule.when) {
     give(line, true);
   }
-  EXPECT_THAT(from_engine, ::testing::ElementsAreArray(rule.then)) << "the engine";
-  EXPECT_THAT(from_model, ::testing::ElementsAreArray(rule.then)) << "the reference model";
+  std::vector<std::string> expected;
+  expected.reserve(rule.then.size());
+  for (const std::string& line : rule.then) {
+    expected.push_back(with_times(line));
+  }
+  EXPECT_THAT(from_engine, ::testing::ElementsAreArray(expected)) << "the engine";
+  EXPECT_THAT(from_model, ::testing::ElementsAreArray(expected)) << "the reference model";
 }
 
 std::string case_name(const ::testing::TestParamInfo<Case>& info) {

@@ -23,7 +23,7 @@ struct OutputRecord {
   /// The session time of the input that caused it.
   std::int64_t timestamp = 0;
   std::uint16_t market_id = 0;
-  std::variant<Report, Trade, LevelUpdate, Statistics> body;
+  std::variant<Report, Trade, LevelUpdate, Statistics, PhaseUpdate, Indicative> body;
 };
 static_assert(std::is_trivially_copyable_v<OutputRecord>);
 
@@ -33,7 +33,9 @@ static_assert(std::is_trivially_copyable_v<OutputRecord>);
 /// gateways as `exchange busy` through the rings behind it.
 class RingSink {
  public:
-  explicit RingSink(SpscRing<OutputRecord>& ring) noexcept : ring_(&ring) {}
+  /// `timers` is where the market's timer requests go, on their way to the sequencer.
+  RingSink(SpscRing<OutputRecord>& ring, SpscRing<TimerRequest>& timers) noexcept
+      : ring_(&ring), timers_(&timers) {}
 
   /// Before each input: what its outputs are stamped with.
   void begin(std::uint16_t market_id, std::int64_t timestamp) noexcept {
@@ -45,6 +47,13 @@ class RingSink {
   void trade(const Trade& trade) noexcept { push(trade); }
   void level(const LevelUpdate& level) noexcept { push(level); }
   void statistics(const Statistics& statistics) noexcept { push(statistics); }
+  void phase(const PhaseUpdate& phase) noexcept { push(phase); }
+  void indicative(const Indicative& indicative) noexcept { push(indicative); }
+  void timer(const TimerRequest& request) noexcept {
+    while (!timers_->try_push(request)) {
+      std::this_thread::yield();
+    }
+  }
 
  private:
   template <class Body>
@@ -56,6 +65,7 @@ class RingSink {
   }
 
   SpscRing<OutputRecord>* ring_;
+  SpscRing<TimerRequest>* timers_;
   std::uint16_t market_id_ = 0;
   std::int64_t timestamp_ = 0;
 };

@@ -13,7 +13,8 @@
 /// the rule tables (tests/engine/rules) and saved failing cases are written.
 namespace dse::engine::test {
 
-using Output = std::variant<Report, Trade, LevelUpdate, Statistics>;
+using Output =
+    std::variant<Report, Trade, LevelUpdate, Statistics, PhaseUpdate, Indicative, TimerRequest>;
 
 /// A `Market` sink that keeps everything in the order it was emitted.
 struct Recorder {
@@ -23,6 +24,11 @@ struct Recorder {
   void trade(const Trade& trade) { outputs.emplace_back(trade); }
   void level(const LevelUpdate& level) { outputs.emplace_back(level); }
   void statistics(const Statistics& statistics) { outputs.emplace_back(statistics); }
+  void phase(const PhaseUpdate& phase) { outputs.emplace_back(phase); }
+  void indicative(const Indicative& indicative) { outputs.emplace_back(indicative); }
+  /// A market's timer requests are outputs like any other to a test: it
+  /// compares them, and it plays the sequencer that makes them come due.
+  void timer(const TimerRequest& request) { outputs.emplace_back(request); }
 };
 
 /// One line per output, every field that is not at its default:
@@ -33,7 +39,13 @@ struct Recorder {
 ///   print ACME 100@10.01 buy trade=1
 ///   level ACME ask 10.01 0 0
 ///   statistics ACME open=10.01 high=10.01 low=10.01 last=10.01 volume=100
+///   phase * pre_open until=30
+///   indicative ACME 10.02 matched=300 imbalance=100 buy
+///   timer phase_end at=30
 ///
+/// Times are seconds, with a fraction when there is one. A trade made by a
+/// cross says which (`opening`, `closing`, `reopening`); statistics show the
+/// previous close when it is not the instrument's reference price.
 /// Order ids are shown without the market's high bits.
 [[nodiscard]] std::string to_text(const Output& output);
 
@@ -56,5 +68,8 @@ struct Recorder {
 
 /// A price as dollars with at least two decimals: 100200 is `10.02`, 1 is `0.0001`.
 [[nodiscard]] std::string price_text(Price price);
+
+/// A time as seconds: 30000000000 is `30`, 1500000000 is `1.5`.
+[[nodiscard]] std::string time_text(std::int64_t time);
 
 }  // namespace dse::engine::test

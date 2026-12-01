@@ -11,6 +11,13 @@ namespace {
 
 constexpr std::uint64_t kOrderNumberMask = (std::uint64_t{1} << 48U) - 1;
 
+// The instruments of the engine tests (markets.hpp), for their reference prices.
+constexpr std::array<Instrument, 3> kReferencePrices{
+    make_instrument("ACME", 100'000),
+    make_instrument("PENNY", 5'000),
+    make_instrument("BIG", 5'000'000),
+};
+
 constexpr std::array<std::string_view, 7> kTimeInForce{"day", "gtc", "ato", "ioc",
                                                        "fok", "gtd", "atc"};
 constexpr std::array<std::string_view, 5> kSelfTrade{"default", "newest", "oldest", "both",
@@ -20,6 +27,10 @@ constexpr std::array<std::string_view, 10> kExecType{
     "expired",  "restated", "cancel_rejected", "mass_cancel_done", "trade_break"};
 constexpr std::array<std::string_view, 6> kStatus{"open",     "partial",  "filled",
                                                   "canceled", "rejected", "expired"};
+constexpr std::array<std::string_view, 4> kCondition{"regular", "opening", "closing", "reopening"};
+constexpr std::array<std::string_view, 6> kPhase{"closed",       "pre_open", "continuous",
+                                                 "closing_call", "paused",   "halted"};
+constexpr std::array<std::string_view, 3> kTimer{"wake", "phase_end", "indicative"};
 constexpr std::array<std::string_view, 17> kReason{"none",
                                                    "unknown_symbol",
                                                    "market_closed",
@@ -87,6 +98,9 @@ std::string report_text(const Report& report) {
                         report.trade_id);
     if (report.aggressor) {
       text += " aggressor";
+    }
+    if (report.condition != TradeCondition::regular) {
+      text += std::format(" {}", kCondition.at(static_cast<std::size_t>(report.condition)));
     }
   }
   if (report.reject_reason != RejectReason::none) {
@@ -158,6 +172,19 @@ bool parse_name(std::string_view text, const std::array<std::string_view, N>& na
 
 }  // namespace
 
+std::string time_text(std::int64_t time) {
+  const std::int64_t seconds = time / kNanosecondsPerSecond;
+  const std::int64_t rest = time % kNanosecondsPerSecond;
+  if (rest == 0) {
+    return std::to_string(seconds);
+  }
+  std::string text = std::format("{}.{:09}", seconds, rest);
+  while (text.ends_with('0')) {
+    text.pop_back();
+  }
+  return text;
+}
+
 std::string price_text(Price price) {
   const bool negative = price < 0;
   const Price magnitude = negative ? -price : price;
@@ -173,8 +200,13 @@ std::string to_text(const Output& output) {
   struct Visitor {
     std::string operator()(const Report& report) const { return report_text(report); }
     std::string operator()(const Trade& trade) const {
-      return std::format("print {} {}@{} {} trade={}", trade.symbol.text().data(), trade.quantity,
-                         price_text(trade.price), side_text(trade.aggressor), trade.trade_id);
+      std::string text =
+          std::format("print {} {}@{} {} trade={}", trade.symbol.text().data(), trade.quantity,
+                      price_text(trade.price), side_text(trade.aggressor), trade.trade_id);
+      if (trade.condition != TradeCondition::regular) {
+        text += std::format(" {}", kCondition.at(static_cast<std::size_t>(trade.condition)));
+      }
+      return text;
     }
     std::string operator()(const LevelUpdate& level) const {
       return std::format("level {} {} {} {} {}", level.symbol.text().data(),
@@ -182,11 +214,42 @@ std::string to_text(const Output& output) {
                          level.quantity, level.order_count);
     }
     std::string operator()(const Statistics& statistics) const {
-      return std::format("statistics {} open={} high={} low={} last={} volume={} notional={}",
-                         statistics.symbol.text().data(), price_text(statistics.open),
+      // The previous close is shown once a day has closed with a trade: until
+      // then it is the instrument's reference price, which the tables know.
+      std::string previous;
+      for (const Instrument& instrument : kReferencePrices) {
+        if (instrument.symbol == statistics.symbol &&
+            instrument.reference_price != statistics.previous_close) {
+          previous = std::format(" previous_close={}", price_text(statistics.previous_close));
+        }
+      }
+      return std::format("statistics {}{} open={} high={} low={} last={} volume={} notional={}",
+                         statistics.symbol.text().data(), previous, price_text(statistics.open),
                          price_text(statistics.high), price_text(statistics.low),
                          price_text(statistics.last), statistics.volume,
                          price_text(statistics.notional));
+    }
+    std::string operator()(const PhaseUpdate& phase) const {
+      return std::format(
+          "phase {} {} until={}", phase.symbol == Symbol() ? "*" : phase.symbol.text().data(),
+          kPhase.at(static_cast<std::size_t>(phase.phase)), time_text(phase.scheduled_end));
+    }
+    std::string operator()(const Indicative& indicative) const {
+      if (!indicative.has_price) {
+        return std::format("indicative {} none", indicative.symbol.text().data());
+      }
+      std::string text = std::format("indicative {} {} matched={}", indicative.symbol.text().data(),
+                                     price_text(indicative.price), indicative.matched_quantity);
+      if (indicative.imbalance_quantity != 0) {
+        text += std::format(" imbalance={} {}", indicative.imbalance_quantity,
+                            side_text(indicative.imbalance_side));
+      }
+      return text;
+    }
+    std::string operator()(const TimerRequest& request) const {
+      return std::format("timer {} at={}",
+                         kTimer.at(static_cast<std::size_t>(timer_kind(request.timer_id))),
+                         time_text(request.due));
     }
   };
   return std::visit(Visitor{}, output);

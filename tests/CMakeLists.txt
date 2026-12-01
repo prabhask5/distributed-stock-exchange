@@ -102,7 +102,8 @@ add_executable(
   unit/engine/bitmap_test.cpp
   unit/engine/book_test.cpp
   unit/engine/outbox_test.cpp
-  unit/engine/plumbing_test.cpp)
+  unit/engine/plumbing_test.cpp
+  unit/engine/schedule_test.cpp)
 target_compile_definitions(dse_engine_tests PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 if(DSE_SANITIZER)
   # Fewer random streams where each input costs ten times as much.

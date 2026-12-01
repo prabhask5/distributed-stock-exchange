@@ -53,8 +53,9 @@ The engine is a library after this milestone: books, rules, sequencer, journal, 
 
 ## M3 — Market structure
 Specs: 05 (trading day, auctions, bands, halts, market data), 04 (administrative commands)
-- [ ] Schedules (compressed and real, holiday calendar), session clock, phase transitions as journaled timers
-- [ ] Opening, closing and reopening crosses with all tie-breaks; indicative messages; at-the-open/at-the-close TIFs; Day/GTC/GTD expiry
+- [x] Schedules (compressed and real, holiday calendar), session clock, phase transitions as journaled timers — `CompressedSchedule.*`, `RealSchedule.*`; `tests/engine/rules/trading-day.toml`; `Replay.AJournalReplayedFromItsStartGivesTheSameOutputsAndTheSameState` (four trading days of timers), `Replay.AMarketSavedDuringACallCrossesAndClosesExactlyAsTheOneThatSavedIt`
+- [x] Opening and closing crosses with all tie-breaks; indicative messages; at-the-open/at-the-close TIFs; Day/GTC/GTD expiry — `tests/engine/rules/trading-day.toml` (18 cases); `Differential.EngineAndModelAgreeOnRandomStreams` across the phases
+- [ ] The reopening cross (with the pauses below)
 - [ ] Price bands (reference price, tiers, doubling), re-pricing, market-order collars, limit state, pauses, administrative halts
 - [ ] Statistics and full market data stream; book snapshots
 - [ ] Rules test table complete for spec 05; model matcher extended to all phases

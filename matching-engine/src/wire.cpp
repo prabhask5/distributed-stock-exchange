@@ -54,6 +54,15 @@ static_assert(same(OrderStatus::open, wire::OrderStatus::OPEN) &&
               same(OrderStatus::closed_canceled, wire::OrderStatus::CLOSED_CANCELED) &&
               same(OrderStatus::closed_rejected, wire::OrderStatus::CLOSED_REJECTED) &&
               same(OrderStatus::closed_expired, wire::OrderStatus::CLOSED_EXPIRED));
+static_assert(same(TradeCondition::regular, wire::TradeCondition::REGULAR) &&
+              same(TradeCondition::opening_cross, wire::TradeCondition::OPENING_CROSS) &&
+              same(TradeCondition::closing_cross, wire::TradeCondition::CLOSING_CROSS) &&
+              same(TradeCondition::reopening_cross, wire::TradeCondition::REOPENING_CROSS));
+static_assert(same(Phase::closed, wire::Phase::CLOSED) &&
+              same(Phase::pre_open, wire::Phase::PRE_OPEN) &&
+              same(Phase::continuous, wire::Phase::CONTINUOUS) &&
+              same(Phase::closing_call, wire::Phase::CLOSING_CALL) &&
+              same(Phase::paused, wire::Phase::PAUSED) && same(Phase::halted, wire::Phase::HALTED));
 static_assert(same(MassCancelScope::symbol_orders, wire::MassCancelScope::SYMBOL_ORDERS) &&
               same(MassCancelScope::all_orders, wire::MassCancelScope::ALL_ORDERS));
 
@@ -164,8 +173,7 @@ void to_wire(const Numbered& numbered, wire::ExecutionReport& report) {
   report.cumulative_notional(made.cumulative_notional);
   report.trade_id(made.trade_id);
   report.aggressor(made.aggressor);
-  // TODO(M3): the crosses print with their own conditions.
-  report.trade_condition(wire::TradeCondition::REGULAR);
+  report.trade_condition(as<wire::TradeCondition>(made.condition));
   report.affected_orders(made.affected_orders);
 }
 
@@ -185,7 +193,7 @@ void to_wire(const Numbered& numbered, wire::MarketDataUpdate& update) {
       print.price(trade.price);
       print.quantity(trade.quantity);
       print.aggressor(as<wire::Side>(trade.aggressor));
-      print.condition(wire::TradeCondition::REGULAR);
+      print.condition(as<wire::TradeCondition>(trade.condition));
       update->body().trade(print);
     }
     void operator()(const LevelUpdate& level) const {
@@ -200,14 +208,33 @@ void to_wire(const Numbered& numbered, wire::MarketDataUpdate& update) {
     void operator()(const Statistics& statistics) const {
       update->symbol(statistics.symbol.text().data());
       wire::Statistics made;
+      made.previous_close(statistics.previous_close);
       made.open(statistics.open);
       made.high(statistics.high);
       made.low(statistics.low);
       made.last(statistics.last);
       made.volume(statistics.volume);
       made.notional(statistics.notional);
-      // TODO(M3): the previous close, the reference price and the bands.
+      // TODO(M3): the reference price and the bands.
       update->body().statistics(made);
+    }
+    void operator()(const PhaseUpdate& phase) const {
+      // No symbol: the whole market.
+      update->symbol(phase.symbol.text().data());
+      wire::PhaseChange change;
+      change.phase(as<wire::Phase>(phase.phase));
+      change.scheduled_end(phase.scheduled_end);
+      update->body().phase(change);
+    }
+    void operator()(const Indicative& indicative) const {
+      update->symbol(indicative.symbol.text().data());
+      wire::AuctionIndicative made;
+      made.has_price(indicative.has_price);
+      made.price(indicative.price);
+      made.matched_quantity(indicative.matched_quantity);
+      made.imbalance_quantity(indicative.imbalance_quantity);
+      made.imbalance_side(as<wire::Side>(indicative.imbalance_side));
+      update->body().indicative(made);
     }
   };
   std::visit(Visitor{&update}, numbered.output.body);
