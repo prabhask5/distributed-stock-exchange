@@ -6,6 +6,7 @@
 #include "dse/data/accounts.hpp"
 #include "dse/data/credentials.hpp"
 #include "dse/data/history.hpp"
+#include "dse/data/leaderboard.hpp"
 #include "dse/data/leases.hpp"
 
 #include "dse/dds/topics.hpp"
@@ -89,7 +90,50 @@ void empty_body(wire::RpcKind kind, wire::RpcReplyBody& body) {
     case wire::RpcKind::CREDENTIAL_CHANGE:
       body.credentials(wire::CredentialPage{});
       break;
+    case wire::RpcKind::LEADERBOARD:
+      body.leaderboard(wire::LeaderboardPage{});
+      break;
   }
+}
+
+wire::LeaderboardRow to_wire(const Ranked& ranked) {
+  wire::LeaderboardRow row;
+  row.rank(static_cast<std::uint32_t>(ranked.rank));
+  row.account_id(static_cast<std::uint64_t>(ranked.account_id));
+  row.display_name(ranked.display_name);
+  row.kind(ranked.kind == "github" ? wire::AccountKind::GITHUB : wire::AccountKind::GUEST);
+  row.equity(ranked.equity);
+  row.return_bp(ranked.return_bp);
+  return row;
+}
+
+/// The board as it was last worked out.
+wire::RpcStatus leaderboard_page(Store& store, const wire::LeaderboardRequest& request,
+                                 wire::LeaderboardPage& page) {
+  Period period = Period::day;
+  switch (request.period()) {
+    case wire::LeaderboardPeriod::PERIOD_DAY:
+      break;
+    case wire::LeaderboardPeriod::PERIOD_ALL:
+      period = Period::all;
+      break;
+    default:
+      return wire::RpcStatus::RPC_INVALID;
+  }
+  const auto board = store.read([&](Database& database) {
+    return leaderboard(database, period, static_cast<std::int64_t>(request.account_id()),
+                       wire::RPC_PAGE_ROWS);
+  });
+  if (!board) {
+    return wire::RpcStatus::RPC_BUSY;
+  }
+  for (const Ranked& ranked : board->rows) {
+    page.rows().push_back(to_wire(ranked));
+  }
+  page.own(to_wire(board->own));
+  page.accounts(static_cast<std::uint32_t>(board->accounts));
+  page.computed_at(board->computed_at);
+  return wire::RpcStatus::RPC_OK;
 }
 
 /// An execution report as it was published.
@@ -578,6 +622,14 @@ wire::ServiceReply answer(Store& store, const wire::ServiceRequest& request, std
       reply.status(history_page(store, request.body().history(), page));
       if (reply.status() == wire::RpcStatus::RPC_OK) {
         reply.body().history(page);
+      }
+      break;
+    }
+    case wire::RpcKind::LEADERBOARD: {
+      wire::LeaderboardPage page;
+      reply.status(leaderboard_page(store, request.body().leaderboard(), page));
+      if (reply.status() == wire::RpcStatus::RPC_OK) {
+        reply.body().leaderboard(page);
       }
       break;
     }

@@ -5843,6 +5843,747 @@ private:
 
 };
 /*!
+ * @brief This class represents the enumeration LeaderboardPeriod defined by the user in the IDL file.
+ * @ingroup rpc
+ */
+enum class LeaderboardPeriod : int32_t
+{
+    PERIOD_DAY,
+    PERIOD_ALL
+};
+/*!
+ * @brief This class represents the structure LeaderboardRequest defined by the user in the IDL file.
+ * @ingroup rpc
+ */
+class LeaderboardRequest
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport LeaderboardRequest()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~LeaderboardRequest()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object LeaderboardRequest that will be copied.
+     */
+    eProsima_user_DllExport LeaderboardRequest(
+            const LeaderboardRequest& x)
+    {
+                    m_period = x.m_period;
+
+                    m_account_id = x.m_account_id;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object LeaderboardRequest that will be copied.
+     */
+    eProsima_user_DllExport LeaderboardRequest(
+            LeaderboardRequest&& x) noexcept
+    {
+        m_period = x.m_period;
+        m_account_id = x.m_account_id;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object LeaderboardRequest that will be copied.
+     */
+    eProsima_user_DllExport LeaderboardRequest& operator =(
+            const LeaderboardRequest& x)
+    {
+
+                    m_period = x.m_period;
+
+                    m_account_id = x.m_account_id;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object LeaderboardRequest that will be copied.
+     */
+    eProsima_user_DllExport LeaderboardRequest& operator =(
+            LeaderboardRequest&& x) noexcept
+    {
+
+        m_period = x.m_period;
+        m_account_id = x.m_account_id;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x LeaderboardRequest object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const LeaderboardRequest& x) const
+    {
+        return (m_period == x.m_period &&
+           m_account_id == x.m_account_id);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x LeaderboardRequest object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const LeaderboardRequest& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function sets a value in member period
+     * @param _period New value for member period
+     */
+    eProsima_user_DllExport void period(
+            LeaderboardPeriod _period)
+    {
+        m_period = _period;
+    }
+
+    /*!
+     * @brief This function returns the value of member period
+     * @return Value of member period
+     */
+    eProsima_user_DllExport LeaderboardPeriod period() const
+    {
+        return m_period;
+    }
+
+    /*!
+     * @brief This function returns a reference to member period
+     * @return Reference to member period
+     */
+    eProsima_user_DllExport LeaderboardPeriod& period()
+    {
+        return m_period;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member account_id
+     * @param _account_id New value for member account_id
+     */
+    eProsima_user_DllExport void account_id(
+            uint64_t _account_id)
+    {
+        m_account_id = _account_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member account_id
+     * @return Value of member account_id
+     */
+    eProsima_user_DllExport uint64_t account_id() const
+    {
+        return m_account_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member account_id
+     * @return Reference to member account_id
+     */
+    eProsima_user_DllExport uint64_t& account_id()
+    {
+        return m_account_id;
+    }
+
+
+
+private:
+
+    LeaderboardPeriod m_period{LeaderboardPeriod::PERIOD_DAY};
+    uint64_t m_account_id{0};
+
+};
+/*!
+ * @brief This class represents the structure LeaderboardRow defined by the user in the IDL file.
+ * @ingroup rpc
+ */
+class LeaderboardRow
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport LeaderboardRow()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~LeaderboardRow()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object LeaderboardRow that will be copied.
+     */
+    eProsima_user_DllExport LeaderboardRow(
+            const LeaderboardRow& x)
+    {
+                    m_rank = x.m_rank;
+
+                    m_account_id = x.m_account_id;
+
+                    m_display_name = x.m_display_name;
+
+                    m_kind = x.m_kind;
+
+                    m_equity = x.m_equity;
+
+                    m_return_bp = x.m_return_bp;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object LeaderboardRow that will be copied.
+     */
+    eProsima_user_DllExport LeaderboardRow(
+            LeaderboardRow&& x) noexcept
+    {
+        m_rank = x.m_rank;
+        m_account_id = x.m_account_id;
+        m_display_name = std::move(x.m_display_name);
+        m_kind = x.m_kind;
+        m_equity = x.m_equity;
+        m_return_bp = x.m_return_bp;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object LeaderboardRow that will be copied.
+     */
+    eProsima_user_DllExport LeaderboardRow& operator =(
+            const LeaderboardRow& x)
+    {
+
+                    m_rank = x.m_rank;
+
+                    m_account_id = x.m_account_id;
+
+                    m_display_name = x.m_display_name;
+
+                    m_kind = x.m_kind;
+
+                    m_equity = x.m_equity;
+
+                    m_return_bp = x.m_return_bp;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object LeaderboardRow that will be copied.
+     */
+    eProsima_user_DllExport LeaderboardRow& operator =(
+            LeaderboardRow&& x) noexcept
+    {
+
+        m_rank = x.m_rank;
+        m_account_id = x.m_account_id;
+        m_display_name = std::move(x.m_display_name);
+        m_kind = x.m_kind;
+        m_equity = x.m_equity;
+        m_return_bp = x.m_return_bp;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x LeaderboardRow object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const LeaderboardRow& x) const
+    {
+        return (m_rank == x.m_rank &&
+           m_account_id == x.m_account_id &&
+           m_display_name == x.m_display_name &&
+           m_kind == x.m_kind &&
+           m_equity == x.m_equity &&
+           m_return_bp == x.m_return_bp);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x LeaderboardRow object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const LeaderboardRow& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function sets a value in member rank
+     * @param _rank New value for member rank
+     */
+    eProsima_user_DllExport void rank(
+            uint32_t _rank)
+    {
+        m_rank = _rank;
+    }
+
+    /*!
+     * @brief This function returns the value of member rank
+     * @return Value of member rank
+     */
+    eProsima_user_DllExport uint32_t rank() const
+    {
+        return m_rank;
+    }
+
+    /*!
+     * @brief This function returns a reference to member rank
+     * @return Reference to member rank
+     */
+    eProsima_user_DllExport uint32_t& rank()
+    {
+        return m_rank;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member account_id
+     * @param _account_id New value for member account_id
+     */
+    eProsima_user_DllExport void account_id(
+            uint64_t _account_id)
+    {
+        m_account_id = _account_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member account_id
+     * @return Value of member account_id
+     */
+    eProsima_user_DllExport uint64_t account_id() const
+    {
+        return m_account_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member account_id
+     * @return Reference to member account_id
+     */
+    eProsima_user_DllExport uint64_t& account_id()
+    {
+        return m_account_id;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member display_name
+     * @param _display_name New value to be copied in member display_name
+     */
+    eProsima_user_DllExport void display_name(
+            const eprosima::fastcdr::fixed_string<64>& _display_name)
+    {
+        m_display_name = _display_name;
+    }
+
+    /*!
+     * @brief This function moves the value in member display_name
+     * @param _display_name New value to be moved in member display_name
+     */
+    eProsima_user_DllExport void display_name(
+            eprosima::fastcdr::fixed_string<64>&& _display_name)
+    {
+        m_display_name = std::move(_display_name);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member display_name
+     * @return Constant reference to member display_name
+     */
+    eProsima_user_DllExport const eprosima::fastcdr::fixed_string<64>& display_name() const
+    {
+        return m_display_name;
+    }
+
+    /*!
+     * @brief This function returns a reference to member display_name
+     * @return Reference to member display_name
+     */
+    eProsima_user_DllExport eprosima::fastcdr::fixed_string<64>& display_name()
+    {
+        return m_display_name;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member kind
+     * @param _kind New value for member kind
+     */
+    eProsima_user_DllExport void kind(
+            AccountKind _kind)
+    {
+        m_kind = _kind;
+    }
+
+    /*!
+     * @brief This function returns the value of member kind
+     * @return Value of member kind
+     */
+    eProsima_user_DllExport AccountKind kind() const
+    {
+        return m_kind;
+    }
+
+    /*!
+     * @brief This function returns a reference to member kind
+     * @return Reference to member kind
+     */
+    eProsima_user_DllExport AccountKind& kind()
+    {
+        return m_kind;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member equity
+     * @param _equity New value for member equity
+     */
+    eProsima_user_DllExport void equity(
+            int64_t _equity)
+    {
+        m_equity = _equity;
+    }
+
+    /*!
+     * @brief This function returns the value of member equity
+     * @return Value of member equity
+     */
+    eProsima_user_DllExport int64_t equity() const
+    {
+        return m_equity;
+    }
+
+    /*!
+     * @brief This function returns a reference to member equity
+     * @return Reference to member equity
+     */
+    eProsima_user_DllExport int64_t& equity()
+    {
+        return m_equity;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member return_bp
+     * @param _return_bp New value for member return_bp
+     */
+    eProsima_user_DllExport void return_bp(
+            int64_t _return_bp)
+    {
+        m_return_bp = _return_bp;
+    }
+
+    /*!
+     * @brief This function returns the value of member return_bp
+     * @return Value of member return_bp
+     */
+    eProsima_user_DllExport int64_t return_bp() const
+    {
+        return m_return_bp;
+    }
+
+    /*!
+     * @brief This function returns a reference to member return_bp
+     * @return Reference to member return_bp
+     */
+    eProsima_user_DllExport int64_t& return_bp()
+    {
+        return m_return_bp;
+    }
+
+
+
+private:
+
+    uint32_t m_rank{0};
+    uint64_t m_account_id{0};
+    eprosima::fastcdr::fixed_string<64> m_display_name;
+    AccountKind m_kind{AccountKind::GUEST};
+    int64_t m_equity{0};
+    int64_t m_return_bp{0};
+
+};
+/*!
+ * @brief This class represents the structure LeaderboardPage defined by the user in the IDL file.
+ * @ingroup rpc
+ */
+class LeaderboardPage
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport LeaderboardPage()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~LeaderboardPage()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object LeaderboardPage that will be copied.
+     */
+    eProsima_user_DllExport LeaderboardPage(
+            const LeaderboardPage& x)
+    {
+                    m_rows = x.m_rows;
+
+                    m_own = x.m_own;
+
+                    m_accounts = x.m_accounts;
+
+                    m_computed_at = x.m_computed_at;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object LeaderboardPage that will be copied.
+     */
+    eProsima_user_DllExport LeaderboardPage(
+            LeaderboardPage&& x) noexcept
+    {
+        m_rows = std::move(x.m_rows);
+        m_own = std::move(x.m_own);
+        m_accounts = x.m_accounts;
+        m_computed_at = x.m_computed_at;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object LeaderboardPage that will be copied.
+     */
+    eProsima_user_DllExport LeaderboardPage& operator =(
+            const LeaderboardPage& x)
+    {
+
+                    m_rows = x.m_rows;
+
+                    m_own = x.m_own;
+
+                    m_accounts = x.m_accounts;
+
+                    m_computed_at = x.m_computed_at;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object LeaderboardPage that will be copied.
+     */
+    eProsima_user_DllExport LeaderboardPage& operator =(
+            LeaderboardPage&& x) noexcept
+    {
+
+        m_rows = std::move(x.m_rows);
+        m_own = std::move(x.m_own);
+        m_accounts = x.m_accounts;
+        m_computed_at = x.m_computed_at;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x LeaderboardPage object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const LeaderboardPage& x) const
+    {
+        return (m_rows == x.m_rows &&
+           m_own == x.m_own &&
+           m_accounts == x.m_accounts &&
+           m_computed_at == x.m_computed_at);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x LeaderboardPage object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const LeaderboardPage& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function copies the value in member rows
+     * @param _rows New value to be copied in member rows
+     */
+    eProsima_user_DllExport void rows(
+            const std::vector<LeaderboardRow>& _rows)
+    {
+        m_rows = _rows;
+    }
+
+    /*!
+     * @brief This function moves the value in member rows
+     * @param _rows New value to be moved in member rows
+     */
+    eProsima_user_DllExport void rows(
+            std::vector<LeaderboardRow>&& _rows)
+    {
+        m_rows = std::move(_rows);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member rows
+     * @return Constant reference to member rows
+     */
+    eProsima_user_DllExport const std::vector<LeaderboardRow>& rows() const
+    {
+        return m_rows;
+    }
+
+    /*!
+     * @brief This function returns a reference to member rows
+     * @return Reference to member rows
+     */
+    eProsima_user_DllExport std::vector<LeaderboardRow>& rows()
+    {
+        return m_rows;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member own
+     * @param _own New value to be copied in member own
+     */
+    eProsima_user_DllExport void own(
+            const LeaderboardRow& _own)
+    {
+        m_own = _own;
+    }
+
+    /*!
+     * @brief This function moves the value in member own
+     * @param _own New value to be moved in member own
+     */
+    eProsima_user_DllExport void own(
+            LeaderboardRow&& _own)
+    {
+        m_own = std::move(_own);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member own
+     * @return Constant reference to member own
+     */
+    eProsima_user_DllExport const LeaderboardRow& own() const
+    {
+        return m_own;
+    }
+
+    /*!
+     * @brief This function returns a reference to member own
+     * @return Reference to member own
+     */
+    eProsima_user_DllExport LeaderboardRow& own()
+    {
+        return m_own;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member accounts
+     * @param _accounts New value for member accounts
+     */
+    eProsima_user_DllExport void accounts(
+            uint32_t _accounts)
+    {
+        m_accounts = _accounts;
+    }
+
+    /*!
+     * @brief This function returns the value of member accounts
+     * @return Value of member accounts
+     */
+    eProsima_user_DllExport uint32_t accounts() const
+    {
+        return m_accounts;
+    }
+
+    /*!
+     * @brief This function returns a reference to member accounts
+     * @return Reference to member accounts
+     */
+    eProsima_user_DllExport uint32_t& accounts()
+    {
+        return m_accounts;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member computed_at
+     * @param _computed_at New value for member computed_at
+     */
+    eProsima_user_DllExport void computed_at(
+            int64_t _computed_at)
+    {
+        m_computed_at = _computed_at;
+    }
+
+    /*!
+     * @brief This function returns the value of member computed_at
+     * @return Value of member computed_at
+     */
+    eProsima_user_DllExport int64_t computed_at() const
+    {
+        return m_computed_at;
+    }
+
+    /*!
+     * @brief This function returns a reference to member computed_at
+     * @return Reference to member computed_at
+     */
+    eProsima_user_DllExport int64_t& computed_at()
+    {
+        return m_computed_at;
+    }
+
+
+
+private:
+
+    std::vector<LeaderboardRow> m_rows;
+    LeaderboardRow m_own;
+    uint32_t m_accounts{0};
+    int64_t m_computed_at{0};
+
+};
+/*!
  * @brief This class represents the enumeration RpcKind defined by the user in the IDL file.
  * @ingroup rpc
  */
@@ -5855,7 +6596,8 @@ enum class RpcKind : int32_t
     LEASE,
     CREDENTIAL_CHECK,
     ACCOUNT_CHANGE,
-    CREDENTIAL_CHANGE
+    CREDENTIAL_CHANGE,
+    LEADERBOARD
 };
 /*!
  * @brief This class represents the union RpcRequestBody defined by the user in the IDL file.
@@ -5933,6 +6675,10 @@ public:
                             credential_change_() = x.m_credential_change;
                             break;
 
+                        case 0x00000009:
+                            leaderboard_() = x.m_leaderboard;
+                            break;
+
         }
     }
 
@@ -5977,6 +6723,10 @@ public:
 
                         case 0x00000008:
                             credential_change_() = std::move(x.m_credential_change);
+                            break;
+
+                        case 0x00000009:
+                            leaderboard_() = std::move(x.m_leaderboard);
                             break;
 
         }
@@ -6025,6 +6775,10 @@ public:
                             credential_change_() = x.m_credential_change;
                             break;
 
+                        case 0x00000009:
+                            leaderboard_() = x.m_leaderboard;
+                            break;
+
         }
 
         return *this;
@@ -6071,6 +6825,10 @@ public:
 
                         case 0x00000008:
                             credential_change_() = std::move(x.m_credential_change);
+                            break;
+
+                        case 0x00000009:
+                            leaderboard_() = std::move(x.m_leaderboard);
                             break;
 
         }
@@ -6125,6 +6883,10 @@ public:
 
                                                     case 0x00000008:
                                                         ret_value = (x.m_credential_change == m_credential_change);
+                                                        break;
+
+                                                    case 0x00000009:
+                                                        ret_value = (x.m_leaderboard == m_leaderboard);
                                                         break;
 
                     }
@@ -6212,6 +6974,13 @@ public:
 
                         case dse::wire::RpcKind::CREDENTIAL_CHANGE:
                             if (0x00000008 == selected_member_)
+                            {
+                                valid_discriminator = true;
+                            }
+                            break;
+
+                        case dse::wire::RpcKind::LEADERBOARD:
+                            if (0x00000009 == selected_member_)
                             {
                                 valid_discriminator = true;
                             }
@@ -6660,6 +7429,59 @@ public:
     }
 
 
+    /*!
+     * @brief This function copies the value in member leaderboard
+     * @param _leaderboard New value to be copied in member leaderboard
+     */
+    eProsima_user_DllExport void leaderboard(
+            const LeaderboardRequest& _leaderboard)
+    {
+        leaderboard_() = _leaderboard;
+        m__d = dse::wire::RpcKind::LEADERBOARD;
+    }
+
+    /*!
+     * @brief This function moves the value in member leaderboard
+     * @param _leaderboard New value to be moved in member leaderboard
+     */
+    eProsima_user_DllExport void leaderboard(
+            LeaderboardRequest&& _leaderboard)
+    {
+        leaderboard_() = _leaderboard;
+        m__d = dse::wire::RpcKind::LEADERBOARD;
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member leaderboard
+     * @return Constant reference to member leaderboard
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport const LeaderboardRequest& leaderboard() const
+    {
+        if (0x00000009 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_leaderboard;
+    }
+
+    /*!
+     * @brief This function returns a reference to member leaderboard
+     * @return Reference to member leaderboard
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport LeaderboardRequest& leaderboard()
+    {
+        if (0x00000009 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_leaderboard;
+    }
+
+
     void _default()
     {
         if (member_destructor_)
@@ -6841,6 +7663,27 @@ private:
                 return m_credential_change;
             }
 
+            LeaderboardRequest& leaderboard_()
+            {
+                if (0x00000009 != selected_member_)
+                {
+                    if (member_destructor_)
+                    {
+                        member_destructor_();
+                    }
+
+                    selected_member_ = 0x00000009;
+                    member_destructor_ = [&]()
+                    {
+                        m_leaderboard.~LeaderboardRequest();
+                    };
+                    new(&m_leaderboard) LeaderboardRequest();
+
+                }
+
+                return m_leaderboard;
+            }
+
 
     RpcKind m__d {dse::wire::RpcKind::LAST_PRICES};
 
@@ -6854,6 +7697,7 @@ private:
         CredentialCheckRequest m_credential_check;
         AccountChangeRequest m_account_change;
         CredentialChangeRequest m_credential_change;
+        LeaderboardRequest m_leaderboard;
     };
 
     uint32_t selected_member_ {0x0FFFFFFFu};
@@ -7192,6 +8036,10 @@ public:
                             credentials_() = x.m_credentials;
                             break;
 
+                        case 0x00000009:
+                            leaderboard_() = x.m_leaderboard;
+                            break;
+
         }
     }
 
@@ -7236,6 +8084,10 @@ public:
 
                         case 0x00000008:
                             credentials_() = std::move(x.m_credentials);
+                            break;
+
+                        case 0x00000009:
+                            leaderboard_() = std::move(x.m_leaderboard);
                             break;
 
         }
@@ -7284,6 +8136,10 @@ public:
                             credentials_() = x.m_credentials;
                             break;
 
+                        case 0x00000009:
+                            leaderboard_() = x.m_leaderboard;
+                            break;
+
         }
 
         return *this;
@@ -7330,6 +8186,10 @@ public:
 
                         case 0x00000008:
                             credentials_() = std::move(x.m_credentials);
+                            break;
+
+                        case 0x00000009:
+                            leaderboard_() = std::move(x.m_leaderboard);
                             break;
 
         }
@@ -7384,6 +8244,10 @@ public:
 
                                                     case 0x00000008:
                                                         ret_value = (x.m_credentials == m_credentials);
+                                                        break;
+
+                                                    case 0x00000009:
+                                                        ret_value = (x.m_leaderboard == m_leaderboard);
                                                         break;
 
                     }
@@ -7471,6 +8335,13 @@ public:
 
                         case dse::wire::RpcKind::CREDENTIAL_CHANGE:
                             if (0x00000008 == selected_member_)
+                            {
+                                valid_discriminator = true;
+                            }
+                            break;
+
+                        case dse::wire::RpcKind::LEADERBOARD:
+                            if (0x00000009 == selected_member_)
                             {
                                 valid_discriminator = true;
                             }
@@ -7919,6 +8790,59 @@ public:
     }
 
 
+    /*!
+     * @brief This function copies the value in member leaderboard
+     * @param _leaderboard New value to be copied in member leaderboard
+     */
+    eProsima_user_DllExport void leaderboard(
+            const LeaderboardPage& _leaderboard)
+    {
+        leaderboard_() = _leaderboard;
+        m__d = dse::wire::RpcKind::LEADERBOARD;
+    }
+
+    /*!
+     * @brief This function moves the value in member leaderboard
+     * @param _leaderboard New value to be moved in member leaderboard
+     */
+    eProsima_user_DllExport void leaderboard(
+            LeaderboardPage&& _leaderboard)
+    {
+        leaderboard_() = _leaderboard;
+        m__d = dse::wire::RpcKind::LEADERBOARD;
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member leaderboard
+     * @return Constant reference to member leaderboard
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport const LeaderboardPage& leaderboard() const
+    {
+        if (0x00000009 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_leaderboard;
+    }
+
+    /*!
+     * @brief This function returns a reference to member leaderboard
+     * @return Reference to member leaderboard
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport LeaderboardPage& leaderboard()
+    {
+        if (0x00000009 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_leaderboard;
+    }
+
+
     void _default()
     {
         if (member_destructor_)
@@ -8100,6 +9024,27 @@ private:
                 return m_credentials;
             }
 
+            LeaderboardPage& leaderboard_()
+            {
+                if (0x00000009 != selected_member_)
+                {
+                    if (member_destructor_)
+                    {
+                        member_destructor_();
+                    }
+
+                    selected_member_ = 0x00000009;
+                    member_destructor_ = [&]()
+                    {
+                        m_leaderboard.~LeaderboardPage();
+                    };
+                    new(&m_leaderboard) LeaderboardPage();
+
+                }
+
+                return m_leaderboard;
+            }
+
 
     RpcKind m__d {dse::wire::RpcKind::LAST_PRICES};
 
@@ -8113,6 +9058,7 @@ private:
         CredentialCheckReply m_credential_check;
         AccountChangeReply m_account_change;
         CredentialPage m_credentials;
+        LeaderboardPage m_leaderboard;
     };
 
     uint32_t selected_member_ {0x0FFFFFFFu};

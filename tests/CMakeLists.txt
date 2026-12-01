@@ -162,6 +162,7 @@ add_executable(
   data/credentials_test.cpp
   data/database_test.cpp
   data/history_test.cpp
+  data/leaderboard_test.cpp
   data/leases_test.cpp
   data/ledger_test.cpp
   data/migrations_test.cpp

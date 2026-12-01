@@ -278,6 +278,43 @@ struct CredentialPage {
   boolean last_page;
 };
 
+enum LeaderboardPeriod {
+  /// Since the start of the current trading day.
+  PERIOD_DAY,
+  /// Since the account was made.
+  PERIOD_ALL
+};
+
+@appendable
+struct LeaderboardRequest {
+  LeaderboardPeriod period;
+  /// The asker's account, to be told its own place; 0 for none.
+  uint64 account_id;
+};
+
+@appendable
+struct LeaderboardRow {
+  /// From 1; 0 in `own` for an account that is not on the board.
+  uint32 rank;
+  uint64 account_id;
+  string<64> display_name;
+  AccountKind kind;
+  /// Cash and positions at their last prices.
+  int64 equity;
+  /// The return over the period in hundredths of a percent.
+  int64 return_bp;
+};
+
+@appendable
+struct LeaderboardPage {
+  /// The first 64, best first.
+  sequence<LeaderboardRow, RPC_PAGE_ROWS> rows;
+  LeaderboardRow own;
+  /// How many accounts are on the board, and when it was worked out (Unix nanoseconds).
+  uint32 accounts;
+  int64 computed_at;
+};
+
 enum RpcKind {
   LAST_PRICES,
   HISTORY,
@@ -286,7 +323,8 @@ enum RpcKind {
   LEASE,
   CREDENTIAL_CHECK,
   ACCOUNT_CHANGE,
-  CREDENTIAL_CHANGE
+  CREDENTIAL_CHANGE,
+  LEADERBOARD
 };
 
 @appendable
@@ -307,6 +345,8 @@ union RpcRequestBody switch (RpcKind) {
     AccountChangeRequest account_change;
   case CREDENTIAL_CHANGE:
     CredentialChangeRequest credential_change;
+  case LEADERBOARD:
+    LeaderboardRequest leaderboard;
 };
 
 @appendable
@@ -344,6 +384,8 @@ union RpcReplyBody switch (RpcKind) {
     AccountChangeReply account_change;
   case CREDENTIAL_CHANGE:
     CredentialPage credentials;
+  case LEADERBOARD:
+    LeaderboardPage leaderboard;
 };
 
 @appendable

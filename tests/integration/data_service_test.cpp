@@ -10,6 +10,7 @@
 #include "dds_loopback.hpp"
 #include "dse/common/http.hpp"
 #include "dse/data/accounts.hpp"
+#include "dse/data/leaderboard.hpp"
 #include "dse/data/ledger.hpp"
 #include "dse/data/migrations.hpp"
 #include "dse/data/reference.hpp"
@@ -273,6 +274,18 @@ struct Exchange {
     request.requester_id(77);
     request.correlation_id(5);
     request.body().history(body);
+    return request;
+  }
+
+  static wire::ServiceRequest leaderboard(wire::LeaderboardPeriod period, std::uint64_t own = 0) {
+    wire::LeaderboardRequest body;
+    body.period(period);
+    body.account_id(own);
+    wire::ServiceRequest request;
+    request.protocol_version(wire::PROTOCOL_VERSION);
+    request.requester_id(77);
+    request.correlation_id(6);
+    request.body().leaderboard(body);
     return request;
   }
 
@@ -793,6 +806,81 @@ TEST(Rpc, HistoryAndOrderStatusAreServedNewestFirstInPages) {
   EXPECT_EQ(reply.body().order_status().next_cursor(), 0U);
 }
 
+TEST(Rpc, TheLeaderboardIsTheBoardAsLastWorkedOutWithTheAskersOwnPlace) {
+  Exchange exchange(2);
+  const auto guest = [&](std::uint64_t key) {
+    return exchange.ask(Exchange::account_change(wire::AccountAction::CREATE_GUEST, key))
+        .body()
+        .account_change()
+        .account_id();
+  };
+  const std::uint64_t first = guest(1);
+  const std::uint64_t second = guest(2);
+  // Before it is worked out: an empty board, not an error.
+  wire::ServiceReply reply =
+      exchange.ask(Exchange::leaderboard(wire::LeaderboardPeriod::PERIOD_ALL));
+  ASSERT_EQ(reply.status(), wire::RpcStatus::RPC_OK);
+  EXPECT_TRUE(reply.body().leaderboard().rows().empty());
+  EXPECT_EQ(reply.body().leaderboard().computed_at(), 0);
+
+  // Both buy a share of S000 at its reference price of $10; then it trades at $12.
+  ASSERT_TRUE(
+      exchange.store->write_now([&](Database& database) -> std::expected<void, std::string> {
+        auto ledger = Ledger::on(database);
+        if (!ledger) {
+          return std::unexpected(ledger.error());
+        }
+        std::int64_t seq = 0;
+        for (const std::uint64_t account : {first, second}) {
+          Execution e;
+          e.market_id = 1;
+          e.report_seq = ++seq;
+          e.account_id = static_cast<std::int64_t>(account);
+          e.order_id = seq;
+          e.exec_type = code::kTrade;
+          e.symbol = "S000";
+          e.last_quantity = account == first ? 1000 : 100;
+          e.last_price = 100'000;
+          e.trade_id = seq;
+          if (auto applied = ledger->apply(e); !applied) {
+            return std::unexpected(applied.error());
+          }
+        }
+        if (auto priced = ledger->apply(Prices{.market_id = 1,
+                                               .stream_seq = 1,
+                                               .symbol = "S000",
+                                               .time = 5,
+                                               .last = 120'000,
+                                               .previous_close = 100'000});
+            !priced) {
+          return priced;
+        }
+        return refresh_leaderboard(database, 1'800'000'000'000'000'000);
+      }));
+
+  reply = exchange.ask(Exchange::leaderboard(wire::LeaderboardPeriod::PERIOD_ALL, second));
+  ASSERT_EQ(reply.status(), wire::RpcStatus::RPC_OK);
+  const wire::LeaderboardPage& board = reply.body().leaderboard();
+  ASSERT_EQ(board.rows().size(), 2U);
+  EXPECT_EQ(board.rows()[0].rank(), 1U);
+  EXPECT_EQ(board.rows()[0].account_id(), first);
+  EXPECT_EQ(board.rows()[0].kind(), wire::AccountKind::GUEST);
+  EXPECT_STREQ(board.rows()[0].display_name().c_str(), guest_name(1).c_str());
+  EXPECT_EQ(board.rows()[0].equity(), kStartingBalance + 20'000'000);
+  EXPECT_EQ(board.rows()[0].return_bp(), 200) << "$2,000 on $100,000";
+  EXPECT_EQ(board.own().rank(), 2U);
+  EXPECT_EQ(board.own().account_id(), second);
+  EXPECT_EQ(board.own().return_bp(), 20);
+  EXPECT_EQ(board.accounts(), 2U);
+  EXPECT_EQ(board.computed_at(), 1'800'000'000'000'000'000);
+
+  // Over the day both were marked just now.
+  reply = exchange.ask(Exchange::leaderboard(wire::LeaderboardPeriod::PERIOD_DAY));
+  ASSERT_EQ(reply.body().leaderboard().rows().size(), 2U);
+  EXPECT_EQ(reply.body().leaderboard().rows()[0].return_bp(), 0);
+  EXPECT_EQ(reply.body().leaderboard().own().rank(), 0U) << "nobody asked for their own place";
+}
+
 // --- the process -------------------------------------------------------------------
 
 /// Asks until it is answered. That each end has found the other does not say
@@ -931,6 +1019,13 @@ TEST(DataServiceProcess, MakesAccountsTellsOfTheirChangesAndKeepsThem) {
   ASSERT_EQ(loaded.status(), wire::RpcStatus::RPC_OK);
   EXPECT_EQ(loaded.body().account().cash(), kStartingBalance);
   EXPECT_THAT(collect(events, 1, std::chrono::milliseconds(500)), ::testing::IsEmpty());
+  // The service works the leaderboard out by itself: nobody has traded, so it is empty.
+  ASSERT_TRUE(eventually([&] {
+    const wire::ServiceReply board = ask_until_answered(
+        requests, replies, Exchange::leaderboard(wire::LeaderboardPeriod::PERIOD_ALL));
+    return board.status() == wire::RpcStatus::RPC_OK &&
+           board.body().leaderboard().computed_at() > 0;
+  }));
   again.stop();
 }
 
