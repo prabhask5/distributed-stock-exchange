@@ -44,9 +44,14 @@ class Database {
   [[nodiscard]] std::expected<Statement, std::string> prepare(std::string_view sql);
 
   /// Runs `work` in a transaction: committed when it returns a value,
-  /// rolled back when it returns an error, which is then returned.
+  /// rolled back when it returns an error, which is then returned. Inside a
+  /// transaction that is already open, `work` is simply part of that one:
+  /// whoever opened it commits it or rolls it back.
   template <class Work>
   [[nodiscard]] std::expected<void, std::string> transaction(Work work) {
+    if (in_transaction()) {
+      return work();
+    }
     if (auto begun = execute("BEGIN IMMEDIATE"); !begun) {
       return begun;
     }
@@ -60,6 +65,9 @@ class Database {
     }
     return done;
   }
+
+  /// Whether a transaction is open on this connection.
+  [[nodiscard]] bool in_transaction() const noexcept;
 
   /// How many rows the last insert, update or delete changed.
   [[nodiscard]] std::int64_t changes() const noexcept;

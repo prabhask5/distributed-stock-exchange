@@ -36,6 +36,43 @@ TEST(Config, OnlyTheDataServiceRunsADiscoveryServerByDefault) {
   EXPECT_FALSE(load_config(Component::fix_gateway, {})->config.discovery_server.has_value());
 }
 
+TEST(Config, TheDataServiceHasOptionsOfItsOwn) {
+  const auto defaults = load_config(Component::data_service, {});
+  ASSERT_TRUE(defaults.has_value());
+  EXPECT_EQ(defaults->config.seed_dir, "/usr/share/dse/seed");
+  EXPECT_FALSE(defaults->config.seed_reset);
+  EXPECT_EQ(defaults->config.shard, 0U);
+
+  const auto set =
+      load_config(Component::data_service,
+                  {{"DSE_SEED", "reset"}, {"DSE_SEED_DIR", "/etc/dse/seed"}, {"DSE_SHARD", "3"}});
+  ASSERT_TRUE(set.has_value());
+  EXPECT_TRUE(set->config.seed_reset);
+  EXPECT_EQ(set->config.seed_dir, "/etc/dse/seed");
+  EXPECT_EQ(set->config.shard, 3U);
+
+  const auto wrong =
+      load_config(Component::data_service,
+                  {{"DSE_SEED", "always"}, {"DSE_SEED_DIR", "seed"}, {"DSE_SHARD", "many"}});
+  ASSERT_FALSE(wrong.has_value());
+  EXPECT_THAT(wrong.error(), ElementsAre("DSE_SEED: 'always' is not one of auto, reset",
+                                         "DSE_SEED_DIR: 'seed' is not an absolute path",
+                                         "DSE_SHARD: 'many' is not a shard number (0 to 1023)"));
+}
+
+// In the all-in-one image the three components share one environment: what
+// is another component's is neither applied, nor checked, nor warned about.
+TEST(Config, AnotherComponentsOptionIsPassedOverInSilence) {
+  for (const Component component : {Component::matching_engine, Component::fix_gateway}) {
+    const auto loaded = load_config(component, {{"DSE_SEED", "always"}, {"DSE_SHARD", "3"}});
+    ASSERT_TRUE(loaded.has_value());
+    EXPECT_THAT(loaded->warnings, IsEmpty());
+    EXPECT_FALSE(loaded->config.seed_reset);
+    EXPECT_EQ(loaded->config.shard, 0U);
+    EXPECT_TRUE(loaded->config.seed_dir.empty());
+  }
+}
+
 TEST(Config, ReadsEveryVariableFromTheEnvironment) {
   const auto loaded = load_config(Component::data_service,
                                   {{"DSE_DOMAIN_ID", "7"},

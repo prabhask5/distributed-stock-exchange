@@ -44,7 +44,7 @@ reference/original/  the pre-overhaul code, for porting only; deleted at release
 
 One CMake project (presets in `CMakePresets.json`, dependencies through the vcpkg manifest), one pnpm workspace under `web/`. Toolchains are pinned: the compiler image in `deploy/toolchain.Dockerfile`, `vcpkg.json` baseline, `.node-version`, `packageManager`.
 
-The three binaries share one entry point, `dse::run_service` in `common/src/service.cpp`: arguments, configuration (`common/src/config.cpp`, one table that also generates `docs/configuration.md`), logging, the health and metrics listener, and signal handling. A component adds what is its own on top; it does not grow a second `main`.
+The three binaries share one entry point, `dse::run_service` in `common/src/service.cpp`: arguments, configuration (`common/src/config.cpp`, one table that also generates `docs/configuration.md`), logging, the health and metrics listener, and signal handling. A component adds what is its own on top; it does not grow a second `main`: it hands `run_service` a function that starts its part (`StartService`, as `dse::data::start_data_service` does) and returns an object whose destruction stops it, and its options are rows of the same table marked as its own.
 
 ## 3. Working on it
 

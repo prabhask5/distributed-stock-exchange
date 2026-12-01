@@ -1,5 +1,7 @@
 #include "dse/common/log.hpp"
 
+#include <ctime>
+
 #include <string>
 
 #include <quill/Backend.h>
@@ -31,6 +33,11 @@ quill::LogLevel to_quill(LogLevel level) {
 }  // namespace
 
 void start(std::string_view component, LogLevel level) {
+  // The C library reads the time zone the first time a thread converts a
+  // time, and keeps it in memory it replaces later. Done here, before any
+  // other thread exists, that first reading is not the backend thread's to
+  // make while another thread asks for the local time.
+  tzset();
   quill::Backend::start();
   g_logger = quill::Frontend::create_or_get_logger(
       std::string(component), quill::Frontend::create_or_get_sink<quill::ConsoleSink>("console"),

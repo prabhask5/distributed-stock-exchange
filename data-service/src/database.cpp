@@ -66,6 +66,8 @@ std::expected<Statement, std::string> Database::prepare(std::string_view sql) {
   return Statement(statement);
 }
 
+bool Database::in_transaction() const noexcept { return sqlite3_get_autocommit(handle_) == 0; }
+
 std::int64_t Database::changes() const noexcept { return sqlite3_changes64(handle_); }
 
 Statement::Statement(Statement&& other) noexcept : handle_(std::exchange(other.handle_, nullptr)) {}

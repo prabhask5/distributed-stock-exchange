@@ -425,12 +425,12 @@ std::expected<Seed, std::string> read_reference_data(Database& database) {
   Seed seed;
   auto markets = database.prepare(
       "SELECT market_id, name, schedule_kind, closed_seconds, pre_open_seconds,"
-      " continuous_seconds, closing_call_seconds, closing_cutoff_seconds, max_gtc_days"
-      " FROM markets ORDER BY market_id");
+      " continuous_seconds, closing_call_seconds, closing_cutoff_seconds, max_gtc_days,"
+      " revision FROM markets ORDER BY market_id");
   auto holidays = database.prepare("SELECT day FROM holidays WHERE market_id = ? ORDER BY day");
   auto instruments = database.prepare(
       "SELECT symbol, market_id, display_name, sector, tier, round_lot, reference_price,"
-      " volatility FROM instruments ORDER BY symbol");
+      " volatility, revision FROM instruments ORDER BY symbol");
   auto ticks = database.prepare(
       "SELECT from_price, tick FROM tick_rules WHERE symbol = ? ORDER BY from_price");
   for (const auto* statement : {&markets, &holidays, &instruments, &ticks}) {
@@ -464,6 +464,7 @@ std::expected<Seed, std::string> read_reference_data(Database& database) {
                          market.closing_call_seconds = markets->integer(6);
                          market.closing_cutoff_seconds = markets->integer(7);
                          market.max_gtc_days = markets->integer(8);
+                         market.revision = markets->integer(9);
                        });
       !read) {
     return std::unexpected(std::move(read.error()));
@@ -486,6 +487,7 @@ std::expected<Seed, std::string> read_reference_data(Database& database) {
                          instrument.round_lot = instruments->integer(5);
                          instrument.reference_price = instruments->integer(6);
                          instrument.volatility = instruments->integer(7);
+                         instrument.revision = instruments->integer(8);
                        });
       !read) {
     return std::unexpected(std::move(read.error()));

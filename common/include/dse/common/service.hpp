@@ -1,8 +1,39 @@
 #pragma once
 
+#include <expected>
+#include <memory>
+#include <string>
+
 #include "dse/common/config.hpp"
+#include "dse/common/health.hpp"
+#include "dse/common/metrics.hpp"
 
 namespace dse {
+
+/// What a component is given to start with: its configuration, and where it
+/// says how it is doing.
+struct ServiceContext {
+  const Config& config;
+  HealthState& health;
+  MetricsRegistry& metrics;
+};
+
+/// A component's own part, running. Destroying it stops it.
+class RunningService {
+ public:
+  RunningService() = default;
+  RunningService(const RunningService&) = delete;
+  RunningService& operator=(const RunningService&) = delete;
+  RunningService(RunningService&&) = delete;
+  RunningService& operator=(RunningService&&) = delete;
+  virtual ~RunningService() = default;
+};
+
+/// Starts a component's own part, or says why it cannot. It is called with
+/// health at `starting`; the component sets it ready when it is, at once or
+/// later from a thread of its own.
+using StartService =
+    std::expected<std::unique_ptr<RunningService>, std::string> (*)(const ServiceContext&);
 
 /// The entry point shared by the three binaries.
 ///
@@ -11,8 +42,12 @@ namespace dse {
 ///   dse-<component> config-doc    print docs/configuration.md
 ///   dse-<component> version       print the version
 ///
+/// `start` is what the component adds to the shared skeleton; without one the
+/// process is ready as soon as it listens.
+///
 /// Returns the process exit status: 0, 1 for a run-time failure, 2 for
 /// invalid arguments or configuration.
-[[nodiscard]] int run_service(Component component, int argc, const char* const* argv);
+[[nodiscard]] int run_service(Component component, int argc, const char* const* argv,
+                              StartService start = nullptr);
 
 }  // namespace dse

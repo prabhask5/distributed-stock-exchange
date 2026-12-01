@@ -21,5 +21,12 @@ target_link_libraries(
   PUBLIC dse_common
   PRIVATE unofficial::sqlite3::sqlite3 tomlplusplus::tomlplusplus dse_warnings)
 
+# The service around the storage: reference data on DDS, the answers to requests, the process.
+add_library(dse_data_service STATIC src/reference.cpp src/rpc.cpp src/service.cpp)
+target_link_libraries(
+  dse_data_service
+  PUBLIC dse_data dse_dds
+  PRIVATE dse_warnings)
+
 add_executable(dse-data-service src/main.cpp)
-target_link_libraries(dse-data-service PRIVATE dse_common dse_warnings)
+target_link_libraries(dse-data-service PRIVATE dse_data_service dse_warnings)

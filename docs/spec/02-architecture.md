@@ -63,7 +63,7 @@ Component-specific variables are in specs 04, 06 and 07.
 
 - **Precedence:** a value in the environment wins over the file, and the file wins over the default, so a variable set in Dokploy always takes effect.
 - **The file:** its keys are the variable names in lower case without the `DSE_` prefix (`DSE_HEALTH_ADDR` is `health_addr`); values are strings or integers. An unknown key is an error.
-- **Unknown variables:** a `DSE_` variable the component does not know is logged as a warning and ignored, not an error, because in the all-in-one image the three components share one environment.
+- **Unknown variables:** a `DSE_` variable the component does not know is logged as a warning and ignored, not an error, because in the all-in-one image the three components share one environment. A variable that is another component's (`DSE_SEED` to an engine) is passed over without a word, in the environment and in the file alike: it is neither applied nor checked there.
 - **Errors:** invalid configuration prints every error at once to standard error, one per line, and exits with status 2. So do invalid command-line arguments. A failure at run time (for example the health address is in use) exits with status 1.
 - Addresses are `host:port`, with IPv6 literals in brackets (`[::1]:8081`).
 

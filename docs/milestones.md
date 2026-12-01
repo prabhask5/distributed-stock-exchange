@@ -64,10 +64,11 @@ Specs: 05 (trading day, auctions, bands, halts, market data), 04 (administrative
 ## M4 — Data service
 Specs: 06, 03 (RPC)
 - [x] SQLite store (WAL, writer thread, batching), migrations, seed loading from `deploy/seed/` (fictional instruments, checked by search) — `Database.*`, `Migrations.*`, `Seed.*`, `Store.*` (`tests/data/`); the names were checked against the Nasdaq Trader symbol directories and by search on 2026-12-01
-- [ ] The store in the process (`DSE_SEED`, the seed directory, health while the database opens); reference data publication, engine seeding, accounts, balances and positions from executions (idempotent), `rebuild`
+- [x] The store in the process (`DSE_SEED`, `DSE_SEED_DIR`, `DSE_SHARD`, health while it starts), reference data publication, engine seeding — `DataServiceProcess.*` (4), `ReferenceData.*` (2), `Rpc.*` (4), `Config.TheDataServiceHasOptionsOfItsOwn`, `Config.AnotherComponentsOptionIsPassedOverInSilence`
+- [ ] Executions, trades and last prices written from the engines' streams; accounts, balances and positions from executions (idempotent), `rebuild`
 - [ ] The engine process around the M2 library: its threads (order listener, sequencer, one per market group, publisher), `DSE_ENGINE_THREADS`, `DSE_IDLE`, `DSE_CPU_AFFINITY`, `DSE_JOURNAL_SYNC`, `DSE_MAX_ORDERS`, `DSE_RETRANSMIT_WINDOW`, `DSE_SNAPSHOT_RECORDS`, `DSE_SNAPSHOT_INTERVAL` (the publisher's view seeded from each market, and `Publisher::snapshots` called with the clock), the order listener following each gateway's `gateway_seq` (a request seen before is dropped, a gap counted and passed over: spec 03), recovery at start, snapshots, `EngineStatus`, health; the idle-CPU budget row
 - [ ] Credentials (argon2id), leases with kick, history, candles, order status, leaderboard
-- [ ] Embedded discovery server
+- [x] Embedded discovery server — started by the data service unless `DSE_DISCOVERY_SERVER` is `off`; `DataServiceProcess.SeedsAnEmptyDatabasePublishesItAndAnswersAnEngine` reaches the service through it (the server itself: `Dds.*`, M1)
 - [ ] Crash-loop durability test, migration tests, idempotency and lease property tests, candle exactness
 - [ ] Cleanup pass
 
@@ -119,7 +120,7 @@ Specs: 09, 01
 
 ## M10 — Simulator
 Specs: 10
-- [ ] Fair-value model with sector factor and jumps; market makers, noise traders, momentum traders; bot accounts
+- [ ] Fair-value model with sector factor and jumps; market makers, noise traders, momentum traders; bot accounts; the seed's per-symbol volatility reaches the gateway (a field appended to `Instrument` in `idl/ref.idl`)
 - [ ] Determinism test; simulated-week soak criteria (two-sided books, spreads, limit states)
 - [ ] Enabled on the public instance and in previews and all-in-one
 - [ ] Cleanup pass

@@ -33,6 +33,8 @@ struct SeedMarket {
   std::int64_t max_gtc_days = 90;
   /// Days without trading under a real schedule, as yyyymmdd.
   std::vector<std::int64_t> holidays;
+  /// Counts the changes to the record; 1 as seeded.
+  std::int64_t revision = 1;
 
   friend bool operator==(const SeedMarket&, const SeedMarket&) = default;
 };
@@ -50,6 +52,8 @@ struct SeedInstrument {
   std::int64_t volatility = 0;
   /// Empty for the exchange's tick table.
   std::vector<SeedTickRule> tick_table;
+  /// Counts the changes to the record; 1 as seeded.
+  std::int64_t revision = 1;
 
   friend bool operator==(const SeedInstrument&, const SeedInstrument&) = default;
 };

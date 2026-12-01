@@ -84,6 +84,41 @@ TEST(Database, ATransactionIsAllOrNothing) {
   EXPECT_EQ(count(), 3);
 }
 
+TEST(Database, ATransactionInsideAnotherIsPartOfIt) {
+  const Scratch scratch;
+  Database database = open(scratch);
+  ASSERT_TRUE(database.execute("CREATE TABLE t (id INTEGER PRIMARY KEY)"));
+  EXPECT_FALSE(database.in_transaction());
+  // The inner one succeeds, the outer one fails afterwards: all of it is rolled back.
+  const auto outer = database.transaction([&]() -> std::expected<void, std::string> {
+    EXPECT_TRUE(database.in_transaction());
+    const auto inner =
+        database.transaction([&] { return database.execute("INSERT INTO t VALUES (1)"); });
+    EXPECT_TRUE(inner.has_value());
+    EXPECT_TRUE(database.in_transaction()) << "the inner one did not commit";
+    return std::unexpected("after all, no");
+  });
+  EXPECT_FALSE(outer.has_value());
+  EXPECT_FALSE(database.in_transaction());
+  auto rows = database.prepare("SELECT COUNT(*) FROM t");
+  ASSERT_EQ(rows->step(), true);
+  EXPECT_EQ(rows->integer(0), 0);
+
+  // An inner failure is the outer one's to act on: returned, it rolls everything back.
+  const auto failing = database.transaction([&]() -> std::expected<void, std::string> {
+    if (auto first = database.execute("INSERT INTO t VALUES (2)"); !first) {
+      return first;
+    }
+    return database.transaction(
+        []() -> std::expected<void, std::string> { return std::unexpected("inner"); });
+  });
+  ASSERT_FALSE(failing.has_value());
+  EXPECT_EQ(failing.error(), "inner");
+  rows->reset();
+  ASSERT_EQ(rows->step(), true);
+  EXPECT_EQ(rows->integer(0), 0);
+}
+
 TEST(Database, AReaderSeesWhatIsCommittedAndCannotWrite) {
   const Scratch scratch;
   Database writer = open(scratch);

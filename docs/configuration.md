@@ -37,6 +37,9 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_DDS_INTERFACES` | Network interfaces (names or IPv4 addresses, comma-separated) that DDS uses and announces to peers; `auto` is those that reach `DSE_DISCOVERY`, or all of them when it is on this host | `auto` |
 | `DSE_DDS_MAX_MESSAGE` | Largest datagram DDS sends, in bytes; keep it under the network's MTU | `1400` |
 | `DSE_DDS_TRANSPORT` | What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP | `udp` |
+| `DSE_SEED` | `auto` loads the seed into a database that has no reference data; `reset` empties the database first, at every start (previews) | `auto` |
+| `DSE_SEED_DIR` | The directory of seed files (`*.toml`: markets and instruments) | `/usr/share/dse/seed` |
+| `DSE_SHARD` | Which shard of the data services this one is; gateways and engines reach it in the DDS partition `s<shard>` | `0` |
 
 ## dse-fix-gateway
 
