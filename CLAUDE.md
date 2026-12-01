@@ -1,6 +1,6 @@
 # Distributed Stock Exchange
 
-Context for anyone, person or AI, who works on this code. What the exchange does for its users is in `README.md` and `docs/`; how it must behave is in `docs/spec/`; this file is the architecture, the rules, and the reasons that are not visible in the code. When the code and a document disagree, fix one of them in the same change.
+Context for anyone, person or AI, who works on this code. What the exchange does for its users is in `README.md` and `docs/`; how it must behave is in `docs/spec/`; this file is the architecture, the rules, and the reasons that are not visible in the code. [`ARCHITECTURE.md`](ARCHITECTURE.md) explains in depth how what is built so far works, and grows with each milestone; [`docs/development.md`](docs/development.md) has the commands. When the code and a document disagree, fix one of them in the same change.
 
 ## 1. What it is
 
@@ -63,7 +63,7 @@ How a change goes:
 1. Read the spec section for the behaviour you touch. Decide what the behaviour should be before writing code.
 2. Write the test first, in `tests/`. Then make it pass.
 3. `scripts/ci.sh` green, including the sanitizer and benchmark stages for engine changes.
-4. Update `README.md` and `docs/` for what a user can see, the spec for behaviour, and this file for what the next developer must know. One focused pull request, squash-merged when the `required` check is green.
+4. Update `README.md` and `docs/` for what a user can see, the spec for behaviour, and this file for what the next developer must know. One focused pull request, squash-merged when the `ci / required` check is green.
 
 Rules:
 
