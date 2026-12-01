@@ -25,13 +25,14 @@ struct Row {
 // new major version of the topic.
 constexpr std::array<Row, 11> kSpecTable{{
     {"dse.orders.v1", Reliability::reliable, Durability::volatile_, 0, false, Partitioning::market},
-    {"dse.exec.v1", Reliability::reliable, Durability::volatile_, 0, false, Partitioning::market},
+    {"dse.exec.v1", Reliability::reliable, Durability::volatile_, 8192, false,
+     Partitioning::market},
     {"dse.md.v1", Reliability::reliable, Durability::volatile_, 4096, false, Partitioning::market},
     {"dse.snapshot.v1", Reliability::best_effort, Durability::volatile_, 64, false,
      Partitioning::market},
     {"dse.retransmit.request.v1", Reliability::reliable, Durability::volatile_, 0, false,
      Partitioning::market},
-    {"dse.retransmit.reply.v1", Reliability::reliable, Durability::volatile_, 0, false,
+    {"dse.retransmit.reply.v1", Reliability::reliable, Durability::volatile_, 8192, false,
      Partitioning::market},
     {"dse.engine.v1", Reliability::reliable, Durability::transient_local, 1, true,
      Partitioning::none},

@@ -18,6 +18,8 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 - Book snapshots: the engine's publisher follows each book as its market data describes it and publishes every symbol's book, statistics, phase and halt once in every snapshot interval, and at once for a consumer whose missed updates are no longer kept.
 - The data service's storage: SQLite in WAL mode behind one writer thread with batched commits, schema migrations built into the binary (with a rule for when an older binary may run on a newer database), and the seed of 24 invented companies in three markets.
 - `dse-data-service` opens its database, seeds it when empty, runs the embedded discovery server, publishes the markets and instruments as reference data and answers an engine's request for the prices it starts from. `DSE_SEED`, `DSE_SEED_DIR` and `DSE_SHARD` configure it.
+- The data service records every market's execution reports, prints and last prices, and keeps balances and positions from the trades, each report exactly once across crashes and restarts. `dse-data-service rebuild` checks them against the executions.
+- Execution reports carry `report_seq`, their number among all of a market's reports, and a consumer can ask the engine for a range of all gateways' reports by it. Execution reports and retransmission replies are keep-last.
 - The engine's publisher: every output numbered per market and per stream, written to DDS, and kept so that a consumer that missed a range gets it again.
 
 ### Changed

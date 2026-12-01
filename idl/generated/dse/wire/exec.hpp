@@ -171,6 +171,8 @@ public:
 
                     m_affected_orders = x.m_affected_orders;
 
+                    m_report_seq = x.m_report_seq;
+
     }
 
     /*!
@@ -209,6 +211,7 @@ public:
         m_aggressor = x.m_aggressor;
         m_trade_condition = x.m_trade_condition;
         m_affected_orders = x.m_affected_orders;
+        m_report_seq = x.m_report_seq;
     }
 
     /*!
@@ -277,6 +280,8 @@ public:
 
                     m_affected_orders = x.m_affected_orders;
 
+                    m_report_seq = x.m_report_seq;
+
         return *this;
     }
 
@@ -317,6 +322,7 @@ public:
         m_aggressor = x.m_aggressor;
         m_trade_condition = x.m_trade_condition;
         m_affected_orders = x.m_affected_orders;
+        m_report_seq = x.m_report_seq;
         return *this;
     }
 
@@ -355,7 +361,8 @@ public:
            m_trade_id == x.m_trade_id &&
            m_aggressor == x.m_aggressor &&
            m_trade_condition == x.m_trade_condition &&
-           m_affected_orders == x.m_affected_orders);
+           m_affected_orders == x.m_affected_orders &&
+           m_report_seq == x.m_report_seq);
     }
 
     /*!
@@ -1219,6 +1226,35 @@ public:
     }
 
 
+    /*!
+     * @brief This function sets a value in member report_seq
+     * @param _report_seq New value for member report_seq
+     */
+    eProsima_user_DllExport void report_seq(
+            uint64_t _report_seq)
+    {
+        m_report_seq = _report_seq;
+    }
+
+    /*!
+     * @brief This function returns the value of member report_seq
+     * @return Value of member report_seq
+     */
+    eProsima_user_DllExport uint64_t report_seq() const
+    {
+        return m_report_seq;
+    }
+
+    /*!
+     * @brief This function returns a reference to member report_seq
+     * @return Reference to member report_seq
+     */
+    eProsima_user_DllExport uint64_t& report_seq()
+    {
+        return m_report_seq;
+    }
+
+
 
 private:
 
@@ -1251,6 +1287,7 @@ private:
     bool m_aggressor{false};
     TradeCondition m_trade_condition{TradeCondition::REGULAR};
     uint32_t m_affected_orders{0};
+    uint64_t m_report_seq{0};
 
 };
 

@@ -17,6 +17,7 @@ The rules for changing the code are in [CLAUDE.md](CLAUDE.md); the commands in [
 - [Market rules](#market-rules)
 - [Journal, snapshots and recovery](#journal-snapshots-and-recovery)
 - [The publisher and market data](#the-publisher-and-market-data)
+- [The data service](#the-data-service)
 - [Performance](#performance)
 - [Testing](#testing)
 - [CI](#ci)
@@ -130,6 +131,18 @@ The engine thread puts outputs on a ring to the publisher and never drops one. T
 
 The publisher also keeps its own **view** of each book, built only from the market data it publishes (`view.hpp`), and writes **book snapshots** from that view: every symbol once per interval, spread across it. Because snapshots come from the published stream, not the matching thread, a snapshot and the stream can't disagree (`Publisher.ASnapshotAndTheUpdatesAfterItAreTheBookOfAConsumerThatSawEveryUpdate`).
 
+## The data service
+
+`dse-data-service` is the system of record (spec 06). What is built:
+
+- **Storage** (`dse_data`, `data-service/include/dse/data/`). SQLite in WAL mode behind `Database` (errors as `std::expected`, transactions that join an open one). **Migrations** are the files of `data-service/migrations/`, built into the binary by a CMake script and applied in one transaction at start; a migration is taken to be additive unless its first lines say `-- runs-with: N`, and a binary that finds the database ahead of it starts only if everything added since allows its schema. The **store** gives one thread the writer's connection and commits queued writes in batches (50 ms or 10,000 rows), with a transaction of its own for a write someone waits for, and lends read-only connections to readers.
+- **The seed** (`deploy/seed/*.toml`) is the markets and instruments an empty database starts with: 3 markets and 24 invented companies, validated as a whole with every mistake reported at once.
+- **The process** (`service.cpp`) opens or creates the database, seeds it if it has no reference data, runs the embedded discovery server, publishes every market and instrument on `dse.ref.v1` (keyed, kept for late joiners), answers requests on `dse.rpc.request.v1` in its shard's partition (so far the prices an engine starts from), and records the engines' output.
+- **The ledger** (`ledger.hpp`) is what is kept of that output: every execution report, each order's latest state, every print, last prices, and the balances and positions that follow from the trades. A market's reports are applied in the order of `report_seq` (their number among all the market's reports, whatever gateway they went to), each once, the report and its effects in one transaction. Balances and positions are derived: `dse-data-service rebuild` checks them against the executions and makes them again.
+- **The recorder** (`recorder.hpp`) follows each market's reports and market data, keeps aside what arrives ahead of something missing, and asks the engine for the missing range; it also asks for whatever follows what it has when it starts and every few seconds. Killed six times under a thousand trades a second, the service ends with every report exactly once (`DataServiceRecovery.KilledAgainAndAgainUnderLoadItKeepsEveryExecutionExactlyOnce`).
+
+Two things about messaging came out of building it and are in spec 03: an engine's outputs are keep-last, so that its publisher never waits for a reader; and a participant that dies together with its discovery server is never announced as gone, which is still to be handled.
+
 ## Performance
 
 `budgets.toml` holds the numbers; `scripts/bench.sh` runs the benchmarks (`dse-bench-engine`, `dse-bench-bitmap`) and the `budgets` stage fails when one is exceeded. The rows cover latency per operation, throughput in process without and with the journal, and replay speed. The hot path (gateway decode → engine match → report encode) does not allocate, lock, throw, log synchronously, or use `std::string`, `std::map`, `std::function` or `shared_ptr`; a no-allocation check holds it.
@@ -141,7 +154,8 @@ The publisher also keeps its own **view** of each book, built only from the mark
 | Unit           | `tests/unit/` (GoogleTest, label `unit`)                  | Config, health strings, HTTP, metrics, sockets, the topic table, wire round trips and 37 golden CDR samples, the engine's data structures |
 | Engine         | `tests/engine/`                                           | The rule tables, the differential test against the model, the journal, replay, the sequencer      |
 | Property       | `tests/property/`                                         | A cancel never overtakes its order, on real Fast DDS over a lossy network                        |
-| Integration    | `tests/integration/`, `tests/recovery/`                   | Real binaries as processes (15 scenarios × 3 binaries), real DDS topologies, the publisher, the kill -9 loop |
+| Data           | `tests/data/`                                             | SQLite as the service uses it, migrations, the seed, the store, the ledger                        |
+| Integration    | `tests/integration/`, `tests/recovery/`                   | Real binaries as processes (15 scenarios × 3 binaries), real DDS topologies, the publisher, the data service and its recorder, the kill -9 loops of the journal and of the data service |
 | Sanitizers     | the `asan` and `tsan` presets                             | The unit, property and integration tests under ASan, UBSan and TSan                              |
 | Fuzz           | `tests/fuzz/` (libFuzzer)                                 | Wire decoding, HTTP requests, TOML configuration, from a committed corpus                        |
 | Compatibility  | `tests/compat/run.sh`                                     | Any two builds against each other (this build against itself until a release exists)             |
@@ -168,7 +182,7 @@ The full list with reasons is in CLAUDE.md §4. The ones that shape what is buil
 
 ## What comes next
 
-In order ([`docs/milestones.md`](docs/milestones.md)): the engine's process around the library and the data service (M4); the FIX gateway and the exchange end to end (M5); deployment on Dokploy (M6); then the web API, the terminal, the simulator, and hardening for the public instance. This document gains a section for each as it ships.
+In order ([`docs/milestones.md`](docs/milestones.md)): the rest of the data service (accounts, credentials, leases, history) and the engine's process around the library (M4); the FIX gateway and the exchange end to end (M5); deployment on Dokploy (M6); then the web API, the terminal, the simulator, and hardening for the public instance. This document gains a section for each as it ships.
 
 ## Glossary
 

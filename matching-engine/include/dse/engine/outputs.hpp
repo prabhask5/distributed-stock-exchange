@@ -80,6 +80,9 @@ enum class Stream : std::uint8_t { execution_reports, market_data };
 struct Numbered {
   std::uint64_t market_seq = 0;
   std::uint64_t stream_seq = 0;
+  /// For an execution report: its number among all the market's reports, to
+  /// whatever gateway. 0 for market data.
+  std::uint64_t report_seq = 0;
   OutputRecord output;
 
   [[nodiscard]] Stream stream() const noexcept {
@@ -116,6 +119,10 @@ class Outbox {
   /// The last `stream_seq` of the market-data stream, and of a gateway's execution reports.
   [[nodiscard]] std::uint64_t market_data_seq() const noexcept { return market_data_seq_; }
   [[nodiscard]] std::uint64_t execution_seq(std::uint64_t gateway_id) const noexcept;
+  /// The last `report_seq`: how many execution reports the market has put out.
+  [[nodiscard]] std::uint64_t report_seq() const noexcept {
+    return reports_before_ + reports_.written;
+  }
 
   /// What a request for `first..last` of a stream gets.
   struct Range {
@@ -165,6 +172,31 @@ class Outbox {
       send(numbered);
       result.last_sent = numbered.stream_seq;
       --limit;
+    }
+    return result;
+  }
+
+  /// Calls `send(const Numbered&)` for the market's execution reports
+  /// `first..last` by `report_seq`, to every gateway, in order, at most
+  /// `limit` of them. Nothing is sent when `first` is no longer kept.
+  template <class Send>
+  [[nodiscard]] Range all_reports(std::uint64_t first, std::uint64_t last, std::size_t limit,
+                                  Send send) const {
+    Range result{.last_sent = first - 1};
+    last = std::min(last, report_seq());
+    if (first == 0 || first > last) {
+      return result;
+    }
+    // The n-th report since this outbox began is at position n.
+    if (first <= reports_before_ || !reports_.holds(first - reports_before_)) {
+      const std::uint64_t oldest =
+          reports_.written > reports_.size ? reports_.written - reports_.size + 1 : 1;
+      result.first_available = reports_before_ + oldest;
+      return result;
+    }
+    for (std::uint64_t seq = first; seq <= last && limit > 0; ++seq, --limit) {
+      send(reports_.at(seq - reports_before_).numbered);
+      result.last_sent = seq;
     }
     return result;
   }
@@ -227,6 +259,9 @@ class Outbox {
   std::uint16_t market_id_;
   std::uint64_t market_seq_ = 0;
   std::uint64_t market_data_seq_ = 0;
+  /// The reports put out before this outbox began: those of before the
+  /// snapshot it was loaded from, which it does not keep.
+  std::uint64_t reports_before_ = 0;
   Kept reports_;
   Kept market_data_;
   /// Open addressing by gateway id; a gateway id of 0 marks a free slot.

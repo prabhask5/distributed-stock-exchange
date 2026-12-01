@@ -36,6 +36,7 @@ run = "scripts/ci.sh unit"
 covers = [
   "tests/unit/**/*_test.cpp",
   "tests/engine/**/*_test.cpp",
+  "tests/data/*_test.cpp",
   "tests/property/*_test.cpp",
   "tests/scripts/*-test.sh",
   "tests/web/*.test.tsx",

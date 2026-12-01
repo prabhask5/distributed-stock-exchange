@@ -80,6 +80,16 @@ void register_StreamKind_type_identifier(
             CompleteEnumeratedLiteral literal_MARKET_DATA = TypeObjectUtils::build_complete_enumerated_literal(common_MARKET_DATA, detail_MARKET_DATA);
             TypeObjectUtils::add_complete_enumerated_literal(literal_seq_StreamKind, literal_MARKET_DATA);
         }
+        {
+            EnumeratedLiteralFlag flags_ALL_EXECUTION_REPORTS = TypeObjectUtils::build_enumerated_literal_flag(false);
+            CommonEnumeratedLiteral common_ALL_EXECUTION_REPORTS = TypeObjectUtils::build_common_enumerated_literal(2, flags_ALL_EXECUTION_REPORTS);
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_ALL_EXECUTION_REPORTS;
+            ann_custom_StreamKind.reset();
+            MemberName name_ALL_EXECUTION_REPORTS = "ALL_EXECUTION_REPORTS";
+            CompleteMemberDetail detail_ALL_EXECUTION_REPORTS = TypeObjectUtils::build_complete_member_detail(name_ALL_EXECUTION_REPORTS, member_ann_builtin_ALL_EXECUTION_REPORTS, ann_custom_StreamKind);
+            CompleteEnumeratedLiteral literal_ALL_EXECUTION_REPORTS = TypeObjectUtils::build_complete_enumerated_literal(common_ALL_EXECUTION_REPORTS, detail_ALL_EXECUTION_REPORTS);
+            TypeObjectUtils::add_complete_enumerated_literal(literal_seq_StreamKind, literal_ALL_EXECUTION_REPORTS);
+        }
         CompleteEnumeratedType enumerated_type_StreamKind = TypeObjectUtils::build_complete_enumerated_type(enum_flags_StreamKind, header_StreamKind,
                 literal_seq_StreamKind);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==

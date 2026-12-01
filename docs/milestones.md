@@ -65,16 +65,17 @@ Specs: 05 (trading day, auctions, bands, halts, market data), 04 (administrative
 Specs: 06, 03 (RPC)
 - [x] SQLite store (WAL, writer thread, batching), migrations, seed loading from `deploy/seed/` (fictional instruments, checked by search) — `Database.*`, `Migrations.*`, `Seed.*`, `Store.*` (`tests/data/`); the names were checked against the Nasdaq Trader symbol directories and by search on 2026-12-01
 - [x] The store in the process (`DSE_SEED`, `DSE_SEED_DIR`, `DSE_SHARD`, health while it starts), reference data publication, engine seeding — `DataServiceProcess.*` (4), `ReferenceData.*` (2), `Rpc.*` (4), `Config.TheDataServiceHasOptionsOfItsOwn`, `Config.AnotherComponentsOptionIsPassedOverInSilence`
-- [ ] Executions, trades and last prices written from the engines' streams; accounts, balances and positions from executions (idempotent), `rebuild`
+- [x] Executions, trades and last prices written from the engines' streams; balances and positions from executions (idempotent), `rebuild` — `Ledger.*` (9), `Recorder.*` (7), `DataServiceRecovery.*` (2), `Rpc.OnceASymbolHasMarketDataItsPricesAreWhatThatLastSaid`; on the engine's side `report_seq` and the range of all reports: `Outbox.EveryGatewaysReportsAreGivenBackTogetherByTheirOwnNumber`, `Publisher.AReaderOfEveryReportGetsARangeOfAllGatewaysReportsByTheirOwnNumber`
+- [ ] Accounts over RPC: load, create guests, reset and merge with `AccountEvent`
 - [ ] The engine process around the M2 library: its threads (order listener, sequencer, one per market group, publisher), `DSE_ENGINE_THREADS`, `DSE_IDLE`, `DSE_CPU_AFFINITY`, `DSE_JOURNAL_SYNC`, `DSE_MAX_ORDERS`, `DSE_RETRANSMIT_WINDOW`, `DSE_SNAPSHOT_RECORDS`, `DSE_SNAPSHOT_INTERVAL` (the publisher's view seeded from each market, and `Publisher::snapshots` called with the clock), the order listener following each gateway's `gateway_seq` (a request seen before is dropped, a gap counted and passed over: spec 03), recovery at start, snapshots, `EngineStatus`, health; the idle-CPU budget row
 - [ ] Credentials (argon2id), leases with kick, history, candles, order status, leaderboard
 - [x] Embedded discovery server — started by the data service unless `DSE_DISCOVERY_SERVER` is `off`; `DataServiceProcess.SeedsAnEmptyDatabasePublishesItAndAnswersAnEngine` reaches the service through it (the server itself: `Dds.*`, M1)
-- [ ] Crash-loop durability test, migration tests, idempotency and lease property tests, candle exactness
+- [ ] Idempotency and lease property tests, candle exactness (the crash-loop durability test and the migration tests are with their boxes above)
 - [ ] Cleanup pass
 
 ## M5 — FIX gateway and the exchange end to end
 Specs: 07, 02 (topology, recovery), 13 (FIX limits)
-- [ ] Internal session API; risk (reservations, limits), leases, rate limits, cancel on disconnect; a request that gets no execution report is answered to its client (spec 03, the orders stream)
+- [ ] Internal session API; risk (reservations, limits), leases, rate limits, cancel on disconnect; a request that gets no execution report is answered to its client (spec 03, the orders stream); a participant that died together with its discovery server is dropped by the survivors (spec 03)
 - [ ] QuickFIX acceptor with dynamic sessions, credential logon, every supported message, optional built-in TLS
 - [ ] Market-data book cache with gap recovery; fan-out with conflation
 - [ ] FIX conformance suites (Python and QuickFIX/J), FIX fuzzing

@@ -46,8 +46,18 @@ target_link_libraries(
 
 add_executable(
   dse_integration
-  integration/data_service_test.cpp integration/dds_test.cpp integration/process.cpp
-  integration/publisher_test.cpp integration/service_test.cpp recovery/journal_kill_test.cpp)
+  integration/data_service_test.cpp
+  integration/dds_test.cpp
+  integration/process.cpp
+  integration/publisher_test.cpp
+  integration/recorder_test.cpp
+  integration/service_test.cpp
+  recovery/data_service_kill_test.cpp
+  recovery/journal_kill_test.cpp)
+
+# What the data service's recovery test records: an engine's publisher fed by a loop.
+add_executable(dse-exec-feeder probe/exec_feeder.cpp)
+target_link_libraries(dse-exec-feeder PRIVATE dse_engine_io dse_warnings)
 
 # What the recovery test kills: a process that journals as fast as it can.
 add_executable(dse-journal-writer probe/journal_writer.cpp)
@@ -59,8 +69,14 @@ target_compile_definitions(
           DSE_DATA_SERVICE_BINARY="$<TARGET_FILE:dse-data-service>"
           DSE_FIX_GATEWAY_BINARY="$<TARGET_FILE:dse-fix-gateway>"
           DSE_JOURNAL_WRITER_BINARY="$<TARGET_FILE:dse-journal-writer>"
+          DSE_EXEC_FEEDER_BINARY="$<TARGET_FILE:dse-exec-feeder>"
+          DSE_DDS_PROBE_BINARY="$<TARGET_FILE:dse-dds-probe>"
           DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_include_directories(dse_integration PRIVATE integration data)
+if(DSE_SANITIZER)
+  # Slower load where every process is several times slower.
+  target_compile_definitions(dse_integration PRIVATE DSE_SANITIZED)
+endif()
 target_link_libraries(
   dse_integration
   PRIVATE dse_common
@@ -70,9 +86,18 @@ target_link_libraries(
           dse_warnings
           GTest::gmock
           GTest::gtest_main)
-add_dependencies(dse_integration dse-matching-engine dse-data-service dse-fix-gateway
-                 dse-journal-writer)
-gtest_discover_tests(dse_integration PROPERTIES LABELS integration)
+add_dependencies(
+  dse_integration
+  dse-matching-engine
+  dse-data-service
+  dse-fix-gateway
+  dse-journal-writer
+  dse-exec-feeder
+  dse-dds-probe)
+gtest_discover_tests(
+  dse_integration
+  PROPERTIES LABELS integration
+  TIMEOUT 600)
 
 # Property tests, label `unit`: random cases against the real thing.
 find_package(rapidcheck CONFIG REQUIRED)
@@ -129,8 +154,8 @@ gtest_discover_tests(
   TIMEOUT 600)
 
 # The data service's storage (spec 06), label `unit`: SQLite, migrations, the seed, the store.
-add_executable(dse_data_tests data/database_test.cpp data/migrations_test.cpp data/seed_test.cpp
-                              data/store_test.cpp)
+add_executable(dse_data_tests data/database_test.cpp data/ledger_test.cpp data/migrations_test.cpp
+                              data/seed_test.cpp data/store_test.cpp)
 target_compile_definitions(dse_data_tests PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(dse_data_tests PRIVATE dse_data dse_warnings GTest::gmock GTest::gtest_main)
 gtest_discover_tests(

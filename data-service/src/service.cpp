@@ -6,6 +6,8 @@
 #include <thread>
 
 #include "dse/common/log.hpp"
+#include "dse/data/ledger.hpp"
+#include "dse/data/recorder.hpp"
 #include "dse/data/reference.hpp"
 #include "dse/data/rpc.hpp"
 #include "dse/data/seed.hpp"
@@ -34,6 +36,7 @@ class DataService final : public RunningService {
     }
     // DDS first, so that nothing asks for the database while it closes.
     rpc_.reset();
+    recorder_.reset();
     participant_.reset();
     discovery_.reset();
     store_.reset();
@@ -109,10 +112,32 @@ class DataService final : public RunningService {
       return std::unexpected(std::move(rpc.error()));
     }
     rpc_ = std::move(*rpc);
-    rpc_thread_ = std::thread([this] {
+
+    RecorderOptions recording;
+    for (const SeedMarket& market : reference->markets) {
+      recording.markets.push_back(market.market_id);
+    }
+    // Different at every start, so that the answers to an earlier life's requests are not taken.
+    recording.requester_id =
+        static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+    auto recorder = Recorder::create(*participant_, *store_, std::move(recording));
+    if (!recorder) {
+      return std::unexpected(std::move(recorder.error()));
+    }
+    recorder_ = std::move(*recorder);
+
+    rpc_thread_ = std::thread([this, health = &context.health] {
+      std::uint64_t lost = 0;
       while (!stopping_) {
-        if (rpc_->wait(std::chrono::milliseconds(50))) {
+        if (rpc_->wait(std::chrono::milliseconds(5))) {
           rpc_->poll();
+        }
+        recorder_->poll(std::chrono::steady_clock::now().time_since_epoch().count());
+        if (const std::uint64_t now_lost = recorder_->counters().lost_reports; now_lost != lost) {
+          lost = now_lost;
+          LOG_ERROR(log::logger(), "{} execution reports are lost: the engine no longer keeps them",
+                    lost);
+          health->set_degraded(std::format("{} execution reports lost", lost));
         }
       }
     });
@@ -149,11 +174,37 @@ class DataService final : public RunningService {
   std::unique_ptr<dds::DiscoveryServer> discovery_;
   std::unique_ptr<dds::Participant> participant_;
   std::unique_ptr<RpcServer> rpc_;
+  std::unique_ptr<Recorder> recorder_;
   std::thread rpc_thread_;
   std::atomic<bool> stopping_{false};
 };
 
 }  // namespace
+
+int rebuild_command(const Config& config, std::string& output, std::string& error) {
+  const std::filesystem::path file = config.data_dir / kDatabaseFile;
+  if (!std::filesystem::exists(file)) {
+    error = std::format("there is no database at {}", file.string());
+    return 1;
+  }
+  auto database = Database::open(file);
+  if (!database) {
+    error = database.error();
+    return 1;
+  }
+  const auto consistent = ledger_is_consistent(*database);
+  if (consistent && *consistent) {
+    output = "balances and positions match the executions\n";
+    return 0;
+  }
+  if (const auto rebuilt = consistent ? rebuild(*database) : std::unexpected(consistent.error());
+      !rebuilt) {
+    error = rebuilt.error();
+    return 1;
+  }
+  output = "balances and positions did not match the executions and were rebuilt\n";
+  return 0;
+}
 
 std::expected<std::unique_ptr<RunningService>, std::string> start_data_service(
     const ServiceContext& context) {

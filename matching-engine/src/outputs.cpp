@@ -63,9 +63,11 @@ const Numbered& Outbox::add(const OutputRecord& output) noexcept {
   if (report != nullptr) {
     Gateway& stream = *gateway(report->gateway_id);
     slot.numbered.stream_seq = ++stream.stream_seq;
+    slot.numbered.report_seq = reports_before_ + kept.written;
     slot.previous = stream.newest;
     stream.newest = kept.written;
   } else {
+    slot.numbered.report_seq = 0;
     slot.numbered.stream_seq = ++market_data_seq_;
     slot.previous = kept.written - 1;
   }
@@ -94,6 +96,7 @@ void Outbox::save(std::vector<std::byte>& out) const {
     put(entry->stream_seq);
   }
   put(overflow_.stream_seq);
+  put(report_seq());
 }
 
 bool Outbox::load(std::span<const std::byte>& in) {
@@ -119,7 +122,7 @@ bool Outbox::load(std::span<const std::byte>& in) {
     }
     gateway(gateway_id)->stream_seq = stream_seq;
   }
-  return get(overflow_.stream_seq);
+  return get(overflow_.stream_seq) && get(reports_before_);
 }
 
 }  // namespace dse::engine

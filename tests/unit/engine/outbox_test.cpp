@@ -54,6 +54,52 @@ TEST(Outbox, NumbersAllOutputsOfTheMarketTogetherAndEachStreamOnItsOwn) {
   EXPECT_EQ(outbox.market_data_seq(), 2U);
   EXPECT_EQ(outbox.execution_seq(7), 2U);
   EXPECT_EQ(outbox.execution_seq(9), 0U);
+  // And the reports of all gateways together, for whoever reads every one.
+  EXPECT_THAT((std::vector{a.report_seq, b.report_seq, d.report_seq, f.report_seq}),
+              ElementsAre(1, 2, 3, 4));
+  EXPECT_THAT((std::vector{c.report_seq, e.report_seq}), ElementsAre(0, 0)) << "market data";
+  EXPECT_EQ(outbox.report_seq(), 4U);
+}
+
+TEST(Outbox, EveryGatewaysReportsAreGivenBackTogetherByTheirOwnNumber) {
+  Outbox outbox(3, 8);
+  for (int i = 0; i < 6; ++i) {
+    outbox.add(report_for(i % 2 == 0 ? 7 : 8));
+    outbox.add(trade(1));
+  }
+  std::vector<std::pair<std::uint64_t, std::uint64_t>> sent;
+  const auto send = [&](const Numbered& numbered) {
+    sent.emplace_back(numbered.report_seq, numbered.gateway_id());
+  };
+  Outbox::Range range = outbox.all_reports(2, 4, 100, send);
+  EXPECT_THAT(sent, ElementsAre(std::pair{2U, 8U}, std::pair{3U, 7U}, std::pair{4U, 8U}));
+  EXPECT_EQ(range.last_sent, 4U);
+  EXPECT_EQ(range.first_available, 0U);
+
+  // Cut at the end of the stream and at the limit; nothing for an empty range.
+  sent.clear();
+  range = outbox.all_reports(5, 900, 100, send);
+  EXPECT_EQ(sent.size(), 2U);
+  EXPECT_EQ(range.last_sent, 6U);
+  sent.clear();
+  range = outbox.all_reports(1, 6, 2, send);
+  EXPECT_EQ(sent.size(), 2U);
+  EXPECT_EQ(range.last_sent, 2U);
+  range = outbox.all_reports(7, 9, 100, send);
+  EXPECT_EQ(range.last_sent, 6U);
+  EXPECT_EQ(outbox.all_reports(0, 3, 100, send).last_sent, std::uint64_t{0} - 1);
+
+  // The window holds eight reports: after twelve, the first four are gone.
+  for (int i = 0; i < 6; ++i) {
+    outbox.add(report_for(9));
+  }
+  sent.clear();
+  range = outbox.all_reports(4, 12, 100, send);
+  EXPECT_TRUE(sent.empty());
+  EXPECT_EQ(range.first_available, 5U);
+  range = outbox.all_reports(5, 12, 100, send);
+  EXPECT_EQ(sent.size(), 8U);
+  EXPECT_EQ(range.first_available, 0U);
 }
 
 TEST(Outbox, AGatewayIsGivenBackItsOwnReportsInOrderAndNobodyElses) {
@@ -135,8 +181,11 @@ TEST(Outbox, ItsCountersSurviveASnapshotAndTheOutputsBeforeItAreNoLongerKept) {
   EXPECT_EQ(restored.market_data_seq(), 9U);
   EXPECT_EQ(restored.execution_seq(7), 5U);
   EXPECT_EQ(restored.execution_seq(8), 4U);
+  EXPECT_EQ(restored.report_seq(), 9U);
   // It goes on with the next numbers, and saves to the same bytes.
-  EXPECT_EQ(restored.add(report_for(7)).stream_seq, 6U);
+  const Numbered next = restored.add(report_for(7));
+  EXPECT_EQ(next.stream_seq, 6U);
+  EXPECT_EQ(next.report_seq, 10U);
   EXPECT_EQ(original.add(report_for(7)).stream_seq, 6U);
   std::vector<std::byte> original_again;
   std::vector<std::byte> restored_again;
@@ -147,6 +196,12 @@ TEST(Outbox, ItsCountersSurviveASnapshotAndTheOutputsBeforeItAreNoLongerKept) {
   Outbox::Range range;
   EXPECT_THAT(asked(restored, Stream::execution_reports, 7, 3, 6, range), ElementsAre());
   EXPECT_EQ(range.first_available, 6U) << "only what was put out since the snapshot";
+  std::size_t sent = 0;
+  range = restored.all_reports(9, 10, 100, [&](const Numbered&) { ++sent; });
+  EXPECT_EQ(sent, 0U);
+  EXPECT_EQ(range.first_available, 10U) << "of all the reports too";
+  range = restored.all_reports(10, 10, 100, [&](const Numbered&) { ++sent; });
+  EXPECT_EQ(sent, 1U);
 
   Outbox other_market(4, 64);
   bytes = saved;
@@ -346,6 +401,7 @@ TEST(Wire, AnExecutionReportCarriesEveryFieldAndItsNumbers) {
   made.aggressor = true;
   const Numbered numbered{.market_seq = 1000,
                           .stream_seq = 42,
+                          .report_seq = 21,
                           .output = {.timestamp = 555, .market_id = 3, .body = made}};
 
   wire::ExecutionReport report;
@@ -371,6 +427,7 @@ TEST(Wire, AnExecutionReportCarriesEveryFieldAndItsNumbers) {
   EXPECT_EQ(report.leaves_quantity(), 100);
   EXPECT_EQ(report.cumulative_notional(), 20'030'000);
   EXPECT_EQ(report.affected_orders(), 2U);
+  EXPECT_EQ(report.report_seq(), 21U);
   EXPECT_EQ(report.exec_type(), wire::ExecType::TRADE);
   EXPECT_EQ(report.order_status(), wire::OrderStatus::PARTIALLY_FILLED);
   EXPECT_EQ(report.reject_reason(), wire::RejectReason::TOO_LATE_TO_CANCEL);

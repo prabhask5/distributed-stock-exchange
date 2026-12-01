@@ -83,18 +83,23 @@ struct Publisher::State {
     const Stream stream = request.stream() == wire::StreamKind::MARKET_DATA
                               ? Stream::market_data
                               : Stream::execution_reports;
+    const auto send = [&](const Numbered& numbered) {
+      if (stream == Stream::execution_reports) {
+        to_wire(numbered, report);
+        reply.body().report(report);
+      } else {
+        to_wire(numbered, update);
+        reply.body().update(update);
+      }
+      refused_writes += out.replies.write(reply) ? 0 : 1;
+    };
+    // Every gateway's reports by `report_seq`, or one stream by its `stream_seq`.
     const Outbox::Range range =
-        out.outbox.range(stream, request.gateway_id(), request.first_seq(), request.last_seq(),
-                         kMaxRetransmitted, [&](const Numbered& numbered) {
-                           if (stream == Stream::execution_reports) {
-                             to_wire(numbered, report);
-                             reply.body().report(report);
-                           } else {
-                             to_wire(numbered, update);
-                             reply.body().update(update);
-                           }
-                           refused_writes += out.replies.write(reply) ? 0 : 1;
-                         });
+        request.stream() == wire::StreamKind::ALL_EXECUTION_REPORTS
+            ? out.outbox.all_reports(request.first_seq(), request.last_seq(), kMaxRetransmitted,
+                                     send)
+            : out.outbox.range(stream, request.gateway_id(), request.first_seq(),
+                               request.last_seq(), kMaxRetransmitted, send);
     if (range.first_available != 0) {
       reply.body().first_available_seq(range.first_available);
       if (stream == Stream::market_data) {
