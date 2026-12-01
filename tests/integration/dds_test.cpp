@@ -176,6 +176,51 @@ TEST(Dds, AVolatileTopicGivesALateReaderNothingOfThePast) {
   EXPECT_TRUE(collect(reader, 1, std::chrono::milliseconds(300)).empty());
 }
 
+// What a consumer that falls behind costs the engine (Fast DDS 3.6.2,
+// CLAUDE.md §5). A write never waits for a reader and is never refused: the
+// engine's topics are keep-last. But once a matched reader is a whole
+// history (8,192 samples) behind, every write is several times dearer, for
+// every reader of the topic: on a laptop some 30 microseconds a write
+// become some 270. A reader that keeps taking costs nothing of the kind.
+TEST(Dds, AReaderThatIsAHistoryBehindMakesEveryWriteDearerButNoneWaits) {
+  constexpr std::uint64_t kReports = std::uint64_t{3} * kEngineOutputDepth;
+  // The time of the last `kEngineOutputDepth` writes, with the reader taking or not.
+  const auto last_third = [&](bool taking, std::uint64_t& refused,
+                              std::chrono::nanoseconds& longest) {
+    const DdsLoopback loopback;
+    const auto engine = loopback.join("engine");
+    const auto data_service = loopback.join("data-service");
+    const std::vector<std::string> market{market_partition(1)};
+    auto writer = engine->writer(kExecutionReports, market.front()).value();
+    auto reader = data_service->reader(kExecutionReports, market).value();
+    EXPECT_TRUE(eventually([&] { return writer.matched() == 1; }));
+    auto from = std::chrono::steady_clock::now();
+    for (std::uint64_t seq = 1; seq <= kReports; ++seq) {
+      if (taking && seq % 50 == 0) {
+        reader.take([](const wire::ExecutionReport&) {});
+      }
+      if (seq == kReports - kEngineOutputDepth) {
+        from = std::chrono::steady_clock::now();
+      }
+      const auto before = std::chrono::steady_clock::now();
+      refused += writer.write(report(7, seq)) ? 0 : 1;
+      longest =
+          std::max<std::chrono::nanoseconds>(longest, std::chrono::steady_clock::now() - before);
+    }
+    return std::chrono::steady_clock::now() - from;
+  };
+  std::uint64_t refused = 0;
+  std::chrono::nanoseconds longest{0};
+  const auto keeping_up = last_third(true, refused, longest);
+  const auto behind = last_third(false, refused, longest);
+  EXPECT_EQ(refused, 0U);
+  EXPECT_LT(longest, std::chrono::milliseconds(90)) << "no write waited out a blocking time";
+  // Measured at seven to ten times; twice is enough to say that it is so.
+  EXPECT_GT(behind, 2 * keeping_up)
+      << "if this fails Fast DDS no longer charges the writer for a reader that is behind: "
+         "CLAUDE.md §5 and spec 03 say that it does";
+}
+
 // A page of 64 execution reports is about nine datagrams of DSE_DDS_MAX_MESSAGE.
 TEST(Dds, AReplyLargerThanADatagramArrivesWhole) {
   const DdsLoopback loopback;

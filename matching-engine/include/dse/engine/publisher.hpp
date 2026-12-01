@@ -30,6 +30,13 @@ class Publisher {
   /// The most outputs one retransmission request is answered with; `RANGE_DONE`
   /// says where it stopped, and the consumer asks for the rest.
   static constexpr std::size_t kMaxRetransmitted = 4096;
+  /// An answer is written this many outputs at a time, one such slice to a
+  /// `poll`, between which the markets' new outputs are published: a
+  /// consumer that is behind does not hold up the ones that are not.
+  static constexpr std::size_t kAnswerSlice = 64;
+  /// The requests a market answers at a time; one beyond them is not taken,
+  /// and its sender asks again.
+  static constexpr std::size_t kMaxAnswering = 16;
 
   struct Market {
     std::uint16_t market_id = 0;

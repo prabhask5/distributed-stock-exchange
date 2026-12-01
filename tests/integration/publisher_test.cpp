@@ -1,6 +1,8 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include <set>
+
 #include <map>
 #include <random>
 #include <string>
@@ -208,6 +210,92 @@ TEST(Publisher, AConsumerThatMissedARangeGetsItAgain) {
   EXPECT_EQ(prints[0].body().update().stream_seq(), 9U);
   EXPECT_EQ(prints[1].body().update().stream_seq(), 10U);
   EXPECT_EQ(prints[2].body().last_seq(), 10U) << "the stream ends at 10";
+}
+
+// A consumer that is far behind asks for thousands of outputs. The markets'
+// new outputs do not wait for that answer: it goes out a slice to a turn of
+// the publisher, and each turn publishes what is new first.
+TEST(Publisher, ALongAnswerGoesOutASliceAtATimeAndWhatIsNewIsNotHeldUp) {
+  Exchange exchange;
+  constexpr std::uint64_t kTrades = 300;  // 600 reports to all gateways
+  for (std::uint64_t trade = 1; trade <= kTrades; ++trade) {
+    exchange.put_out_a_fill(trade);
+  }
+  ASSERT_EQ(exchange.publisher->poll(), kTrades * 4) << "a fill is four outputs";
+  ASSERT_EQ(collect(exchange.all_reports, 2 * kTrades).size(), 2 * kTrades);
+
+  wire::RetransmitRequest request;
+  request.protocol_version(wire::PROTOCOL_VERSION);
+  request.market_id(kMarket);
+  request.requester_id(700);
+  request.request_id(1);
+  request.stream(wire::StreamKind::ALL_EXECUTION_REPORTS);
+  request.first_seq(1);
+  request.last_seq(2 * kTrades);
+  ASSERT_TRUE(exchange.requests.write(request));
+  // The request arrives; the turn that takes it sends the first slice and no more.
+  std::size_t answered = 0;
+  ASSERT_TRUE(eventually([&] { return exchange.publisher->poll() != 0; }));
+  ASSERT_TRUE(eventually([&] {
+    answered += exchange.replies.take([](const wire::RetransmitReply&) {});
+    return answered == Publisher::kAnswerSlice;
+  }));
+  EXPECT_TRUE(collect(exchange.replies, 1, std::chrono::milliseconds(200)).empty());
+
+  // A new fill meanwhile is published by the very next turn, with the next slice after it.
+  exchange.put_out_a_fill(kTrades + 1);
+  EXPECT_EQ(exchange.publisher->poll(), 4U + 1U) << "four new outputs, and one slice";
+  const auto fresh = collect(exchange.all_reports, 2);
+  ASSERT_EQ(fresh.size(), 2U);
+  EXPECT_EQ(fresh[0].report_seq(), (2 * kTrades) + 1);
+  ASSERT_TRUE(eventually([&] {
+    answered += exchange.replies.take([](const wire::RetransmitReply&) {});
+    return answered == 2 * Publisher::kAnswerSlice;
+  }));
+
+  // The rest of the answer, a turn at a time: every report asked for, then where it ended.
+  std::vector<wire::RetransmitReply> rest;
+  ASSERT_TRUE(eventually([&] {
+    exchange.publisher->poll();
+    exchange.replies.take([&](const wire::RetransmitReply& reply) { rest.push_back(reply); });
+    return !rest.empty() && rest.back().body()._d() == wire::RetransmitKind::RANGE_DONE;
+  }));
+  EXPECT_EQ(answered + rest.size(), (2 * kTrades) + 1);
+  EXPECT_EQ(rest.back().body().last_seq(), 2 * kTrades);
+  EXPECT_EQ(rest[rest.size() - 2].body().report().report_seq(), 2 * kTrades);
+  EXPECT_EQ(exchange.publisher->poll(), 0U) << "nothing left to answer";
+}
+
+// A market answers sixteen requests at a time; one more is passed over, and asked again.
+TEST(Publisher, ARequestBeyondThoseBeingAnsweredIsPassedOver) {
+  Exchange exchange;
+  for (std::uint64_t trade = 1; trade <= 100; ++trade) {
+    exchange.put_out_a_fill(trade);
+  }
+  exchange.publisher->poll();
+  wire::RetransmitRequest request;
+  request.protocol_version(wire::PROTOCOL_VERSION);
+  request.market_id(kMarket);
+  request.requester_id(700);
+  request.stream(wire::StreamKind::ALL_EXECUTION_REPORTS);
+  request.first_seq(1);
+  request.last_seq(200);
+  for (std::uint64_t id = 1; id <= Publisher::kMaxAnswering + 1; ++id) {
+    request.request_id(id);
+    ASSERT_TRUE(exchange.requests.write(request));
+  }
+  std::set<std::uint64_t> finished;
+  ASSERT_TRUE(eventually([&] {
+    exchange.publisher->poll();
+    exchange.replies.take([&](const wire::RetransmitReply& reply) {
+      if (reply.body()._d() == wire::RetransmitKind::RANGE_DONE) {
+        finished.insert(reply.request_id());
+      }
+    });
+    return finished.size() == Publisher::kMaxAnswering &&
+           exchange.publisher->ignored_requests() == 1;
+  }));
+  EXPECT_FALSE(finished.contains(Publisher::kMaxAnswering + 1));
 }
 
 TEST(Publisher, AReaderOfEveryReportGetsARangeOfAllGatewaysReportsByTheirOwnNumber) {

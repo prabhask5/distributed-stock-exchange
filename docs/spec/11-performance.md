@@ -22,6 +22,7 @@ Efficiency is the first tie-breaker after correctness. Everything below is measu
 | Same with journal `batch` | p99 ≤ 3 ms |
 | FIX `D` to `8` round trip, loopback, journal `none` | p50 ≤ 150 µs |
 | Journal replay | ≥ 2,000,000 records/s |
+| Data service's store: execution reports, prints and statistics recorded | ≥ 30,000 messages/s |
 | Start to `ready`, empty journal | ≤ 2 s |
 | Idle CPU per service (simulator off), `adaptive` | ≤ 1 % of one core |
 | Idle memory: engine (1,000,000 order pool) / data service / gateway | ≤ 150 MB / 100 MB / 150 MB |

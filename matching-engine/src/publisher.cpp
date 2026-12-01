@@ -28,6 +28,17 @@ struct MarketOut {
   /// A request that the next round answers, starting at once.
   bool asked = false;
   std::uint64_t asked_by = 0;
+  /// The retransmissions being answered, oldest first: each a slice at a time,
+  /// so that live output is never behind a long answer.
+  struct Answering {
+    wire::RetransmitRequest request;
+    /// The next number to send, and how many have been sent.
+    std::uint64_t next = 0;
+    std::size_t sent = 0;
+  };
+  std::array<Answering, Publisher::kMaxAnswering> answering;
+  std::size_t answering_first = 0;
+  std::size_t answering_count = 0;
   std::uint64_t last_snapshot_id = 0;
   dds::Writer<wire::BookSnapshot> snapshots;
   dds::Writer<wire::ExecutionReport> reports;
@@ -70,12 +81,30 @@ struct Publisher::State {
     refused_writes += written ? 0 : 1;
   }
 
-  void answer(MarketOut& out, const wire::RetransmitRequest& request) {
+  /// Takes a request in, to be answered a slice at a time. One there is no
+  /// room for is passed over: its sender asks again when no answer comes.
+  void accept(MarketOut& out, const wire::RetransmitRequest& request) {
     if (request.protocol_version() != wire::PROTOCOL_VERSION ||
-        request.market_id() != out.outbox.market_id()) {
+        request.market_id() != out.outbox.market_id() ||
+        out.answering_count == out.answering.size()) {
       ++ignored_requests;
       return;
     }
+    MarketOut::Answering& slot =
+        out.answering.at((out.answering_first + out.answering_count++) % out.answering.size());
+    slot.request = request;
+    slot.next = request.first_seq();
+    slot.sent = 0;
+  }
+
+  /// Sends the next slice of the oldest answer under way, and its end when
+  /// that is reached. Returns whether there was one.
+  bool answer_some(MarketOut& out) {
+    if (out.answering_count == 0) {
+      return false;
+    }
+    MarketOut::Answering& answering = out.answering.at(out.answering_first);
+    const wire::RetransmitRequest& request = answering.request;
     reply.protocol_version(wire::PROTOCOL_VERSION);
     reply.market_id(request.market_id());
     reply.requester_id(request.requester_id());
@@ -83,6 +112,7 @@ struct Publisher::State {
     const Stream stream = request.stream() == wire::StreamKind::MARKET_DATA
                               ? Stream::market_data
                               : Stream::execution_reports;
+    std::size_t sent = 0;
     const auto send = [&](const Numbered& numbered) {
       if (stream == Stream::execution_reports) {
         to_wire(numbered, report);
@@ -92,15 +122,23 @@ struct Publisher::State {
         reply.body().update(update);
       }
       refused_writes += out.replies.write(reply) ? 0 : 1;
+      ++sent;
     };
+    const std::size_t limit =
+        std::min(Publisher::kAnswerSlice, Publisher::kMaxRetransmitted - answering.sent);
     // Every gateway's reports by `report_seq`, or one stream by its `stream_seq`.
     const Outbox::Range range =
         request.stream() == wire::StreamKind::ALL_EXECUTION_REPORTS
-            ? out.outbox.all_reports(request.first_seq(), request.last_seq(), kMaxRetransmitted,
-                                     send)
-            : out.outbox.range(stream, request.gateway_id(), request.first_seq(),
-                               request.last_seq(), kMaxRetransmitted, send);
-    if (range.first_available != 0) {
+            ? out.outbox.all_reports(answering.next, request.last_seq(), limit, send)
+            : out.outbox.range(stream, request.gateway_id(), answering.next, request.last_seq(),
+                               limit, send);
+    answering.sent += sent;
+    answering.next = range.last_sent + 1;
+    const bool out_of_window = range.first_available != 0;
+    if (!out_of_window && sent == limit && answering.sent < Publisher::kMaxRetransmitted) {
+      return true;  // more of it next time
+    }
+    if (out_of_window) {
       reply.body().first_available_seq(range.first_available);
       if (stream == Stream::market_data) {
         // What it missed is gone: the books themselves, as soon as they can be written.
@@ -111,6 +149,9 @@ struct Publisher::State {
       reply.body().last_seq(range.last_sent);
     }
     refused_writes += out.replies.write(reply) ? 0 : 1;
+    out.answering_first = (out.answering_first + 1) % out.answering.size();
+    --out.answering_count;
+    return true;
   }
 };
 
@@ -219,7 +260,9 @@ std::size_t Publisher::poll() {
   }
   for (const auto& out : state_->markets) {
     work += out->requests.take(
-        [&](const wire::RetransmitRequest& request) { state_->answer(*out, request); });
+        [&](const wire::RetransmitRequest& request) { state_->accept(*out, request); });
+    // One slice for the market, then back to what the markets put out.
+    work += state_->answer_some(*out) ? 1 : 0;
   }
   return work;
 }

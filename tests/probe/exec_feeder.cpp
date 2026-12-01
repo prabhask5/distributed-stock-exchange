@@ -118,13 +118,17 @@ int run(int argc, char** argv) {
         std::chrono::steady_clock::now() - started);
     const std::uint64_t due = std::min<std::uint64_t>(
         trades, static_cast<std::uint64_t>(elapsed.count()) * per_second / 1'000'000);
-    for (; published < due; ++published) {
+    // A few trades, then the publisher's turn, as the engine's publisher
+    // thread takes what the matching threads put out and answers requests in
+    // between: a feeder that is behind its rate must still answer.
+    for (int burst = 0; burst < 16 && published < due; ++burst, ++published) {
       for (const engine::OutputRecord& output : a_trade(published + 1)) {
         while (!outputs.try_push(output)) {
           (*publisher)->poll();
         }
       }
     }
+    const bool behind = published < due;
     (*publisher)->poll();
     if (const auto second = elapsed.count() / 1'000'000; second != reported) {
       // Once a second: how far it is, and who is listening.
@@ -142,7 +146,9 @@ int run(int argc, char** argv) {
       std::fputs("done\n", stdout);
       std::fflush(stdout);
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    if (!behind) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
   }
   return 0;
 }

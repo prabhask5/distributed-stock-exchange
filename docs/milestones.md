@@ -72,7 +72,7 @@ Specs: 06, 03 (RPC)
 - [x] History, candles, order status — `Candles.*` (3), `History.*` (5), `Rpc.HistoryAndOrderStatusAreServedNewestFirstInPages`
 - [x] Leaderboard — `Leaderboard.*` (6), `Rpc.TheLeaderboardIsTheBoardAsLastWorkedOutWithTheAskersOwnPlace`, `DataServiceProcess.MakesAccountsTellsOfTheirChangesAndKeepsThem` (the service works it out by itself), `WireRpcRequest.Leaderboard`, `WireRpcReply.Leaderboard`
 - [x] Embedded discovery server — started by the data service unless `DSE_DISCOVERY_SERVER` is `off`; `DataServiceProcess.SeedsAnEmptyDatabasePublishesItAndAnswersAnEngine` reaches the service through it (the server itself: `Dds.*`, M1)
-- [ ] The data service keeps up with the engine's output rate without growing its input queue (spec 06's last criterion; measured at a few thousand reports a second against the tens of thousands a market can put out: the feed of `dse-exec-feeder` at 20,000 trades a second stalls on retransmissions)
+- [x] What a consumer that is behind costs the engine, and the store's rate: retransmissions answered in slices between live output; `data.record.throughput` in `budgets.toml` — `Publisher.ALongAnswerGoesOutASliceAtATimeAndWhatIsNewIsNotHeldUp`, `Publisher.ARequestBeyondThoseBeingAnsweredIsPassedOver`, `Dds.AReaderThatIsAHistoryBehindMakesEveryWriteDearerButNoneWaits` (the rate the data service holds behind Fast DDS is measured end to end with the load generator, M5)
 - [x] Idempotency and lease property tests, candle exactness (the crash-loop durability test and the migration tests are with their boxes above) — `RpcProperty.ARequestDeliveredAgainChangesNothingAndAChangeIsAnsweredAsBefore`, `Lease.HoweverTheMessagesAreDelayedOnlyOneGatewayAcceptsOrders`, `Candles.RandomTradeStreamsGiveExactlyTheCandlesOfTheTradeList`; `Accounts.AChangeThatWasRefusedIsRefusedAgainThoughItCouldBeMadeNow`, `Credentials.ACredentialThatWasRefusedIsRefusedAgainThoughItCouldBeMadeNow`
 - [ ] Cleanup pass
 
@@ -83,7 +83,7 @@ Specs: 07, 02 (topology, recovery), 13 (FIX limits)
 - [ ] Market-data book cache with gap recovery; fan-out with conflation
 - [ ] FIX conformance suites (Python and QuickFIX/J), FIX fuzzing
 - [ ] `deploy/compose.yml` and `deploy/compose.topology.yml`; integration tests for every topology criterion in spec 02
-- [ ] `dse-loadgen` and the end-to-end latency budget rows
+- [ ] `dse-loadgen` and the end-to-end latency budget rows; the data service keeping up at the budgeted rate without growing its input queue (spec 06's last criterion: it holds 5,000 trades a second on one host and falls behind at 10,000)
 - [ ] Cleanup pass
 
 ## M6 — Deployment on Dokploy

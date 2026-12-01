@@ -43,6 +43,12 @@ max = 10
 what = "The engine process with every seeded market and no orders, `DSE_IDLE=adaptive`: thousandths of one processor over 10 s"
 
 [[budget]]
+name = "data.record.throughput"
+unit = "messages/s"
+min = 30000
+what = "The data service's store: for each trade two execution reports, a print and the symbol's statistics, queued as the recorder queues them and committed in batches"
+
+[[budget]]
 name = "engine.allocations"
 unit = "count"
 max = 0
