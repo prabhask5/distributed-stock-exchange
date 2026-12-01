@@ -32,7 +32,7 @@ The three services exchange typed messages over FastDDS (spec 03). DDS discovery
 fix-gateway/       gateway sources, its Dockerfile, its README
 matching-engine/   engine sources, its Dockerfile, its README
 data-service/      data service sources, its Dockerfile, its README
-common/            code shared by the three: config, logging, metrics, health server, time, pools (`dse_common`); DDS participant, topic table and gap detection (`dse_dds`)
+common/            code shared by the three: config, logging, metrics, health server, time, pools (`dse_common`); the trading day's schedule (`dse_schedule`); DDS participant, topic table and gap detection (`dse_dds`)
 idl/               DDS message contracts (source of truth); generated C++ under idl/generated/ is committed
 web/               pnpm workspace: the web app and its generated API types
 deploy/            all-in-one entrypoint, local compose topologies, Traefik example, seed data

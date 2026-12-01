@@ -1,5 +1,7 @@
 #include "dse/data/ledger.hpp"
 
+#include "dse/common/schedule.hpp"
+
 #include <array>
 
 namespace dse::data {
@@ -22,6 +24,8 @@ enum Sql : std::uint8_t {
   kUpsertPrices,
   kInsertAccount,
   kInsertBalance,
+  kAddToCandle,
+  kAddToDay,
   kStatements,
 };
 
@@ -67,7 +71,72 @@ constexpr std::array<std::string_view, kStatements> kSql{
     " self_trade_prevention, starting_balance, created_at, last_seen_at)"
     " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     "INSERT INTO balances (account_id, cash) VALUES (?, ?)",
+    // A print opens its candle or adds to it: prints come in the order they happened.
+    "INSERT INTO candles (symbol, interval_seconds, start_time, open, high, low, close, volume,"
+    " notional) VALUES (?1, ?2, ?3, ?4, ?4, ?4, ?4, ?5, ?4 * ?5)"
+    " ON CONFLICT (symbol, interval_seconds, start_time) DO UPDATE SET high = MAX(high, ?4),"
+    " low = MIN(low, ?4), close = ?4, volume = volume + ?5, notional = notional + ?4 * ?5",
+    "INSERT INTO day_stats (symbol, trading_day, start_time, open, high, low, close, volume,"
+    " notional) VALUES (?1, ?2, ?3, ?4, ?4, ?4, ?4, ?5, ?4 * ?5)"
+    " ON CONFLICT (symbol, trading_day) DO UPDATE SET high = MAX(high, ?4),"
+    " low = MIN(low, ?4), close = ?4, volume = volume + ?5, notional = notional + ?4 * ?5",
 };
+
+constexpr std::int64_t kNanoseconds = 1'000'000'000;
+constexpr std::int64_t kSecondsPerDay = 86'400;
+
+/// The day `time` is in under the schedule, by the engine's own reckoning.
+TradingDay day_under(const trading::Schedule& schedule, std::int64_t time) {
+  const trading::PhaseWindow window = trading::phase_at(schedule, time);
+  const std::int64_t length = schedule.kind == trading::ScheduleKind::real
+                                  ? kSecondsPerDay
+                                  : schedule.closed_seconds + schedule.pre_open_seconds +
+                                        schedule.continuous_seconds + schedule.closing_call_seconds;
+  return {.day = window.trading_day, .start_time = window.trading_day * length * kNanoseconds};
+}
+
+std::expected<std::vector<std::pair<std::int64_t, trading::Schedule>>, std::string> read_schedules(
+    Database& database) {
+  auto markets = database.prepare(
+      "SELECT market_id, schedule_kind, closed_seconds, pre_open_seconds, continuous_seconds,"
+      " closing_call_seconds, closing_cutoff_seconds FROM markets ORDER BY market_id");
+  auto holidays = database.prepare("SELECT day FROM holidays WHERE market_id = ? ORDER BY day");
+  if (!markets || !holidays) {
+    return std::unexpected(!markets ? markets.error() : holidays.error());
+  }
+  std::vector<std::pair<std::int64_t, trading::Schedule>> schedules;
+  while (true) {
+    const auto more = markets->step();
+    if (!more) {
+      return std::unexpected(more.error());
+    }
+    if (!*more) {
+      return schedules;
+    }
+    trading::Schedule schedule;
+    schedule.kind = markets->text(1) == "real" ? trading::ScheduleKind::real
+                                               : trading::ScheduleKind::compressed;
+    schedule.closed_seconds = markets->integer(2);
+    schedule.pre_open_seconds = markets->integer(3);
+    schedule.continuous_seconds = markets->integer(4);
+    schedule.closing_call_seconds = markets->integer(5);
+    schedule.closing_cutoff_seconds = markets->integer(6);
+    holidays->bind(1, markets->integer(0));
+    while (true) {
+      const auto day = holidays->step();
+      if (!day) {
+        return std::unexpected(day.error());
+      }
+      if (!*day || schedule.holiday_count == schedule.holidays.size()) {
+        break;
+      }
+      schedule.holidays.at(schedule.holiday_count++) =
+          static_cast<std::uint32_t>(holidays->integer(0));
+    }
+    holidays->reset();
+    schedules.emplace_back(markets->integer(0), schedule);
+  }
+}
 
 /// What balances and positions should be, as a query: every account's
 /// starting balance, and the cash and shares its trades moved. A broken
@@ -123,7 +192,44 @@ std::expected<Ledger, std::string> Ledger::on(Database& database) {
     }
     ledger.statements_.push_back(std::move(*statement));
   }
+  auto schedules = read_schedules(database);
+  if (!schedules) {
+    return std::unexpected(std::move(schedules.error()));
+  }
+  ledger.schedules_ = std::move(*schedules);
+  ledger.database_ = &database;
   return ledger;
+}
+
+std::expected<void, std::string> Ledger::add_to_candles(const Print& print) {
+  for (const std::int64_t interval : kCandleIntervals) {
+    const std::int64_t length = interval * kNanoseconds;
+    // Times are after the epoch; the remainder is of a positive number.
+    if (auto added = statements_[kAddToCandle]
+                         .bind(1, print.symbol)
+                         .bind(2, interval)
+                         .bind(3, print.time - (print.time % length))
+                         .bind(4, print.price)
+                         .bind(5, print.quantity)
+                         .run();
+        !added) {
+      return added;
+    }
+  }
+  const auto schedule = std::ranges::find(schedules_, print.market_id,
+                                          &std::pair<std::int64_t, trading::Schedule>::first);
+  if (schedule == schedules_.end()) {
+    // A market the reference data does not have: its prints are kept, its days are not.
+    return {};
+  }
+  const TradingDay day = day_under(schedule->second, print.time);
+  return statements_[kAddToDay]
+      .bind(1, print.symbol)
+      .bind(2, day.day)
+      .bind(3, day.start_time)
+      .bind(4, print.price)
+      .bind(5, print.quantity)
+      .run();
 }
 
 std::expected<void, std::string> Ledger::create_account(const Account& account) {
@@ -276,6 +382,12 @@ std::expected<void, std::string> Ledger::apply(const Print& print) {
       !inserted) {
     return inserted;
   }
+  // A print that was there already has been counted.
+  if (database_->changes() == 1) {
+    if (auto added = add_to_candles(print); !added) {
+      return added;
+    }
+  }
   return market_data_read_to(print.market_id, print.stream_seq);
 }
 
@@ -397,6 +509,21 @@ std::expected<void, std::string> rebuild(Database& database) {
                             "; INSERT INTO positions (account_id, symbol, quantity) " +
                             std::string(kExpectedPositions));
   });
+}
+
+std::expected<std::optional<TradingDay>, std::string> trading_day_of(Database& database,
+                                                                     std::int64_t market_id,
+                                                                     std::int64_t time) {
+  const auto schedules = read_schedules(database);
+  if (!schedules) {
+    return std::unexpected(schedules.error());
+  }
+  const auto schedule =
+      std::ranges::find(*schedules, market_id, &std::pair<std::int64_t, trading::Schedule>::first);
+  if (schedule == schedules->end()) {
+    return std::nullopt;
+  }
+  return day_under(schedule->second, time);
 }
 
 }  // namespace dse::data

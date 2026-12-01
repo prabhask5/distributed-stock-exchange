@@ -19,6 +19,7 @@ add_library(
   src/accounts.cpp
   src/credentials.cpp
   src/database.cpp
+  src/history.cpp
   src/leases.cpp
   src/ledger.cpp
   src/migrations.cpp
@@ -28,7 +29,7 @@ add_library(
 target_include_directories(dse_data PUBLIC include)
 target_link_libraries(
   dse_data
-  PUBLIC dse_common
+  PUBLIC dse_common dse_schedule
   PRIVATE unofficial::sqlite3::sqlite3 tomlplusplus::tomlplusplus unofficial-sodium::sodium
           dse_warnings)
 

@@ -1,11 +1,13 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <expected>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include "dse/common/schedule.hpp"
 #include "dse/data/database.hpp"
 
 /// What the data service keeps of the engines' output (spec 06): every
@@ -141,8 +143,28 @@ class Ledger {
   [[nodiscard]] std::expected<void, std::string> market_data_read_to(std::int64_t market_id,
                                                                      std::int64_t stream_seq);
 
+  [[nodiscard]] std::expected<void, std::string> add_to_candles(const Print& print);
+
   std::vector<Statement> statements_;
+  /// Each market's trading day, for telling which day a print belongs to.
+  std::vector<std::pair<std::int64_t, trading::Schedule>> schedules_;
+  Database* database_ = nullptr;
 };
+
+/// The candle intervals kept, in seconds (spec 06).
+inline constexpr std::array<std::int64_t, 4> kCandleIntervals{1, 60, 300, 3600};
+
+/// The trading day of `market`'s schedule that `time` is in, and when that
+/// day is taken to start: what a day's statistics are kept by. Nothing for a
+/// market the database does not have.
+struct TradingDay {
+  std::int64_t day = 0;
+  std::int64_t start_time = 0;
+
+  friend bool operator==(const TradingDay&, const TradingDay&) = default;
+};
+[[nodiscard]] std::expected<std::optional<TradingDay>, std::string> trading_day_of(
+    Database& database, std::int64_t market_id, std::int64_t time);
 
 /// How far a market's streams have been applied: its execution reports by
 /// `report_seq`, its market data by `stream_seq`. 0 for none.

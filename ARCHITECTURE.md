@@ -156,6 +156,8 @@ Two things about messaging came out of building it and are in spec 03: an engine
 - **Leases** (`leases.hpp`) are what makes risk in the gateway correct: one gateway at a time takes an account's orders. A lease is 15 s, renewed every 5; one that another gateway has asked for is not renewed, so the handover needs no cooperation from the holder, only time. `LEASE_KICK` makes it immediate when the holder hears it.
 - **Credentials** (`credentials.hpp`). The gateway makes the secret and shows it once; the data service keeps an argon2id hash of a FIX password and the SHA-256 of a token. Verifying a password is slow on purpose, so a verified one is remembered for a minute by its hash, in memory.
 
+- **Candles and history** (`ledger.hpp`, `history.hpp`). A print updates its four candles and its day's statistics in the transaction that records it, so they are never behind and never count a print twice. Which trading day a print is in comes from the market's schedule, with the engine's own code: the schedule lives in `common/` (`dse_schedule`) for that. History is read newest first with cursors that name a row, not an offset, so pages hold still while new rows arrive.
+
 ## Performance
 
 `budgets.toml` holds the numbers; `scripts/bench.sh` runs the benchmarks (`dse-bench-engine`, `dse-bench-bitmap`) and the `budgets` stage fails when one is exceeded. The rows cover latency per operation, throughput in process without and with the journal, and replay speed. The hot path (gateway decode → engine match → report encode) does not allocate, lock, throw, log synchronously, or use `std::string`, `std::map`, `std::function` or `shared_ptr`; a no-allocation check holds it.
