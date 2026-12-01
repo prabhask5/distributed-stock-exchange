@@ -33,7 +33,7 @@ CI is the owner's shared pipeline ([prabhask5/standards](https://github.com/prab
 | `static` | clang-format, clang-tidy (on changed files; full nightly), cmake-format, eslint, prettier, knip, `check-generated.sh` (IDL, API types, configuration doc), `check-tests-location.sh`, `check-hygiene.sh`, docs link check, Actions pinned, the toolchain pin |
 | `build` | the `release` and `debug` presets |
 | `unit` | unit, property, rules, replay |
-| `sanitizers` | ASan+UBSan build running unit, property and integration; TSan build running the threaded tests |
+| `sanitizers` | ASan+UBSan build running unit, property and integration; TSan build running the threaded tests. Races that ThreadSanitizer reports inside an outside library, with no frame of ours, are listed one function to an entry in `tests/tsan.supp`, each with the test it was seen in |
 | `fuzz` | each fuzz target for 60 s from the committed corpus; new crashes uploaded |
 | `integration` | real FastDDS topologies, recovery loops |
 | `compat` | N-1 ↔ N |
