@@ -35,7 +35,7 @@ constexpr std::array<std::string_view, 7> kTimer{
 constexpr std::array<std::string_view, 3> kHalt{"resumed", "limit_state_pause", "administrative"};
 constexpr std::array<std::string_view, 7> kAdmin{
     "halt", "resume", "halt_market", "resume_market", "band", "cancel_account", "end_day"};
-constexpr std::array<std::string_view, 17> kReason{"none",
+constexpr std::array<std::string_view, 19> kReason{"none",
                                                    "unknown_symbol",
                                                    "market_closed",
                                                    "symbol_halted",
@@ -51,7 +51,9 @@ constexpr std::array<std::string_view, 17> kReason{"none",
                                                    "insufficient_shares",
                                                    "order_too_large",
                                                    "rate_limit_exceeded",
-                                                   "protocol_version_mismatch"};
+                                                   "protocol_version_mismatch",
+                                                   "too_many_open_orders",
+                                                   "request_pending"};
 
 std::string_view side_text(Side side) { return side == Side::buy ? "buy" : "sell"; }
 

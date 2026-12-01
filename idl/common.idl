@@ -82,7 +82,11 @@ enum RejectReason {
   INSUFFICIENT_SHARES,
   ORDER_TOO_LARGE,
   RATE_LIMIT_EXCEEDED,
-  PROTOCOL_VERSION_MISMATCH
+  PROTOCOL_VERSION_MISMATCH,
+  /// The account has as many open orders as it may have.
+  TOO_MANY_OPEN_ORDERS,
+  /// A replace of the order is on its way to the engine: nothing more can be asked of it yet.
+  REQUEST_PENDING
 };
 
 };

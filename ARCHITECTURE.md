@@ -162,6 +162,14 @@ Two things about messaging came out of building it and are in spec 03: an engine
 
 - **Leaderboard** (`leaderboard.hpp`): one SQL statement over balances, positions and last prices every 10 s, written to a table that requests read. The day's return is measured from a mark taken at the first working-out of the trading day.
 
+## The gateway
+
+`dse-fix-gateway` will be the only way in (specs 07 and 08). What is built is the core every way in will share (`dse_gateway`, `fix-gateway/include/dse/gateway/`):
+
+- **Pre-trade risk** (`risk.hpp`). The gateway holds each account it has the lease of: cash, shares, and what every open order sets aside of them. An order is set aside for before it goes to the engine, so the engine never holds an order its account cannot pay for; a fill, a cancel or the engine's rejection frees it. The subtle case is a replacement on its way to the engine, during which the order can still fill on its old terms: it sets aside the worst of both outcomes. A property test drives random orders, fills, cancels and replacements against plain arithmetic.
+- **Rate limits** (`rate_limit.hpp`): a token bucket per session.
+- **The words of a refusal** (`reasons.hpp`): one fixed text per reason, the same over FIX and the web.
+
 ## Performance
 
 `budgets.toml` holds the numbers; `scripts/bench.sh` runs the benchmarks (`dse-bench-engine`, `dse-bench-bitmap`) and the `budgets` stage fails when one is exceeded. The rows cover latency per operation, throughput in process without and with the journal, and replay speed. The hot path (gateway decode → engine match → report encode) does not allocate, lock, throw, log synchronously, or use `std::string`, `std::map`, `std::function` or `shared_ptr`; a no-allocation check holds it.
