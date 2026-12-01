@@ -74,7 +74,7 @@ Specs: 06, 03 (RPC)
 - [x] Embedded discovery server — started by the data service unless `DSE_DISCOVERY_SERVER` is `off`; `DataServiceProcess.SeedsAnEmptyDatabasePublishesItAndAnswersAnEngine` reaches the service through it (the server itself: `Dds.*`, M1)
 - [x] What a consumer that is behind costs the engine, and the store's rate: retransmissions answered in slices between live output; `data.record.throughput` in `budgets.toml` — `Publisher.ALongAnswerGoesOutASliceAtATimeAndWhatIsNewIsNotHeldUp`, `Publisher.ARequestBeyondThoseBeingAnsweredIsPassedOver`, `Dds.AWriteNeitherWaitsForNorIsRefusedBecauseOfAReaderThatIsAHistoryBehind` (the rate the data service holds behind Fast DDS is measured end to end with the load generator, M5)
 - [x] Idempotency and lease property tests, candle exactness (the crash-loop durability test and the migration tests are with their boxes above) — `RpcProperty.ARequestDeliveredAgainChangesNothingAndAChangeIsAnsweredAsBefore`, `Lease.HoweverTheMessagesAreDelayedOnlyOneGatewayAcceptsOrders`, `Candles.RandomTradeStreamsGiveExactlyTheCandlesOfTheTradeList`; `Accounts.AChangeThatWasRefusedIsRefusedAgainThoughItCouldBeMadeNow`, `Credentials.ACredentialThatWasRefusedIsRefusedAgainThoughItCouldBeMadeNow`
-- [ ] Cleanup pass
+- [x] Cleanup pass — `scripts/check-hygiene.sh` in `static`; the original data service, engine process and schema are deleted from `reference/original/`; README says what runs
 
 ## M5 — FIX gateway and the exchange end to end
 Specs: 07, 02 (topology, recovery), 13 (FIX limits)

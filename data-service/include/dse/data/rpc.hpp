@@ -18,7 +18,7 @@ namespace dse::data {
 /// The answer to one request, worked out from the database. The reply has
 /// the request's requester and correlation ids and a body of the request's
 /// kind, whatever the status: a request asked twice is answered the same
-/// twice. Kinds this service does not serve yet are `RPC_INVALID`. `now`
+/// twice. A kind of a later version of the contract is `RPC_INVALID`. `now`
 /// (Unix nanoseconds) is the time of a change the request makes.
 /// `checker` remembers the passwords it has verified; without one each is
 /// verified the long way.

@@ -2,20 +2,14 @@
 
 A FIX 4.4 stock exchange built as three independently deployable C++ services that talk over FastDDS, with a public web trading terminal: a matching engine, a data service and a FIX gateway, in any topology.
 
-**The exchange is being rebuilt from a written specification, and most of it does not exist yet.** This page describes what is in the repository today; [docs/spec/](docs/spec/README.md) describes what it is becoming.
+**The exchange is being rebuilt from a written specification, and the part people use does not exist yet:** the engine and the data service run, and the gateway, which is the way in over FIX and the web, is next. This page describes what is in the repository today; [docs/spec/](docs/spec/README.md) describes what it is becoming.
 
 ## What exists
 
-- Three services that start, read their configuration, report their health and stop cleanly. They do not trade yet.
-
-  | Service | Binary | What it will do |
-  |---|---|---|
-  | [Matching engine](matching-engine/README.md) | `dse-matching-engine` | Sequence, journal and match orders; run auctions, price bands and halts; publish execution reports and market data |
-  | [Data service](data-service/README.md) | `dse-data-service` | Keep accounts, instruments, executions, trades and candles; serve reference data and history |
-  | [FIX gateway](fix-gateway/README.md) | `dse-fix-gateway` | The public entry point: FIX 4.4, the web API and terminal, pre-trade risk |
-
-- The messages the services will exchange ([idl/](idl/)) and the messaging layer under them: Fast DDS with a Discovery Server instead of multicast, so it works on Docker bridge and Swarm overlay networks, with every topic's quality of service set in code.
-- The matching core: price-time priority books with limit, market, stop and stop-limit orders, time in force, all-or-none, cancel/replace and self-trade prevention ([the rules](docs/spec/05-market-rules.md)), checked against a reference model on over a million random inputs and held to performance budgets. It is not connected to the services yet.
+- **The matching engine** ([matching-engine/](matching-engine/README.md), `dse-matching-engine`): price-time priority books with limit, market, stop and stop-limit orders, time in force, all-or-none, cancel/replace and self-trade prevention; a trading day with opening and closing crosses; price bands, pauses and halts ([the rules](docs/spec/05-market-rules.md)). Every order is journaled before it is acknowledged, and a restarted engine replays to the same state. It is checked against a reference model on over a million random inputs and held to performance budgets. It takes orders and publishes execution reports and market data over DDS.
+- **The data service** ([data-service/](data-service/README.md), `dse-data-service`): the system of record, on SQLite. Markets and instruments (24 invented companies in three markets), every execution, order and trade with the balances and positions that follow, candles and day statistics, guest and GitHub accounts with reset and merge, FIX credentials and API tokens, the lease that gives an account to one gateway at a time, and a leaderboard.
+- **The FIX gateway** ([fix-gateway/](fix-gateway/README.md), `dse-fix-gateway`) starts, reports its health and stops; FIX 4.4, the web API, the terminal and pre-trade risk are not built yet, so there is no way to trade from outside.
+- The messages between the services ([idl/](idl/)) and the messaging layer under them: Fast DDS with a Discovery Server instead of multicast, so it works on Docker bridge and Swarm overlay networks, with every topic's quality of service set in code.
 - A pinned toolchain image and one command that runs everything CI runs.
 - The skeleton of the web terminal under [web/](web/).
 
@@ -37,12 +31,17 @@ docker run --rm -it -v "$PWD":/src -w /src "dse-toolchain:$(scripts/build-toolch
 cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 ```
 
-Run a service and ask for its health:
+Run the data service and an engine beside it, and ask for their health:
 
 ```bash
-DSE_HEALTH_ADDR=127.0.0.1:8081 build/dev/matching-engine/dse-matching-engine &
-DSE_HEALTH_ADDR=127.0.0.1:8081 build/dev/matching-engine/dse-matching-engine healthcheck   # prints "ok"
+export DSE_DISCOVERY=127.0.0.1:11811
+DSE_DATA_DIR=/tmp/dse/data DSE_SEED_DIR="$PWD/deploy/seed" DSE_DISCOVERY_SERVER=$DSE_DISCOVERY \
+  DSE_HEALTH_ADDR=127.0.0.1:8081 build/dev/data-service/dse-data-service &
+DSE_DATA_DIR=/tmp/dse/engine DSE_HEALTH_ADDR=127.0.0.1:8082 build/dev/matching-engine/dse-matching-engine &
+DSE_HEALTH_ADDR=127.0.0.1:8082 build/dev/matching-engine/dse-matching-engine healthcheck   # "ok" once it has its markets
 ```
+
+The data service seeds its database and hosts the discovery server; the engine waits for the markets, starts them from the last prices, and from then on keeps its own journal in its data directory.
 
 Each service is configured by environment variables, optionally overlaid on a TOML file; [docs/configuration.md](docs/configuration.md) lists them. A service given an invalid configuration prints every error and exits with status 2.
 
@@ -55,11 +54,11 @@ Each service is configured by environment variables, optionally overlaid on a TO
 
 ```
 fix-gateway/  matching-engine/  data-service/   the three services
-common/       code they share: configuration, logging, metrics, the health listener, DDS messaging
+common/       code they share: configuration, logging, metrics, the health listener, the trading schedule, DDS messaging
 idl/          the messages between the services, and the C++ generated from them
 web/          the web terminal (pnpm workspace)
-deploy/       the toolchain image
-tests/        every test and fuzz target
+deploy/       the toolchain image and the seed data
+tests/        every test, benchmark and fuzz target
 scripts/      ci.sh and its checks
 docs/         the specification and guides
 reference/    the previous implementation, kept while it is ported
