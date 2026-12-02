@@ -32,7 +32,7 @@ RUN apt-get update \
       ca-certificates curl git zip unzip tar pkg-config make \
       autoconf autoconf-archive automake libtool \
       cmake ninja-build ccache cmake-format shellcheck python3 python3-pytest python3-pip perl \
-      default-jre-headless \
+      default-jdk-headless \
       clang-${LLVM_VERSION} clang-tidy-${LLVM_VERSION} clang-format-${LLVM_VERSION} \
       lld-${LLVM_VERSION} llvm-${LLVM_VERSION} libclang-rt-${LLVM_VERSION}-dev \
       libstdc++-14-dev libc6-dev \
@@ -72,6 +72,28 @@ RUN case "${TARGETARCH}" in \
  && rm -rf "${VCPKG_ROOT}/downloads" "${VCPKG_ROOT}/buildtrees" "${VCPKG_ROOT}/packages" /root/.cache
 
 COPY --from=fastddsgen /fastddsgen/share/fastddsgen/java/fastddsgen.jar /opt/fastddsgen/fastddsgen.jar
+
+# QuickFIX/J, the FIX engine most clients of a venue are built on: the gateway is tested against
+# a client made with it (spec 07). The jars and what they need to run, from Maven Central, each
+# held to its checksum.
+ARG QUICKFIXJ_VERSION=3.0.2
+ARG MINA_VERSION=2.2.9
+ARG SLF4J_VERSION=2.0.18
+RUN mkdir -p /opt/quickfixj && cd /opt/quickfixj \
+ && maven=https://repo1.maven.org/maven2 \
+ && curl -fsSLO "${maven}/org/quickfixj/quickfixj-base/${QUICKFIXJ_VERSION}/quickfixj-base-${QUICKFIXJ_VERSION}.jar" \
+ && curl -fsSLO "${maven}/org/quickfixj/quickfixj-core/${QUICKFIXJ_VERSION}/quickfixj-core-${QUICKFIXJ_VERSION}.jar" \
+ && curl -fsSLO "${maven}/org/quickfixj/quickfixj-messages-fix44/${QUICKFIXJ_VERSION}/quickfixj-messages-fix44-${QUICKFIXJ_VERSION}.jar" \
+ && curl -fsSLO "${maven}/org/apache/mina/mina-core/${MINA_VERSION}/mina-core-${MINA_VERSION}.jar" \
+ && curl -fsSLO "${maven}/org/slf4j/slf4j-api/${SLF4J_VERSION}/slf4j-api-${SLF4J_VERSION}.jar" \
+ && printf '%s  %s\n' \
+      47ac4aa92410877c9660e8a1f3b04dc988ac3ba813ebc802eabb37e923fd6c3d "quickfixj-base-${QUICKFIXJ_VERSION}.jar" \
+      0eda0b8470846eb088126013da20d574f5eef02ed8d04604ca276ad4e6b33008 "quickfixj-core-${QUICKFIXJ_VERSION}.jar" \
+      b07529e6c3f70b2eea8ddabeae03688b093bc769a8bd7a202f1c5bbc9b6e6993 "quickfixj-messages-fix44-${QUICKFIXJ_VERSION}.jar" \
+      09b4b5e416834e5281dd0dfccac1a10413d6f42c89f133b1c43641e34f33e840 "mina-core-${MINA_VERSION}.jar" \
+      44508fd1576500688c790b190acdd16fec4f8c79a3e0b900afd70503cf055f55 "slf4j-api-${SLF4J_VERSION}.jar" \
+    | sha256sum -c -
+ENV DSE_QUICKFIXJ_DIR=/opt/quickfixj
 RUN printf '#!/bin/sh\nexec java -jar /opt/fastddsgen/fastddsgen.jar "$@"\n' >/usr/local/bin/fastddsgen \
  && chmod +x /usr/local/bin/fastddsgen
 
