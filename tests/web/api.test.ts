@@ -1,5 +1,12 @@
-import { clientExamples, conforms, serverExamples } from '../../web/packages/api/src/index';
+import {
+  clientExamples,
+  conforms,
+  conformsTo,
+  httpExamples,
+  serverExamples,
+} from '../../web/packages/api/src/index';
 import type { ClientMessage, ServerMessage } from '../../web/packages/api/src/index';
+import httpContract from '../contract/http-examples.json';
 import examples from '../contract/ws-examples.json';
 
 // The contract between the gateway and its clients (spec 08). The gateway's own structs are
@@ -76,5 +83,31 @@ describe('the WebSocket contract', () => {
     expect(conforms('client', { ...order, note: 'mine' })).toBe(true);
     const book = serverExamples.find((message) => message.type === 'book.snapshot');
     expect(conforms('server', { ...book, bids: [{ price: '48.20', quantity: 300 }] })).toBe(false);
+  });
+});
+
+describe('the HTTP contract', () => {
+  it('has a body of every endpoint, the same the gateway is tested with, and each conforms', () => {
+    expect(httpExamples.Markets).toEqual(httpContract.Markets.body);
+    expect(httpExamples.Instruments).toEqual(httpContract.Instruments.body);
+    expect(conformsTo('Markets', httpExamples.Markets)).toBe(true);
+    expect(conformsTo('Instruments', httpExamples.Instruments)).toBe(true);
+  });
+
+  it('does not take a body with a member of the wrong kind or without one it must have', () => {
+    expect(conformsTo('Markets', { v: 1 })).toBe(false);
+    expect(
+      conformsTo('Markets', { v: 1, markets: [{ name: 'main', phase: 'open', instruments: 1 }] }),
+    ).toBe(false);
+    const [first] = httpExamples.Instruments.instruments;
+    expect(conformsTo('Instruments', { v: 1, instruments: [{ ...first, round_lot: '100' }] })).toBe(
+      false,
+    );
+    // The bands may be left out; the symbol may not.
+    const bare: Record<string, unknown> = { ...first };
+    delete bare['upper_band'];
+    expect(conformsTo('Instruments', { v: 1, instruments: [bare] })).toBe(true);
+    delete bare['symbol'];
+    expect(conformsTo('Instruments', { v: 1, instruments: [bare] })).toBe(false);
   });
 });

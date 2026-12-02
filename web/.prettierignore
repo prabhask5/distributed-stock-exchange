@@ -3,3 +3,5 @@ app/dist
 packages/api/schema.json
 packages/api/src/messages.ts
 packages/api/src/examples.ts
+packages/api/src/http.ts
+packages/api/src/http-examples.ts

@@ -222,6 +222,8 @@ struct Connection::State final : Ports {
   /// Every symbol of the reference data, and its market.
   std::unordered_map<SymbolKey, std::uint16_t> known;
   std::vector<wire::Instrument> instruments;
+  /// Every market of the reference data, as last told.
+  std::vector<wire::Market> market_records;
   Books books;
   std::uint64_t last_ask = 0;
   /// Times a market's books had to be made anew because updates were lost for good.
@@ -285,7 +287,16 @@ std::size_t Connection::poll(std::int64_t now) {
   State& state = *state_;
   std::size_t taken = state.reference.take([&](const wire::ReferenceRecord& record) {
     if (record.kind() == wire::ReferenceKind::MARKET_RECORD) {
-      state.meet(record.body().market().market_id());
+      const wire::Market& market = record.body().market();
+      state.meet(market.market_id());
+      const auto known = std::ranges::find_if(state.market_records, [&](const wire::Market& each) {
+        return each.market_id() == market.market_id();
+      });
+      if (known == state.market_records.end()) {
+        state.market_records.push_back(market);
+      } else {
+        *known = market;
+      }
       return;
     }
     const wire::Instrument& instrument = record.body().instrument();
@@ -374,6 +385,9 @@ std::uint64_t Connection::asked_again() const noexcept { return state_->last_ask
 bool Connection::listed(SymbolKey symbol) const noexcept { return state_->known.contains(symbol); }
 const std::vector<wire::Instrument>& Connection::instruments() const noexcept {
   return state_->instruments;
+}
+const std::vector<wire::Market>& Connection::market_records() const noexcept {
+  return state_->market_records;
 }
 std::uint64_t Connection::refused_orders() const noexcept { return state_->refused; }
 

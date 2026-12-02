@@ -104,6 +104,8 @@ class Connection {
   [[nodiscard]] bool listed(SymbolKey symbol) const noexcept;
   /// Every instrument of the reference data, as last told.
   [[nodiscard]] const std::vector<wire::Instrument>& instruments() const noexcept;
+  /// Every market of the reference data, as last told.
+  [[nodiscard]] const std::vector<wire::Market>& market_records() const noexcept;
   /// Orders that could not be written to an engine, and samples of a market it cannot read.
   [[nodiscard]] std::uint64_t refused_orders() const noexcept;
 

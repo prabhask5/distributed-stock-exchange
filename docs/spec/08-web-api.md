@@ -23,7 +23,7 @@ The listening socket is the gateway's own (`http.cpp`): one thread accepts and g
 
 | Method and path | Purpose |
 |---|---|
-| `GET /markets`, `GET /instruments` | Reference data with phases and bands |
+| `GET /markets`, `GET /instruments` | Reference data with phases and bands (built: [docs/http-api.md](../http-api.md)) |
 | `GET /candles?symbol&interval&from&to` | History (paged) |
 | `GET /trades?symbol&before` | Recent prints |
 | `GET /leaderboard?period=day|all` | Humans only |
@@ -33,6 +33,11 @@ The listening socket is the gateway's own (`http.cpp`): one thread accepts and g
 | `GET /orders?status&symbol&before`, `GET /executions?before` | Own history |
 | `GET/POST/DELETE /credentials/fix`, `/credentials/tokens` | Developers page |
 | `POST /auth/guest`, `GET /auth/github`, `GET /auth/github/callback`, `POST /auth/merge`, `POST /auth/logout` | Accounts |
+
+What everyone is told the same (the markets, the instruments) the gateway's one core thread writes as JSON twice a second and **publishes** to the HTTP listener when it has changed; a loop answers with the document that is current, without asking the core anything (`HttpServer::publish`). Such an endpoint is `503` with `{"v":1,"type":"error","error":"starting"}` until its first document, and `Cache-Control: no-store` after. The bodies are structs like the WebSocket's (`api/reference.hpp`), in the same schema under `http`, with TypeScript types in `web/packages/api/src/http.ts`, a generated page `docs/http-api.md`, and examples in `tests/contract/http-examples.json` held the same three ways.
+
+- `GET /markets`: by name; a market's phase is that of its symbols that are not paused or halted by themselves.
+- `GET /instruments`: by symbol; the reference price, the bands and the previous close are left out until the gateway has a whole book of the symbol with its statistics, `last` until the day has a trade.
 
 ## WebSocket (`/api/v1/ws`)
 

@@ -27,3 +27,32 @@ def test_what_the_api_does_not_have_is_not_found_and_there_is_no_terminal_here(e
     assert body == '{"v":1,"type":"error","error":"not found"}'
     status, _, _ = get(exchange, "/")
     assert status == 404
+
+
+def test_the_markets_and_instruments_are_listed_with_their_phase_and_bands(exchange):
+    import json
+    import time
+
+    # The bands come with the first statistics of each symbol, a moment after the start.
+    deadline = time.monotonic() + 30
+    while True:
+        status, headers, body = get(exchange, "/api/v1/instruments")
+        assert status == 200, body
+        listed = json.loads(body)
+        if all("upper_band" in each for each in listed["instruments"]) or time.monotonic() > deadline:
+            break
+        time.sleep(0.2)
+    assert headers["Content-Type"] == "application/json"
+    assert listed["v"] == 1
+    assert [each["symbol"] for each in listed["instruments"]] == ["TESTA", "TESTB"]
+    first = listed["instruments"][0]
+    assert first["name"] == "Example A"
+    assert first["market"] == "main"
+    assert first["phase"] == "continuous"
+    assert first["reference_price"] == "100.00"
+    assert float(first["lower_band"]) < 100 < float(first["upper_band"])
+    assert first["round_lot"] >= 1 and first["ticks"]
+
+    status, _, body = get(exchange, "/api/v1/markets")
+    assert status == 200
+    assert json.loads(body) == {"v": 1, "markets": [{"name": "main", "phase": "continuous", "instruments": 2}]}
