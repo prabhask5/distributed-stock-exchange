@@ -83,7 +83,7 @@ How the messages are read and written (`fix_messages.hpp`; QuickFIX's messages, 
   | request pending | 99 | 3 |
   | anything else | 99 | 99 |
 
-- **A mass cancel report** has `531` equal to `530` and `533` the number of orders cancelled, or `531=0` with `532` (`1` unknown symbol, `99` otherwise) and the words. Each order it cancels is told first, by an execution report under the order's own `ClOrdID`. The session API refuses a mass cancel as it refuses a cancel; over FIX the refusal is a mass cancel report.
+- **A mass cancel report** has `531` equal to `530` and `533` the number of orders cancelled, or `531=0` with `532` (`1` unknown symbol, `99` otherwise) and the words. Each order it cancels is told first, by an execution report under the order's own `ClOrdID`. The session API refuses a mass cancel as it refuses a cancel; over FIX the refusal is a mass cancel report. A mass cancel of everything goes to every market the account has orders in and is answered once, when all of them have answered, with what they cancelled between them; if one of them does not answer in time, the one answer is the refusal (`exchange busy`), and what the others cancelled has been told order by order.
 - A report of a kind the gateway's build does not know (a newer engine's) is not sent.
 
 ## Order handling and pre-trade risk
@@ -117,6 +117,7 @@ How the books are kept (`books.hpp`, `Books`; `Connection` feeds them):
 - The gateway reads the market data of **every market** the reference data names, not only of the symbols a client has asked for: it needs every symbol's upper band for orders without a limit price, and a book that is already there can be given to a client at once.
 - **A market's stream is joined where it is.** From the first update seen, the updates are applied in the stream's order, each once (`dds::Follower`): one that comes early is kept (up to 16,384), the missing range is asked of the engine again, and the request is made again after a second without an answer.
 - **A book is whole** from the first complete snapshot that includes every update before the one the stream was joined at; updates that came before that snapshot wait for it (up to 4,096 for a symbol; with more, a later snapshot is waited for). A snapshot with a chunk missing is not used: snapshots are sent without repair, and the next comes within the interval. Only a whole book is shown to anyone.
+- **The end of a stream** that is lost shows no gap, since nothing comes after it. The engine's status says how far each market's stream has come; a stream that is still short of that after half a second asks for the rest.
 - **When the engine no longer has what was missed** (`OUT_OF_WINDOW`), the stream goes on where the engine's window begins and the market's books are not whole until snapshots that reach that far have come; the engine starts a round of them for the asking (spec 03).
 - **Every snapshot is also a check**: one that was made at the very update the gateway's stream is at must be the gateway's book, level for level and in its statistics. One that is not is counted, and the engine's word is taken.
 - The band is taken from the statistics as they come, whether or not the book is whole.

@@ -551,13 +551,35 @@ TEST(Sessions, AMassCancelGoesToTheSymbolsMarketOrToEveryMarketTheAccountIsIn) {
   gateway.sessions.mass_cancel(session, all, gateway.now);
   auto sent = gateway.world.take_orders();
   ASSERT_EQ(sent.size(), 2U);
+  // It is answered once, when both markets have answered, with what they cancelled together.
   wire::ExecutionReport done = Gateway::from_engine(sent[1], ExecType::MASS_CANCEL_DONE);
   done.affected_orders(1);
   gateway.sessions.on_report(done);
+  EXPECT_THAT(client.take(), IsEmpty());
+  done = Gateway::from_engine(sent[0], ExecType::MASS_CANCEL_DONE);
+  done.affected_orders(2);
+  gateway.sessions.on_report(done);
   told = client.take();
   ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0].exec_type(), ExecType::MASS_CANCEL_DONE);
   EXPECT_EQ(told[0].client_order_id(), 4U);
-  EXPECT_EQ(told[0].affected_orders(), 1U);
+  EXPECT_EQ(told[0].affected_orders(), 3U);
+
+  // A market that does not answer: refused once, when its time is up, though the other answered.
+  all.client_order_id(8);
+  gateway.sessions.mass_cancel(session, all, gateway.now);
+  sent = gateway.world.take_orders();
+  ASSERT_EQ(sent.size(), 2U);
+  gateway.sessions.on_report(Gateway::from_engine(sent[0], ExecType::MASS_CANCEL_DONE));
+  EXPECT_THAT(client.take(), IsEmpty());
+  gateway.now += 6 * kSecond;
+  gateway.sessions.tick(gateway.now);
+  told = client.take();
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0].exec_type(), ExecType::CANCEL_REJECTED);
+  EXPECT_EQ(told[0].reject_reason(), RejectReason::EXCHANGE_BUSY);
+  EXPECT_EQ(told[0].client_order_id(), 8U);
+  gateway.world.take_asked();
 
   // The engine names the mass cancel in the report of each order it cancels,
   // and then says it is done: the session is told of its order under the
@@ -575,6 +597,7 @@ TEST(Sessions, AMassCancelGoesToTheSymbolsMarketOrToEveryMarketTheAccountIsIn) {
   done = Gateway::from_engine(sent[0], ExecType::MASS_CANCEL_DONE);
   done.affected_orders(1);
   gateway.sessions.on_report(done);
+  gateway.sessions.on_report(Gateway::from_engine(sent[1], ExecType::MASS_CANCEL_DONE));
   told = client.take();
   ASSERT_EQ(told.size(), 2U);
   EXPECT_EQ(told[0].exec_type(), ExecType::CANCELED);

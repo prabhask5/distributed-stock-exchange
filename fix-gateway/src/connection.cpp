@@ -7,6 +7,7 @@
 
 #include "dse/dds/follower.hpp"
 #include "dse/dds/topics.hpp"
+#include "dse/wire/engine.hpp"
 #include "dse/wire/retransmit.hpp"
 
 namespace dse::gateway {
@@ -26,7 +27,15 @@ struct MarketLink {
   dds::Follower<wire::MarketDataUpdate> stream;
   /// The gateway's own execution reports, likewise.
   dds::Follower<wire::ExecutionReport> report_stream;
+  /// The last market-data update the engine says it has put out, and since
+  /// when the stream has been short of it.
+  std::uint64_t told_last = 0;
+  std::int64_t short_since = 0;
 };
+
+/// A stream that is still short of what its engine says it has put out after
+/// this long has lost its end: nothing later will come to show the gap.
+constexpr std::int64_t kTailPatience = 500'000'000;
 
 }  // namespace
 
@@ -165,7 +174,16 @@ struct Connection::State final : Ports {
     });
     taken +=
         link.snapshots.take([this](const wire::BookSnapshot& chunk) { books.snapshot(chunk); });
-    if (const auto missing = link.stream.ask(last_ask + 1, now)) {
+    // The engine's status says how far the stream has come. What is on its way arrives by
+    // itself; what has not after a while is asked for like any other gap.
+    std::uint64_t known_last = 0;
+    if (link.stream.joined() && link.told_last >= link.stream.next()) {
+      link.short_since = link.short_since == 0 ? now : link.short_since;
+      known_last = now - link.short_since >= kTailPatience ? link.told_last : 0;
+    } else {
+      link.short_since = 0;
+    }
+    if (const auto missing = link.stream.ask(last_ask + 1, now, known_last)) {
       wire::RetransmitRequest request;
       request.protocol_version(wire::PROTOCOL_VERSION);
       request.market_id(link.market_id);
@@ -196,6 +214,7 @@ struct Connection::State final : Ports {
   ConnectionOptions options;
   Sessions sessions;
   dds::Reader<wire::ReferenceRecord> reference;
+  dds::Reader<wire::EngineStatus> engines;
   dds::Writer<wire::ServiceRequest> requests;
   dds::Reader<wire::ServiceReply> replies;
   dds::Reader<wire::AccountEvent> events;
@@ -230,17 +249,20 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
   auto state = std::make_unique<State>(participant, options);
   const std::vector<std::string> shard{dds::shard_partition(options.shard)};
   auto reference = participant.reader(dds::kReference);
+  auto engines = participant.reader(dds::kEngineStatus);
   auto requests = participant.writer(dds::kRpcRequests, shard.front());
   auto replies = participant.reader(dds::kRpcReplies, shard);
   auto events = participant.reader(dds::kAccountEvents, shard);
   for (const std::string* error :
-       {reference ? nullptr : &reference.error(), requests ? nullptr : &requests.error(),
-        replies ? nullptr : &replies.error(), events ? nullptr : &events.error()}) {
+       {reference ? nullptr : &reference.error(), engines ? nullptr : &engines.error(),
+        requests ? nullptr : &requests.error(), replies ? nullptr : &replies.error(),
+        events ? nullptr : &events.error()}) {
     if (error != nullptr) {
       return std::unexpected(*error);
     }
   }
   state->reference = std::move(*reference);
+  state->engines = std::move(*engines);
   state->requests = *requests;
   state->replies = std::move(*replies);
   state->events = std::move(*events);
@@ -251,6 +273,7 @@ void Connection::wake(dds::Waker& waker) {
   State& state = *state_;
   state.waker = &waker;
   state.participant->wake_on_data(state.reference, waker);
+  state.participant->wake_on_data(state.engines, waker);
   state.participant->wake_on_data(state.replies, waker);
   state.participant->wake_on_data(state.events, waker);
   for (const MarketLink& link : state.links) {
@@ -279,6 +302,15 @@ std::size_t Connection::poll(std::int64_t now) {
       }
     }
     state.known[key] = instrument.market_id();
+  });
+  taken += state.engines.take([&](const wire::EngineStatus& status) {
+    for (const wire::MarketStatus& market : status.markets()) {
+      for (MarketLink& link : state.links) {
+        if (link.market_id == market.market_id()) {
+          link.told_last = std::max(link.told_last, market.md_stream_seq());
+        }
+      }
+    }
   });
   for (MarketLink& link : state.links) {
     taken += state.follow(link, now);

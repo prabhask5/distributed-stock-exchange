@@ -91,10 +91,10 @@ Specs: 07, 02 (topology, recovery), 13 (FIX limits)
 - [ ] Order mass status over FIX (`AF`), which needs an order's `ClOrdID` to outlive the gateway
 - [ ] Market-data fan-out for the web (one encoding for every subscriber, spec 11)
 - [x] The gateway follows its execution reports' `stream_seq` (gaps asked for again, repeats dropped), and both streams are recovered against the engine's own publisher — `GatewayStreams.*` (3: reports put out before the gateway read the market; 16,000 market-data updates the gateway's reader no longer had; the same beyond the engine's window, where the book is made anew), `Sessions.WhenReportsAreLostForGoodEveryAccountIsLetGo`
-- [ ] The gateway learns of a stream's end from `EngineStatus` (a gap at the end of a stream shows only when the next message comes)
+- [x] The gateway learns of a market-data stream's end from `EngineStatus` — `GatewayStreams.AnEndOfTheStreamThatTheEnginesStatusTellsOfIsAskedFor` (the status is the test's; that the asking brings the updates is the other `GatewayStreams` tests'), `Follower.TheEndOfTheStreamThatSomethingElseTellsOfIsAskedFor`
 - [x] FIX conformance suites in Python (`scripts/ci.sh fix`) — `tests/fix/session/test_logon.py` (11), `tests/fix/session/test_session.py` (12), `tests/fix/application/test_orders.py` (27); FIX fuzzing — `fuzz_fix_decode`
 - [ ] FIX clients tested with QuickFIX/J (spec 07's last criterion)
-- [ ] A mass cancel of everything is answered once when the account has orders in several markets (today once for each market, and FIX has one report for it)
+- [x] A mass cancel of everything is answered once when the account has orders in several markets — `Sessions.AMassCancelGoesToTheSymbolsMarketOrToEveryMarketTheAccountIsIn`, and over FIX against three engines in `tests/fix/topology/test_topology.py`
 - [x] Integration tests for every topology criterion in spec 02 — `tests/fix/topology/test_topology.py` (7: two gateways and three engines with a market each; the six start orders), `GatewayStreams.*`
 - [ ] `deploy/compose.yml` and `deploy/compose.topology.yml` (they need the components' images)
 - [x] `dse-loadgen` (`tests/bench/loadgen.cpp`, `tests/bench/e2e_latency.sh`, run by `scripts/bench.sh`): the session API and FIX at a fixed rate through the three binaries; what it found is in spec 03 (the gateways' filter) and spec 11 (the numbers)
