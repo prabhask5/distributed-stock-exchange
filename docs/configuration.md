@@ -68,3 +68,4 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_DDS_TRANSPORT` | What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP | `udp` |
 | `DSE_FIX_ADDR` | Where FIX 4.4 clients connect (plain TCP; TLS is the reverse proxy's) | `0.0.0.0:9878` |
 | `DSE_FIX_COMP_ID` | The gateway's FIX CompID: what a client's `TargetCompID` must be | `DSE` |
+| `DSE_FIX_LOGONS_PER_MINUTE` | FIX logons taken from one address in a minute; one more shuts the address out for 15 minutes | `10` |

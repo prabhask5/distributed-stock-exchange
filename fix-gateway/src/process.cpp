@@ -84,6 +84,7 @@ class Gateway final : public RunningService,
     tcp_ = std::move(*tcp);
     fix::ServerOptions fix_options;
     fix_options.comp_id = config_->fix_comp_id;
+    fix_options.max_attempts = static_cast<int>(config_->fix_logons_per_minute);
     fix::Asker& asker = *this;
     fix::Transport& transport = *this;
     fix_ = std::make_unique<fix::Server>(fix_options, connection_->sessions(), asker, transport);

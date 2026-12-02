@@ -188,9 +188,9 @@ TEST(FixMessages, AnOrderThatCannotBeIsRefusedWithTheExchangesReason) {
            Row{"55=QUILO|38=10.5|44=10", wire::RejectReason::INVALID_QUANTITY},
            Row{"55=QUILO|38=99999999999999999999|44=10", wire::RejectReason::ORDER_TOO_LARGE},
            Row{"55=QUILO|38=10|44=10.00001", wire::RejectReason::INVALID_PRICE_INCREMENT},
-           Row{"55=QUILO|38=10|44=0", wire::RejectReason::PRICE_OUTSIDE_BANDS},
-           Row{"55=QUILO|38=10|44=-1", wire::RejectReason::PRICE_OUTSIDE_BANDS},
-           Row{"55=QUILO|38=10|44=99999999999999999", wire::RejectReason::PRICE_OUTSIDE_BANDS},
+           Row{"55=QUILO|38=10|44=0", wire::RejectReason::INVALID_PRICE_INCREMENT},
+           Row{"55=QUILO|38=10|44=-1", wire::RejectReason::INVALID_PRICE_INCREMENT},
+           Row{"55=QUILO|38=10|44=99999999999999999", wire::RejectReason::INVALID_PRICE_INCREMENT},
            Row{"55=NINECHARS|38=10|44=10", wire::RejectReason::UNKNOWN_SYMBOL},
        }) {
     const NewOrder read = new_order(taken("D", "11=A1|54=1|40=2|" + std::string{row.fields}));

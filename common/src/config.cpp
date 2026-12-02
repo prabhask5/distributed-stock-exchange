@@ -346,6 +346,18 @@ Error apply_fix_comp_id(Config& config, std::string_view text) {
   return std::nullopt;
 }
 
+Error apply_fix_logons(Config& config, std::string_view text) {
+  constexpr std::uint32_t kMost = 1'000'000;
+  std::uint32_t value = 0;
+  const auto* const end = text.data() + text.size();
+  const auto [parsed_end, error] = std::from_chars(text.data(), end, value);
+  if (text.empty() || error != std::errc{} || parsed_end != end || value == 0 || value > kMost) {
+    return std::format("'{}' is not a number of logons (1 to {})", text, kMost);
+  }
+  config.fix_logons_per_minute = value;
+  return std::nullopt;
+}
+
 std::string hostname() {
   std::array<char, 256> buffer{};
   if (gethostname(buffer.data(), buffer.size() - 1) != 0) {
@@ -363,7 +375,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 25> kOptions{{
+constexpr std::array<Option, 26> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -519,6 +531,13 @@ constexpr std::array<Option, 25> kOptions{{
      .default_for = [](Component) -> std::string_view { return "DSE"; },
      .computed_default = {},
      .apply = apply_fix_comp_id,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_FIX_LOGONS_PER_MINUTE",
+     .meaning = "FIX logons taken from one address in a minute; one more shuts the address out "
+                "for 15 minutes",
+     .default_for = [](Component) -> std::string_view { return "10"; },
+     .computed_default = {},
+     .apply = apply_fix_logons,
      .only = Component::fix_gateway},
 }};
 

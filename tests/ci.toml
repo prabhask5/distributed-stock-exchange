@@ -18,7 +18,7 @@ timeout = 45
 run = ["scripts/check-hygiene.sh", "scripts/check-tests-location.sh", "scripts/check-links.py"]
 
 [sync]
-test-files = ["*_test.cpp", "*-test.sh", "*.test.ts", "*.test.tsx", "*_fuzz.cpp"]
+test-files = ["*_test.cpp", "*-test.sh", "*.test.ts", "*.test.tsx", "*_fuzz.cpp", "test_*.py"]
 
 [[stage]]
 name = "static"
@@ -66,6 +66,7 @@ run = "scripts/ci.sh compat"
 [[stage]]
 name = "fix"
 run = "scripts/ci.sh fix"
+covers = ["tests/fix/**/test_*.py"]
 
 [[stage]]
 name = "api"

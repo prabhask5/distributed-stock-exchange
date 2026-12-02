@@ -69,6 +69,8 @@ struct Config {
   SocketAddress fix_addr;
   /// What a FIX client's `TargetCompID` must be.
   std::string fix_comp_id;
+  /// Logons taken from one address in a minute.
+  std::uint32_t fix_logons_per_minute = 0;
 };
 
 using Environment = std::map<std::string, std::string, std::less<>>;

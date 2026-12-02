@@ -611,6 +611,12 @@ struct Server::State : FIX::Application {
       text.client_id = known.text;
       text.symbol = known.symbol;
       text.replacement = known.kind == Known::Kind::replacement;
+      if (known.kind == Known::Kind::mass_cancel &&
+          report.exec_type() == wire::ExecType::CANCEL_REJECTED) {
+        // The session API refuses every request about orders alike; FIX answers a mass cancel
+        // with its own report.
+        report.exec_type(wire::ExecType::MASS_CANCEL_DONE);
+      }
       if (report.exec_id() == 0 && report.exec_type() == wire::ExecType::REJECTED) {
         // The gateway's own refusal says what was refused, as the engine's would.
         report.side(known.side);

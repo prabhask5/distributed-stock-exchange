@@ -1,0 +1,89 @@
+"""A FIX 4.4 client for the suites, on simplefix: it numbers what it sends,
+and gives what it receives as a dictionary of tag to text."""
+
+import socket
+
+import simplefix
+
+SOH = b"\x01"
+
+
+class Client:
+    def __init__(self, port, sender, target="DSE"):
+        self.socket = socket.create_connection(("127.0.0.1", port), timeout=10)
+        self.sender = sender
+        self.target = target
+        self.sequence = 0
+        self.parser = simplefix.FixParser()
+
+    def close(self):
+        self.socket.close()
+
+    def message(self, message_type, fields=(), sequence=None, begin="FIX.4.4", extra_header=()):
+        """The bytes of a message; `fields` are (tag, value) pairs of its body."""
+        if sequence is None:
+            self.sequence += 1
+            sequence = self.sequence
+        message = simplefix.FixMessage()
+        message.append_pair(8, begin)
+        message.append_pair(35, message_type)
+        message.append_pair(49, self.sender)
+        message.append_pair(56, self.target)
+        message.append_pair(34, sequence)
+        message.append_utc_timestamp(52, precision=3)
+        for tag, value in extra_header:
+            message.append_pair(tag, value)
+        for tag, value in fields:
+            message.append_pair(tag, value)
+        return message.encode()
+
+    def send(self, message_type, fields=(), **how):
+        self.socket.sendall(self.message(message_type, fields, **how))
+
+    def send_raw(self, data):
+        self.socket.sendall(data)
+
+    def logon(self, password, heartbeat=30, username=None, extra=()):
+        fields = [(98, 0), (108, heartbeat)]
+        if username is not False:
+            fields.append((553, username or self.sender))
+        if password is not None:
+            fields.append((554, password))
+        self.send("A", fields + list(extra))
+
+    def receive(self, timeout=10):
+        """The next message as {tag: text} (the first of a repeated tag), or
+        None when the connection has ended or nothing came in `timeout`."""
+        self.socket.settimeout(timeout)
+        while True:
+            message = self.parser.get_message()
+            if message is not None:
+                fields = {}
+                for tag, value in message.pairs:
+                    fields.setdefault(int(tag), value.decode())
+                return fields
+            try:
+                data = self.socket.recv(4096)
+            except (socket.timeout, ConnectionError):
+                return None
+            if not data:
+                return None
+            self.parser.append_buffer(data)
+
+    def told(self, timeout=10):
+        """The next message that is not a heartbeat or a test request."""
+        while True:
+            message = self.receive(timeout)
+            if message is None or message[35] not in ("0", "1"):
+                return message
+
+    def ended(self, timeout=10):
+        """Whether the gateway closes the connection without another message."""
+        return self.receive(timeout) is None
+
+
+def has(message, expected):
+    """Asserts that `message` has every field of `expected` with its value."""
+    assert message is not None, "no message"
+    got = {tag: message.get(tag) for tag in expected}
+    assert got == expected, message

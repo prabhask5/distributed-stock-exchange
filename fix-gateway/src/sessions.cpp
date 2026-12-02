@@ -827,7 +827,12 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
   SessionId owner = order != nullptr ? order->session : 0;
   std::uint64_t their_request = order != nullptr ? order->session_order_id : 0;
   std::uint64_t their_order = 0;
-  if (request != nullptr) {
+  // The engine names a mass cancel in the report of every order it cancels,
+  // and then says it is done. Until then the request stands, and each order's
+  // session is told of its order as of any cancel it did not ask for.
+  const bool swept = request != nullptr && request->kind == Request::Kind::mass_cancel &&
+                     type != wire::ExecType::MASS_CANCEL_DONE;
+  if (request != nullptr && !swept) {
     owner = request->session;
     their_request = request->session_request_id;
     their_order = request->session_order_id;
@@ -903,7 +908,7 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
     case wire::ExecType::TRADE_BREAK:
       break;
   }
-  if (request != nullptr) {
+  if (request != nullptr && !swept) {
     state.requests.erase(report.client_order_id());
   }
   state.deliver(account, report, owner, their_request, their_order);
