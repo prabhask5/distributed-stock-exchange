@@ -113,6 +113,13 @@ Filled in as behaviour is verified: uWebSockets, SQLite, Dokploy, Traefik, Chrom
   - A loop with nothing to watch returns from `run()` at once; a timer keeps it.
   - `Loop::defer` is the one call that may come from another thread. `App::close()` closes every socket of the app; with the timer closed too, `run()` returns.
   - `getMethod()` is lower case; `getUrl()` is the path without the query; a handler is corked.
+- **Docker 29.10 (Swarm, Compose) and Traefik 3.6** (checked by the `images` stage: `tests/deploy/swarm-test.sh`, `compose-test.sh`, `traefik-test.sh`):
+  - A Swarm service update whose new task ends at once is rolled back by `--update-failure-action rollback` and the service's `UpdateStatus.State` ends as `rollback_completed`; with `start-first` the old task goes on serving meanwhile. `docker service update --detach=false` returns non-zero for it.
+  - With `--update-order start-first` the old task is sent `SIGTERM` once the new one is healthy, and killed after `--stop-grace-period` (10 s by default, less than the gateway may take to drain: the gateway's services are given 15 s).
+  - A long-lived TCP connection through a service's virtual address stays with the task it was made to; a new one may still be given to the old task while both run, which refuses it once its listener is closed. A client tries again.
+  - A Swarm config is how a file reaches a service without a volume (`--config source=…,target=…`).
+  - `docker compose up --wait` waits for the containers' health checks.
+  - Traefik's file provider takes a TCP router with `HostSNI(...)` and `tls` on an entry point that also serves HTTP; it ends the TLS and passes plain bytes on. A handshake with a name no router has does not reach the service.
 - **QuickFIX (C++) 1.16.0** (checked by `FixMessages.*` and `FixServer.*`; read in its headers where marked):
   - Its acceptors serve only the sessions their settings list: `Acceptor` keeps them in a private map filled at start and has no template for others (header). `FIX::Session` can be made and driven without one: given a `Responder` for its bytes out, a function for the time, each message as text (`next`), and a call a second for its timers. It may be sent on from within its own callbacks, and must not be destroyed there.
   - A message type that the dictionary does not have is answered with a session-level reject (`373=11`), not a business reject; one the dictionary has and the application throws `UnsupportedMessageType` for gets the business reject (`380=3`). `IncorrectTagValue` thrown from `fromApp` becomes a reject naming the tag.
