@@ -35,6 +35,9 @@ for run in 1 2 3; do
   tests/bench/idle_cpu.sh build/release >>"$results"
 done
 
+echo "idle memory" >&2
+tests/bench/idle_memory.sh build/release >>"$results"
+
 # Order to acknowledgement through the three binaries (spec 11). The load generator exits 1
 # when orders were refused or unanswered: the exchange did not keep up, and the numbers say how
 # far it was from it.

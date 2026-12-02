@@ -282,6 +282,11 @@ Error apply_max_orders(Config& config, std::string_view text) {
                                      "a number of orders");
 }
 
+Error apply_gateway_max_orders(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.gateway_max_orders, text, 1'000, 100'000'000,
+                                     "a number of orders");
+}
+
 Error apply_retransmit_window(Config& config, std::string_view text) {
   return apply_number<std::uint64_t>(config.retransmit_window, text, 1'000, 100'000'000,
                                      "a number of messages");
@@ -375,7 +380,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 26> kOptions{{
+constexpr std::array<Option, 27> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -531,6 +536,13 @@ constexpr std::array<Option, 26> kOptions{{
      .default_for = [](Component) -> std::string_view { return "DSE"; },
      .computed_default = {},
      .apply = apply_fix_comp_id,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_GATEWAY_MAX_ORDERS",
+     .meaning = "Orders open at a time through this gateway, over all its accounts; the memory "
+                "(about a kilobyte an order) is taken at start",
+     .default_for = [](Component) -> std::string_view { return "65536"; },
+     .computed_default = {},
+     .apply = apply_gateway_max_orders,
      .only = Component::fix_gateway},
     {.variable = "DSE_FIX_LOGONS_PER_MINUTE",
      .meaning = "FIX logons taken from one address in a minute; one more shuts the address out "

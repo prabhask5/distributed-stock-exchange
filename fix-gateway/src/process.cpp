@@ -79,7 +79,10 @@ class Gateway final : public RunningService,
     }
     participant_ = std::move(*participant);
     const std::uint64_t id = random_id();
-    auto connection = Connection::create(*participant_, {.sessions = {.gateway_id = id}});
+    SessionsOptions sessions;
+    sessions.gateway_id = id;
+    sessions.max_orders = config_->gateway_max_orders;
+    auto connection = Connection::create(*participant_, {.sessions = sessions});
     if (!connection) {
       return std::unexpected(std::move(connection.error()));
     }

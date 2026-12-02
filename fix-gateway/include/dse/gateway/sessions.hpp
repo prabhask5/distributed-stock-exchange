@@ -106,7 +106,7 @@ struct SessionsOptions {
   RateLimit web_rate = kWebRate;
   RateLimit guest_rate = kGuestRate;
   /// Orders open at a time, over all accounts; the memory is taken at start.
-  std::size_t max_orders = 1 << 20;
+  std::size_t max_orders = 65'536;
   /// A request that has no report after this long is answered `exchange busy`.
   std::int64_t report_timeout = 5'000'000'000;
   /// A lease is renewed this often, and a request to the data service asked again.

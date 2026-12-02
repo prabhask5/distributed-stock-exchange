@@ -53,3 +53,15 @@ name = "engine.allocations"
 unit = "count"
 max = 0
 what = "Allocations by the engine while it is measured (spec 04: none on the hot path)"
+
+[[budget]]
+name = "data.idle.memory"
+unit = "MB"
+max = 100
+what = "The data service with the seed and nothing to do: resident memory"
+
+[[budget]]
+name = "gateway.idle.memory"
+unit = "MB"
+max = 150
+what = "The gateway with no client and its default room for 65,536 open orders: resident memory"
