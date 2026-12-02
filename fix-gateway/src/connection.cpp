@@ -80,7 +80,14 @@ struct Connection::State final : Ports {
   std::vector<MarketLink> links;
   std::unordered_map<SymbolKey, SymbolInfo> known;
   std::uint64_t refused = 0;
+  /// The questions that are not the sessions': their ids have the top bit, the sessions' do not.
+  std::uint64_t asked = 0;
+  Replies* others = nullptr;
 };
+
+namespace {
+constexpr std::uint64_t kOthers = std::uint64_t{1} << 63;
+}  // namespace
 
 Connection::Connection(std::unique_ptr<State> state) : state_(std::move(state)) {}
 Connection::~Connection() = default;
@@ -135,13 +142,30 @@ std::size_t Connection::poll(std::int64_t now) {
     taken += link.reports.take(
         [&](const wire::ExecutionReport& report) { state.sessions.on_report(report); });
   }
-  taken += state.replies.take(
-      [&](const wire::ServiceReply& reply) { state.sessions.on_reply(reply, now); });
+  taken += state.replies.take([&](const wire::ServiceReply& reply) {
+    if ((reply.correlation_id() & kOthers) == 0) {
+      state.sessions.on_reply(reply, now);
+    } else if (state.others != nullptr &&
+               reply.requester_id() == state.options.sessions.gateway_id) {
+      state.others->on_reply(reply, now);
+    }
+  });
   taken += state.events.take(
       [&](const wire::AccountEvent& event) { state.sessions.on_event(event, now); });
   state.sessions.tick(now);
   return taken;
 }
+
+std::uint64_t Connection::ask(wire::ServiceRequest request) {
+  State& state = *state_;
+  request.protocol_version(wire::PROTOCOL_VERSION);
+  request.requester_id(state.options.sessions.gateway_id);
+  request.correlation_id(kOthers | ++state.asked);
+  state.to_data_service(request);
+  return request.correlation_id();
+}
+
+void Connection::answers_to(Replies* replies) noexcept { state_->others = replies; }
 
 Sessions& Connection::sessions() noexcept { return state_->sessions; }
 std::size_t Connection::markets() const noexcept { return state_->links.size(); }

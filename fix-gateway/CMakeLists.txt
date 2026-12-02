@@ -6,8 +6,9 @@ target_link_libraries(
   PUBLIC dse_idl
   PRIVATE dse_warnings)
 
-# The sessions on DDS: orders out, reports and the data service's answers in.
-add_library(dse_gateway_io STATIC src/connection.cpp)
+# The sessions on DDS (orders out, reports and the data service's answers in) and the clients' TCP
+# connections.
+add_library(dse_gateway_io STATIC src/connection.cpp src/tcp.cpp)
 target_link_libraries(
   dse_gateway_io
   PUBLIC dse_gateway dse_dds
@@ -30,6 +31,7 @@ target_link_libraries(
   PRIVATE dse_warnings)
 
 if(NOT DSE_FUZZ)
-  add_executable(dse-fix-gateway src/main.cpp)
-  target_link_libraries(dse-fix-gateway PRIVATE dse_common dse_warnings)
+  add_executable(dse-fix-gateway src/main.cpp src/process.cpp)
+  target_link_libraries(dse-fix-gateway PRIVATE dse_common dse_gateway_fix dse_gateway_io
+                                                dse_warnings)
 endif()

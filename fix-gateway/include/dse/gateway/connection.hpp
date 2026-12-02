@@ -19,6 +19,19 @@ struct ConnectionOptions {
   std::uint32_t shard = 0;
 };
 
+/// Where the answers go to what `Connection::ask` asked.
+class Replies {
+ public:
+  Replies() = default;
+  Replies(const Replies&) = delete;
+  Replies& operator=(const Replies&) = delete;
+  Replies(Replies&&) = delete;
+  Replies& operator=(Replies&&) = delete;
+  virtual ~Replies() = default;
+
+  virtual void on_reply(const wire::ServiceReply& reply, std::int64_t now) = 0;
+};
+
 /// One gateway's end of the exchange. Single-threaded: `poll` takes
 /// everything that has arrived and gives it to the sessions, and what the
 /// sessions send goes out from within their calls.
@@ -40,6 +53,13 @@ class Connection {
 
   /// One turn at `now` (Unix nanoseconds). Returns how many messages it took.
   std::size_t poll(std::int64_t now);
+
+  /// A question to the data service that is not the sessions' own (a
+  /// credential to check). Returns the correlation id its answer will
+  /// carry; the answer goes to `replies`. Nothing asks again: who asked
+  /// gives up after a while.
+  std::uint64_t ask(wire::ServiceRequest request);
+  void answers_to(Replies* replies) noexcept;
 
   [[nodiscard]] Sessions& sessions() noexcept;
   /// How many markets and symbols it knows.

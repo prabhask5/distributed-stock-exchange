@@ -1,15 +1,23 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <array>
+#include <format>
 #include <fstream>
+#include <map>
+#include <thread>
 
 #include "dds_loopback.hpp"
 #include "dse/common/http.hpp"
 #include "dse/data/database.hpp"
 #include "dse/dds/topics.hpp"
 #include "dse/gateway/connection.hpp"
+#include "dse/gateway/fix_messages.hpp"
 #include "process.hpp"
 #include "support.hpp"
 
@@ -179,6 +187,68 @@ wire::OrderNew order(std::uint64_t id, wire::Side side, std::int64_t quantity, s
   return made;
 }
 
+/// A helper's desk at the data service: asks until it is answered.
+struct Desk {
+  explicit Desk(const Exchange& exchange)
+      : participant(exchange.join("helper")),
+        requests(participant->writer(dds::kRpcRequests, dds::shard_partition(0)).value()),
+        replies(
+            participant->reader(dds::kRpcReplies, std::array{dds::shard_partition(0)}).value()) {}
+
+  /// The answer to `request`, which is given `key` to be known by.
+  [[nodiscard]] wire::ServiceReply ask(wire::ServiceRequest request, std::uint64_t key) {
+    request.protocol_version(wire::PROTOCOL_VERSION);
+    request.requester_id(9);
+    request.correlation_id(key);
+    wire::ServiceReply answer;
+    EXPECT_TRUE(eventually([&] {
+      EXPECT_TRUE(requests.write(request));
+      for (const wire::ServiceReply& reply :
+           dse::test::collect(replies, 1, std::chrono::milliseconds(500))) {
+        if (reply.correlation_id() == key && reply.status() == wire::RpcStatus::RPC_OK) {
+          answer = reply;
+          return true;
+        }
+      }
+      return false;
+    }));
+    return answer;
+  }
+
+  /// A new guest account, as the web API will make them.
+  [[nodiscard]] std::uint64_t guest(std::uint64_t key) {
+    wire::AccountChangeRequest body;
+    body.action(wire::AccountAction::CREATE_GUEST);
+    body.request_key(key);
+    wire::ServiceRequest request;
+    request.body().account_change(body);
+    return ask(request, key).body().account_change().account_id();
+  }
+
+  /// A FIX credential of `account` with `password`; returns its SenderCompID.
+  [[nodiscard]] std::string credential(std::uint64_t account, const std::string& password,
+                                       std::uint64_t key) {
+    wire::CredentialChangeRequest body;
+    body.action(wire::CredentialAction::CREATE_FIX_CREDENTIAL);
+    body.request_key(key);
+    body.account_id(account);
+    body.secret(password.c_str());
+    body.label("test");
+    body.cancel_on_disconnect(true);
+    wire::ServiceRequest request;
+    request.body().credential_change(body);
+    const wire::ServiceReply answer = ask(request, key);
+    EXPECT_EQ(answer.body().credentials().credentials().size(), 1U);
+    return answer.body().credentials().credentials().empty()
+               ? std::string{}
+               : std::string{answer.body().credentials().credentials().front().identity().c_str()};
+  }
+
+  std::unique_ptr<dds::Participant> participant;
+  dds::Writer<wire::ServiceRequest> requests;
+  dds::Reader<wire::ServiceReply> replies;
+};
+
 TEST(Gateway, SessionsTradeThroughTheRealEngineAndASecondGatewayTakesAnAccountOver) {
   const Exchange exchange;
   ASSERT_TRUE(exchange.ready()) << exchange.engine->standard_error();
@@ -187,34 +257,9 @@ TEST(Gateway, SessionsTradeThroughTheRealEngineAndASecondGatewayTakesAnAccountOv
       [&] { return gateway.connection->markets() == 1 && gateway.connection->symbols() == 1; }));
 
   // Two guests, made as the web API will make them; the second is given shares to sell.
-  const auto helper = exchange.join("helper");
-  const std::vector<std::string> shard{dds::shard_partition(0)};
-  auto requests = helper->writer(dds::kRpcRequests, shard.front()).value();
-  auto replies = helper->reader(dds::kRpcReplies, shard).value();
-  const auto guest = [&](std::uint64_t key) -> std::uint64_t {
-    wire::AccountChangeRequest body;
-    body.action(wire::AccountAction::CREATE_GUEST);
-    body.request_key(key);
-    wire::ServiceRequest request;
-    request.protocol_version(wire::PROTOCOL_VERSION);
-    request.requester_id(9);
-    request.correlation_id(key);
-    request.body().account_change(body);
-    std::uint64_t account = 0;
-    EXPECT_TRUE(eventually([&] {
-      EXPECT_TRUE(requests.write(request));
-      for (const wire::ServiceReply& reply :
-           dse::test::collect(replies, 1, std::chrono::milliseconds(500))) {
-        if (reply.correlation_id() == key && reply.status() == wire::RpcStatus::RPC_OK) {
-          account = reply.body().account_change().account_id();
-        }
-      }
-      return account != 0;
-    }));
-    return account;
-  };
-  const std::uint64_t buyer_account = guest(1);
-  const std::uint64_t seller_account = guest(2);
+  Desk desk(exchange);
+  const std::uint64_t buyer_account = desk.guest(1);
+  const std::uint64_t seller_account = desk.guest(2);
   exchange.give(seller_account, "TESTA", 500);
 
   Client buyer;
@@ -339,6 +384,237 @@ TEST(Gateway, SessionsTradeThroughTheRealEngineAndASecondGatewayTakesAnAccountOv
   EXPECT_EQ(moved_risk.reserved_cash(), 450 * kDollar);
   EXPECT_EQ(second.connection->sessions().open_orders(), 1U);
   EXPECT_EQ(gateway.connection->refused_orders(), 0U);
+}
+
+/// A FIX client on a blocking socket: it numbers what it says and gives up
+/// on hearing after ten seconds.
+class FixClient {
+ public:
+  FixClient(std::uint16_t port, std::string sender)
+      : fd_(::socket(AF_INET, SOCK_STREAM, 0)), sender_(std::move(sender)) {
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the sockets API's own cast
+    connected_ = ::connect(fd_, reinterpret_cast<const sockaddr*>(&address), sizeof address) == 0;
+    const timeval patience{.tv_sec = 10, .tv_usec = 0};
+    ::setsockopt(fd_, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof patience);
+  }
+  FixClient(const FixClient&) = delete;
+  FixClient& operator=(const FixClient&) = delete;
+  FixClient(FixClient&&) = delete;
+  FixClient& operator=(FixClient&&) = delete;
+  ~FixClient() { hang_up(); }
+
+  [[nodiscard]] bool connected() const { return connected_; }
+  void hang_up() {
+    if (fd_ >= 0) {
+      ::close(fd_);
+      fd_ = -1;
+    }
+  }
+
+  /// Sends a message of `type` with `body`, written with bars for the separators.
+  void say(std::string_view type, std::string_view body) {
+    std::string inner = std::format("35={}|49={}|56=DSE|34={}|52={}|", type, sender_, ++sequence_,
+                                    fix::time_text(wall_clock()).substr(0, 21));
+    if (!body.empty()) {
+      inner += std::string{body} + "|";
+    }
+    std::ranges::replace(inner, '|', '\x01');
+    std::string text = std::format(
+        "8=FIX.4.4\x01"
+        "9={}\x01{}",
+        inner.size(), inner);
+    unsigned sum = 0;
+    for (const char c : text) {
+      sum += static_cast<unsigned char>(c);
+    }
+    text += std::format("10={:03}\x01", sum % 256);
+    ::send(fd_, text.data(), text.size(), MSG_NOSIGNAL);
+  }
+
+  void log_on(const std::string& password) {
+    say("A", std::format("98=0|108=30|553={}|554={}", sender_, password));
+  }
+
+  /// The next message, its fields by tag; empty at the end of the connection or after ten seconds.
+  [[nodiscard]] std::map<int, std::string> hear() {
+    for (;;) {
+      const std::size_t trailer = buffer_.find(
+          "\x01"
+          "10=");
+      const std::size_t end =
+          trailer == std::string::npos ? trailer : buffer_.find('\x01', trailer + 1);
+      if (end != std::string::npos) {
+        std::map<int, std::string> fields;
+        std::string_view rest{buffer_.data(), end};
+        while (!rest.empty()) {
+          const std::size_t stop = rest.find('\x01');
+          const std::string_view field = rest.substr(0, stop);
+          const std::size_t equals = field.find('=');
+          fields.emplace(std::stoi(std::string{field.substr(0, equals)}),
+                         std::string{field.substr(equals + 1)});
+          rest = stop == std::string_view::npos ? std::string_view{} : rest.substr(stop + 1);
+        }
+        buffer_.erase(0, end + 1);
+        return fields;
+      }
+      std::array<char, 4096> bytes{};
+      const ssize_t got = ::recv(fd_, bytes.data(), bytes.size(), 0);
+      if (got <= 0) {
+        return {};
+      }
+      buffer_.append(bytes.data(), static_cast<std::size_t>(got));
+    }
+  }
+
+  /// The next message that is not a heartbeat or a test request.
+  [[nodiscard]] std::map<int, std::string> told() {
+    for (;;) {
+      std::map<int, std::string> message = hear();
+      if (message.empty() || (message[35] != "0" && message[35] != "1")) {
+        return message;
+      }
+    }
+  }
+
+ private:
+  int fd_;
+  std::string sender_;
+  bool connected_ = false;
+  int sequence_ = 0;
+  std::string buffer_;
+};
+
+TEST(Gateway, FixClientsTradeThroughTheGatewayProcess) {
+  const Exchange exchange;
+  ASSERT_TRUE(exchange.ready()) << exchange.engine->standard_error();
+  const std::uint16_t fix_port = dse::test::free_port();
+  const std::uint16_t health_port = dse::test::free_port();
+  const Process gateway(
+      DSE_FIX_GATEWAY_BINARY, std::vector<std::string>{},
+      std::map<std::string, std::string>{
+          {"DSE_DISCOVERY", "127.0.0.1:" + std::to_string(exchange.discovery_port)},
+          {"DSE_DOMAIN_ID", std::to_string(exchange.options.domain_id)},
+          {"DSE_FIX_ADDR", "127.0.0.1:" + std::to_string(fix_port)},
+          {"DSE_HEALTH_ADDR", "127.0.0.1:" + std::to_string(health_port)}});
+  // It is ready when it has heard of the market.
+  ASSERT_TRUE(eventually(
+      [&] {
+        const auto health = http_get({.host = "127.0.0.1", .port = health_port}, "/health",
+                                     std::chrono::seconds(2));
+        return health && health->status == 200;
+      },
+      std::chrono::seconds(40)))
+      << gateway.standard_error();
+
+  Desk desk(exchange);
+  const std::uint64_t buyer_account = desk.guest(11);
+  const std::uint64_t seller_account = desk.guest(12);
+  exchange.give(seller_account, "TESTA", 500);
+  const std::string buyer_name = desk.credential(buyer_account, "FAKEPASSWORD-buyer-1", 13);
+  const std::string seller_name = desk.credential(seller_account, "FAKEPASSWORD-seller-1", 14);
+  ASSERT_FALSE(buyer_name.empty());
+
+  {
+    // The wrong password: told so, and the connection is closed.
+    FixClient stranger(fix_port, buyer_name);
+    ASSERT_TRUE(stranger.connected());
+    stranger.log_on("FAKEPASSWORD-not-it-1");
+    auto told = stranger.hear();
+    EXPECT_EQ(told[35], "5");
+    EXPECT_EQ(told[58], "invalid credentials");
+    EXPECT_THAT(stranger.hear(), IsEmpty());
+  }
+
+  FixClient buyer(fix_port, buyer_name);
+  FixClient seller(fix_port, seller_name);
+  buyer.log_on("FAKEPASSWORD-buyer-1");
+  seller.log_on("FAKEPASSWORD-seller-1");
+  auto told = buyer.hear();
+  ASSERT_EQ(told[35], "A") << told[58] << gateway.standard_error();
+  EXPECT_EQ(told[49], "DSE");
+  EXPECT_EQ(told[56], buyer_name);
+  ASSERT_EQ(seller.hear()[35], "A");
+
+  // A buy rests; a sell meets 40 of it.
+  buyer.say("D", "11=buy-1|55=TESTA|54=1|38=100|40=2|44=100|59=1");
+  told = buyer.told();
+  ASSERT_EQ(told[35], "8") << told[58];
+  EXPECT_EQ(told[150], "0");
+  EXPECT_EQ(told[11], "buy-1");
+  EXPECT_EQ(told[44], "100.00");
+  const std::string order_id = told[37];
+  EXPECT_NE(order_id, "NONE");
+
+  seller.say("D", "11=sell-1|55=TESTA|54=2|38=40|40=2|44=100|59=3");
+  told = seller.told();
+  EXPECT_EQ(told[150], "0") << told[58];
+  told = seller.told();
+  EXPECT_EQ(told[150], "F");
+  EXPECT_EQ(told[39], "2");
+  EXPECT_EQ(told[32], "40");
+  EXPECT_EQ(told[31], "100.00");
+  EXPECT_EQ(told[851], "2") << "it took";
+  const std::string trade = told[880];
+  told = buyer.told();
+  EXPECT_EQ(told[150], "F");
+  EXPECT_EQ(told[39], "1");
+  EXPECT_EQ(told[11], "buy-1");
+  EXPECT_EQ(told[14], "40");
+  EXPECT_EQ(told[151], "60");
+  EXPECT_EQ(told[6], "100.00");
+  EXPECT_EQ(told[851], "1") << "it was resting";
+  EXPECT_EQ(told[880], trade) << "one trade, the same number on both sides";
+
+  // What is left is replaced and then cancelled under its new id.
+  buyer.say("G", "11=buy-2|41=buy-1|55=TESTA|54=1|38=90|40=2|44=99");
+  told = buyer.told();
+  EXPECT_EQ(told[150], "5") << told[58];
+  EXPECT_EQ(told[11], "buy-2");
+  EXPECT_EQ(told[41], "buy-1");
+  EXPECT_EQ(told[44], "99.00");
+  EXPECT_EQ(told[151], "50");
+  buyer.say("F", "11=cancel-1|41=buy-2|55=TESTA|54=1");
+  told = buyer.told();
+  EXPECT_EQ(told[150], "4") << told[58];
+  EXPECT_EQ(told[11], "cancel-1");
+  EXPECT_EQ(told[41], "buy-2");
+  // More than its cash buys: the gateway's own refusal.
+  buyer.say("D", "11=buy-3|55=TESTA|54=1|38=5000|40=2|44=100");
+  told = buyer.told();
+  EXPECT_EQ(told[150], "8");
+  EXPECT_EQ(told[58], "insufficient buying power");
+  EXPECT_EQ(told[37], "NONE");
+
+  // A logout is answered and the connection closed.
+  buyer.say("5", "");
+  EXPECT_EQ(buyer.told()[35], "5");
+  EXPECT_THAT(buyer.hear(), IsEmpty());
+
+  // The seller offers every share it has left and goes without a word: its
+  // credential says its orders are cancelled then, so the shares can be
+  // offered again when it is back.
+  seller.say("D", "11=sell-2|55=TESTA|54=2|38=460|40=2|44=120|59=1");
+  EXPECT_EQ(seller.told()[150], "0");
+  seller.hang_up();
+  bool offered_again = false;
+  for (int attempt = 0; attempt < 40 && !offered_again; ++attempt) {
+    FixClient back(fix_port, seller_name);
+    back.log_on("FAKEPASSWORD-seller-1");
+    told = back.hear();
+    if (told[35] == "A") {
+      back.say("D", "11=sell-3|55=TESTA|54=2|38=460|40=2|44=120|59=1");
+      told = back.told();
+      offered_again = told[150] == "0";
+    }
+    if (!offered_again) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    }
+  }
+  EXPECT_TRUE(offered_again) << told[58];
 }
 
 }  // namespace

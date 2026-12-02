@@ -63,6 +63,12 @@ struct Config {
   bool seed_reset = false;
   /// Which shard of the data services this one is: its RPC partition is `s<shard>`.
   std::uint32_t shard = 0;
+
+  // The gateway's own (spec 07).
+  /// Where FIX clients connect.
+  SocketAddress fix_addr;
+  /// What a FIX client's `TargetCompID` must be.
+  std::string fix_comp_id;
 };
 
 using Environment = std::map<std::string, std::string, std::less<>>;

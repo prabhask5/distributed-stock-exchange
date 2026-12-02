@@ -84,6 +84,7 @@ Specs: 07, 02 (topology, recovery), 13 (FIX limits)
 - [ ] A participant that died together with its discovery server is dropped by the survivors (spec 03)
 - [x] FIX 4.4 messages to and from the exchange's own, and the trimmed dictionary — `FixMessages.*` (16), `fuzz_fix_decode`
 - [x] FIX sessions: QuickFIX's `Session` for each client that has logged on with a credential, orders and reports through the session API — `FixServer.*` (23), on bytes in and out with a stand-in engine and data service
+- [x] `dse-fix-gateway` takes FIX clients over TCP (`DSE_FIX_ADDR`, `DSE_FIX_COMP_ID`) — `Gateway.FixClientsTradeThroughTheGatewayProcess` (the three binaries and FIX clients on sockets), `Tcp.*` (5)
 - [ ] QuickFIX acceptor with dynamic sessions, credential logon, every supported message, optional built-in TLS
 - [ ] Market-data book cache with gap recovery; fan-out with conflation
 - [ ] FIX conformance suites (Python and QuickFIX/J), FIX fuzzing
