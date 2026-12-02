@@ -85,6 +85,7 @@ add_subdirectory(common)
 if(NOT DSE_FUZZ)
   add_subdirectory(matching-engine)
   add_subdirectory(data-service)
+  add_subdirectory(deploy/all-in-one)
 endif()
 # In a fuzz build only the gateway's libraries: what reads a client's bytes is fuzzed.
 add_subdirectory(fix-gateway)

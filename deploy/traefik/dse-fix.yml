@@ -1,0 +1,24 @@
+# FIX over TLS through Traefik (spec 12). FIX is not HTTP: Traefik takes it as TCP, ends the
+# TLS, and passes the bytes to the gateway's FIX port in the clear on the internal network.
+#
+# A dynamic configuration file for Traefik's file provider (in Dokploy: Traefik → File System).
+# Replace the three values marked below. The client must send the host name in its TLS
+# handshake (SNI), which is how Traefik tells this from the web traffic on the same port; the
+# DNS record of that name must point straight at the server, not through an HTTP proxy.
+tcp:
+  routers:
+    dse-fix:
+      # The name clients connect to.
+      rule: HostSNI(`fix.exchange.example.com`)
+      entryPoints:
+        - websecure
+      service: dse-fix
+      tls:
+        # The certificate resolver Traefik already has for the web domain.
+        certResolver: letsencrypt
+  services:
+    dse-fix:
+      loadBalancer:
+        servers:
+          # The gateway's service name on Traefik's network, and its FIX port.
+          - address: fix-gateway:9878

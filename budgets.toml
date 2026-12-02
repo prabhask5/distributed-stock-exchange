@@ -77,3 +77,21 @@ name = "data.behind"
 unit = "reports"
 max = 2000
 what = "Reports the data service has yet to record when 10 s of 10,000 orders a second (20,000 reports a second) end: a tenth of a second's worth at most, so its queue does not grow"
+
+[[budget]]
+name = "image.fix-gateway.size"
+unit = "MB"
+max = 150
+what = "The gateway's image, which holds all three programs: compressed, as a registry holds it"
+
+[[budget]]
+name = "image.matching-engine.size"
+unit = "MB"
+max = 100
+what = "The matching engine's image, compressed"
+
+[[budget]]
+name = "image.data-service.size"
+unit = "MB"
+max = 100
+what = "The data service's image, compressed"

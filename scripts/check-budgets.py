@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Holds benchmark results to budgets.toml (docs/spec/11-performance.md).
 
-    scripts/check-budgets.py <results file>...
+    scripts/check-budgets.py [--only <prefix> | --except <prefix>] <results file>...
+
+`--only image.` holds the results to the budgets whose names begin so and
+`--except image.` to all the others: the images are measured by another stage
+than the benchmarks.
 
 A results file has one measurement per line, `<name> <value> <unit>`; the same
 name may appear several times (several runs), and its median is what counts.
@@ -22,8 +26,16 @@ def main() -> int:
     root = Path(__file__).resolve().parent.parent
     budgets = tomllib.loads((root / "budgets.toml").read_text())["budget"]
 
+    arguments = sys.argv[1:]
+    if arguments[:1] == ["--only"]:
+        budgets = [budget for budget in budgets if budget["name"].startswith(arguments[1])]
+        arguments = arguments[2:]
+    elif arguments[:1] == ["--except"]:
+        budgets = [budget for budget in budgets if not budget["name"].startswith(arguments[1])]
+        arguments = arguments[2:]
+
     measured: dict[str, list[float]] = {}
-    for path in sys.argv[1:]:
+    for path in arguments:
         for line in Path(path).read_text().splitlines():
             parts = line.split()
             if len(parts) == 3:

@@ -43,6 +43,7 @@ web_install() {
 stage_static() {
   log "toolchain pin"
   scripts/build-toolchain.sh --check-ref
+  scripts/pin-images.sh --check
 
   log "clang-format"
   git ls-files '*.cpp' '*.hpp' ':!reference/' ':!idl/generated/' | xargs -r clang-format --dry-run --Werror
@@ -162,6 +163,9 @@ stage_fix() {
   build_preset dev
   PYTHONDONTWRITEBYTECODE=1 DSE_BUILD_DIR=build/dev python3 -m pytest tests/fix \
     -p no:cacheprovider -q
+  # The supervisor of the all-in-one image (spec 12), as a process, with a FIX client.
+  PYTHONDONTWRITEBYTECODE=1 DSE_BUILD_DIR=build/dev python3 -m pytest tests/deploy \
+    -p no:cacheprovider -q
 }
 
 # TODO(M7): web API tests against a running gateway.
@@ -189,6 +193,14 @@ stage_images() {
   run_in_toolchain probe
   log "discovery on a bridge and a Swarm overlay network"
   tests/deploy/discovery-test.sh build/dev/tests/dse-dds-probe
+  log "the components' images"
+  mkdir -p build
+  : >build/image-results.txt
+  scripts/check-image.sh "$(toolchain_image)" build/image-results.txt
+  # The image budgets of spec 11, and nothing else of budgets.toml.
+  python3 scripts/check-budgets.py --only image. build/image-results.txt
+  log "deploy/compose.yml"
+  tests/deploy/compose-test.sh "$(toolchain_image)"
 }
 
 # --- running stages -----------------------------------------------------------

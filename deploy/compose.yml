@@ -1,0 +1,55 @@
+# The exchange on one host, one container for each component, built from this repository
+# (spec 12):
+#
+#   docker compose -f deploy/compose.yml up --build
+#
+# The API is then on http://localhost:8080 and FIX 4.4 on localhost:9878. The components find one another through the discovery
+# server the data service hosts, by its service name on the compose network.
+name: dse
+
+services:
+  data-service:
+    build:
+      context: ..
+      dockerfile: data-service/Dockerfile
+      args:
+        # Only to build in another toolchain image than the pinned one (CI's local copy).
+        - TOOLCHAIN
+    environment:
+      DSE_DISCOVERY: data-service:11811
+    volumes:
+      - database:/var/lib/dse
+    restart: unless-stopped
+
+  matching-engine:
+    build:
+      context: ..
+      dockerfile: matching-engine/Dockerfile
+      args:
+        # Only to build in another toolchain image than the pinned one (CI's local copy).
+        - TOOLCHAIN
+    environment:
+      DSE_DISCOVERY: data-service:11811
+    volumes:
+      - journal:/var/lib/dse
+    restart: unless-stopped
+
+  fix-gateway:
+    build:
+      context: ..
+      dockerfile: fix-gateway/Dockerfile
+      args:
+        # Only to build in another toolchain image than the pinned one (CI's local copy).
+        - TOOLCHAIN
+    environment:
+      # The image by itself is the whole exchange; here it is the gateway of this one.
+      DSE_MODE: gateway
+      DSE_DISCOVERY: data-service:11811
+    ports:
+      - "8080:8080"
+      - "9878:9878"
+    restart: unless-stopped
+
+volumes:
+  database:
+  journal:

@@ -106,7 +106,7 @@ Specs: 07, 02 (topology, recovery), 13 (FIX limits)
 
 ## M6 — Deployment on Dokploy
 Specs: 12, 13 (surfaces, hardening)
-- [ ] Component Dockerfiles, runtime images, `dse-all-in-one`, gateway drain, `check-image.sh`
+- [x] Component Dockerfiles, runtime images, `dse-all-in-one`, gateway drain, `check-image.sh` — `scripts/check-image.sh` and `tests/deploy/compose-test.sh` in the `images` stage, `tests/deploy/test_all_in_one.py` (5), `FixServer.ADrain*` (2), `tests/fix/session/test_drain.py` (2)
 - [ ] Single-node Swarm test: deploy, failing update with automatic rollback, `start-first` gateway update under load
 - [ ] `docs/deploy-dokploy.md`, `docs/deploy-docker.md`, `deploy/traefik/dse-fix.yml`
 - [ ] **Spike with the owner on the real Dokploy** (spec 12 "to verify"): watch paths and previews, preview-only variables, GitHub Deployments reporting; conclusions written into spec 12 as fact
