@@ -71,19 +71,17 @@ class Service : public ::testing::TestWithParam<Binary> {
   /// test: the data service a data directory of its own, the repository's
   /// seed, and a discovery server on a port of its own that it alone uses;
   /// the matching engine a data directory and a data service beside it, whose
-  /// reference data it waits for before it is ready.
+  /// reference data it waits for before it is ready; the gateway such a data
+  /// service too, and a port of its own for FIX.
   [[nodiscard]] std::map<std::string, std::string> with_own(
       std::map<std::string, std::string> settings) {
-    if (binary_name() == "dse-fix-gateway") {
-      return settings;
-    }
     if (directory_.empty()) {
       directory_ = make_temporary_directory();
       const std::uint16_t discovery_port = free_port();
       discovery_ = address_text(discovery_port);
       // With a domain of its own, the ports of its participants are its own too.
       domain_ = std::to_string(1 + (discovery_port % 200));
-      if (binary_name() == "dse-matching-engine") {
+      if (binary_name() != "dse-data-service") {
         beside_ =
             std::make_unique<Process>(DSE_DATA_SERVICE_BINARY, std::vector<std::string>{},
                                       std::map<std::string, std::string>{
@@ -101,6 +99,12 @@ class Service : public ::testing::TestWithParam<Binary> {
     if (binary_name() == "dse-data-service") {
       settings.try_emplace("DSE_SEED_DIR", DSE_SOURCE_DIR "/deploy/seed");
       settings.try_emplace("DSE_DISCOVERY_SERVER", discovery_);
+    } else if (binary_name() == "dse-fix-gateway") {
+      // A port of its own for its FIX clients.
+      if (fix_.empty()) {
+        fix_ = address_text(free_port());
+      }
+      settings.try_emplace("DSE_FIX_ADDR", fix_);
     } else {
       // One small market: a start of a few megabytes.
       settings.try_emplace("DSE_MARKETS", "micro");
@@ -117,6 +121,7 @@ class Service : public ::testing::TestWithParam<Binary> {
   std::filesystem::path directory_;
   std::string discovery_;
   std::string domain_;
+  std::string fix_;
   std::unique_ptr<Process> beside_;
 };
 

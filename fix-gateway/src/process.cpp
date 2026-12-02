@@ -1,0 +1,170 @@
+#include "dse/gateway/process.hpp"
+
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <format>
+#include <memory>
+#include <random>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
+
+#include "dse/common/log.hpp"
+#include "dse/dds/participant.hpp"
+#include "dse/gateway/connection.hpp"
+#include "dse/gateway/fix_server.hpp"
+#include "dse/gateway/tcp.hpp"
+
+namespace dse::gateway {
+namespace {
+
+[[nodiscard]] std::int64_t unix_now() {
+  return std::chrono::duration_cast<std::chrono::nanoseconds>(
+             std::chrono::system_clock::now().time_since_epoch())
+      .count();
+}
+
+/// A gateway's id: different at every start, never 0.
+[[nodiscard]] std::uint64_t random_id() {
+  std::random_device device;
+  for (;;) {
+    const std::uint64_t id = (std::uint64_t{device()} << 32) | device();
+    if (id != 0) {
+      return id;
+    }
+  }
+}
+
+class Gateway final : public RunningService,
+                      private TcpEvents,
+                      private fix::Transport,
+                      private fix::Asker,
+                      private Replies {
+ public:
+  explicit Gateway(const ServiceContext& context)
+      : config_(&context.config), health_(&context.health), metrics_(&context.metrics) {}
+  Gateway(const Gateway&) = delete;
+  Gateway& operator=(const Gateway&) = delete;
+  Gateway(Gateway&&) = delete;
+  Gateway& operator=(Gateway&&) = delete;
+
+  ~Gateway() override {
+    stopping_.store(true, std::memory_order_relaxed);
+    if (thread_.joinable()) {
+      thread_.join();
+    }
+    // The FIX sessions end as if their clients had gone, while there is still somewhere to send
+    // the cancels of those that asked for them.
+    fix_.reset();
+  }
+
+  [[nodiscard]] std::expected<void, std::string> start() {
+    health_->set_starting("messaging");
+    dds::ParticipantOptions options = dds::ParticipantOptions::from(*config_);
+    options.metrics = metrics_;
+    auto participant = dds::Participant::create(std::move(options));
+    if (!participant) {
+      return std::unexpected(std::move(participant.error()));
+    }
+    participant_ = std::move(*participant);
+    const std::uint64_t id = random_id();
+    auto connection = Connection::create(*participant_, {.sessions = {.gateway_id = id}});
+    if (!connection) {
+      return std::unexpected(std::move(connection.error()));
+    }
+    connection_ = std::move(*connection);
+    connection_->answers_to(this);
+
+    auto tcp = TcpServer::listen(config_->fix_addr);
+    if (!tcp) {
+      return std::unexpected(std::format("FIX: {}", tcp.error()));
+    }
+    tcp_ = std::move(*tcp);
+    fix::ServerOptions fix_options;
+    fix_options.comp_id = config_->fix_comp_id;
+    fix::Asker& asker = *this;
+    fix::Transport& transport = *this;
+    fix_ = std::make_unique<fix::Server>(fix_options, connection_->sessions(), asker, transport);
+    LOG_INFO(log::logger(), "gateway {}: FIX 4.4 as {} on {}", id, config_->fix_comp_id,
+             to_string(config_->fix_addr));
+
+    health_->set_starting("waiting for reference data");
+    thread_ = std::thread([this] { run(); });
+    return {};
+  }
+
+ private:
+  /// One thread does everything: what the clients sent, what the exchange
+  /// sent, and the clocks. It waits in the sockets when nothing has
+  /// happened for a while, and looks again at once while things happen: an
+  /// order's report comes back within microseconds of the order.
+  void run() {
+    constexpr int kBusyTurns = 2000;
+    int quiet = 0;
+    bool ready = false;
+    while (!stopping_.load(std::memory_order_relaxed)) {
+      now_ = unix_now();
+      fix_->tick(now_);
+      std::size_t happened = tcp_->poll(*this, quiet > kBusyTurns ? 1 : 0);
+      now_ = unix_now();
+      happened += connection_->poll(now_);
+      quiet = happened == 0 ? quiet + 1 : 0;
+      if (!ready && connection_->markets() > 0) {
+        ready = true;
+        health_->set_ready();
+        LOG_INFO(log::logger(), "ready: {} markets", connection_->markets());
+      }
+    }
+  }
+
+  // TcpEvents
+  void connected(TcpConnectionId connection, std::string_view address) override {
+    fix_->connected(connection, address, now_);
+  }
+  void received(TcpConnectionId connection, std::string_view bytes) override {
+    fix_->received(connection, bytes, now_);
+  }
+  void disconnected(TcpConnectionId connection) override { fix_->disconnected(connection, now_); }
+
+  // fix::Transport
+  void send(fix::ConnectionId connection, std::string_view bytes) override {
+    tcp_->send(connection, bytes);
+  }
+  void close(fix::ConnectionId connection) override { tcp_->close(connection); }
+
+  // fix::Asker
+  std::uint64_t ask(wire::ServiceRequest request) override {
+    return connection_->ask(std::move(request));
+  }
+
+  // Replies
+  void on_reply(const wire::ServiceReply& reply, std::int64_t now) override {
+    [[maybe_unused]] const bool ours = fix_->on_reply(reply, now);
+  }
+
+  const Config* config_;
+  HealthState* health_;
+  MetricsRegistry* metrics_;
+  std::unique_ptr<dds::Participant> participant_;
+  std::unique_ptr<Connection> connection_;
+  std::unique_ptr<TcpServer> tcp_;
+  std::unique_ptr<fix::Server> fix_;
+  std::thread thread_;
+  std::atomic<bool> stopping_{false};
+  std::int64_t now_ = 0;
+};
+
+}  // namespace
+
+std::expected<std::unique_ptr<RunningService>, ServiceFailure> start_gateway(
+    const ServiceContext& context) {
+  auto gateway = std::make_unique<Gateway>(context);
+  if (auto started = gateway->start(); !started) {
+    return std::unexpected(ServiceFailure(std::move(started.error())));
+  }
+  return gateway;
+}
+
+}  // namespace dse::gateway

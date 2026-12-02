@@ -325,6 +325,27 @@ Error apply_shard(Config& config, std::string_view text) {
   return std::nullopt;
 }
 
+Error apply_fix_addr(Config& config, std::string_view text) {
+  auto address = parse_socket_address(text);
+  if (!address) {
+    return std::move(address).error();
+  }
+  config.fix_addr = std::move(*address);
+  return std::nullopt;
+}
+
+Error apply_fix_comp_id(Config& config, std::string_view text) {
+  constexpr std::size_t kLongest = 32;
+  const bool printable =
+      std::ranges::all_of(text, [](char c) { return c > ' ' && c <= '~' && c != '='; });
+  if (text.empty() || text.size() > kLongest || !printable) {
+    return std::format("'{}' is not a CompID (1 to {} printable characters without spaces)", text,
+                       kLongest);
+  }
+  config.fix_comp_id = text;
+  return std::nullopt;
+}
+
 std::string hostname() {
   std::array<char, 256> buffer{};
   if (gethostname(buffer.data(), buffer.size() - 1) != 0) {
@@ -342,7 +363,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 23> kOptions{{
+constexpr std::array<Option, 25> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -487,6 +508,18 @@ constexpr std::array<Option, 23> kOptions{{
      .computed_default = {},
      .apply = apply_shard,
      .only = Component::data_service},
+    {.variable = "DSE_FIX_ADDR",
+     .meaning = "Where FIX 4.4 clients connect (plain TCP; TLS is the reverse proxy's)",
+     .default_for = [](Component) -> std::string_view { return "0.0.0.0:9878"; },
+     .computed_default = {},
+     .apply = apply_fix_addr,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_FIX_COMP_ID",
+     .meaning = "The gateway's FIX CompID: what a client's `TargetCompID` must be",
+     .default_for = [](Component) -> std::string_view { return "DSE"; },
+     .computed_default = {},
+     .apply = apply_fix_comp_id,
+     .only = Component::fix_gateway},
 }};
 
 /// `DSE_HEALTH_ADDR` → `health_addr`.

@@ -85,6 +85,7 @@ target_link_libraries(
   PRIVATE dse_common
           dse_data_service
           dse_engine_process
+          dse_gateway_fix
           dse_gateway_io
           dse_test_dds
           dse_warnings
@@ -179,12 +180,13 @@ gtest_discover_tests(
   TIMEOUT 300)
 
 # The gateway's core (spec 07), label `unit`: risk, rate limits, the words of a refusal, FIX
-# messages to and from the exchange's own.
+# messages to and from the exchange's own, FIX sessions, TCP connections.
 add_executable(
-  dse_gateway_tests gateway/fix_messages_test.cpp gateway/fix_server_test.cpp
-                    gateway/rate_limit_test.cpp gateway/risk_test.cpp gateway/sessions_test.cpp)
-target_link_libraries(dse_gateway_tests PRIVATE dse_gateway dse_gateway_fix dse_warnings
-                                                GTest::gmock GTest::gtest_main)
+  dse_gateway_tests
+  gateway/fix_messages_test.cpp gateway/fix_server_test.cpp gateway/rate_limit_test.cpp
+  gateway/risk_test.cpp gateway/sessions_test.cpp gateway/tcp_test.cpp)
+target_link_libraries(dse_gateway_tests PRIVATE dse_gateway dse_gateway_fix dse_gateway_io
+                                                dse_warnings GTest::gmock GTest::gtest_main)
 gtest_discover_tests(
   dse_gateway_tests
   PROPERTIES LABELS unit

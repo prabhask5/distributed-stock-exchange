@@ -705,6 +705,7 @@ struct Server::State : FIX::Application {
   std::vector<ConnectionId> finishing;
   std::int64_t now = 0;
   std::int64_t swept_attempts = 0;
+  std::int64_t ticked = 0;
 };
 
 Server::Server(const ServerOptions& options, Sessions& sessions, Asker& asker, Transport& transport)
@@ -794,6 +795,13 @@ bool Server::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
 void Server::tick(std::int64_t now) {
   State& state = *state_;
   state.now = now;
+  // The sessions' timers are in seconds: looking ten times a second is enough.
+  constexpr std::int64_t kEvery = 100'000'000;
+  if (now - state.ticked < kEvery) {
+    state.sweep();
+    return;
+  }
+  state.ticked = now;
   for (auto& [id, link] : state.links) {
     if (link->finished) {
       continue;

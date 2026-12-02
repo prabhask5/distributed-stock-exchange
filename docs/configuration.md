@@ -66,3 +66,5 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_DDS_INTERFACES` | Network interfaces (names or IPv4 addresses, comma-separated) that DDS uses and announces to peers; `auto` is those that reach `DSE_DISCOVERY`, or all of them when it is on this host | `auto` |
 | `DSE_DDS_MAX_MESSAGE` | Largest datagram DDS sends, in bytes; keep it under the network's MTU | `1400` |
 | `DSE_DDS_TRANSPORT` | What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP | `udp` |
+| `DSE_FIX_ADDR` | Where FIX 4.4 clients connect (plain TCP; TLS is the reverse proxy's) | `0.0.0.0:9878` |
+| `DSE_FIX_COMP_ID` | The gateway's FIX CompID: what a client's `TargetCompID` must be | `DSE` |
