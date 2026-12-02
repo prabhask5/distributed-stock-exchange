@@ -4,6 +4,9 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <openssl/bio.h>
+#include <openssl/err.h>
+#include <openssl/ssl.h>
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 #include <sys/socket.h>
@@ -13,6 +16,7 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -29,9 +33,37 @@ constexpr TcpConnectionId kWake = ~TcpConnectionId{0};
 
 using Clock = std::chrono::steady_clock;
 
+struct FreeContext {
+  void operator()(SSL_CTX* context) const noexcept { SSL_CTX_free(context); }
+};
+struct FreeSsl {
+  void operator()(SSL* ssl) const noexcept { SSL_free(ssl); }
+};
+
+/// What OpenSSL says went wrong last, in a line.
+[[nodiscard]] std::string tls_error() {
+  std::array<char, 256> text{};
+  const unsigned long code = ERR_get_error();
+  ERR_clear_error();
+  if (code == 0) {
+    return "unknown error";
+  }
+  ERR_error_string_n(code, text.data(), text.size());
+  return text.data();
+}
+
 struct Link {
   int fd = -1;
+  /// What waits for the socket: with TLS, encrypted already.
   std::string pending;
+  /// TLS: the connection's state. It reads from and writes to memory, never
+  /// the socket, so the socket is this file's alone and its bytes go the same
+  /// way with TLS and without.
+  std::unique_ptr<SSL, FreeSsl> ssl;
+  /// TLS: what was sent before the handshake was over, not encrypted yet.
+  std::string plain;
+  /// TLS: the client has been told that no more comes.
+  bool notified = false;
   /// `close` was called for it: it is flushed, then closed, and no more is told of it.
   bool closing = false;
   /// Our side is shut; we wait for the client's.
@@ -85,6 +117,29 @@ struct TcpServer::State {
     ::epoll_ctl(epoll_fd, add ? EPOLL_CTL_ADD : EPOLL_CTL_MOD, fd, &event);
   }
 
+  /// TLS: encrypts what waits for the handshake's end, if that has come, and
+  /// moves what OpenSSL has for the client (the handshake's messages too) to
+  /// where the socket takes it from.
+  static void encrypt(Link& link) {
+    if (!link.plain.empty() && SSL_is_init_finished(link.ssl.get()) == 1) {
+      // To memory, which takes all of it or, having failed, none.
+      if (SSL_write(link.ssl.get(), link.plain.data(), static_cast<int>(link.plain.size())) > 0) {
+        link.plain.clear();
+      } else {
+        ERR_clear_error();
+      }
+    }
+    BIO* const out = SSL_get_wbio(link.ssl.get());
+    std::array<char, kReadSize> buffer{};
+    for (;;) {
+      const int got = BIO_read(out, buffer.data(), static_cast<int>(buffer.size()));
+      if (got <= 0) {
+        break;
+      }
+      link.pending.append(buffer.data(), static_cast<std::size_t>(got));
+    }
+  }
+
   void drop(TcpConnectionId id) {
     const auto found = links.find(id);
     if (found != links.end()) {
@@ -118,8 +173,22 @@ struct TcpServer::State {
   /// A closing connection with nothing left to send: our side is shut, and
   /// the client's end of it is waited for so that what was sent is not lost
   /// to a reset.
-  static void finish(Link& link) {
-    if (link.closing && !link.shut && link.pending.empty()) {
+  void finish(TcpConnectionId id, Link& link) const {
+    if (!link.closing || link.shut) {
+      return;
+    }
+    if (link.ssl && !link.notified) {
+      // TLS says that it ends before TCP does: a client can tell an end from a cut.
+      link.notified = true;
+      link.plain.clear();
+      SSL_shutdown(link.ssl.get());
+      ERR_clear_error();
+      encrypt(link);
+      if (!flush(id, link)) {
+        link.pending.clear();
+      }
+    }
+    if (link.pending.empty()) {
       link.shut = true;
       ::shutdown(link.fd, SHUT_WR);
     }
@@ -138,7 +207,20 @@ struct TcpServer::State {
       const int enable = 1;
       ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &enable, sizeof enable);
       const TcpConnectionId id = ++last_id;
-      links.emplace(id, Link{.fd = fd});
+      Link& link = links.emplace(id, Link{.fd = fd}).first->second;
+      if (context) {
+        link.ssl.reset(SSL_new(context.get()));
+        BIO* const in = BIO_new(BIO_s_mem());
+        BIO* const out = BIO_new(BIO_s_mem());
+        if (!link.ssl || in == nullptr || out == nullptr) {
+          BIO_free(in);
+          BIO_free(out);
+          drop(id);
+          continue;
+        }
+        SSL_set_bio(link.ssl.get(), in, out);
+        SSL_set_accept_state(link.ssl.get());
+      }
       watch(fd, id, false, true);
       ++happened;
       events.connected(id, address_of(peer));
@@ -163,12 +245,47 @@ struct TcpServer::State {
       }
       return;
     }
-    if (!found->second.closing) {
-      events.received(id, std::string_view{buffer.data(), static_cast<std::size_t>(got)});
+    Link& link = found->second;
+    if (!link.ssl) {
+      if (!link.closing) {
+        events.received(id, std::string_view{buffer.data(), static_cast<std::size_t>(got)});
+      }
+      return;
     }
+    BIO_write(SSL_get_rbio(link.ssl.get()), buffer.data(), static_cast<int>(got));
+    // The handshake goes on within the reads. A turn's bytes can be several records.
+    bool broken = false;
+    for (;;) {
+      std::array<char, kReadSize> clear{};
+      const int read = SSL_read(link.ssl.get(), clear.data(), static_cast<int>(clear.size()));
+      if (read > 0) {
+        if (!link.closing) {
+          // The owner may send to the connection or close it from within this; it stays.
+          events.received(id, std::string_view{clear.data(), static_cast<std::size_t>(read)});
+        }
+        continue;
+      }
+      // Anything but "more bytes are needed" is the end: the client's own word that it is
+      // done, or bytes that are not TLS.
+      broken = SSL_get_error(link.ssl.get(), read) != SSL_ERROR_WANT_READ;
+      ERR_clear_error();
+      break;
+    }
+    encrypt(link);
+    if (!flush(id, link) || broken) {
+      const bool told = !link.closing;
+      drop(id);
+      if (told) {
+        events.disconnected(id);
+      }
+      return;
+    }
+    finish(id, link);
   }
 
   TcpOptions options;
+  /// With TLS: the certificate and key, and what versions are spoken.
+  std::unique_ptr<SSL_CTX, FreeContext> context;
   int epoll_fd = -1;
   int listen_fd = -1;
   int wake_fd = -1;
@@ -188,6 +305,31 @@ std::expected<std::unique_ptr<TcpServer>, std::string> TcpServer::listen(
     const SocketAddress& address, const TcpOptions& options) {
   auto state = std::make_unique<State>();
   state->options = options;
+  if (options.tls_certificate.empty() != options.tls_key.empty()) {
+    return std::unexpected(std::string{"TLS needs a certificate and its key, and has only one"});
+  }
+  if (!options.tls_certificate.empty()) {
+    ERR_clear_error();
+    state->context.reset(SSL_CTX_new(TLS_server_method()));
+    SSL_CTX* const context = state->context.get();
+    if (context == nullptr) {
+      return std::unexpected("cannot set TLS up: " + tls_error());
+    }
+    SSL_CTX_set_min_proto_version(context, TLS1_2_VERSION);
+    // Nothing is resumed or negotiated again: a session is one handshake.
+    SSL_CTX_set_options(context,
+                        SSL_OP_NO_TICKET | SSL_OP_NO_RENEGOTIATION | SSL_OP_NO_COMPRESSION);
+    SSL_CTX_set_session_cache_mode(context, SSL_SESS_CACHE_OFF);
+    SSL_CTX_set_num_tickets(context, 0);
+    if (SSL_CTX_use_certificate_chain_file(context, options.tls_certificate.c_str()) != 1) {
+      return std::unexpected("cannot read the certificate " + options.tls_certificate + ": " +
+                             tls_error());
+    }
+    if (SSL_CTX_use_PrivateKey_file(context, options.tls_key.c_str(), SSL_FILETYPE_PEM) != 1) {
+      // A key that is another certificate's is refused here too ("key values mismatch").
+      return std::unexpected("cannot use the private key " + options.tls_key + ": " + tls_error());
+    }
+  }
   addrinfo hints{};
   hints.ai_family = AF_UNSPEC;
   hints.ai_socktype = SOCK_STREAM;
@@ -235,6 +377,7 @@ std::expected<std::unique_ptr<TcpServer>, std::string> TcpServer::listen(
 
 std::uint16_t TcpServer::port() const noexcept { return state_->port; }
 std::size_t TcpServer::connections() const noexcept { return state_->links.size(); }
+bool TcpServer::tls() const noexcept { return state_->context != nullptr; }
 
 std::size_t TcpServer::poll(TcpEvents& events, int timeout_ms) {
   State& state = *state_;
@@ -291,7 +434,7 @@ std::size_t TcpServer::poll(TcpEvents& events, int timeout_ms) {
           }
           continue;
         }
-        State::finish(found->second);
+        state.finish(id, found->second);
       }
     }
     if ((event.events & (EPOLLIN | EPOLLHUP | EPOLLERR)) != 0U) {
@@ -323,8 +466,14 @@ void TcpServer::send(TcpConnectionId connection, std::string_view bytes) {
     return;
   }
   Link& link = found->second;
-  link.pending.append(bytes);
-  if (!state.flush(connection, link) || link.pending.size() > state.options.max_pending) {
+  if (link.ssl) {
+    link.plain.append(bytes);
+    State::encrypt(link);
+  } else {
+    link.pending.append(bytes);
+  }
+  if (!state.flush(connection, link) ||
+      link.pending.size() + link.plain.size() > state.options.max_pending) {
     // Its owner is told at the next turn, not from within its own call.
     link.lost = true;
     state.marked.push_back(connection);
@@ -333,7 +482,8 @@ void TcpServer::send(TcpConnectionId connection, std::string_view bytes) {
 
 std::size_t TcpServer::pending(TcpConnectionId connection) const noexcept {
   const auto found = state_->links.find(connection);
-  return found == state_->links.end() ? 0 : found->second.pending.size();
+  return found == state_->links.end() ? 0
+                                      : found->second.pending.size() + found->second.plain.size();
 }
 
 void TcpServer::close(TcpConnectionId connection) {
@@ -345,7 +495,7 @@ void TcpServer::close(TcpConnectionId connection) {
   Link& link = found->second;
   link.closing = true;
   link.close_by = Clock::now() + std::chrono::milliseconds(state.options.linger_ms);
-  State::finish(link);
+  state.finish(connection, link);
   state.marked.push_back(connection);
 }
 

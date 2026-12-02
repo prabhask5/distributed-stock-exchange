@@ -71,7 +71,9 @@ class Exchange:
     gateways there are, and `order` the order the components are started in
     (`data`, `engine`, `gateway`), each a moment after the one before."""
 
-    def __init__(self, markets=None, engines=("all",), gateways=1, order=("data", "engine", "gateway")):
+    def __init__(
+        self, markets=None, engines=("all",), gateways=1, order=("data", "engine", "gateway"), gateway_settings=None
+    ):
         self.directory = pathlib.Path(tempfile.mkdtemp(prefix="dse-fix-"))
         (self.directory / "seed").mkdir()
         (self.directory / "seed" / "exchange.toml").write_text(seed(markets or ONE_MARKET))
@@ -117,6 +119,7 @@ class Exchange:
                         DSE_HTTP_ADDR=f"127.0.0.1:{self.http_ports[number]}",
                         # Every test logs on from the same address.
                         DSE_FIX_LOGONS_PER_MINUTE="100000",
+                        **(gateway_settings or {}),
                     )
             if len(order) > 1 and component != order[-1]:
                 # Long enough for the one before to be up, and waiting for the others.
@@ -203,12 +206,12 @@ class Exchange:
                     )
         return sender
 
-    def connect(self, sender, target="DSE", gateway=0):
-        return Client(self.fix_ports[gateway], sender, target)
+    def connect(self, sender, target="DSE", gateway=0, tls=None):
+        return Client(self.fix_ports[gateway], sender, target, tls)
 
-    def session(self, sender, heartbeat=30, gateway=0):
+    def session(self, sender, heartbeat=30, gateway=0, tls=None):
         """A client that has logged on as `sender`, at one of the gateways."""
-        client = self.connect(sender, gateway=gateway)
+        client = self.connect(sender, gateway=gateway, tls=tls)
         client.logon(PASSWORD, heartbeat)
         answer = client.receive()
         assert answer is not None and answer[35] == "A", answer

@@ -8,12 +8,13 @@ target_link_libraries(
   PRIVATE dse_warnings)
 
 # The sessions on DDS (orders out, reports and the data service's answers in) and the clients' TCP
-# connections.
+# connections, with TLS (OpenSSL) when the gateway is given a certificate.
+find_package(OpenSSL REQUIRED)
 add_library(dse_gateway_io STATIC src/connection.cpp src/tcp.cpp)
 target_link_libraries(
   dse_gateway_io
   PUBLIC dse_gateway dse_dds
-  PRIVATE dse_warnings)
+  PRIVATE dse_warnings OpenSSL::SSL)
 
 # FIX 4.4 at the gateway's edge (spec 07): QuickFIX's messages to and from the exchange's own. The
 # dictionary is compiled in, so the gateway needs no file beside it.

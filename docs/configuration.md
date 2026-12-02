@@ -66,10 +66,12 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_DDS_INTERFACES` | Network interfaces (names or IPv4 addresses, comma-separated) that DDS uses and announces to peers; `auto` is those that reach `DSE_DISCOVERY`, or all of them when it is on this host | `auto` |
 | `DSE_DDS_MAX_MESSAGE` | Largest datagram DDS sends, in bytes; keep it under the network's MTU | `1400` |
 | `DSE_DDS_TRANSPORT` | What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP | `udp` |
-| `DSE_FIX_ADDR` | Where FIX 4.4 clients connect (plain TCP; TLS is the reverse proxy's) | `0.0.0.0:9878` |
+| `DSE_FIX_ADDR` | Where FIX 4.4 clients connect: plain TCP, or TLS when `DSE_FIX_TLS_CERT` and `DSE_FIX_TLS_KEY` are set | `0.0.0.0:9878` |
 | `DSE_FIX_COMP_ID` | The gateway's FIX CompID: what a client's `TargetCompID` must be | `DSE` |
 | `DSE_GATEWAY_MAX_ORDERS` | Orders open at a time through this gateway, over all its accounts; the memory (about a kilobyte an order) is taken at start | `65536` |
 | `DSE_HTTP_ADDR` | Where the web terminal and the public API are served (plain HTTP; TLS is the reverse proxy's); `off` for a gateway that takes FIX only | `0.0.0.0:8080` |
 | `DSE_HTTP_THREADS` | Event loops of the HTTP listener, a thread each | `2` |
 | `DSE_WEB_DIR` | The built web terminal's files, read once at start; without the directory only the API is served | `/usr/share/dse/web` |
+| `DSE_FIX_TLS_CERT` | A PEM file, the certificate first and then its chain: with it and `DSE_FIX_TLS_KEY`, FIX is taken over TLS (1.2 or later) and not in the clear. Without: plain TCP, for a reverse proxy to put TLS before | none |
+| `DSE_FIX_TLS_KEY` | The certificate's private key, a PEM file. Both are read once, at start | none |
 | `DSE_FIX_LOGONS_PER_MINUTE` | FIX logons taken from one address in a minute; one more shuts the address out for 15 minutes | `10` |

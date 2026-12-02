@@ -186,6 +186,7 @@ gtest_discover_tests(
 
 # The gateway's core (spec 07), label `unit`: risk, rate limits, the words of a refusal, FIX
 # messages to and from the exchange's own, FIX sessions, TCP connections, the books.
+find_package(OpenSSL REQUIRED)
 add_executable(
   dse_gateway_tests
   gateway/books_test.cpp
@@ -205,7 +206,8 @@ target_link_libraries(
           dse_gateway_http
           dse_warnings
           GTest::gmock
-          GTest::gtest_main)
+          GTest::gtest_main
+          OpenSSL::SSL)
 gtest_discover_tests(
   dse_gateway_tests
   PROPERTIES LABELS unit

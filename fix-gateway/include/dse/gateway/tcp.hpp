@@ -9,7 +9,8 @@
 #include "dse/common/net.hpp"
 
 /// The gateway's TCP connections (spec 07): a listener and its clients on
-/// one thread, without a thread or a blocking call for any of them.
+/// one thread, without a thread or a blocking call for any of them. With a
+/// certificate the connections are TLS, and nothing else about them differs.
 namespace dse::gateway {
 
 using TcpConnectionId = std::uint64_t;
@@ -39,6 +40,11 @@ struct TcpOptions {
   /// How long a connection that is being closed is given to take what was
   /// sent to it, in milliseconds.
   int linger_ms = 1000;
+  /// With both, every connection is TLS (1.2 or later) with this certificate
+  /// (a PEM file, the certificate first and then its chain) and private key
+  /// (PEM). They are read once, at `listen`.
+  std::string tls_certificate;
+  std::string tls_key;
 };
 
 class TcpServer {
@@ -55,6 +61,7 @@ class TcpServer {
 
   [[nodiscard]] std::uint16_t port() const noexcept;
   [[nodiscard]] std::size_t connections() const noexcept;
+  [[nodiscard]] bool tls() const noexcept;
 
   /// Takes no more connections: the address is free for another to listen
   /// on, and a client that connects is refused by the system. Those there are stay.
