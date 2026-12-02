@@ -32,7 +32,7 @@ Supported application messages:
 
 | In | Out |
 |---|---|
-| `D` NewOrderSingle | `8` ExecutionReport (`150` = `0` new, `F` trade, `4` canceled, `5` replaced, `8` rejected, `C` expired, `D` restated for band re-pricing) |
+| `D` NewOrderSingle | `8` ExecutionReport (`150` = `0` new, `F` trade, `4` canceled, `5` replaced, `8` rejected, `C` expired, `D` restated for band re-pricing, `H` a trade broken) |
 | `F` OrderCancelRequest | `8` or `9` OrderCancelReject |
 | `G` OrderCancelReplaceRequest | `8` or `9` |
 | `q` OrderMassCancelRequest (`530` = 1 by symbol, 7 all) | `r` OrderMassCancelReport |
@@ -42,6 +42,36 @@ Supported application messages:
 | anything else | `j` BusinessMessageReject |
 
 `ClOrdID` must be unique per session per trading day; `OrigClOrdID` refers to the latest id in a replace chain. Execution reports carry `37` OrderID (exchange id), `17` ExecID, `31`/`32` last price and quantity, `14`/`151` cumulative and leaves, `6` average price, `60` transact time (UTC, microseconds).
+
+How the messages are read and written (`fix_messages.hpp`; QuickFIX's messages, checked against the dictionary first):
+
+- **The dictionary is the whole of what is taken.** A message type, a field or a value that is not in it is refused at the session level (`35=3`) by QuickFIX with its reason: selling short (`54=5`), a pegged order, a field of FIX 4.4 that an order here does not have. `1` Account, `21` HandlInst and `60` TransactTime are taken in an order and not used; `37` OrderID, `54`, `38` in a cancel and `54`, `59` in a replacement likewise: an order is found by its `OrigClOrdID`, and a replacement changes its price, stop price and quantity only.
+- **Prices** are decimals of at most four places (ten-thousandths of a dollar); more zeros may follow. **Quantities** are whole shares. `ExpireTime` is UTC, with or without a fraction of a second.
+- **`ClOrdID`** is at most 32 characters.
+- **`7928`** (self-trade prevention of this order): `N` cancel newest, `O` cancel oldest, `B` cancel both, `D` decrement and cancel; without it the account's setting. **All-or-none** is `18=G`.
+- **What its type calls for**: a limit order needs `44`, a stop `99`, a stop-limit both, good-till-date `126`, a mass cancel by symbol `55`. Without it the answer is a business reject (`j`, `380=5`) naming the field. A price a market order carries is not read.
+- **What cannot be an order** is answered as the exchange answers every refusal, by an execution report (`150=8`), a cancel reject or a rejected mass cancel report with the reason's words in `58`: a quantity that is not whole and more than none (`invalid quantity`), a price finer than a ten-thousandth (`invalid price increment`) or not more than nothing (`price outside bands`), a symbol longer than eight characters (`unknown symbol`).
+- **A value that cannot be read at all**, though the dictionary let it through (a `ClOrdID` too long, an `ExpireTime` on the thirtieth of February), is refused at the session level (`35=3`, `373=5`) naming the tag.
+- **Execution reports** carry `37` the exchange's order id (`NONE` when the gateway refused the request itself), `17` `E<market>-<number>` for the engine's executions and `G<number>` for the gateway's own reports, `11` and `41` as the client wrote them, `38` `40` `44` `99` `59` of the order as it is now, `14` `151`, `6` the average price to the nearest ten-thousandth, and `60` in UTC with microseconds. A fill also has `31` `32`, `880` the trade's number (the same on both sides) and, outside a cross, `851` (`1` the order was resting, `2` it took). A restatement has `378=8`.
+- **Prices are written** with at least two decimals and at most four (`99.50`, `99.125`).
+- **`103` and `102`.** FIX 4.4 has numbers for few of the exchange's reasons; `58` always has the fixed words (spec 05).
+
+  | Reason | `103` in an execution report | `102` in a cancel reject |
+  |---|---|---|
+  | unknown symbol | 1 | 99 |
+  | market closed | 2 | 2 |
+  | symbol halted, price outside bands | 0 | 2 |
+  | TIF not valid in this phase | 11 | 2 |
+  | order too large, insufficient buying power, insufficient shares, too many open orders | 3 | 99 |
+  | unknown order | 5 | 1 (with `37=NONE` and `39=8`) |
+  | duplicate client order id | 6 | 6 |
+  | invalid quantity | 13 | 99 |
+  | too late to cancel | 99 | 0 |
+  | request pending | 99 | 3 |
+  | anything else | 99 | 99 |
+
+- **A mass cancel report** has `531` equal to `530` and `533` the number of orders cancelled, or `531=0` with `532` (`1` unknown symbol, `99` otherwise) and the words.
+- A report of a kind the gateway's build does not know (a newer engine's) is not sent.
 
 ## Order handling and pre-trade risk
 
@@ -80,5 +110,5 @@ The gateway subscribes to the market-data partitions its clients need, keeps a b
 - [ ] Two clients on different gateways trade with each other; cancel and replace chains; mass cancel by symbol and all; order mass status after a gateway restart.
 - [x] Risk: random sequences of orders, fills and cancels never let reserved cash or shares go negative or exceed the balance (property test). `Risk.RandomOrdersFillsAndCancelsNeverSetAsideMoreThanTheAccountHas`: four runs of 60,000 steps (orders, partial fills at the price or better, cancels, replacements asked for, made and refused); after every step what is set aside is exactly what the open orders call for and within the account's cash and shares, cash never goes below nothing and no share is sold that is not held. It found the rule for a pending replacement above. `Risk.*` (10 more), `RateLimit.*` (3).
 - [ ] Conflation: a stalled consumer's queue stays bounded while a fast consumer sees every update.
-- [ ] FIX decoder fuzzing (libFuzzer over QuickFIX's parser with our dictionary) runs in CI without findings.
+- [x] FIX decoder fuzzing (libFuzzer over QuickFIX's parser with our dictionary) runs in CI without findings. `fuzz_fix_decode`: any bytes are refused by QuickFIX or read into a request that is whole or has a fault; QuickFIX itself is not instrumented, so the corpus (`tests/fuzz/corpus/fix_decode`) carries one of every message.
 - [ ] Clients tested against: QuickFIX/J and `simplefix` (Python) in the end-to-end suite.

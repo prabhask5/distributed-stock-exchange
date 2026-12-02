@@ -6,3 +6,9 @@ foreach(target http_request config_toml wire_decode)
   target_link_options(fuzz_${target} PRIVATE -fsanitize=fuzzer)
 endforeach()
 target_link_libraries(fuzz_wire_decode PRIVATE dse_dds)
+
+# The FIX edge is built with the services; QuickFIX itself is not instrumented, so the fuzzer is
+# guided by our reading of the messages and by the corpus.
+add_executable(fuzz_fix_decode fix_decode_fuzz.cpp)
+target_link_libraries(fuzz_fix_decode PRIVATE dse_gateway_fix dse_warnings)
+target_link_options(fuzz_fix_decode PRIVATE -fsanitize=fuzzer)
