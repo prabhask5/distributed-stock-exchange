@@ -49,6 +49,7 @@ add_executable(
   integration/data_service_test.cpp
   integration/dds_test.cpp
   integration/engine_process_test.cpp
+  integration/gateway_test.cpp
   integration/process.cpp
   integration/publisher_test.cpp
   integration/recorder_test.cpp
@@ -84,6 +85,7 @@ target_link_libraries(
   PRIVATE dse_common
           dse_data_service
           dse_engine_process
+          dse_gateway_io
           dse_test_dds
           dse_warnings
           GTest::gmock

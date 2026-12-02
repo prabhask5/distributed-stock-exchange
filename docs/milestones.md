@@ -80,6 +80,7 @@ Specs: 06, 03 (RPC)
 Specs: 07, 02 (topology, recovery), 13 (FIX limits)
 - [x] Risk (reservations, limits) and rate limits, as a library the session API uses — `Risk.*` (11, with the property test of spec 07), `RateLimit.*` (3), `Reasons.EveryReasonHasItsFixedText`
 - [x] Internal session API over them; leases, cancel on disconnect; a request that gets no execution report is answered to its client (spec 03, the orders stream) — `Sessions.*` (18), against a stand-in engine and data service
+- [x] The sessions on DDS against the real engine and data service — `Gateway.SessionsTradeThroughTheRealEngineAndASecondGatewayTakesAnAccountOver`
 - [ ] A participant that died together with its discovery server is dropped by the survivors (spec 03)
 - [ ] QuickFIX acceptor with dynamic sessions, credential logon, every supported message, optional built-in TLS
 - [ ] Market-data book cache with gap recovery; fan-out with conflation

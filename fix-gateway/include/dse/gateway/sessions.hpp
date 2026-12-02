@@ -33,7 +33,8 @@ enum class SessionKind : std::uint8_t {
 
 /// Why a session ended other than by its own doing.
 enum class EndReason : std::uint8_t {
-  /// Another gateway has the account now (another device signed in).
+  /// Another gateway has asked for the account (another device signed in):
+  /// it was told to let go, or its renewal of the lease was refused.
   kicked,
   /// The lease could not be had or kept: the data service did not answer in time.
   lease_lost,
