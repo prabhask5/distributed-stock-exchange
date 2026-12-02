@@ -81,7 +81,7 @@ Specs: 07, 02 (topology, recovery), 13 (FIX limits)
 - [x] Risk (reservations, limits) and rate limits, as a library the session API uses — `Risk.*` (11, with the property test of spec 07), `RateLimit.*` (3), `Reasons.EveryReasonHasItsFixedText`
 - [x] Internal session API over them; leases, cancel on disconnect; a request that gets no execution report is answered to its client (spec 03, the orders stream) — `Sessions.*` (18), against a stand-in engine and data service
 - [x] The sessions on DDS against the real engine and data service — `Gateway.SessionsTradeThroughTheRealEngineAndASecondGatewayTakesAnAccountOver`
-- [ ] A participant that died together with its discovery server is dropped by the survivors (spec 03)
+- [x] A participant that died together with its discovery server is dropped by the survivors (spec 03): the data service is itself the server it hosts — `DataServiceProcess.KilledWithTheDiscoveryServerItHostsItIsDroppedByThoseItLeavesBehind`. Not covered, and written into spec 03: an engine or gateway lost in the same instant as every server
 - [x] FIX 4.4 messages to and from the exchange's own, and the trimmed dictionary — `FixMessages.*` (16), `fuzz_fix_decode`
 - [x] FIX sessions: QuickFIX's `Session` for each client that has logged on with a credential, orders and reports through the session API — `FixServer.*` (23), on bytes in and out with a stand-in engine and data service
 - [x] `dse-fix-gateway` takes FIX clients over TCP (`DSE_FIX_ADDR`, `DSE_FIX_COMP_ID`) — `Gateway.FixClientsTradeThroughTheGatewayProcess` (the three binaries and FIX clients on sockets), `Tcp.*` (5)

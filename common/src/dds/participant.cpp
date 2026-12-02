@@ -411,6 +411,10 @@ struct Participant::State : fdds::DomainParticipantListener {
   std::map<std::string, fdds::Topic*, std::less<>> topics;
   std::uint64_t filters = 0;
   std::atomic<std::uint32_t> servers{0};
+  /// How many of the listed servers are not this participant itself.
+  std::atomic<std::size_t> other_servers{0};
+  /// With `serve`: the address it resolved to.
+  std::string served_address;
   std::atomic<std::uint32_t> peers{0};
 
   /// The addresses each entry of `options.discovery` last resolved to.
@@ -451,15 +455,36 @@ struct Participant::State : fdds::DomainParticipantListener {
   rtps::LocatorList_t resolve_servers() {
     rtps::LocatorList_t locators;
     resolved.resize(options.discovery.size());
+    std::size_t others = 0;
     for (std::size_t i = 0; i < options.discovery.size(); ++i) {
       if (auto addresses = options.resolver(options.discovery[i].host); !addresses.empty()) {
         resolved[i] = std::move(addresses);
       }
+      bool other = resolved[i].empty();
       for (const std::string& address : resolved[i]) {
+        if (is_self(address, options.discovery[i].port)) {
+          continue;
+        }
+        other = true;
         locators.push_back(locator_for(options.transport, address, options.discovery[i].port));
       }
+      others += other ? 1 : 0;
     }
+    other_servers.store(others, std::memory_order_relaxed);
     return locators;
+  }
+
+  /// Whether `address` and `port` are where this participant serves discovery
+  /// itself: its own address, or any address of this host when it serves on all.
+  [[nodiscard]] bool is_self(const std::string& address, std::uint16_t port) const {
+    if (!options.serve || options.serve->port != port) {
+      return false;
+    }
+    if (address == served_address) {
+      return true;
+    }
+    const auto local = local_address_towards(address);
+    return local && *local == address;
   }
 
   /// Spec 03: addresses are resolved again whenever a server is unreachable,
@@ -470,7 +495,8 @@ struct Participant::State : fdds::DomainParticipantListener {
     std::unique_lock lock(wait_mutex);
     while (!wake.wait_for(lock, stop, kResolveInterval, [] { return false; }) &&
            !stop.stop_requested()) {
-      if (servers.load(std::memory_order_relaxed) >= options.discovery.size()) {
+      if (servers.load(std::memory_order_relaxed) >=
+          other_servers.load(std::memory_order_relaxed)) {
         continue;
       }
       fdds::DomainParticipantQos qos;
@@ -498,7 +524,7 @@ Participant::Participant(std::unique_ptr<State> state) : state_(std::move(state)
 
 std::expected<std::unique_ptr<Participant>, std::string> Participant::create(
     ParticipantOptions options) {
-  if (options.discovery.empty()) {
+  if (options.discovery.empty() && !options.serve) {
     return std::unexpected("dds: no discovery server address");
   }
   for (const SocketAddress& address : options.discovery) {
@@ -516,6 +542,17 @@ std::expected<std::unique_ptr<Participant>, std::string> Participant::create(
   qos.name(settings.name);
   auto& discovery = qos.wire_protocol().builtin.discovery_config;
   discovery.discoveryProtocol = rtps::DiscoveryProtocol::CLIENT;
+  if (settings.serve) {
+    const std::vector<std::string> addresses = resolve_host(settings.serve->host);
+    if (addresses.empty()) {
+      return std::unexpected(std::format("dds: discovery server address {} is not an IPv4 address",
+                                         to_string(*settings.serve)));
+    }
+    state->served_address = addresses.front();
+    discovery.discoveryProtocol = rtps::DiscoveryProtocol::SERVER;
+    qos.wire_protocol().builtin.metatrafficUnicastLocatorList.push_back(
+        locator_for(settings.transport, state->served_address, settings.serve->port));
+  }
   discovery.m_DiscoveryServers = state->resolve_servers();
   set_discovery_times(discovery, settings.lease);
 
@@ -523,7 +560,8 @@ std::expected<std::unique_ptr<Participant>, std::string> Participant::create(
                   .max_message = settings.max_message,
                   .transport = settings.transport,
                   .shared_memory = settings.shared_memory,
-                  .drop_percent = settings.drop_percent};
+                  .drop_percent = settings.drop_percent,
+                  .tcp_port = settings.serve ? settings.serve->port : std::uint16_t{0}};
   if (network.interfaces.empty()) {
     // The interfaces that reach the discovery servers; all of them when a
     // server is on this host or its name does not resolve yet.
@@ -531,6 +569,11 @@ std::expected<std::unique_ptr<Participant>, std::string> Participant::create(
     for (const auto& addresses : state->resolved) {
       restrict = restrict && !addresses.empty();
       for (const std::string& address : addresses) {
+        if (state->is_self(address, settings.serve ? settings.serve->port : std::uint16_t{0})) {
+          // Its own address says nothing of where the others are.
+          restrict = false;
+          continue;
+        }
         const auto local = local_address_towards(address);
         if (!local || local->starts_with(kLoopbackPrefix)) {
           restrict = false;
