@@ -49,6 +49,22 @@ def test_two_gateways_and_three_engines_each_with_a_market_trade_every_market():
                     assert sold[880] == bought[880]
                     # The market's own engine made it: executions are numbered by market.
                     assert sold[17].startswith(f"E{market}-") and bought[17].startswith(f"E{market}-")
+        # A mass cancel of everything goes to every market the account has orders in, and is
+        # answered once, with what the three engines cancelled between them.
+        for number, symbols in enumerate(MARKETS.values(), start=1):
+            for symbol, price in symbols.items():
+                first_seller.send(
+                    "D", [(11, f"rest-{number}"), (55, symbol), (54, 2), (38, 5), (40, 2), (44, price)]
+                )
+                has(first_seller.told(), {150: "0", 11: f"rest-{number}"})
+        first_seller.send("q", [(11, "everything"), (530, 7)])
+        told = [first_seller.told() for _ in range(4)]
+        assert sorted(m[11] for m in told if m[35] == "8") == ["rest-1", "rest-2", "rest-3"], told
+        reports = [m for m in told if m[35] == "r"]
+        assert len(reports) == 1, told
+        has(reports[0], {11: "everything", 530: "7", 531: "7", 533: "3"})
+        first_seller.send("1", [(112, "no-second-report")])
+        has(first_seller.receive(), {35: "0", 112: "no-second-report"})
         for client in (first_seller, second_seller, first_buyer, second_buyer):
             client.close()
     finally:

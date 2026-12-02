@@ -46,6 +46,16 @@ struct Request {
   std::uint64_t order = 0;
   std::uint64_t session_order_id = 0;
   SymbolKey symbol = 0;
+  /// Of a mass cancel that went to several markets: the first of its requests, which they share.
+  std::uint64_t group = 0;
+};
+
+/// A mass cancel on its way: it is answered once, when every market it went to has answered.
+struct MassCancel {
+  std::uint32_t outstanding = 0;
+  std::uint32_t affected = 0;
+  /// A market did not take it, or did not answer in time.
+  bool failed = false;
 };
 
 struct Waiting {
@@ -109,6 +119,8 @@ struct Sessions::State {
   Ports* ports;
   IdTable<Order> orders;
   IdTable<Request> requests;
+  /// The mass cancels that markets have yet to answer, by the first of their requests.
+  std::unordered_map<std::uint64_t, MassCancel> masses;
   /// A session's number for an order or a replacement, to the gateway's id.
   IdTable<std::uint64_t> by_session;
   std::deque<Waiting> waiting;
@@ -667,8 +679,12 @@ void Sessions::mass_cancel(SessionId id, const wire::OrderMassCancel& cancel, st
       return;
     }
   }
+  // One request to each market, and one answer to the session when all have answered.
+  std::uint64_t group = 0;
+  bool failed = false;
   for (const std::uint16_t market_id : markets) {
     const std::uint64_t request_id = state.next_id(now);
+    group = group == 0 ? request_id : group;
     wire::OrderMassCancel body = cancel;
     body.account_id(account.account_id);
     body.client_order_id(request_id);
@@ -677,14 +693,23 @@ void Sessions::mass_cancel(SessionId id, const wire::OrderMassCancel& cancel, st
     if (state.requests.insert(request_id, Request{.kind = Request::Kind::mass_cancel,
                                                   .account_id = account.account_id,
                                                   .session = id,
-                                                  .session_request_id = theirs}) == nullptr ||
+                                                  .session_request_id = theirs,
+                                                  .group = group}) == nullptr ||
         !state.send(market_id, request)) {
       state.requests.erase(request_id);
-      state.refuse(*session, wire::ExecType::CANCEL_REJECTED, wire::RejectReason::EXCHANGE_BUSY,
-                   theirs, 0, symbol, now);
+      failed = true;
       continue;
     }
+    ++state.masses[group].outstanding;
     state.waiting.push_back({.deadline = now + state.options.report_timeout, .id = request_id});
+  }
+  const auto mass = state.masses.find(group);
+  if (mass == state.masses.end()) {
+    // No market took it.
+    state.refuse(*session, wire::ExecType::CANCEL_REJECTED, wire::RejectReason::EXCHANGE_BUSY,
+                 theirs, 0, symbol, now);
+  } else {
+    mass->second.failed = failed;
   }
 }
 
@@ -930,8 +955,33 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
     case wire::ExecType::TRADE_BREAK:
       break;
   }
+  const std::uint64_t group = request != nullptr ? request->group : 0;
   if (request != nullptr && !swept) {
     state.requests.erase(report.client_order_id());
+  }
+  if (type == wire::ExecType::MASS_CANCEL_DONE && group != 0) {
+    // One market of a mass cancel has answered: the session is told when all have.
+    const auto mass = state.masses.find(group);
+    if (mass == state.masses.end()) {
+      return;
+    }
+    mass->second.affected += report.affected_orders();
+    if (--mass->second.outstanding > 0) {
+      return;
+    }
+    const MassCancel all = mass->second;
+    state.masses.erase(mass);
+    if (all.failed) {
+      if (const auto session = state.sessions.find(owner); session != state.sessions.end()) {
+        state.refuse(session->second, wire::ExecType::CANCEL_REJECTED,
+                     wire::RejectReason::EXCHANGE_BUSY, their_request, 0, "", report.timestamp());
+      }
+      return;
+    }
+    wire::ExecutionReport done = report;
+    done.affected_orders(all.affected);
+    state.deliver(account, done, owner, their_request, their_order);
+    return;
   }
   state.deliver(account, report, owner, their_request, their_order);
 }
@@ -971,6 +1021,19 @@ void Sessions::tick(std::int64_t now) {
     if (const Request* const request = state.requests.find(id)) {
       const Request gone = *request;
       state.requests.erase(id);
+      if (gone.kind == Request::Kind::mass_cancel) {
+        // A market did not answer the mass cancel: it is refused once, when the others have
+        // answered or given up too.
+        const auto mass = state.masses.find(gone.group);
+        if (mass == state.masses.end()) {
+          continue;
+        }
+        mass->second.failed = true;
+        if (--mass->second.outstanding > 0) {
+          continue;
+        }
+        state.masses.erase(mass);
+      }
       if (gone.kind == Request::Kind::replace) {
         if (Order* const order = state.orders.find(gone.order)) {
           if (const auto account = state.accounts.find(gone.account_id);

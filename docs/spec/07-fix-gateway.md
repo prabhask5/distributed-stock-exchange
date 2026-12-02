@@ -83,7 +83,7 @@ How the messages are read and written (`fix_messages.hpp`; QuickFIX's messages, 
   | request pending | 99 | 3 |
   | anything else | 99 | 99 |
 
-- **A mass cancel report** has `531` equal to `530` and `533` the number of orders cancelled, or `531=0` with `532` (`1` unknown symbol, `99` otherwise) and the words. Each order it cancels is told first, by an execution report under the order's own `ClOrdID`. The session API refuses a mass cancel as it refuses a cancel; over FIX the refusal is a mass cancel report.
+- **A mass cancel report** has `531` equal to `530` and `533` the number of orders cancelled, or `531=0` with `532` (`1` unknown symbol, `99` otherwise) and the words. Each order it cancels is told first, by an execution report under the order's own `ClOrdID`. The session API refuses a mass cancel as it refuses a cancel; over FIX the refusal is a mass cancel report. A mass cancel of everything goes to every market the account has orders in and is answered once, when all of them have answered, with what they cancelled between them; if one of them does not answer in time, the one answer is the refusal (`exchange busy`), and what the others cancelled has been told order by order.
 - A report of a kind the gateway's build does not know (a newer engine's) is not sent.
 
 ## Order handling and pre-trade risk
