@@ -4,6 +4,7 @@
 
 #include "dse/gateway/api/messages.hpp"
 #include "dse/gateway/api/reference.hpp"
+#include "dse/gateway/api/web.hpp"
 
 // By itself, in a directory of its own, because of what clang's analyzer says of glaze's
 // schema.hpp when it is instantiated for a tagged variant (see the .clang-tidy beside this).
@@ -20,6 +21,8 @@ std::string schema() {
   document += glz::write_json_schema<Markets>().value_or("{}");
   document += R"(,"Instruments":)";
   document += glz::write_json_schema<Instruments>().value_or("{}");
+  document += R"(,"AccountView":)";
+  document += glz::write_json_schema<AccountView>().value_or("{}");
   document += "}}";
   return document;
 }

@@ -18,6 +18,7 @@ from fixclient import Client
 
 BUILD = pathlib.Path(os.environ.get("DSE_BUILD_DIR", "build/dev")).resolve()
 PASSWORD = "FAKEPASSWORD-fix-suite"
+ORIGIN = "https://exchange.example.com"
 
 # One market that trades all day, with two symbols.
 ONE_MARKET = {"main": {"TESTA": "100.00", "TESTB": "20.00"}}
@@ -117,6 +118,10 @@ class Exchange:
                         f"gateway-{number}",
                         DSE_FIX_ADDR=f"127.0.0.1:{port}",
                         DSE_HTTP_ADDR=f"127.0.0.1:{self.http_ports[number]}",
+                        DSE_SESSION_SECRET="FAKE-session-secret-of-the-fix-suite-0123",
+                        DSE_ALLOWED_ORIGINS=ORIGIN,
+                        # Every test asks from the same address.
+                        DSE_GUESTS_PER_HOUR="100000",
                         # Every test logs on from the same address.
                         DSE_FIX_LOGONS_PER_MINUTE="100000",
                         **(gateway_settings or {}),

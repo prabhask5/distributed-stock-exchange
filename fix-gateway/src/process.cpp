@@ -15,6 +15,7 @@
 #include "dse/common/log.hpp"
 #include "dse/dds/participant.hpp"
 #include "dse/gateway/api/reference.hpp"
+#include "dse/gateway/api/web.hpp"
 #include "dse/gateway/connection.hpp"
 #include "dse/gateway/fix_server.hpp"
 #include "dse/gateway/http.hpp"
@@ -66,6 +67,8 @@ class Gateway final : public RunningService,
     if (thread_.joinable()) {
       thread_.join();
     }
+    // The listener's threads hand requests to this object: they end first.
+    http_.reset();
     // The FIX sessions end as if their clients had gone, while there is still somewhere to send
     // the cancels of those that asked for them.
     if (connection_) {
@@ -118,11 +121,34 @@ class Gateway final : public RunningService,
              to_string(config_->fix_addr), tcp_->tls() ? " over TLS" : "");
 
     if (config_->http_addr) {
+      api::WebOptions web{.session_secret = config_->session_secret,
+                          .allowed_origins = config_->allowed_origins,
+                          .trusted_proxies = config_->trusted_proxies,
+                          .guests_per_address = config_->guests_per_hour,
+                          .guests_per_network = config_->guests_per_hour * 10};
+      if (web.session_secret.empty()) {
+        web.session_secret = api::new_session_token();
+        LOG_WARNING(log::logger(),
+                    "no DSE_SESSION_SECRET: web sessions end with this gateway and are not "
+                    "another gateway's");
+      }
+      fix::Asker& data_service = *this;
+      web_ = std::make_unique<api::WebApi>(std::move(web), data_service);
       auto http = HttpServer::start(
           {.address = *config_->http_addr,
            .threads = config_->http_threads,
            .web_dir = config_->web_dir,
-           .documents = {std::string{kMarketsPath}, std::string{kInstrumentsPath}}},
+           .documents = {std::string{kMarketsPath}, std::string{kInstrumentsPath}},
+           // On a thread of the listener: the request waits for the gateway's own thread,
+           // which is woken for it.
+           .api =
+               [this](ApiRequest request, ApiRespond respond) {
+                 {
+                   const std::scoped_lock lock(inbox_mutex_);
+                   inbox_.emplace_back(std::move(request), std::move(respond));
+                 }
+                 tcp_->wake();
+               }},
           *health_);
       if (!http) {
         return std::unexpected(std::format("HTTP: {}", http.error()));
@@ -157,6 +183,7 @@ class Gateway final : public RunningService,
       happened = tcp_->poll(*this, happened != 0 ? 0 : kLongestSleepMs);
       now_ = unix_now();
       happened += connection_->poll(now_);
+      happened += take_requests();
       publish_reference();
       if (!ready && connection_->markets() > 0) {
         ready = true;
@@ -165,6 +192,23 @@ class Gateway final : public RunningService,
       }
     }
     drain();
+  }
+
+  /// The requests to the web API that the listener's threads have handed over.
+  std::size_t take_requests() {
+    if (!web_) {
+      return 0;
+    }
+    std::vector<std::pair<ApiRequest, ApiRespond>> requests;
+    {
+      const std::scoped_lock lock(inbox_mutex_);
+      requests.swap(inbox_);
+    }
+    for (auto& [request, respond] : requests) {
+      web_->handle(request, respond, now_);
+    }
+    web_->tick(now_);
+    return requests.size();
   }
 
   /// The markets and the instruments, with their phases and bands, for the HTTP listener to
@@ -264,7 +308,9 @@ class Gateway final : public RunningService,
 
   // Replies
   void on_reply(const wire::ServiceReply& reply, std::int64_t now) override {
-    [[maybe_unused]] const bool ours = fix_->on_reply(reply, now);
+    if (!fix_->on_reply(reply, now) && web_) {
+      [[maybe_unused]] const bool ours = web_->on_reply(reply, now);
+    }
   }
 
   const Config* config_;
@@ -274,6 +320,10 @@ class Gateway final : public RunningService,
   std::unique_ptr<Connection> connection_;
   std::unique_ptr<TcpServer> tcp_;
   std::unique_ptr<fix::Server> fix_;
+  /// What the listener's threads have handed over and the gateway's thread has yet to take.
+  std::mutex inbox_mutex_;
+  std::vector<std::pair<ApiRequest, ApiRespond>> inbox_;
+  std::unique_ptr<api::WebApi> web_;
   std::unique_ptr<HttpServer> http_;
   /// What was last published of the reference data, and when it was last looked at.
   std::string markets_json_;

@@ -92,6 +92,11 @@ describe('the HTTP contract', () => {
     expect(httpExamples.Instruments).toEqual(httpContract.Instruments.body);
     expect(conformsTo('Markets', httpExamples.Markets)).toBe(true);
     expect(conformsTo('Instruments', httpExamples.Instruments)).toBe(true);
+    expect(httpExamples.AccountView).toEqual(httpContract.AccountView.body);
+    expect(conformsTo('AccountView', httpExamples.AccountView)).toBe(true);
+    expect(
+      conformsTo('AccountView', { ...httpExamples.AccountView, account: { id: 1000007 } }),
+    ).toBe(false);
   });
 
   it('does not take a body with a member of the wrong kind or without one it must have', () => {

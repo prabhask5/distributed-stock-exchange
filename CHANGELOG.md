@@ -10,6 +10,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Guest accounts over the web API: `POST /api/v1/auth/guest`, `GET /api/v1/account`, `POST /api/v1/auth/logout`, with a signed session cookie (`DSE_SESSION_SECRET`, `DSE_ALLOWED_ORIGINS`, `DSE_TRUSTED_PROXIES`, `DSE_GUESTS_PER_HOUR`).
 - `GET /api/v1/markets` and `GET /api/v1/instruments`: what the exchange lists, with phases and price bands ([docs/http-api.md](docs/http-api.md)).
 - The WebSocket API's messages as a contract: [docs/websocket-api.md](docs/websocket-api.md), a JSON Schema and TypeScript types in `web/packages/api`, all generated from the gateway's own structs.
 - The gateway's HTTP listener (`DSE_HTTP_ADDR`, `DSE_HTTP_THREADS`, `DSE_WEB_DIR`): `GET /api/v1/status`, and the web terminal's files with their security headers when they are installed.

@@ -25,7 +25,7 @@ The public instance invites anonymous, possibly hostile visitors. There is no re
 | Message size | FIX 4 KB, WebSocket 16 KB, HTTP body 64 KB |
 | Idle WebSocket | closed after 2 minutes without a ping |
 
-Source addresses come from `X-Forwarded-For` only when the request comes from a trusted proxy (`DSE_TRUSTED_PROXIES`), never otherwise. Display names are generated for guests; GitHub logins are shown as-is; there is no free-text user content anywhere, which removes most moderation and XSS risk.
+Source addresses come from `X-Forwarded-For` only when the request comes from a trusted proxy (`DSE_TRUSTED_PROXIES`, the proxies' addresses), never otherwise; of the addresses in the header it is the last, the one the proxy itself saw. Display names are generated for guests; GitHub logins are shown as-is; there is no free-text user content anywhere, which removes most moderation and XSS risk.
 
 ## Hardening
 

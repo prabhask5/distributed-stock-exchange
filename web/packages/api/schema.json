@@ -1285,6 +1285,67 @@
         }
       },
       "title": "dse::gateway::api::Instruments"
+    },
+    "AccountView": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "cash": {
+          "type": "string"
+        },
+        "positions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "average_cost": {
+                "type": "string"
+              },
+              "quantity": {
+                "$ref": "#/$defs/int64_t"
+              },
+              "reserved": {
+                "$ref": "#/$defs/int64_t"
+              },
+              "symbol": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "v": {
+          "$ref": "#/$defs/int32_t"
+        }
+      },
+      "additionalProperties": false,
+      "$defs": {
+        "int32_t": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "int64_t": {
+          "type": "integer",
+          "minimum": -9223372036854775808,
+          "maximum": 9223372036854775807
+        }
+      },
+      "title": "dse::gateway::api::AccountView"
     }
   }
 }

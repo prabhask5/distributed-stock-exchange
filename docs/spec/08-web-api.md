@@ -13,11 +13,11 @@ The listening socket is the gateway's own (`http.cpp`): one thread accepts and g
 
 ## Accounts and authentication
 
-- **Guest:** `POST /api/v1/auth/guest` creates an account (with optional Cloudflare Turnstile token when `DSE_TURNSTILE_SECRET` is set) and sets the session cookie. Guest display names are generated (`swift-otter-4821`).
+- **Guest:** `POST /api/v1/auth/guest` creates an account (with optional Cloudflare Turnstile token when `DSE_TURNSTILE_SECRET` is set) and sets the session cookie. Guest display names are generated (`swift-otter-4821`). It answers with the account, as `GET /api/v1/account` does. One address may make `DSE_GUESTS_PER_HOUR` (5) in an hour and its /24 ten times that; one more is `429` with `Retry-After`.
 - **GitHub:** `GET /api/v1/auth/github` → GitHub OAuth (state parameter + PKCE) → `GET /api/v1/auth/github/callback`. Scope: none beyond public profile. If a guest cookie is present, the callback offers merge or discard (the UI shows the choice; the API takes `POST /api/v1/auth/merge {keep: "guest"|"github"|"both"}`).
-- **Session cookie:** `dse_session`, an opaque random id stored server-side (data service) with an HMAC-signed wrapper (`DSE_SESSION_SECRET`), `HttpOnly; Secure; SameSite=Lax`, 90-day sliding expiry for guests and GitHub accounts alike.
+- **Session cookie:** `dse_session`, an opaque random id stored server-side (data service) with an HMAC-signed wrapper (`DSE_SESSION_SECRET`), `HttpOnly; Secure; SameSite=Lax`, 90-day sliding expiry for guests and GitHub accounts alike. The id is an API token of the account's (`dse_` and 43 characters from 32 random bytes, scope `trade`, label `session`), so the data service keeps its SHA-256 and nothing else, and ending a session is revoking that token. The cookie's value is the token, a dot, and the token's HMAC-SHA256 under the SHA-256 of the secret: a cookie that was not signed with the secret is turned away by the gateway without the data service being asked. `Max-Age` is 90 days; **the data service does not expire a session that is not used yet** (it keeps when a token was last used, and nothing acts on it). Without `DSE_SESSION_SECRET` a gateway makes a secret at start and says so in its log: its sessions end with it and are not another gateway's.
 - **API tokens** (Developers page): `Authorization: Bearer dse_…` on HTTP and the WebSocket upgrade, scoped `read` or `trade`. Shown once, stored hashed.
-- **CSRF:** state-changing HTTP requests require `Content-Type: application/json` and an `Origin` in `DSE_ALLOWED_ORIGINS`; the WebSocket upgrade checks `Origin` for cookie sessions (token sessions skip it).
+- **CSRF:** state-changing HTTP requests require `Content-Type: application/json` (`415` otherwise) and an `Origin` in `DSE_ALLOWED_ORIGINS` (`403` otherwise; a request without an `Origin` is one otherwise); the WebSocket upgrade checks `Origin` for cookie sessions (token sessions skip it). A request with an `Authorization: Bearer` token is whose the token is, whatever cookie comes with it.
 
 ## HTTP endpoints (`/api/v1`)
 
@@ -38,6 +38,8 @@ What everyone is told the same (the markets, the instruments) the gateway's one 
 
 - `GET /markets`: by name; a market's phase is that of its symbols that are not paused or halted by themselves.
 - `GET /instruments`: by symbol; the reference price, the bands and the previous close are left out until the gateway has a whole book of the symbol with its statistics, `last` until the day has a trade.
+
+**Requests that need the core** (anything about an account) are handed from the listener's thread to the gateway's one thread and answered when that thread, and the data service it asks, have the answer (`ApiHandler`, `api::WebApi`). The listener reads the body first (64 KB at most, `413` beyond), and drops the answer to a client that has gone. A question the data service does not answer in 5 s is `503` with `exchange busy`. Built so: `POST /auth/guest`, `GET /account`, `POST /auth/logout`.
 
 ## WebSocket (`/api/v1/ws`)
 

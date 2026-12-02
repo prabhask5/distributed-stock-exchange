@@ -9,7 +9,10 @@
 
 #include <cerrno>
 
+#include <algorithm>
 #include <atomic>
+#include <cctype>
+#include <charconv>
 #include <fstream>
 #include <future>
 #include <iterator>
@@ -167,6 +170,9 @@ struct HttpServer::State {
     std::thread thread;
     uWS::Loop* loop = nullptr;
     uWS::App* app = nullptr;
+    /// Held to use `loop` from another thread, and to end it: an answer that comes after
+    /// the loop is gone finds it null.
+    std::mutex alive;
     /// What keeps a loop that does not listen from ending.
     us_timer_t* awake = nullptr;
   };
@@ -179,7 +185,11 @@ struct HttpServer::State {
     app.any("/api/*", [this](Response* response, Request* request) {
       const auto document = documents.find(request->getUrl());
       if (document == documents.end() || request->getMethod() != "get") {
-        api_error(response, "404 Not Found", "not found");
+        if (options.api) {
+          hand_on(response, request);
+        } else {
+          api_error(response, "404 Not Found", "not found");
+        }
         return;
       }
       // The body is kept by the response until it is sent, whatever is published meanwhile.
@@ -216,8 +226,91 @@ struct HttpServer::State {
     });
   }
 
+  /// The worker whose loop the thread runs: a thread of the listener knows its own.
+  static inline thread_local std::shared_ptr<Worker> t_worker;
+
+  /// A request that waits for its answer. Touched on its loop's thread only.
+  struct Pending {
+    Response* response = nullptr;
+    /// The client went, or the answer was sent.
+    bool over = false;
+  };
+
+  /// Gives the request to the API's handler with the means to answer it from anywhere.
+  void hand_on(Response* response, Request* request) const {
+    ApiRequest asked;
+    asked.method = request->getMethod();
+    std::ranges::transform(asked.method, asked.method.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    asked.path = request->getUrl();
+    asked.query = request->getQuery();
+    asked.content_type = request->getHeader("content-type");
+    asked.origin = request->getHeader("origin");
+    asked.cookie = request->getHeader("cookie");
+    asked.authorization = request->getHeader("authorization");
+    asked.forwarded_for = request->getHeader("x-forwarded-for");
+    asked.address = response->getRemoteAddressAsText();
+    if (const std::string_view length = request->getHeader("content-length"); !length.empty()) {
+      std::size_t said = 0;
+      const auto parsed = std::from_chars(length.data(), length.data() + length.size(), said);
+      if (parsed.ec != std::errc{} || said > kMaxBodyBytes) {
+        api_error(response, "413 Content Too Large", "too large");
+        return;
+      }
+    }
+
+    auto pending = std::make_shared<Pending>();
+    pending->response = response;
+    response->onAborted([pending] { pending->over = true; });
+    // The loop this request is on, kept alive by the answer that may come when the server
+    // is no more.
+    const std::shared_ptr<Worker> worker = t_worker;
+    ApiRespond respond = [pending, worker](ApiResponse answer) {
+      const std::scoped_lock lock(worker->alive);
+      if (worker->loop == nullptr) {
+        return;
+      }
+      worker->loop->defer([pending, answer = std::move(answer)] {
+        if (pending->over) {
+          return;
+        }
+        pending->over = true;
+        pending->response->cork([&] {
+          pending->response->writeStatus(answer.status);
+          common_headers(pending->response);
+          pending->response->writeHeader("Content-Type", "application/json")
+              ->writeHeader("Cache-Control", "no-store");
+          for (const auto& [name, value] : answer.headers) {
+            pending->response->writeHeader(name, value);
+          }
+          pending->response->end(answer.body);
+        });
+      });
+    };
+    // The body, as it comes; the handler is called when it is whole.
+    auto body = std::make_shared<std::string>();
+    response->onData([this, pending, body, asked = std::move(asked), respond = std::move(respond)](
+                         std::string_view chunk, bool last) mutable {
+      if (pending->over) {
+        return;
+      }
+      if (body->size() + chunk.size() > kMaxBodyBytes) {
+        pending->over = true;
+        api_error(pending->response, "413 Content Too Large", "too large");
+        return;
+      }
+      body->append(chunk);
+      if (last) {
+        asked.body = std::move(*body);
+        options.api(std::move(asked), std::move(respond));
+      }
+    });
+  }
+
   /// An event loop that serves the connections it is given, until it is stopped.
-  void serve_on(Worker& worker, std::promise<void>& started) const {
+  void serve_on(const std::shared_ptr<Worker>& own, std::promise<void>& started) const {
+    Worker& worker = *own;
+    t_worker = own;
     {
       uWS::App app;
       routes(app);
@@ -232,6 +325,11 @@ struct HttpServer::State {
       app.run();
       worker.app = nullptr;
     }
+    {
+      const std::scoped_lock lock(worker.alive);
+      worker.loop = nullptr;
+    }
+    t_worker.reset();
     // The app is gone before its loop is: it lets go of the loop as it goes.
     uWS::Loop::get()->free();
   }
@@ -294,7 +392,7 @@ struct HttpServer::State {
   Files files;
   std::uint16_t port = 0;
   /// The loops that serve, and the thread that takes connections for them.
-  std::vector<std::unique_ptr<Worker>> workers;
+  std::vector<std::shared_ptr<Worker>> workers;
   int listen_fd = -1;
   std::thread acceptor;
 };
@@ -365,10 +463,10 @@ std::expected<std::unique_ptr<HttpServer>, std::string> HttpServer::start(
   }
   State* const raw = state.get();
   for (unsigned i = 0; i < std::max(1U, options.threads); ++i) {
-    auto worker = std::make_unique<State::Worker>();
+    auto worker = std::make_shared<State::Worker>();
     State::Worker* const made = worker.get();
     std::promise<void> started;
-    made->thread = std::thread([raw, made, &started] { raw->serve_on(*made, started); });
+    made->thread = std::thread([raw, worker, &started] { raw->serve_on(worker, started); });
     started.get_future().get();
     state->workers.push_back(std::move(worker));
   }

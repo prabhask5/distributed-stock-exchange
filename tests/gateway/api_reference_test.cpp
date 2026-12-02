@@ -1,5 +1,7 @@
 #include "dse/gateway/api/reference.hpp"
 
+#include "dse/gateway/api/web.hpp"
+
 #include <gtest/gtest.h>
 
 #include <fstream>
@@ -118,14 +120,18 @@ TEST(ApiReference, TheExamplesOfTheContractAreReadAndWrittenBackTheSame) {
       Markets read;
       ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
       EXPECT_EQ(write(read), json);
-    } else {
+    } else if (line.find("\"Instruments\"") != std::string::npos) {
       Instruments read;
+      ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
+      EXPECT_EQ(write(read), json);
+    } else {
+      AccountView read;
       ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
       EXPECT_EQ(write(read), json);
     }
     ++seen;
   }
-  EXPECT_EQ(seen, 2);
+  EXPECT_EQ(seen, 3);
 }
 
 TEST(ApiReference, BeforeAnythingIsKnownTheListsAreEmpty) {
