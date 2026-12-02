@@ -54,6 +54,11 @@ class Connection {
   Connection& operator=(Connection&&) = delete;
   ~Connection();
 
+  /// `waker` is woken whenever something has arrived for `poll` to take, on
+  /// any topic and in any market, those met later too. It must outlive the
+  /// participant. Without one, `poll` is to be called all the time.
+  void wake(dds::Waker& waker);
+
   /// One turn at `now` (Unix nanoseconds). Returns how many messages it took.
   std::size_t poll(std::int64_t now);
 

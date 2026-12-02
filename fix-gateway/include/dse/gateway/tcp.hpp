@@ -60,6 +60,9 @@ class TcpServer {
   /// it. Returns how many things happened.
   std::size_t poll(TcpEvents& events, int timeout_ms);
 
+  /// Ends the wait of a `poll` that is waiting, or of the next one. From any thread.
+  void wake() noexcept;
+
   /// Sends `bytes`, now or when the client takes them. Nothing happens for
   /// a connection that is gone.
   void send(TcpConnectionId connection, std::string_view bytes);

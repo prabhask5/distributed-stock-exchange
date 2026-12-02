@@ -43,6 +43,7 @@ class Gateway final : public RunningService,
                       private fix::Transport,
                       private fix::Asker,
                       private fix::MarketView,
+                      private dds::Waker,
                       private Replies {
  public:
   explicit Gateway(const ServiceContext& context)
@@ -54,6 +55,9 @@ class Gateway final : public RunningService,
 
   ~Gateway() override {
     stopping_.store(true, std::memory_order_relaxed);
+    if (tcp_) {
+      tcp_->wake();
+    }
     if (thread_.joinable()) {
       thread_.join();
     }
@@ -99,6 +103,8 @@ class Gateway final : public RunningService,
     LOG_INFO(log::logger(), "gateway {}: FIX 4.4 as {} on {}", id, config_->fix_comp_id,
              to_string(config_->fix_addr));
 
+    dds::Waker& waker = *this;
+    connection_->wake(waker);
     health_->set_starting("waiting for reference data");
     thread_ = std::thread([this] { run(); });
     return {};
@@ -106,20 +112,22 @@ class Gateway final : public RunningService,
 
  private:
   /// One thread does everything: what the clients sent, what the exchange
-  /// sent, and the clocks. It waits in the sockets when nothing has
-  /// happened for a while, and looks again at once while things happen: an
-  /// order's report comes back within microseconds of the order.
+  /// sent, and the clocks. It sleeps in its sockets, and is woken by a
+  /// client's bytes or by Fast DDS when anything has arrived for it: an
+  /// order's report goes back to its client as soon as it is here. The
+  /// longest sleep is what its timers can bear.
   void run() {
-    constexpr int kBusyTurns = 2000;
-    int quiet = 0;
+    constexpr int kLongestSleepMs = 20;
     bool ready = false;
+    // What arrived before the readers woke anyone.
+    std::size_t happened = 1;
     while (!stopping_.load(std::memory_order_relaxed)) {
       now_ = unix_now();
       fix_->tick(now_);
-      std::size_t happened = tcp_->poll(*this, quiet > kBusyTurns ? 1 : 0);
+      // A turn that found something looks again before it sleeps: more may have come meanwhile.
+      happened = tcp_->poll(*this, happened != 0 ? 0 : kLongestSleepMs);
       now_ = unix_now();
       happened += connection_->poll(now_);
-      quiet = happened == 0 ? quiet + 1 : 0;
       if (!ready && connection_->markets() > 0) {
         ready = true;
         health_->set_ready();
@@ -160,6 +168,9 @@ class Gateway final : public RunningService,
                      .round_lot = instrument.round_lot()});
     }
   }
+
+  // dds::Waker
+  void wake() noexcept override { tcp_->wake(); }
 
   // fix::Asker
   std::uint64_t ask(wire::ServiceRequest request) override {

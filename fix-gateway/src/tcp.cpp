@@ -5,10 +5,12 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <sys/epoll.h>
+#include <sys/eventfd.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
 #include <array>
+#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <string>
@@ -21,8 +23,9 @@ namespace {
 
 constexpr int kBacklog = 512;
 constexpr std::size_t kReadSize = 16'384;
-/// The listener's own name among the connections.
+/// The listener's own name among the connections, and that of what wakes a wait.
 constexpr TcpConnectionId kListener = 0;
+constexpr TcpConnectionId kWake = ~TcpConnectionId{0};
 
 using Clock = std::chrono::steady_clock;
 
@@ -69,6 +72,9 @@ struct TcpServer::State {
     }
     if (epoll_fd >= 0) {
       ::close(epoll_fd);
+    }
+    if (wake_fd >= 0) {
+      ::close(wake_fd);
     }
   }
 
@@ -165,6 +171,9 @@ struct TcpServer::State {
   TcpOptions options;
   int epoll_fd = -1;
   int listen_fd = -1;
+  int wake_fd = -1;
+  /// A wake is on its way: another need not be sent.
+  std::atomic<bool> woken{false};
   std::uint16_t port = 0;
   TcpConnectionId last_id = kListener;
   std::unordered_map<TcpConnectionId, Link> links;
@@ -215,7 +224,12 @@ std::expected<std::unique_ptr<TcpServer>, std::string> TcpServer::listen(
   if (state->epoll_fd < 0) {
     return std::unexpected("cannot watch sockets: " + error_text(errno));
   }
+  state->wake_fd = ::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+  if (state->wake_fd < 0) {
+    return std::unexpected("cannot watch sockets: " + error_text(errno));
+  }
   state->watch(state->listen_fd, kListener, false, true);
+  state->watch(state->wake_fd, kWake, false, true);
   return std::unique_ptr<TcpServer>(new TcpServer(std::move(state)));
 }
 
@@ -254,6 +268,17 @@ std::size_t TcpServer::poll(TcpEvents& events, int timeout_ms) {
       state.accept_all(events, happened);
       continue;
     }
+    if (id == kWake) {
+      // Whoever woke the wait has something for the caller to look at, not for this server.
+      // Emptied first and only then open to the next wake: the other way round, a wake
+      // between the two would be emptied with the rest and every later one held back for
+      // nothing. One that comes between them now is not sent, and need not be: the caller
+      // looks when this returns.
+      std::uint64_t wakes = 0;
+      [[maybe_unused]] const ssize_t got = ::read(state.wake_fd, &wakes, sizeof wakes);
+      state.woken.store(false, std::memory_order_release);
+      continue;
+    }
     ++happened;
     if ((event.events & EPOLLOUT) != 0U) {
       const auto found = state.links.find(id);
@@ -274,6 +299,13 @@ std::size_t TcpServer::poll(TcpEvents& events, int timeout_ms) {
     }
   }
   return happened;
+}
+
+void TcpServer::wake() noexcept {
+  if (!state_->woken.exchange(true, std::memory_order_acq_rel)) {
+    const std::uint64_t one = 1;
+    [[maybe_unused]] const ssize_t written = ::write(state_->wake_fd, &one, sizeof one);
+  }
 }
 
 void TcpServer::send(TcpConnectionId connection, std::string_view bytes) {

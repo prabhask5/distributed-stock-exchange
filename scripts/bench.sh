@@ -17,7 +17,7 @@ runs=${DSE_BENCH_RUNS:-5}
 
 cmake --preset release >/dev/null
 cmake --build --preset release --target dse-bench-engine dse-bench-bitmap dse-bench-record dse-matching-engine \
-  dse-data-service
+  dse-data-service dse-fix-gateway dse-loadgen
 
 results=build/release/bench-results.txt
 : >"$results"
@@ -33,6 +33,18 @@ done
 for run in 1 2 3; do
   echo "idle engine, run $run of 3" >&2
   tests/bench/idle_cpu.sh build/release >>"$results"
+done
+
+# Order to acknowledgement through the three binaries (spec 11). The load generator exits 1
+# when orders were refused or unanswered: the exchange did not keep up, and the numbers say how
+# far it was from it.
+for run in 1 2 3; do
+  echo "session API to engine and back at 10,000 orders a second, run $run of 3" >&2
+  tests/bench/e2e_latency.sh build/release session >>"$results" || true
+done
+for run in 1 2 3; do
+  echo "FIX round trip, run $run of 3" >&2
+  tests/bench/e2e_latency.sh build/release fix >>"$results" || true
 done
 
 echo

@@ -86,7 +86,15 @@ struct ContentFilter {
   /// A DDS SQL condition over the type's fields, parameters as `%0`, `%1`, …
   std::string expression;
   std::vector<std::string> parameters;
+  /// The filter class that evaluates it; empty for Fast DDS's own SQL filter,
+  /// which costs a writer some hundred microseconds a sample for each such
+  /// reader (spec 03).
+  std::string filter_class;
 };
+
+/// The name of the filter class every participant of ours has for
+/// `gateway_filter`: it reads `gateway_id` out of the encoded report.
+inline constexpr const char* kGatewayFilterClass = "DSE_GATEWAY";
 
 /// The filter of a gateway's execution-report reader: its own reports only.
 [[nodiscard]] ContentFilter gateway_filter(std::uint64_t gateway_id);
@@ -124,6 +132,21 @@ class Writer {
 
  private:
   eprosima::fastdds::dds::DataWriter* writer_ = nullptr;
+};
+
+/// Something that waits for readers to have samples (a thread asleep in its
+/// sockets). `wake` is called from a thread of Fast DDS: it does nothing
+/// there but wake the waiter.
+class Waker {
+ public:
+  Waker() = default;
+  Waker(const Waker&) = delete;
+  Waker& operator=(const Waker&) = delete;
+  Waker(Waker&&) = delete;
+  Waker& operator=(Waker&&) = delete;
+  virtual ~Waker() = default;
+
+  virtual void wake() noexcept = 0;
 };
 
 /// Reads one topic. A handle: it stays valid as long as the participant that
@@ -174,6 +197,9 @@ class Reader {
     return status.current_count;
   }
 
+  /// Fast DDS's own reader, for `Participant::wake_on_data`.
+  [[nodiscard]] eprosima::fastdds::dds::DataReader* native() const noexcept { return reader_; }
+
  private:
   eprosima::fastdds::dds::DataReader* reader_ = nullptr;
   T sample_;
@@ -215,6 +241,15 @@ class Participant {
         .transform([](auto* made) { return Reader<typename Support::type>(made); });
   }
 
+  /// `waker` is woken whenever a sample arrives at `reader`, from then on
+  /// and for as long as the participant lives: it must outlive the
+  /// participant. A sample that came before is not announced: the waiter
+  /// looks once after asking for this.
+  template <class T>
+  void wake_on_data(const Reader<T>& reader, Waker& waker) {
+    watch(reader.native(), waker);
+  }
+
   /// How many discovery servers answer now.
   [[nodiscard]] std::uint32_t discovery_servers() const noexcept;
 
@@ -228,6 +263,7 @@ class Participant {
   [[nodiscard]] std::expected<eprosima::fastdds::dds::DataWriter*, std::string> make_writer(
       const TopicDescription& topic, eprosima::fastdds::dds::TypeSupport type,
       std::string_view partition);
+  void watch(eprosima::fastdds::dds::DataReader* reader, Waker& waker);
   [[nodiscard]] std::expected<eprosima::fastdds::dds::DataReader*, std::string> make_reader(
       const TopicDescription& topic, eprosima::fastdds::dds::TypeSupport type,
       std::span<const std::string> partitions, const ContentFilter* filter);

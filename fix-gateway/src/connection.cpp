@@ -94,6 +94,17 @@ struct Connection::State final : Ports {
                      .report_stream = {}});
     // A gateway's reports are numbered from 1 for it alone, and its id is new at every start.
     links.back().report_stream.join_at(1);
+    watch(links.back());
+  }
+
+  /// The waiter is woken by everything the market sends.
+  void watch(const MarketLink& link) const {
+    if (waker != nullptr) {
+      participant->wake_on_data(link.reports, *waker);
+      participant->wake_on_data(link.market_data, *waker);
+      participant->wake_on_data(link.snapshots, *waker);
+      participant->wake_on_data(link.answers, *waker);
+    }
   }
 
   /// One market's market data: the stream in its order into the books, the
@@ -201,6 +212,7 @@ struct Connection::State final : Ports {
   /// The questions that are not the sessions': their ids have the top bit, the sessions' do not.
   std::uint64_t asked = 0;
   Replies* others = nullptr;
+  dds::Waker* waker = nullptr;
 };
 
 namespace {
@@ -233,6 +245,17 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
   state->replies = std::move(*replies);
   state->events = std::move(*events);
   return std::unique_ptr<Connection>(new Connection(std::move(state)));
+}
+
+void Connection::wake(dds::Waker& waker) {
+  State& state = *state_;
+  state.waker = &waker;
+  state.participant->wake_on_data(state.reference, waker);
+  state.participant->wake_on_data(state.replies, waker);
+  state.participant->wake_on_data(state.events, waker);
+  for (const MarketLink& link : state.links) {
+    state.watch(link);
+  }
 }
 
 std::size_t Connection::poll(std::int64_t now) {
