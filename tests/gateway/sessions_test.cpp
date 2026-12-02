@@ -542,6 +542,31 @@ TEST(Sessions, AMassCancelGoesToTheSymbolsMarketOrToEveryMarketTheAccountIsIn) {
   EXPECT_EQ(told[0].client_order_id(), 4U);
   EXPECT_EQ(told[0].affected_orders(), 1U);
 
+  // The engine names the mass cancel in the report of each order it cancels,
+  // and then says it is done: the session is told of its order under the
+  // order's own number, and then of the mass cancel.
+  const wire::OrderRequest resting =
+      gateway.placed(session, client, Gateway::order(6, wire::Side::BUY, 10, 50));
+  all.client_order_id(7);
+  gateway.sessions.mass_cancel(session, all, gateway.now);
+  sent = gateway.world.take_orders();
+  ASSERT_EQ(sent.size(), 2U);
+  wire::ExecutionReport cancelled = Gateway::from_engine(sent[0], ExecType::CANCELED);
+  cancelled.original_client_order_id(resting.body().new_order().client_order_id());
+  cancelled.order_status(wire::OrderStatus::CLOSED_CANCELED);
+  gateway.sessions.on_report(cancelled);
+  done = Gateway::from_engine(sent[0], ExecType::MASS_CANCEL_DONE);
+  done.affected_orders(1);
+  gateway.sessions.on_report(done);
+  told = client.take();
+  ASSERT_EQ(told.size(), 2U);
+  EXPECT_EQ(told[0].exec_type(), ExecType::CANCELED);
+  EXPECT_EQ(told[0].client_order_id(), 6U);
+  EXPECT_EQ(told[0].original_client_order_id(), 0U);
+  EXPECT_EQ(told[1].exec_type(), ExecType::MASS_CANCEL_DONE);
+  EXPECT_EQ(told[1].client_order_id(), 7U);
+  EXPECT_EQ(gateway.sessions.open_orders(), 2U) << "the two that no report said were cancelled";
+
   wire::OrderMassCancel one;
   one.client_order_id(5);
   one.scope(wire::MassCancelScope::SYMBOL_ORDERS);

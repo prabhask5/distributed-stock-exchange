@@ -150,9 +150,12 @@ stage_compat() {
   tests/compat/run.sh build/dev "$source/build/dev"
 }
 
-# TODO(M5): FIX conformance suites against the built gateway.
+# The FIX conformance suites (spec 07) against the built services: tests/fix/conftest.py starts
+# them on a DDS domain of their own.
 stage_fix() {
-  echo "fix: the gateway has no FIX acceptor yet"
+  build_preset dev
+  PYTHONDONTWRITEBYTECODE=1 DSE_BUILD_DIR=build/dev python3 -m pytest tests/fix \
+    -p no:cacheprovider -q
 }
 
 # TODO(M7): web API tests against a running gateway.

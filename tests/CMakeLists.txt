@@ -120,6 +120,10 @@ gtest_discover_tests(
 add_executable(dse-dds-probe probe/dds_probe.cpp)
 target_link_libraries(dse-dds-probe PRIVATE dse_dds dse_warnings)
 
+# What a FIX test client needs before it can log on: an account and a credential (tests/fix).
+add_executable(dse-test-desk probe/test_desk.cpp)
+target_link_libraries(dse-test-desk PRIVATE dse_dds dse_warnings)
+
 # The matching engine against its rule tables and its reference model (specs 04 and 05), label
 # `unit`: tests/engine/rules/*.toml, random streams, and the engine's own data structures.
 find_package(tomlplusplus CONFIG REQUIRED)

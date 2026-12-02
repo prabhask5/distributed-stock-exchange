@@ -31,6 +31,7 @@ Inside the image (`docker run` it, or work in a dev container from it), the CMak
 ```bash
 cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 ctest --preset dev -L unit            # or -L integration
+python3 -m pytest tests/fix           # the FIX suites, against build/dev (DSE_BUILD_DIR for another)
 cmake --preset asan && cmake --build --preset asan && ctest --preset asan
 pnpm -C web install && pnpm -C web test && pnpm -C web lint
 ```

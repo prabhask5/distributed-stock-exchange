@@ -224,16 +224,14 @@ void read_symbol(const FIX::Message& message, Request& request, Fault& fault) {
       unreadable(fault, number);
       return 0;
     case Number::too_precise:
-      refuse(fault, wire::RejectReason::INVALID_PRICE_INCREMENT);
-      return 0;
     case Number::too_large:
-      refuse(fault, wire::RejectReason::PRICE_OUTSIDE_BANDS);
+      refuse(fault, wire::RejectReason::INVALID_PRICE_INCREMENT);
       return 0;
     case Number::ok:
       break;
   }
   if (price <= 0) {
-    refuse(fault, wire::RejectReason::PRICE_OUTSIDE_BANDS);
+    refuse(fault, wire::RejectReason::INVALID_PRICE_INCREMENT);
     return 0;
   }
   return price;

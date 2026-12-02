@@ -63,7 +63,7 @@ How the messages are read and written (`fix_messages.hpp`; QuickFIX's messages, 
 - **`ClOrdID`** is at most 32 characters.
 - **`7928`** (self-trade prevention of this order): `N` cancel newest, `O` cancel oldest, `B` cancel both, `D` decrement and cancel; without it the account's setting. **All-or-none** is `18=G`.
 - **What its type calls for**: a limit order needs `44`, a stop `99`, a stop-limit both, good-till-date `126`, a mass cancel by symbol `55`. Without it the answer is a business reject (`j`, `380=5`) naming the field. A price a market order carries is not read.
-- **What cannot be an order** is answered as the exchange answers every refusal, by an execution report (`150=8`), a cancel reject or a rejected mass cancel report with the reason's words in `58`: a quantity that is not whole and more than none (`invalid quantity`), a price finer than a ten-thousandth (`invalid price increment`) or not more than nothing (`price outside bands`), a symbol longer than eight characters (`unknown symbol`).
+- **What cannot be an order** is answered as the exchange answers every refusal, by an execution report (`150=8`), a cancel reject or a rejected mass cancel report with the reason's words in `58`: a quantity that is not whole and more than none (`invalid quantity`), a price finer than a ten-thousandth or not more than nothing (`invalid price increment`), a symbol longer than eight characters (`unknown symbol`).
 - **A value that cannot be read at all**, though the dictionary let it through (a `ClOrdID` too long, an `ExpireTime` on the thirtieth of February), is refused at the session level (`35=3`, `373=5`) naming the tag.
 - **Execution reports** carry `37` the exchange's order id (`NONE` when the gateway refused the request itself), `17` `E<market>-<number>` for the engine's executions and `G<number>` for the gateway's own reports, `11` and `41` as the client wrote them, `38` `40` `44` `99` `59` of the order as it is now, `14` `151`, `6` the average price to the nearest ten-thousandth, and `60` in UTC with microseconds. A fill also has `31` `32`, `880` the trade's number (the same on both sides) and, outside a cross, `851` (`1` the order was resting, `2` it took). A restatement has `378=8`.
 - **Prices are written** with at least two decimals and at most four (`99.50`, `99.125`).
@@ -83,7 +83,7 @@ How the messages are read and written (`fix_messages.hpp`; QuickFIX's messages, 
   | request pending | 99 | 3 |
   | anything else | 99 | 99 |
 
-- **A mass cancel report** has `531` equal to `530` and `533` the number of orders cancelled, or `531=0` with `532` (`1` unknown symbol, `99` otherwise) and the words.
+- **A mass cancel report** has `531` equal to `530` and `533` the number of orders cancelled, or `531=0` with `532` (`1` unknown symbol, `99` otherwise) and the words. Each order it cancels is told first, by an execution report under the order's own `ClOrdID`. The session API refuses a mass cancel as it refuses a cancel; over FIX the refusal is a mass cancel report.
 - A report of a kind the gateway's build does not know (a newer engine's) is not sent.
 
 ## Order handling and pre-trade risk
@@ -118,8 +118,8 @@ The gateway subscribes to the market-data partitions its clients need, keeps a b
 
 ## Acceptance criteria
 
-- [ ] FIX session conformance suite (`tests/fix/session`): logon variants, bad credentials, heartbeat and test request, resend request and gap fill, sequence too low, logout, garbled messages, wrong `TargetCompID`.
-- [ ] Application suite: every supported message with valid and invalid variants, golden FIX output.
+- [x] FIX session conformance suite (`tests/fix/session`): logon variants, bad credentials, heartbeat and test request, resend request and gap fill, sequence too low, logout, garbled messages, wrong `TargetCompID`. `tests/fix/session` (23 tests, `simplefix` clients on sockets against the three built services): `test_logon.py`, `test_session.py`; and on bytes, `FixServer.*`.
+- [x] Application suite: every supported message with valid and invalid variants, golden FIX output. `tests/fix/application/test_orders.py` (27 tests): every order type, time in force and instruction; each refusal with its words and `103`; cancel, replace chain, mass cancel by symbol and of everything; a trade told to both sides. The text of each message, field for field, is held by `FixMessages.*`. Market data, security list and mass status join the suite with their features.
 - [ ] Two clients on different gateways trade with each other; cancel and replace chains; mass cancel by symbol and all; order mass status after a gateway restart.
 - [x] Risk: random sequences of orders, fills and cancels never let reserved cash or shares go negative or exceed the balance (property test). `Risk.RandomOrdersFillsAndCancelsNeverSetAsideMoreThanTheAccountHas`: four runs of 60,000 steps (orders, partial fills at the price or better, cancels, replacements asked for, made and refused); after every step what is set aside is exactly what the open orders call for and within the account's cash and shares, cash never goes below nothing and no share is sold that is not held. It found the rule for a pending replacement above. `Risk.*` (10 more), `RateLimit.*` (3).
 - [ ] Conflation: a stalled consumer's queue stays bounded while a fast consumer sees every update.

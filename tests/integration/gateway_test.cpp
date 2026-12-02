@@ -499,6 +499,8 @@ TEST(Gateway, FixClientsTradeThroughTheGatewayProcess) {
           {"DSE_DISCOVERY", "127.0.0.1:" + std::to_string(exchange.discovery_port)},
           {"DSE_DOMAIN_ID", std::to_string(exchange.options.domain_id)},
           {"DSE_FIX_ADDR", "127.0.0.1:" + std::to_string(fix_port)},
+          // The seller comes back as often as it takes.
+          {"DSE_FIX_LOGONS_PER_MINUTE", "1000"},
           {"DSE_HEALTH_ADDR", "127.0.0.1:" + std::to_string(health_port)}});
   // It is ready when it has heard of the market.
   ASSERT_TRUE(eventually(
