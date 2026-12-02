@@ -4,6 +4,7 @@
 #include <chrono>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "dds_loopback.hpp"
@@ -246,6 +247,44 @@ TEST(GatewayStreams, WhenTheEngineNoLongerHasWhatWasMissedTheBookIsMadeAnewFromA
       },
       std::chrono::seconds(240)));
   EXPECT_EQ(exchange.connection->books().disagreements(), 0U);
+}
+
+TEST(GatewayStreams, AnEndOfTheStreamThatTheEnginesStatusTellsOfIsAskedFor) {
+  Exchange exchange;
+  exchange.announce();
+  exchange.level(true, 990'000, 10);
+  ASSERT_TRUE(eventually([&] {
+    exchange.turn();
+    return exchange.book_is_right() && exchange.connection->market_data_stream(kMarket).next == 2;
+  }));
+  const std::uint64_t next = exchange.connection->market_data_stream(kMarket).next;
+  auto status_writer = exchange.engine->writer(dds::kEngineStatus).value();
+  const auto say = [&](std::uint64_t last) {
+    wire::MarketStatus market;
+    market.market_id(kMarket);
+    market.md_stream_seq(last);
+    wire::EngineStatus status;
+    status.engine_id(1);
+    status.protocol_version(wire::PROTOCOL_VERSION);
+    status.markets({market});
+    ASSERT_TRUE(status_writer.write(status));
+  };
+  // The engine says it has put out what the gateway has: nothing to ask for.
+  say(next - 1);
+  for (int i = 0; i < 80; ++i) {
+    exchange.turn();
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  EXPECT_EQ(exchange.connection->asked_again(), 0U);
+  // It says it has put out three more, and they do not come: the gateway asks for them.
+  say(next + 2);
+  ASSERT_TRUE(eventually([&] {
+    exchange.turn();
+    return exchange.connection->asked_again() >= 1;
+  }));
+  // The publisher in this test put out no such updates; when an engine has, the answer brings
+  // them (the test above).
+  EXPECT_EQ(exchange.connection->market_data_stream(kMarket).next, next);
 }
 
 }  // namespace
