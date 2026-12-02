@@ -6,6 +6,19 @@ The gateway is the only component reachable from outside. This section covers it
 
 Every client kind (FIX session, WebSocket connection, bot) is a *session* bound to one account, and goes through one C++ interface: `submit(OrderRequest)`, `cancel`, `replace`, `mass_cancel`, `subscribe(market data)`, `status`. Risk, leases, rate limits and translation live behind it, so the three front ends cannot behave differently. Tests drive this interface directly.
 
+How it works (`sessions.hpp`, `Sessions`):
+
+- **Opening.** The first session of an account makes the gateway acquire the account's lease from the data service (asked again every half second while another gateway holds it, which is what tells that gateway to let go), then load the account's cash and positions and its open orders; then the session is ready. Twenty seconds without getting that far end it. A further session of the same account is ready at once. Until it is ready a session's requests are refused `exchange busy`.
+- **Numbers.** A session numbers its orders and requests itself (1 to 2⁴⁰−1, unique among its open orders); the FIX and web front ends map `ClOrdID` and their own ids to these. The gateway gives every order and request an id of its own for the engine, rising with the clock in microseconds, so that a gateway started again never reuses one that an order of its predecessor still has. Reports come back to a session under its own numbers.
+- **An order's account is the session's**, whatever the client wrote in it.
+- **Refusals by the gateway** are told as execution reports like the engine's (`REJECTED` for an order, `CANCEL_REJECTED` for a cancel, replace or mass cancel), with no exchange order id, so that a front end has one thing to translate.
+- **Who is told.** A FIX session is told of its own orders. A web session (and a simulated trader) is told of every order of its account, those of its other sessions with a client number of 0: it knows them by the exchange's order id.
+- **A request without an answer.** The orders stream has no retransmission (spec 03): a request the engine never got is never answered. After 5 s the gateway answers `exchange busy` itself and frees what the order had set aside. If the engine had the order after all and its report comes later, the order is taken up again as an open order and set aside for.
+- **The lease while it is held** is renewed every 5 s. A renewal that is refused ends the account's sessions; so does a lease within 2 s of running out by the data service's clock (the allowance for the difference between the clocks), and a `LEASE_KICK` for this gateway, on which the lease is released at once. The account's orders stay at the engine: they are the account's, not the session's, and the next gateway loads them.
+- **Cancel on disconnect.** When a session with the option ends, a mass cancel of all the account's orders goes to every market it has had orders in. When an account's last session ends, its lease is released.
+- **An account changed from outside** (reset, merge into it, credit: `AccountEvent`) has its cash and positions loaded again; its open orders are as they are. An account merged away ends its sessions.
+- A request to the data service that gets no answer is sent again, unchanged, every 2 s.
+
 ## FIX 4.4
 
 - **QuickFIX** (C++) handles the session layer: logon, heartbeats and test requests, sequence numbers, resend and gap fill, sequence reset, logout. Message stores are in memory with `ResetOnLogon=Y` (sessions are not resumable across gateway restarts, which the docs state), and logs go to the gateway's structured log, not files.

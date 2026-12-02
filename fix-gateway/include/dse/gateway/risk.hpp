@@ -5,6 +5,7 @@
 #include <span>
 #include <vector>
 
+#include "dse/gateway/id_table.hpp"
 #include "dse/wire/common.hpp"
 
 /// Pre-trade risk (spec 07): what an account's open orders have set aside of
@@ -85,6 +86,16 @@ class AccountRisk {
 
   /// A fill of `quantity` at `price`.
   void filled(std::uint64_t client_order_id, std::int64_t quantity, std::int64_t price);
+  /// An order that is open at the engine and that this account did not
+  /// place here (it was open when the gateway took the account, or its report
+  /// came after the gateway had given up waiting for it): set aside for
+  /// without asking whether there is room.
+  void adopt(const OrderTerms& terms, std::int64_t filled);
+
+  /// The account's cash and shares were changed from outside (a reset, a
+  /// merge, a credit): what it has now. Its open orders stay as they are.
+  void reset_to(Money cash, std::span<const Holding> holdings);
+
   /// The order is no longer open (cancelled, expired, rejected): what is left of it is freed.
   void closed(std::uint64_t client_order_id);
   /// The exchange changed the order: its price was brought to a band, or its
@@ -96,7 +107,7 @@ class AccountRisk {
   [[nodiscard]] Money buying_power() const noexcept { return cash_ - reserved_cash_; }
   [[nodiscard]] std::int64_t position(SymbolKey symbol) const noexcept;
   [[nodiscard]] std::int64_t reserved_shares(SymbolKey symbol) const noexcept;
-  [[nodiscard]] std::size_t open_orders() const noexcept { return open_; }
+  [[nodiscard]] std::size_t open_orders() const noexcept { return orders_.size(); }
   [[nodiscard]] bool is_open(std::uint64_t client_order_id) const noexcept;
 
   /// Whether what is set aside is exactly what the open orders call for, and
@@ -108,7 +119,6 @@ class AccountRisk {
     std::uint64_t id = 0;
     SymbolKey symbol = 0;
     bool buy = true;
-    bool used = false;
     /// A replacement is on its way: its id, quantity and price.
     bool replacing = false;
     std::int64_t quantity = 0;
@@ -124,11 +134,6 @@ class AccountRisk {
     std::int64_t reserved = 0;
   };
 
-  [[nodiscard]] Order* find(std::uint64_t id) noexcept;
-  [[nodiscard]] const Order* find(std::uint64_t id) const noexcept;
-  [[nodiscard]] Order* free_slot(std::uint64_t id) noexcept;
-  void erase(Order& order) noexcept;
-  void make_again() noexcept;
   [[nodiscard]] Position& position_of(SymbolKey symbol);
   [[nodiscard]] const Position* position_if(SymbolKey symbol) const noexcept;
   /// What the order sets aside now, in cash or in shares. While a
@@ -141,14 +146,7 @@ class AccountRisk {
   RiskLimits limits_;
   Money cash_ = 0;
   Money reserved_cash_ = 0;
-  std::size_t open_ = 0;
-  /// Open addressing by order id, at most half full of open orders. A slot
-  /// whose order has gone keeps its id, so that searches go past it; when
-  /// those and the open ones fill three quarters, the table is made again in
-  /// `spare_`, which is why there are two.
-  std::vector<Order> orders_;
-  std::vector<Order> spare_;
-  std::size_t once_used_ = 0;
+  IdTable<Order> orders_;
   std::vector<Position> positions_;
 };
 

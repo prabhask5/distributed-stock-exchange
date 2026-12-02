@@ -167,6 +167,7 @@ Two things about messaging came out of building it and are in spec 03: an engine
 `dse-fix-gateway` will be the only way in (specs 07 and 08). What is built is the core every way in will share (`dse_gateway`, `fix-gateway/include/dse/gateway/`):
 
 - **Pre-trade risk** (`risk.hpp`). The gateway holds each account it has the lease of: cash, shares, and what every open order sets aside of them. An order is set aside for before it goes to the engine, so the engine never holds an order its account cannot pay for; a fill, a cancel or the engine's rejection frees it. The subtle case is a replacement on its way to the engine, during which the order can still fill on its old terms: it sets aside the worst of both outcomes. A property test drives random orders, fills, cancels and replacements against plain arithmetic.
+- **Sessions** (`sessions.hpp`): the one interface a FIX session, a web connection and a simulated trader all go through. It takes an account's lease and loads the account when its first session opens, checks every order (rate, risk), sends it to the engine under an id of the gateway's own, and applies every execution report to the account before passing it on. It is a single-threaded state machine driven by calls (`submit`, `on_report`, `on_reply`, `tick`) with the engine and the data service behind an interface, so the tests drive it with stand-ins and a clock of their own.
 - **Rate limits** (`rate_limit.hpp`): a token bucket per session.
 - **The words of a refusal** (`reasons.hpp`): one fixed text per reason, the same over FIX and the web.
 

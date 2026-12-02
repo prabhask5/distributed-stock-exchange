@@ -27,6 +27,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 - Candles (1 s, 1 m, 5 m, 1 h) and day statistics built in the data service as trades are recorded, and history over RPC: candles, trading days, prints, an account's executions and the status of its orders, in pages.
 - The leaderboard in the data service: human accounts that have traded, by return over the current trading day and since they were made, worked out every 10 s.
 - The gateway's pre-trade risk and rate limits as a library: cash and shares set aside for every open order, limits per order and per account, and a token bucket per session.
+- The gateway's session API: an account's lease and loading, orders checked and sent to the engine, reports applied and passed back, cancel on disconnect, and an answer for a request the engine never answered.
 
 ### Changed
 

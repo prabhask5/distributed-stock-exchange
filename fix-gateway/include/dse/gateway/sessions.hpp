@@ -1,0 +1,165 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "dse/gateway/id_table.hpp"
+#include "dse/gateway/rate_limit.hpp"
+#include "dse/gateway/risk.hpp"
+#include "dse/wire/account.hpp"
+#include "dse/wire/exec.hpp"
+#include "dse/wire/orders.hpp"
+#include "dse/wire/rpc.hpp"
+
+/// The one way into the exchange for every kind of client (spec 07): a FIX
+/// session, a web connection and a simulated trader are each a session
+/// bound to an account, and what they may do and how it is checked is here,
+/// so that the three cannot behave differently.
+namespace dse::gateway {
+
+using SessionId = std::uint64_t;
+
+enum class SessionKind : std::uint8_t {
+  /// A FIX session: told of its own orders only.
+  fix,
+  /// A web connection or a simulated trader: told of all its account's orders.
+  web,
+  /// A web connection of a guest account: the same, with a guest's rate.
+  guest,
+};
+
+/// Why a session ended other than by its own doing.
+enum class EndReason : std::uint8_t {
+  /// Another gateway has the account now (another device signed in).
+  kicked,
+  /// The lease could not be had or kept: the data service did not answer in time.
+  lease_lost,
+  /// The account is not there, or was merged or closed.
+  no_account,
+  /// It kept sending beyond its rate.
+  rate_limit,
+};
+
+/// What a session is told. Called from within the calls of `Sessions`.
+class SessionSink {
+ public:
+  SessionSink() = default;
+  SessionSink(const SessionSink&) = delete;
+  SessionSink& operator=(const SessionSink&) = delete;
+  SessionSink(SessionSink&&) = delete;
+  SessionSink& operator=(SessionSink&&) = delete;
+  virtual ~SessionSink() = default;
+
+  /// The account is loaded and its lease held: orders are taken from now on.
+  virtual void ready() = 0;
+  /// An execution report: the engine's, or the gateway's own refusal of a
+  /// request (then `order_id` is 0 and `reject_reason` says why).
+  virtual void report(const wire::ExecutionReport& report) = 0;
+  /// The session is over; nothing more is taken from it or told to it.
+  virtual void ended(EndReason reason) = 0;
+};
+
+/// A symbol as the gateway needs to know it to take an order.
+struct SymbolInfo {
+  std::uint16_t market_id = 0;
+  /// The most a share can trade at now (the upper band): what an order
+  /// without a limit price is set aside at.
+  std::int64_t far_band = 0;
+};
+
+/// What `Sessions` needs of the world around it: the engines, the data
+/// service, and what is known of a symbol.
+class Ports {
+ public:
+  Ports() = default;
+  Ports(const Ports&) = delete;
+  Ports& operator=(const Ports&) = delete;
+  Ports(Ports&&) = delete;
+  Ports& operator=(Ports&&) = delete;
+  virtual ~Ports() = default;
+
+  /// To the engine of the request's market. False when it could not be written.
+  virtual bool to_engine(const wire::OrderRequest& request) = 0;
+  virtual void to_data_service(const wire::ServiceRequest& request) = 0;
+  [[nodiscard]] virtual std::optional<SymbolInfo> symbol(SymbolKey symbol) const = 0;
+};
+
+struct SessionOptions {
+  std::uint64_t account_id = 0;
+  SessionKind kind = SessionKind::fix;
+  /// When the session ends, the account's open orders are cancelled.
+  bool cancel_on_disconnect = false;
+};
+
+struct SessionsOptions {
+  /// This gateway instance: random at each start.
+  std::uint64_t gateway_id = 0;
+  RiskLimits limits;
+  /// Orders open at a time, over all accounts; the memory is taken at start.
+  std::size_t max_orders = 1 << 20;
+  /// A request that has no report after this long is answered `exchange busy`.
+  std::int64_t report_timeout = 5'000'000'000;
+  /// A lease is renewed this often, and a request to the data service asked again.
+  std::int64_t lease_renewal = 5'000'000'000;
+  std::int64_t ask_again = 2'000'000'000;
+  /// A lease is taken to be lost this long before the data service says it
+  /// runs out, to allow for the difference between the clocks.
+  std::int64_t lease_margin = 2'000'000'000;
+  /// How long a session waits for its account before it ends with `lease_lost`.
+  std::int64_t start_timeout = 20'000'000'000;
+};
+
+/// The sessions of one gateway. Single-threaded: everything is driven by its
+/// calls, with `now` in Unix nanoseconds from one clock.
+///
+/// An account is loaded when its first session opens: the lease is acquired
+/// (asked again until it is given, which tells the holder to let go), then
+/// the account and its open orders are loaded from the data service, and its
+/// sessions are ready. While it is held, every order is checked against the
+/// account's cash and shares (`AccountRisk`) before it goes to the engine,
+/// and every execution report is applied to them. When the lease is lost the
+/// account's sessions end; its orders stay where they are.
+class Sessions {
+ public:
+  Sessions(const SessionsOptions& options, Ports& ports);
+  Sessions(const Sessions&) = delete;
+  Sessions& operator=(const Sessions&) = delete;
+  Sessions(Sessions&&) = delete;
+  Sessions& operator=(Sessions&&) = delete;
+  ~Sessions();
+
+  /// Opens a session; `sink` must outlive it. It is told `ready` or `ended`.
+  SessionId open(const SessionOptions& options, SessionSink& sink, std::int64_t now);
+  /// The client has gone. With cancel on disconnect its account's orders are cancelled.
+  void close(SessionId session, std::int64_t now);
+
+  /// A new order of session `id`. `order.client_order_id` is the session's own number for
+  /// it, unique among the session's open orders; reports carry it back.
+  /// What is wrong with it is told as a rejected report.
+  void submit(SessionId id, wire::OrderNew order, std::int64_t now);
+  /// Cancels the order that session `id` numbered `original_client_order_id`.
+  void cancel(SessionId id, const wire::OrderCancel& cancel, std::int64_t now);
+  void replace(SessionId id, const wire::OrderReplace& replace, std::int64_t now);
+  void mass_cancel(SessionId id, const wire::OrderMassCancel& cancel, std::int64_t now);
+
+  /// What arrives: the data service's answers and events, the engines' reports.
+  void on_reply(const wire::ServiceReply& reply, std::int64_t now);
+  void on_event(const wire::AccountEvent& event, std::int64_t now);
+  void on_report(const wire::ExecutionReport& report);
+  /// Time has passed: leases are renewed, requests asked again or given up.
+  void tick(std::int64_t now);
+
+  /// For tests and metrics.
+  [[nodiscard]] std::size_t open_orders() const noexcept;
+  [[nodiscard]] std::size_t accounts() const noexcept;
+  [[nodiscard]] const AccountRisk* risk_of(std::uint64_t account_id) const noexcept;
+
+ private:
+  struct State;
+  std::unique_ptr<State> state_;
+};
+
+}  // namespace dse::gateway

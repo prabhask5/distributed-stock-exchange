@@ -177,7 +177,8 @@ gtest_discover_tests(
   TIMEOUT 300)
 
 # The gateway's core (spec 07), label `unit`: risk, rate limits, the words of a refusal.
-add_executable(dse_gateway_tests gateway/rate_limit_test.cpp gateway/risk_test.cpp)
+add_executable(dse_gateway_tests gateway/rate_limit_test.cpp gateway/risk_test.cpp
+                                 gateway/sessions_test.cpp)
 target_link_libraries(dse_gateway_tests PRIVATE dse_gateway dse_warnings GTest::gmock
                                                 GTest::gtest_main)
 gtest_discover_tests(
