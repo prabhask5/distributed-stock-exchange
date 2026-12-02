@@ -16,6 +16,7 @@
 #include "dse/dds/participant.hpp"
 #include "dse/gateway/connection.hpp"
 #include "dse/gateway/fix_server.hpp"
+#include "dse/gateway/http.hpp"
 #include "dse/gateway/tcp.hpp"
 
 namespace dse::gateway {
@@ -109,6 +110,19 @@ class Gateway final : public RunningService,
     connection_->book_events(&fix_->book_events());
     LOG_INFO(log::logger(), "gateway {}: FIX 4.4 as {} on {}", id, config_->fix_comp_id,
              to_string(config_->fix_addr));
+
+    if (config_->http_addr) {
+      auto http = HttpServer::start({.address = *config_->http_addr,
+                                     .threads = config_->http_threads,
+                                     .web_dir = config_->web_dir},
+                                    *health_);
+      if (!http) {
+        return std::unexpected(std::format("HTTP: {}", http.error()));
+      }
+      http_ = std::move(*http);
+      LOG_INFO(log::logger(), "HTTP on {}, {} files of the terminal",
+               to_string(*config_->http_addr), http_->files());
+    }
 
     dds::Waker& waker = *this;
     connection_->wake(waker);
@@ -229,6 +243,7 @@ class Gateway final : public RunningService,
   std::unique_ptr<Connection> connection_;
   std::unique_ptr<TcpServer> tcp_;
   std::unique_ptr<fix::Server> fix_;
+  std::unique_ptr<HttpServer> http_;
   std::thread thread_;
   std::atomic<bool> stopping_{false};
   std::int64_t now_ = 0;

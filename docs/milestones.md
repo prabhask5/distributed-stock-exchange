@@ -116,7 +116,7 @@ Specs: 12, 13 (surfaces, hardening)
 
 ## M7 — Web API and accounts
 Specs: 08, 13 (web limits, authorization), 06 (sessions)
-- [ ] uWebSockets server, static file serving with precompressed assets and security headers
+- [x] uWebSockets server, static file serving with precompressed assets and security headers — `Http.*` (7), `tests/fix/session/test_http.py` (2, the gateway process)
 - [ ] glaze structs, JSON Schema, generated TypeScript types, generated `docs/websocket-api.md`
 - [ ] Guest accounts (optional Turnstile), GitHub OAuth with PKCE against the fake provider, merge flow, session cookies, API tokens, CSRF and Origin checks
 - [ ] Every HTTP endpoint and WebSocket message; conflation and gap handling; kick

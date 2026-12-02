@@ -77,6 +77,7 @@ class Exchange:
         (self.directory / "seed" / "exchange.toml").write_text(seed(markets or ONE_MARKET))
         discovery = free_port()
         self.fix_ports = [free_port() for _ in range(gateways)]
+        self.http_ports = [free_port() for _ in range(gateways)]
         self.fix_port = self.fix_ports[0]
         self.keys = 1000
         self.environment = {
@@ -113,6 +114,7 @@ class Exchange:
                         "fix-gateway/dse-fix-gateway",
                         f"gateway-{number}",
                         DSE_FIX_ADDR=f"127.0.0.1:{port}",
+                        DSE_HTTP_ADDR=f"127.0.0.1:{self.http_ports[number]}",
                         # Every test logs on from the same address.
                         DSE_FIX_LOGONS_PER_MINUTE="100000",
                     )

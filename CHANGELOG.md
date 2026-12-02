@@ -10,6 +10,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- The gateway's HTTP listener (`DSE_HTTP_ADDR`, `DSE_HTTP_THREADS`, `DSE_WEB_DIR`): `GET /api/v1/status`, and the web terminal's files with their security headers when they are installed.
 - The gateway drains when it is told to stop: FIX clients are logged out with `gateway restarting`, their accounts' leases released, and it is gone within ten seconds.
 - The three services (`dse-matching-engine`, `dse-data-service`, `dse-fix-gateway`) as processes that read their configuration from the environment and an optional TOML file, serve `/health` and `/metrics`, answer a `healthcheck` subcommand and stop cleanly on `SIGTERM`.
 - A pinned toolchain image, CMake presets, the vcpkg manifest, and `scripts/ci.sh`, which runs every CI stage with only Docker installed.

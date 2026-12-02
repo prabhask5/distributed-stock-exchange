@@ -69,6 +69,12 @@ struct Config {
   SocketAddress fix_addr;
   /// What a FIX client's `TargetCompID` must be.
   std::string fix_comp_id;
+  /// Where the web terminal and the API are served (spec 08); none with `off`.
+  std::optional<SocketAddress> http_addr;
+  /// The built web terminal's files.
+  std::filesystem::path web_dir;
+  /// Event loops of the HTTP listener, a thread each.
+  std::uint32_t http_threads = 0;
   /// Orders open at a time through this gateway.
   std::uint32_t gateway_max_orders = 0;
   /// Logons taken from one address in a minute.

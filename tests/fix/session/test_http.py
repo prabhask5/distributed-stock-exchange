@@ -1,0 +1,29 @@
+"""Spec 08: the gateway's HTTP listener, as far as it is built: the public status, and no
+terminal where none is installed."""
+
+import urllib.error
+import urllib.request
+
+
+def get(exchange, path):
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{exchange.http_ports[0]}{path}", timeout=5) as answer:
+            return answer.status, dict(answer.headers), answer.read().decode()
+    except urllib.error.HTTPError as error:
+        return error.code, dict(error.headers), error.read().decode()
+
+
+def test_the_status_says_the_gateway_is_ready(exchange):
+    status, headers, body = get(exchange, "/api/v1/status")
+    assert (status, body) == (200, "ok\n")
+    assert headers["X-Content-Type-Options"] == "nosniff"
+    assert headers["Cache-Control"] == "no-store"
+
+
+def test_what_the_api_does_not_have_is_not_found_and_there_is_no_terminal_here(exchange):
+    status, headers, body = get(exchange, "/api/v1/accounts")
+    assert status == 404
+    assert headers["Content-Type"] == "application/json"
+    assert body == '{"v":1,"type":"error","error":"not found"}'
+    status, _, _ = get(exchange, "/")
+    assert status == 404

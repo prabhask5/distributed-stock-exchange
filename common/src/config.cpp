@@ -351,6 +351,31 @@ Error apply_fix_comp_id(Config& config, std::string_view text) {
   return std::nullopt;
 }
 
+Error apply_http_addr(Config& config, std::string_view text) {
+  if (text == "off") {
+    config.http_addr.reset();
+    return std::nullopt;
+  }
+  auto address = parse_socket_address(text);
+  if (!address) {
+    return std::move(address).error();
+  }
+  config.http_addr = std::move(*address);
+  return std::nullopt;
+}
+
+Error apply_http_threads(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.http_threads, text, 1, 64, "a number of threads");
+}
+
+Error apply_web_dir(Config& config, std::string_view text) {
+  if (!text.starts_with('/')) {
+    return std::format("'{}' is not an absolute path", text);
+  }
+  config.web_dir = text;
+  return std::nullopt;
+}
+
 Error apply_fix_logons(Config& config, std::string_view text) {
   constexpr std::uint32_t kMost = 1'000'000;
   std::uint32_t value = 0;
@@ -380,7 +405,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 27> kOptions{{
+constexpr std::array<Option, 30> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -545,6 +570,26 @@ constexpr std::array<Option, 27> kOptions{{
      .default_for = [](Component) -> std::string_view { return "65536"; },
      .computed_default = {},
      .apply = apply_gateway_max_orders,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_HTTP_ADDR",
+     .meaning = "Where the web terminal and the public API are served (plain HTTP; TLS is the "
+                "reverse proxy's); `off` for a gateway that takes FIX only",
+     .default_for = [](Component) -> std::string_view { return "0.0.0.0:8080"; },
+     .computed_default = {},
+     .apply = apply_http_addr,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_HTTP_THREADS",
+     .meaning = "Event loops of the HTTP listener, a thread each",
+     .default_for = [](Component) -> std::string_view { return "2"; },
+     .computed_default = {},
+     .apply = apply_http_threads,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_WEB_DIR",
+     .meaning = "The built web terminal's files, read once at start; without the directory only "
+                "the API is served",
+     .default_for = [](Component) -> std::string_view { return "/usr/share/dse/web"; },
+     .computed_default = {},
+     .apply = apply_web_dir,
      .only = Component::fix_gateway},
     {.variable = "DSE_FIX_LOGONS_PER_MINUTE",
      .meaning = "FIX logons taken from one address in a minute; one more shuts the address out "

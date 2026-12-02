@@ -26,7 +26,7 @@ pids+=($!)
 DSE_DATA_DIR="$work/engine" DSE_HEALTH_ADDR=127.0.0.1:28933 DSE_MAX_ORDERS=1000000 \
   "$build/matching-engine/dse-matching-engine" >"$work/engine.log" 2>&1 &
 pids+=($!)
-DSE_HEALTH_ADDR=127.0.0.1:28934 DSE_FIX_ADDR=127.0.0.1:28935 \
+DSE_HEALTH_ADDR=127.0.0.1:28934 DSE_FIX_ADDR=127.0.0.1:28935 DSE_HTTP_ADDR=off \
   "$build/fix-gateway/dse-fix-gateway" >"$work/gateway.log" 2>&1 &
 pids+=($!)
 
