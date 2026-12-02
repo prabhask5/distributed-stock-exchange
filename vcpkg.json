@@ -4,12 +4,16 @@
   "dependencies": [
     "benchmark",
     "fastdds",
+    "glaze",
     "gtest",
     "hdr-histogram",
     "libsodium",
+    "mimalloc",
+    "quickfix",
     "quill",
     "rapidcheck",
     "sqlite3",
-    "tomlplusplus"
+    "tomlplusplus",
+    "uwebsockets"
   ]
 }
