@@ -209,8 +209,8 @@ target_link_libraries(
           dse_warnings
           GTest::gmock
           GTest::gtest_main
-          target_compile_definitions(dse_gateway_tests PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
           OpenSSL::SSL)
+target_compile_definitions(dse_gateway_tests PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 gtest_discover_tests(
   dse_gateway_tests
   PROPERTIES LABELS unit
