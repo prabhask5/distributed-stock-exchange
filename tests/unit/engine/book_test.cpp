@@ -1,7 +1,10 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include <unistd.h>
+
 #include <algorithm>
+#include <fstream>
 #include <map>
 #include <random>
 #include <unordered_map>
@@ -73,6 +76,66 @@ TEST(OrderPool, HandsOutEveryOrderOnceAndReusesWhatIsReleased) {
 // Against std::unordered_map, in a table of 256 slots. Ids that count up
 // have slots of their own; ids 256 apart want the same slot, so that probe
 // sequences collide, wrap around the end, and are shifted back by an erase.
+/// A sanitizer keeps memory of its own for every byte that is written: the bounds below are
+/// that much wider under one, and still far below what four million orders would take.
+#if defined(__has_feature) && (__has_feature(address_sanitizer) || __has_feature(thread_sanitizer))
+constexpr std::size_t kSanitizer = 8;
+#else
+constexpr std::size_t kSanitizer = 1;
+#endif
+
+/// Megabytes of memory the process holds now.
+std::size_t resident() {
+  std::ifstream statm("/proc/self/statm");
+  std::size_t total = 0;
+  std::size_t pages = 0;
+  statm >> total >> pages;
+  return pages * static_cast<std::size_t>(::sysconf(_SC_PAGESIZE)) / (1U << 20U);
+}
+
+TEST(OrderPool, RoomForOrdersIsNotMemoryUntilTheOrdersAreThere) {
+  // Spec 11: a market is sized for the most orders it may ever hold, and the process holds
+  // what the most it has held needs. Four million orders are 512 MB of pool and 96 MB of
+  // tables; unused they are next to nothing.
+  constexpr std::uint32_t kRoom = 4'000'000;
+  const std::size_t before = resident();
+  OrderPool pool(kRoom);
+  struct ById {
+    using Key = std::uint64_t;
+    static Key key(const Order& order) { return order.order_id; }
+    static std::uint64_t hash(Key key) { return key; }
+  };
+  HandleTable<ById> table(pool, kRoom);
+  EXPECT_LE(resident(), before + (4 * kSanitizer));
+
+  // The handles come in order, and a released one before one never used: the memory in
+  // use is that of the most orders open at a time.
+  std::vector<Handle> handles;
+  for (std::uint32_t i = 1; i <= 100'000; ++i) {
+    const Handle handle = pool.allocate();
+    ASSERT_EQ(handle, i);
+    pool[handle].order_id = i;
+    table.insert(handle);
+    handles.push_back(handle);
+  }
+  const std::size_t with_orders = resident();
+  EXPECT_LE(with_orders, before + (24 * kSanitizer));
+  for (int round = 0; round < 20; ++round) {
+    for (const Handle handle : handles) {
+      table.erase(handle);
+      pool.release(handle);
+    }
+    for (std::uint32_t i = 1; i <= 100'000; ++i) {
+      const Handle handle = pool.allocate();
+      ASSERT_LE(handle, 100'000U);
+      pool[handle].order_id = i;
+      table.insert(handle);
+    }
+  }
+  EXPECT_LE(resident(), with_orders + (2 * kSanitizer));
+  EXPECT_EQ(pool.live(), 100'000U);
+}
+
 TEST(HandleTable, FindsWhatAMapFindsThroughInsertsAndErases) {
   constexpr std::uint32_t kOrders = 64;
   OrderPool pool(kOrders);

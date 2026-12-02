@@ -8,6 +8,7 @@
 
 #include "dse/engine/bitmap.hpp"
 #include "dse/engine/types.hpp"
+#include "dse/engine/zeroed.hpp"
 
 /// The data structures of a book (spec 04): the order pool, the indexes into
 /// it, and the price ladder of one side. Nothing here allocates after it is
@@ -61,14 +62,14 @@ struct Order {
 static_assert(sizeof(Order) == 128);
 
 /// Every order of an engine, allocated once (spec 04: no heap allocation per order).
+///
+/// Its room is address space until it is used: an order that was released is
+/// the next to be used again, and only when there is none is one taken that
+/// never was, in order of handle. So the memory the pool holds is that of the
+/// most orders that were open at a time, not of the most that may be.
 class OrderPool {
  public:
-  explicit OrderPool(std::uint32_t capacity) : orders_(std::size_t{capacity} + 1) {
-    for (Handle handle = capacity; handle >= 1; --handle) {
-      orders_[handle].next = free_;
-      free_ = handle;
-    }
-  }
+  explicit OrderPool(std::uint32_t capacity) : orders_(std::size_t{capacity} + 1) {}
 
   [[nodiscard]] std::uint32_t capacity() const noexcept {
     return static_cast<std::uint32_t>(orders_.size() - 1);
@@ -77,12 +78,16 @@ class OrderPool {
 
   /// A fresh order, or `kNone` when the pool is full.
   [[nodiscard]] Handle allocate() noexcept {
-    const Handle handle = free_;
+    Handle handle = free_;
     if (handle != kNone) {
       free_ = orders_[handle].next;
-      orders_[handle] = Order{};
-      ++live_;
+    } else if (unused_ < orders_.size()) {
+      handle = unused_++;
+    } else {
+      return kNone;
     }
+    orders_[handle] = Order{};
+    ++live_;
     return handle;
   }
 
@@ -105,8 +110,11 @@ class OrderPool {
   }
 
  private:
-  std::vector<Order> orders_;
+  Zeroed<Order> orders_;
+  /// The orders that were released, the last first, linked through `next`.
   Handle free_ = kNone;
+  /// The first handle that has never been used.
+  Handle unused_ = 1;
   std::uint32_t live_ = 0;
 };
 
@@ -170,7 +178,9 @@ class HandleTable {
 
   /// For up to `capacity` entries.
   HandleTable(const OrderPool& pool, std::uint32_t capacity)
-      : pool_(&pool), slots_(std::bit_ceil((std::size_t{capacity} * 2) + 2), kNone) {}
+      : pool_(&pool), slots_(std::bit_ceil((std::size_t{capacity} * 2) + 2)) {
+    static_assert(kNone == 0, "an untouched slot is an empty one");
+  }
 
   [[nodiscard]] Handle find(const Key& key) const noexcept {
     for (std::size_t slot = home(key);; slot = (slot + 1) & mask()) {
@@ -238,7 +248,8 @@ class HandleTable {
   }
 
   const OrderPool* pool_;
-  std::vector<Handle> slots_;
+  /// Address space until a slot is written: zero is `kNone`.
+  Zeroed<Handle> slots_;
   std::size_t away_from_home_ = 0;
 };
 

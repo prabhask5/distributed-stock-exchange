@@ -139,7 +139,7 @@ What a FIX client is shown (`fix_market_data.hpp`, and `fix::Server` for who is 
 
 ## Configuration
 
-`DSE_FIX_ADDR`, `DSE_FIX_COMP_ID`, `DSE_FIX_TLS_*`, `DSE_HTTP_ADDR` (spec 08), `DSE_DATA_SHARDS`, limits as listed above. `/health` is ready when the gateway has heard of a market; a FIX client that connects before is not answered until its account can be loaded. A client that does not take what it is sent is disconnected when a megabyte waits for it. Each gateway process picks a random 64-bit instance id at start; it routes execution reports and keys leases, so gateways need no configured identity and two instances overlapping during an update never confuse their traffic (spec 12).
+`DSE_FIX_ADDR`, `DSE_FIX_COMP_ID`, `DSE_GATEWAY_MAX_ORDERS` (orders open at a time through the gateway, default 65,536; one more is refused `exchange busy`), `DSE_FIX_TLS_*`, `DSE_HTTP_ADDR` (spec 08), `DSE_DATA_SHARDS`, limits as listed above. `/health` is ready when the gateway has heard of a market; a FIX client that connects before is not answered until its account can be loaded. A client that does not take what it is sent is disconnected when a megabyte waits for it. Each gateway process picks a random 64-bit instance id at start; it routes execution reports and keys leases, so gateways need no configured identity and two instances overlapping during an update never confuse their traffic (spec 12).
 
 ## Acceptance criteria
 

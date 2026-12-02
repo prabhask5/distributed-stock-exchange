@@ -9,7 +9,9 @@
 #       a FIX client: D -> gateway -> engine -> gateway -> 8, at 40 a second (a FIX session
 #       may send 50)
 #
-# Prints the load generator's `e2e.<mode>.*` lines.
+# Prints the load generator's `e2e.<mode>.*` lines and, for the session run, `data.behind` (the
+# reports the data service had yet to record when the load ended) and `data.catchup` (how long
+# until it had them all).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -77,6 +79,34 @@ sleep 3
 
 if [[ "$mode" == fix ]]; then
   "$build/tests/dse-loadgen" fix 127.0.0.1:28925 LOADA 90 "$rate" "$seconds"
-else
-  "$build/tests/dse-loadgen" session LOADA 90 "$rate" "$seconds"
+  rate=0
 fi
+status=0
+((rate == 0)) ||
+  "$build/tests/dse-loadgen" session LOADA 90 "$rate" "$seconds" >"$work/loadgen.out" || status=$?
+[[ ! -f "$work/loadgen.out" ]] || cat "$work/loadgen.out"
+refused=$(awk '$1 == "e2e.session.refused" { print $2 }' "$work/loadgen.out" 2>/dev/null || true)
+# The data service records every report (spec 06): how far behind the engine it is when the
+# load ends, and how long it takes to have them all. Each order that reached the engine is two
+# reports, its acceptance and its cancel; one the gateway refused is none.
+python3 - "$work/data/dse.db" "$(((rate * seconds - ${refused:-0}) * 2))" <<'PYTHON'
+import sqlite3, sys, time
+database, expected = sys.argv[1], int(sys.argv[2])
+def recorded():
+    with sqlite3.connect(f"file:{database}?mode=ro", uri=True, timeout=30) as connection:
+        return connection.execute("SELECT count(*) FROM executions").fetchone()[0]
+if expected == 0:
+    sys.exit(0)  # the FIX run: too few reports to say anything
+began = time.monotonic()
+first = recorded()
+have = first
+while have < expected and time.monotonic() - began < 120:
+    time.sleep(0.05)
+    have = recorded()
+print(f"data.behind {max(0, expected - first)} reports")
+print(f"data.catchup {int((time.monotonic() - began) * 1000)} ms")
+if have < expected:
+    print(f"dse-loadgen: the data service has {have} of {expected} reports", file=sys.stderr)
+    sys.exit(1)
+PYTHON
+[[ "$status" -eq 0 ]]

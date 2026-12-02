@@ -69,6 +69,8 @@ struct Config {
   SocketAddress fix_addr;
   /// What a FIX client's `TargetCompID` must be.
   std::string fix_comp_id;
+  /// Orders open at a time through this gateway.
+  std::uint32_t gateway_max_orders = 0;
   /// Logons taken from one address in a minute.
   std::uint32_t fix_logons_per_minute = 0;
 };
