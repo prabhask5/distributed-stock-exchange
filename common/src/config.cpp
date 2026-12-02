@@ -376,6 +376,22 @@ Error apply_web_dir(Config& config, std::string_view text) {
   return std::nullopt;
 }
 
+Error apply_fix_tls_cert(Config& config, std::string_view text) {
+  if (!text.empty() && !text.starts_with('/')) {
+    return std::format("'{}' is not an absolute path", text);
+  }
+  config.fix_tls_cert = text;
+  return std::nullopt;
+}
+
+Error apply_fix_tls_key(Config& config, std::string_view text) {
+  if (!text.empty() && !text.starts_with('/')) {
+    return std::format("'{}' is not an absolute path", text);
+  }
+  config.fix_tls_key = text;
+  return std::nullopt;
+}
+
 Error apply_fix_logons(Config& config, std::string_view text) {
   constexpr std::uint32_t kMost = 1'000'000;
   std::uint32_t value = 0;
@@ -405,7 +421,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 30> kOptions{{
+constexpr std::array<Option, 32> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -553,7 +569,8 @@ constexpr std::array<Option, 30> kOptions{{
      .apply = apply_shard,
      .only = Component::data_service},
     {.variable = "DSE_FIX_ADDR",
-     .meaning = "Where FIX 4.4 clients connect (plain TCP; TLS is the reverse proxy's)",
+     .meaning = "Where FIX 4.4 clients connect: plain TCP, or TLS when `DSE_FIX_TLS_CERT` and "
+                "`DSE_FIX_TLS_KEY` are set",
      .default_for = [](Component) -> std::string_view { return "0.0.0.0:9878"; },
      .computed_default = {},
      .apply = apply_fix_addr,
@@ -590,6 +607,20 @@ constexpr std::array<Option, 30> kOptions{{
      .default_for = [](Component) -> std::string_view { return "/usr/share/dse/web"; },
      .computed_default = {},
      .apply = apply_web_dir,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_FIX_TLS_CERT",
+     .meaning = "A PEM file, the certificate first and then its chain: with it and "
+                "`DSE_FIX_TLS_KEY`, FIX is taken over TLS (1.2 or later) and not in the clear. "
+                "Without: plain TCP, for a reverse proxy to put TLS before",
+     .default_for = [](Component) -> std::string_view { return ""; },
+     .computed_default = "none",
+     .apply = apply_fix_tls_cert,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_FIX_TLS_KEY",
+     .meaning = "The certificate's private key, a PEM file. Both are read once, at start",
+     .default_for = [](Component) -> std::string_view { return ""; },
+     .computed_default = "none",
+     .apply = apply_fix_tls_key,
      .only = Component::fix_gateway},
     {.variable = "DSE_FIX_LOGONS_PER_MINUTE",
      .meaning = "FIX logons taken from one address in a minute; one more shuts the address out "

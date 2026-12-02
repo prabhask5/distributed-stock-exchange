@@ -77,6 +77,9 @@ struct Config {
   std::uint32_t http_threads = 0;
   /// Orders open at a time through this gateway.
   std::uint32_t gateway_max_orders = 0;
+  /// With both, FIX is taken over TLS with this certificate and key (PEM files).
+  std::filesystem::path fix_tls_cert;
+  std::filesystem::path fix_tls_key;
   /// Logons taken from one address in a minute.
   std::uint32_t fix_logons_per_minute = 0;
 };

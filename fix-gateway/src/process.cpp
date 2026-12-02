@@ -94,7 +94,9 @@ class Gateway final : public RunningService,
     connection_ = std::move(*connection);
     connection_->answers_to(this);
 
-    auto tcp = TcpServer::listen(config_->fix_addr);
+    auto tcp =
+        TcpServer::listen(config_->fix_addr, {.tls_certificate = config_->fix_tls_cert.string(),
+                                              .tls_key = config_->fix_tls_key.string()});
     if (!tcp) {
       return std::unexpected(std::format("FIX: {}", tcp.error()));
     }
@@ -108,8 +110,8 @@ class Gateway final : public RunningService,
     fix_ = std::make_unique<fix::Server>(fix_options, connection_->sessions(), asker, transport,
                                          &market);
     connection_->book_events(&fix_->book_events());
-    LOG_INFO(log::logger(), "gateway {}: FIX 4.4 as {} on {}", id, config_->fix_comp_id,
-             to_string(config_->fix_addr));
+    LOG_INFO(log::logger(), "gateway {}: FIX 4.4 as {} on {}{}", id, config_->fix_comp_id,
+             to_string(config_->fix_addr), tcp_->tls() ? " over TLS" : "");
 
     if (config_->http_addr) {
       auto http = HttpServer::start({.address = *config_->http_addr,

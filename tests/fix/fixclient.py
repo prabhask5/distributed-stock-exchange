@@ -30,8 +30,11 @@ class Message(dict):
 
 
 class Client:
-    def __init__(self, port, sender, target="DSE", host="127.0.0.1"):
+    def __init__(self, port, sender, target="DSE", tls=None, host="127.0.0.1"):
+        """`tls`: an `ssl.SSLContext` to connect with, to a gateway that takes FIX over TLS."""
         self.socket = socket.create_connection((host, port), timeout=10)
+        if tls is not None:
+            self.socket = tls.wrap_socket(self.socket, server_hostname="localhost")
         self.sender = sender
         self.target = target
         self.sequence = 0
