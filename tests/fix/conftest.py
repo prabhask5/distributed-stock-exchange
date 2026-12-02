@@ -87,6 +87,7 @@ class Exchange:
         }
         self.processes = []
         self.health = []
+        self.started = {}
         for component in order:
             if component == "data":
                 self.start(
@@ -134,15 +135,29 @@ class Exchange:
     def start(self, binary, name, **settings):
         port = free_port()
         self.health.append(port)
-        log = open(self.directory / (name + ".log"), "w")
-        self.processes.append(
-            subprocess.Popen(
-                [BUILD / binary],
-                env={**self.environment, **settings, "DSE_HEALTH_ADDR": f"127.0.0.1:{port}"},
-                stdout=log,
-                stderr=subprocess.STDOUT,
-            )
+        log = open(self.directory / (name + ".log"), "a")
+        process = subprocess.Popen(
+            [BUILD / binary],
+            env={**self.environment, **settings, "DSE_HEALTH_ADDR": f"127.0.0.1:{port}"},
+            stdout=log,
+            stderr=subprocess.STDOUT,
         )
+        self.processes.append(process)
+        self.started[name] = (process, binary, settings, port)
+
+    def restart(self, name):
+        """Stops a component and starts it again, as it was configured; waits until it is ready."""
+        process, binary, settings, port = self.started[name]
+        process.terminate()
+        process.wait(timeout=20)
+        self.processes.remove(process)
+        self.health.remove(port)
+        self.start(binary, name, **settings)
+        deadline = time.monotonic() + 60
+        while not healthy(self.health[-1]):
+            if time.monotonic() > deadline:
+                raise RuntimeError(name + " did not become ready again\n" + self.logs())
+            time.sleep(0.2)
 
     def stop(self):
         for process in reversed(self.processes):
@@ -154,14 +169,17 @@ class Exchange:
                 process.kill()
         shutil.rmtree(self.directory, ignore_errors=True)
 
-    def trader(self, shares=None):
+    def trader(self, shares=None, keep_orders=False):
         """A new account with a FIX credential; returns its SenderCompID.
+
+        With `keep_orders` its orders are not cancelled when its session ends.
 
         `shares` (symbol to quantity) are written beside the running data
         service, which reads them when the account is first loaded."""
         self.keys += 10
         made = subprocess.run(
-            [BUILD / "tests/dse-test-desk", "trader", str(self.keys), PASSWORD],
+            [BUILD / "tests/dse-test-desk", "trader", str(self.keys), PASSWORD]
+            + (["keep"] if keep_orders else []),
             env=self.environment,
             capture_output=True,
             text=True,

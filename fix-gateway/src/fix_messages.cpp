@@ -626,6 +626,23 @@ Cancel cancel(const FIX::Message& message) {
   result.client_id = client_id(message, tag::ClOrdID, result.fault);
   result.original_client_id = client_id(message, tag::OrigClOrdID, result.fault);
   read_symbol(message, result.cancel, result.fault);
+  // The exchange's own number of the order, if that is what `37` is.
+  const std::string_view order_id = text_of(message, tag::OrderID);
+  std::uint64_t number = 0;
+  const auto [end, error] =
+      std::from_chars(order_id.data(), order_id.data() + order_id.size(), number);
+  if (!order_id.empty() && error == std::errc{} && end == order_id.data() + order_id.size()) {
+    result.cancel.order_id(number);
+  }
+  return result;
+}
+
+MassStatus mass_status(const FIX::Message& message) {
+  MassStatus result;
+  result.request_id = text_of(message, tag::MassStatusReqID).substr(0, kMaxClientIdLength);
+  if (text_of(message, tag::MassStatusReqType) == "1") {
+    result.symbol = text_of(message, tag::Symbol);
+  }
   return result;
 }
 
@@ -660,13 +677,14 @@ MassCancel mass_cancel(const FIX::Message& message) {
 }
 
 Encoded encode(const wire::ExecutionReport& report, const ReportText& text, FIX::Message& out) {
-  if (report.exec_type() == wire::ExecType::CANCEL_REJECTED) {
+  const bool standing = !text.status_request.empty();
+  if (!standing && report.exec_type() == wire::ExecType::CANCEL_REJECTED) {
     return cancel_reject(report, text, out);
   }
-  if (report.exec_type() == wire::ExecType::MASS_CANCEL_DONE) {
+  if (!standing && report.exec_type() == wire::ExecType::MASS_CANCEL_DONE) {
     return mass_cancel_report(report, text, out);
   }
-  const char exec = exec_char(report.exec_type());
+  const char exec = standing ? 'I' : exec_char(report.exec_type());
   const char status = status_char(report.order_status());
   if (exec == 0 || status == 0) {
     return Encoded::nothing;
@@ -678,10 +696,17 @@ Encoded encode(const wire::ExecutionReport& report, const ReportText& text, FIX:
   out.setField(tag::ExecID, execution_id(report, text));
   put_char(out, tag::ExecType, exec);
   put_char(out, tag::OrdStatus, status);
+  if (standing) {
+    put(out, tag::MassStatusReqID, text.status_request);
+    put_number(out, tag::TotNumReports, text.status_reports);
+    if (text.last_status) {
+      put_char(out, tag::LastRptRequested, 'Y');
+    }
+  }
   if (report.exec_type() == wire::ExecType::REJECTED) {
     put_number(out, tag::OrdRejReason, order_reject_code(report.reject_reason()));
   }
-  if (report.exec_type() == wire::ExecType::RESTATED) {
+  if (!standing && report.exec_type() == wire::ExecType::RESTATED) {
     // "Market (exchange) option": the exchange changed the order (spec 05).
     put_number(out, tag::ExecRestatementReason, 8);
   }
@@ -700,8 +725,8 @@ Encoded encode(const wire::ExecutionReport& report, const ReportText& text, FIX:
   if (const char time_in_force = time_in_force_char(report.time_in_force()); time_in_force != 0) {
     put_char(out, tag::TimeInForce, time_in_force);
   }
-  if (report.exec_type() == wire::ExecType::TRADE ||
-      report.exec_type() == wire::ExecType::TRADE_BREAK) {
+  if (!standing && (report.exec_type() == wire::ExecType::TRADE ||
+                    report.exec_type() == wire::ExecType::TRADE_BREAK)) {
     put_number(out, tag::LastQty, report.last_quantity());
     out.setField(tag::LastPx, price_text(report.last_price()));
     put_number(out, tag::TrdMatchID, report.trade_id());

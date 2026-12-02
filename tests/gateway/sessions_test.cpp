@@ -513,6 +513,64 @@ TEST(Sessions, AnAccountThatWasResetIsLoadedAgainWithItsOrdersAsTheyAre) {
   EXPECT_THAT(client.ends, ElementsAre(EndReason::no_account));
 }
 
+TEST(Sessions, AnOrderNoSessionPlacedIsToldToAFixSessionAndCancelledByTheExchangesId) {
+  Gateway gateway;
+  Client client;
+  // A buy of 10 at $40 was open when the gateway took the account: an earlier session's.
+  wire::ExecutionReport open;
+  open.market_id(1);
+  open.gateway_id(77);
+  open.account_id(kAccount);
+  open.client_order_id(900);
+  open.order_id(5551);
+  open.symbol("QUILO");
+  open.side(wire::Side::BUY);
+  open.price(40 * kDollar);
+  open.quantity(10);
+  open.leaves_quantity(10);
+  const SessionId session = gateway.open(client, {.kind = SessionKind::fix}, {open});
+  ASSERT_EQ(gateway.sessions.open_orders(), 1U);
+
+  // A fill of it is told to the FIX session, which has no number of its own for it.
+  wire::ExecutionReport fill = open;
+  fill.gateway_id(kGateway);
+  fill.exec_type(ExecType::TRADE);
+  fill.last_quantity(4);
+  fill.last_price(40 * kDollar);
+  fill.leaves_quantity(6);
+  gateway.sessions.on_report(fill);
+  auto told = client.take();
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0].client_order_id(), 0U);
+  EXPECT_EQ(told[0].order_id(), 5551U);
+
+  // It is cancelled by the exchange's id; an id that is no order of the account's is not.
+  wire::OrderCancel cancel;
+  cancel.client_order_id(1);
+  cancel.order_id(4444);
+  cancel.symbol("QUILO");
+  gateway.sessions.cancel(session, cancel, gateway.now);
+  told = client.take();
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0].reject_reason(), RejectReason::UNKNOWN_ORDER);
+  cancel.client_order_id(2);
+  cancel.order_id(5551);
+  gateway.sessions.cancel(session, cancel, gateway.now);
+  const auto sent = gateway.world.take_orders();
+  ASSERT_EQ(sent.size(), 1U);
+  ASSERT_EQ(sent[0].body()._d(), wire::OrderRequestKind::CANCEL_ORDER);
+  EXPECT_EQ(sent[0].body().cancel().original_client_order_id(), 900U);
+  wire::ExecutionReport cancelled = Gateway::from_engine(sent[0], ExecType::CANCELED);
+  cancelled.order_id(5551);
+  cancelled.order_status(wire::OrderStatus::CLOSED_CANCELED);
+  gateway.sessions.on_report(cancelled);
+  told = client.take();
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0].exec_type(), ExecType::CANCELED);
+  EXPECT_EQ(told[0].client_order_id(), 2U);
+  EXPECT_EQ(gateway.sessions.open_orders(), 0U);
+}
+
 TEST(Sessions, WhenReportsAreLostForGoodEveryAccountIsLetGo) {
   Gateway gateway;
   Client client;

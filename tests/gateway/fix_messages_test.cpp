@@ -494,6 +494,40 @@ TEST(FixMessages, ABusinessRejectNamesTheMessageItRefuses) {
                 "45=2|58=Price (44) is required for this order type|372=D|379=A1|380=5|");
 }
 
+TEST(FixMessages, AMassStatusRequestIsReadAndAnOrdersStandingWrittenAsItsAnswer) {
+  EXPECT_EQ(mass_status(taken("AF", "584=st-1|585=7")).request_id, "st-1");
+  EXPECT_EQ(mass_status(taken("AF", "584=st-1|585=7|55=QUILO")).symbol, "") << "all of them";
+  EXPECT_EQ(mass_status(taken("AF", "584=st-2|585=1|55=QUILO")).symbol, "QUILO");
+
+  // How the order stands, whatever last happened to it (here a fill): no trade is told again.
+  wire::ExecutionReport order =
+      report_of(wire::ExecType::TRADE, wire::OrderStatus::PARTIALLY_FILLED);
+  order.last_quantity(40);
+  order.last_price(994'000);
+  order.cumulative_quantity(40);
+  order.cumulative_notional(39'760'000);
+  order.leaves_quantity(60);
+  FIX::Message out;
+  ASSERT_EQ(
+      encode(
+          order,
+          {.client_id = "A1", .status_request = "st-1", .status_reports = 3, .last_status = true},
+          out),
+      Encoded::execution_report);
+  EXPECT_EQ(sent(out), "35=8|" + std::string{kHeader} +
+                           "6=99.40|11=A1|14=40|17=E3-77|37=9001|38=100|39=1|40=2|44=99.50|54=1|"
+                           "55=QUILO|59=0|60=20261201-14:30:00.123456|150=I|151=60|584=st-1|"
+                           "911=3|912=Y|");
+}
+
+TEST(FixMessages, ACancelMayNameTheExchangesOwnIdOfTheOrder) {
+  EXPECT_EQ(cancel(taken("F", "11=C1|41=NONE|37=9001|55=QUILO|54=1")).cancel.order_id(), 9001U);
+  EXPECT_EQ(cancel(taken("F", "11=C1|41=A1|55=QUILO|54=1")).cancel.order_id(), 0U);
+  // What is no number of the exchange's is not one.
+  EXPECT_EQ(cancel(taken("F", "11=C1|41=A1|37=NONE|55=QUILO|54=1")).cancel.order_id(), 0U);
+  EXPECT_EQ(cancel(taken("F", "11=C1|41=A1|37=12x|55=QUILO|54=1")).cancel.order_id(), 0U);
+}
+
 TEST(FixMessages, AReportOfAKindThisBuildDoesNotKnowIsNoMessage) {
   FIX::Message out;
   // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): a newer engine's enumerator

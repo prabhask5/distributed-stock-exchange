@@ -159,6 +159,13 @@ struct Server::State : FIX::Application, BookEvents {
     std::unordered_map<std::uint64_t, Known> known;
     std::unordered_map<std::string, std::uint64_t> by_text;
     std::vector<std::unique_ptr<Subscription>> subscriptions;
+    std::uint64_t account = 0;
+    /// A mass status request that the data service is answering: its id,
+    /// the symbol it is for (empty for all), and the orders so far.
+    bool status_asked = false;
+    std::string status_id;
+    std::string status_symbol;
+    std::vector<wire::ExecutionReport> status_orders;
     std::uint64_t last_number = 0;
     std::uint64_t last_local = 0;
     /// The client has gone: nothing more is sent.
@@ -410,6 +417,8 @@ struct Server::State : FIX::Application, BookEvents {
       replace_order(link, message);
     } else if (type == "q") {
       cancel_all(link, message);
+    } else if (type == "AF") {
+      status(link, message);
     } else if (type == "V" && market != nullptr) {
       market_data(link, message);
     } else if (type == "x" && market != nullptr) {
@@ -543,7 +552,7 @@ struct Server::State : FIX::Application, BookEvents {
   /// A cancel or a replacement that the session API is not given. False when it may go on.
   bool turned_down(Link& link, const FIX::Message& message, const Fault& fault,
                    const std::string& client_id, const std::string& original, bool replacement,
-                   std::uint64_t& order) const {
+                   std::uint64_t& order, std::uint64_t exchange_id = 0) const {
     wire::ExecutionReport refused;
     refused.exec_type(wire::ExecType::CANCEL_REJECTED);
     const ReportText text{
@@ -551,7 +560,8 @@ struct Server::State : FIX::Application, BookEvents {
     order = order_of(link, original);
     if (fault.kind == Fault::Kind::refused || fault.kind == Fault::Kind::none) {
       wire::RejectReason reason = fault.reason;
-      if (order == 0) {
+      // An order the session did not place is named by the exchange's id of it (`37`).
+      if (order == 0 && exchange_id == 0) {
         reason = wire::RejectReason::UNKNOWN_ORDER;
       } else if (reason == wire::RejectReason::NONE && !fresh(link, client_id)) {
         reason = wire::RejectReason::DUPLICATE_CLIENT_ORDER_ID;
@@ -579,8 +589,12 @@ struct Server::State : FIX::Application, BookEvents {
     Cancel read = cancel(message);
     std::uint64_t order = 0;
     if (turned_down(link, message, read.fault, read.client_id, read.original_client_id, false,
-                    order)) {
+                    order, read.cancel.order_id())) {
       return;
+    }
+    if (order != 0) {
+      // The session's own order: its `ClOrdID` says which, whatever `37` says.
+      read.cancel.order_id(0);
     }
     const std::uint64_t number = remember(link, {.text = read.client_id,
                                                  .kind = Known::Kind::cancel,
@@ -876,6 +890,114 @@ struct Server::State : FIX::Application, BookEvents {
     } while (from < all.size());
   }
 
+  // --- mass status --------------------------------------------------------------------
+
+  /// How the account's open orders stand, as the data service has them.
+  void status(Link& link, const FIX::Message& message) {
+    FIX::Message out;
+    const MassStatus request = mass_status(message);
+    const auto refuse = [&](std::string_view text) {
+      business_reject(message, 0, request.request_id, text, out);
+      send(link, out);
+    };
+    if (!sessions->counted(link.session, now)) {
+      if (link.session_open) {
+        refuse(kRateLimit);
+      }
+      return;
+    }
+    if (link.status_asked) {
+      refuse("a mass status request is being answered");
+      return;
+    }
+    link.status_asked = true;
+    link.status_id = request.request_id;
+    link.status_symbol = request.symbol;
+    link.status_orders.clear();
+    link.deadline = now + options.check_timeout;
+    ask_status(link, 0);
+  }
+
+  void ask_status(Link& link, std::uint64_t cursor) {
+    wire::OrderStatusRequest body;
+    body.account_id(link.account);
+    body.open_only(true);
+    body.cursor(cursor);
+    wire::ServiceRequest request;
+    request.body().order_status(body);
+    link.asked = asker->ask(std::move(request));
+    by_question.emplace(link.asked, &link);
+  }
+
+  /// A page of the answer; the client is told when the last has come.
+  void status_page(Link& link, const wire::ServiceReply& reply) {
+    if (reply.status() != wire::RpcStatus::RPC_OK ||
+        reply.body()._d() != wire::RpcKind::ORDER_STATUS) {
+      status_failed(link);
+      return;
+    }
+    const wire::OrderStatusPage& page = reply.body().order_status();
+    for (const wire::ExecutionReport& order : page.orders()) {
+      if (link.status_symbol.empty() || link.status_symbol == order.symbol().c_str()) {
+        link.status_orders.push_back(order);
+      }
+    }
+    if (page.next_cursor() != 0) {
+      ask_status(link, page.next_cursor());
+      return;
+    }
+    link.status_asked = false;
+    FIX::Message out;
+    ReportText text;
+    text.status_request = link.status_id;
+    text.now = now;
+    if (link.status_orders.empty()) {
+      // FIX has no other way to say that there are none: one report of no order.
+      wire::ExecutionReport none;
+      none.exec_type(wire::ExecType::REJECTED);
+      none.order_status(wire::OrderStatus::CLOSED_REJECTED);
+      none.reject_reason(wire::RejectReason::UNKNOWN_ORDER);
+      none.symbol(link.status_symbol.size() <= 8 ? link.status_symbol.c_str() : "");
+      text.symbol = link.status_symbol.empty() ? std::string_view{"NONE"} : link.status_symbol;
+      text.local_id = ++link.last_local;
+      text.last_status = true;
+      if (encode(none, text, out) != Encoded::nothing) {
+        send(link, out);
+      }
+      return;
+    }
+    text.status_reports = static_cast<std::uint32_t>(link.status_orders.size());
+    for (std::size_t i = 0; i < link.status_orders.size(); ++i) {
+      const wire::ExecutionReport& order = link.status_orders[i];
+      // Under the session's own id if it placed the order; otherwise by the exchange's alone.
+      text.client_id = {};
+      for (const auto& [number, known] : link.known) {
+        if (known.kind == Known::Kind::order && known.order_id == order.order_id()) {
+          text.client_id = known.text;
+        }
+      }
+      text.local_id = ++link.last_local;
+      text.last_status = i + 1 == link.status_orders.size();
+      if (encode(order, text, out) != Encoded::nothing) {
+        send(link, out);
+      }
+    }
+    link.status_orders.clear();
+  }
+
+  static void status_failed(Link& link) {
+    link.status_asked = false;
+    link.status_orders.clear();
+    FIX::Message out;
+    out.getHeader().setField(tag::MsgType, "j");
+    out.setField(tag::RefMsgType, "AF");
+    out.setField(tag::BusinessRejectRefID, link.status_id);
+    // 4: the application is not available.
+    out.setField(tag::BusinessRejectReason, "4");
+    out.setField(tag::Text, std::string{kBusy});
+    send(link, out);
+  }
+
   // --- reports out ------------------------------------------------------------------
 
   void report(Link& link, wire::ExecutionReport report) const {
@@ -1061,6 +1183,11 @@ bool Server::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
   State::Link& link = *found->second;
   state.by_question.erase(found);
   link.asked = 0;
+  if (!link.finished && link.step == State::Step::running && link.status_asked) {
+    state.status_page(link, reply);
+    state.sweep();
+    return true;
+  }
   if (link.finished || link.step != State::Step::checking) {
     return true;
   }
@@ -1077,6 +1204,7 @@ bool Server::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
   } else {
     link.step = State::Step::opening;
     link.session_open = true;
+    link.account = check.account_id();
     link.session = state.sessions->open({.account_id = check.account_id(),
                                          .kind = SessionKind::fix,
                                          .cancel_on_disconnect = check.cancel_on_disconnect()},
@@ -1118,6 +1246,14 @@ void Server::tick(std::int64_t now) {
           link->fix->next(stamp(now));
         } catch (const FIX::Exception&) {
           state.finish(*link);
+        }
+        if (link->status_asked && now >= link->deadline) {
+          // The data service did not answer about the account's orders.
+          if (link->asked != 0) {
+            state.by_question.erase(link->asked);
+            link->asked = 0;
+          }
+          State::status_failed(*link);
         }
         // Market data that waited for the client to catch up, or for a book.
         if (state.market != nullptr) {
