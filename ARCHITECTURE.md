@@ -180,6 +180,12 @@ Two things about messaging came out of building it and are in spec 03: an engine
 
 `http.cpp` is the only file that sees uWebSockets (spec 08). `HttpServer::start` opens the listening socket itself, reads the terminal's files into memory, and starts `DSE_HTTP_THREADS` threads, each with a uWebSockets app and event loop of its own and the same routes; one more thread only accepts, and gives each connection to a loop in turn. A handler runs on its loop's thread and touches nothing that another thread writes: the files are read-only after the start, and the status is the process's `HealthState`, which is made for that. Stopping is the reverse: the listener is shut, then each loop is asked, from its own thread, to close what it has.
 
+## Images and the all-in-one
+
+Each component has a Dockerfile of its own (spec 12) that builds the `release` preset in the pinned toolchain image and copies one program into Debian with `tini` and a user that is not root; the program's `healthcheck` subcommand is the container's health check. `scripts/check-image.sh` (the `images` stage) builds the three and holds them to that, and to the size budgets.
+
+The gateway's image holds all three programs and **`dse-all-in-one`** (`deploy/all-in-one/all_in_one.cpp`), its entry point. It is a supervisor and nothing else: no code of the services, no DDS, no configuration table. It picks a DDS domain at random and a free loopback port for discovery, starts the three with an environment that makes them an exchange of their own on loopback, and waits in `sigwait` for a signal or a child's end; whichever comes, the rest are stopped, and its exit status says whether that was asked for. With `DSE_MODE=gateway` it `exec`s the gateway and is gone. That one image is the gateway of a deployment, a preview of a pull request, and the exchange of someone who only has `docker run`.
+
 ## Performance
 
 `budgets.toml` holds the numbers; `scripts/bench.sh` runs the benchmarks (`dse-bench-engine`, `dse-bench-bitmap`) and the `budgets` stage fails when one is exceeded. The rows cover latency per operation, throughput in process without and with the journal, and replay speed. The hot path (gateway decode → engine match → report encode) does not allocate, lock, throw, log synchronously, or use `std::string`, `std::map`, `std::function` or `shared_ptr`; a no-allocation check holds it.

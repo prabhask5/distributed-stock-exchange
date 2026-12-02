@@ -15,6 +15,14 @@ A FIX 4.4 stock exchange built as three independently deployable C++ services th
 
 ## Build and run
 
+To run the exchange itself, in one container or one for each component, see [docs/deploy-docker.md](docs/deploy-docker.md):
+
+```bash
+docker build -f fix-gateway/Dockerfile -t dse-fix-gateway . && docker run --rm -p 8080:8080 -p 9878:9878 dse-fix-gateway
+```
+
+To work on it:
+
 Docker is the only requirement. The compiler, build tools and every dependency live in a toolchain image.
 
 ```bash

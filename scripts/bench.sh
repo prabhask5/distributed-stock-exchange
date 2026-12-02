@@ -54,7 +54,7 @@ echo
 build/release/tests/dse-bench-bitmap --benchmark_min_time=0.2s
 echo
 if ((report == 1)); then
-  scripts/check-budgets.py "$results" || true
+  scripts/check-budgets.py --except image. "$results" || true
 else
-  scripts/check-budgets.py "$results"
+  scripts/check-budgets.py --except image. "$results"
 fi
