@@ -513,6 +513,23 @@ TEST(Sessions, AnAccountThatWasResetIsLoadedAgainWithItsOrdersAsTheyAre) {
   EXPECT_THAT(client.ends, ElementsAre(EndReason::no_account));
 }
 
+TEST(Sessions, WhenReportsAreLostForGoodEveryAccountIsLetGo) {
+  Gateway gateway;
+  Client client;
+  const SessionId session = gateway.open(client);
+  gateway.placed(session, client, Gateway::order(1, wire::Side::BUY, 10, 50));
+  gateway.sessions.reports_lost(gateway.now);
+  // Its session is over, its lease given back; nothing of it is kept, and its order stays
+  // where it is: the data service has every report, and the next logon loads the account.
+  EXPECT_THAT(client.ends, ElementsAre(EndReason::lease_lost));
+  EXPECT_EQ(gateway.sessions.accounts(), 0U);
+  EXPECT_EQ(gateway.sessions.open_orders(), 0U);
+  const auto asked = gateway.world.take_asked();
+  ASSERT_EQ(asked.size(), 1U);
+  EXPECT_EQ(asked[0].body().lease().action(), wire::LeaseAction::RELEASE);
+  EXPECT_THAT(gateway.world.take_orders(), IsEmpty());
+}
+
 TEST(Sessions, AMassCancelGoesToTheSymbolsMarketOrToEveryMarketTheAccountIsIn) {
   Gateway gateway;
   Client client;

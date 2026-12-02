@@ -156,6 +156,11 @@ class Sessions {
   void on_reply(const wire::ServiceReply& reply, std::int64_t now);
   void on_event(const wire::AccountEvent& event, std::int64_t now);
   void on_report(const wire::ExecutionReport& report);
+  /// Execution reports were lost for good (spec 03: the engine no longer has
+  /// them): what is known of any account may be wrong. Every account is let
+  /// go and its sessions end with `lease_lost`; logging on again loads the
+  /// account from the data service, which has every report.
+  void reports_lost(std::int64_t now);
   /// Time has passed: leases are renewed, requests asked again or given up.
   void tick(std::int64_t now);
 

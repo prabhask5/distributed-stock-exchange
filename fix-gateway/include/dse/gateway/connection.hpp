@@ -74,6 +74,25 @@ class Connection {
   [[nodiscard]] const Books& books() const noexcept;
   /// Times that happened.
   [[nodiscard]] std::uint64_t book_resyncs() const noexcept;
+  /// Where a market's stream is, for tests and metrics.
+  struct Stream {
+    /// The number of the next message to apply; 0 for a market that is not read.
+    std::uint64_t next = 0;
+    /// Messages that came a second time and were dropped.
+    std::uint64_t repeats = 0;
+    /// Messages kept until earlier ones have come.
+    std::size_t held = 0;
+  };
+  [[nodiscard]] Stream market_data_stream(std::uint16_t market_id) const noexcept;
+  /// The gateway's own execution reports of the market: numbered from 1
+  /// for each gateway, repeats dropped, what is missing asked for again.
+  /// When the engine no longer has it, every account is let go
+  /// (`Sessions::reports_lost`).
+  [[nodiscard]] Stream report_stream(std::uint16_t market_id) const noexcept;
+  /// Ranges asked of the engines again, of either stream.
+  [[nodiscard]] std::uint64_t asked_again() const noexcept;
+  /// Times reports were lost for good.
+  [[nodiscard]] std::uint64_t report_resyncs() const noexcept;
   /// Who is told of what happens to the books; null for no one.
   void book_events(BookEvents* events) noexcept;
   /// Whether the reference data has the symbol.
