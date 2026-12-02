@@ -175,6 +175,27 @@ TEST(Tcp, AClosedConnectionThatNeverTakesItsBytesIsDroppedAfterAWhile) {
   EXPECT_THAT(seen.gone, IsEmpty());
 }
 
+TEST(Tcp, AServerThatHasStoppedListeningKeepsItsClientsAndTakesNoMore) {
+  const auto server = listening();
+  ASSERT_NE(server, nullptr);
+  Seen seen;
+  Client client(server->port());
+  ASSERT_TRUE(turns(*server, seen, [&] { return !seen.connections.empty(); }));
+  const TcpConnectionId id = seen.connections.front().first;
+
+  server->stop_listening();
+  const Client late(server->port());
+  EXPECT_FALSE(late.connected());
+  // Another may listen there at once: a gateway that takes this one's place.
+  EXPECT_TRUE(TcpServer::listen({.host = "127.0.0.1", .port = server->port()}).has_value());
+
+  client.say("still here");
+  ASSERT_TRUE(turns(*server, seen, [&] { return seen.data == "still here"; }));
+  server->send(id, "and so am I");
+  EXPECT_EQ(client.hear(), "and so am I");
+  EXPECT_EQ(seen.connections.size(), 1U);
+}
+
 TEST(Tcp, AnAddressInUseIsAnErrorThatSaysSo) {
   const auto server = listening();
   ASSERT_NE(server, nullptr);

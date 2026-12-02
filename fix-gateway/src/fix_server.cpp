@@ -1102,6 +1102,8 @@ struct Server::State : FIX::Application, BookEvents {
   }
 
   ServerOptions options;
+  /// `drain` was called: nobody new is taken.
+  bool draining = false;
   Sessions* sessions;
   Asker* asker;
   Transport* transport;
@@ -1136,11 +1138,37 @@ Server::~Server() {
   state_->sweep();
 }
 
+void Server::drain(std::int64_t now) {
+  State& state = *state_;
+  state.now = now;
+  state.draining = true;
+  for (auto& [id, link] : state.links) {
+    if (link->finished) {
+      continue;
+    }
+    if (link->step != State::Step::running) {
+      // It has not logged on: there is no session to end, and none is begun now.
+      state.turn_away(*link, kRestarting);
+      continue;
+    }
+    link->fix->logout(std::string{kRestarting});
+    try {
+      link->fix->next(stamp(now));
+    } catch (const FIX::Exception&) {
+      state.finish(*link);
+    }
+  }
+  state.sweep();
+}
+
+bool Server::drained() const noexcept { return state_->draining && state_->links.empty(); }
+
 void Server::connected(ConnectionId connection, std::string_view address, std::int64_t now) {
   State& state = *state_;
   state.now = now;
   const auto blocked = state.attempts.find(std::string{address});
-  if (state.links.size() >= state.options.max_connections || state.links.contains(connection) ||
+  if (state.draining || state.links.size() >= state.options.max_connections ||
+      state.links.contains(connection) ||
       (blocked != state.attempts.end() && now < blocked->second.blocked_until)) {
     state.transport->close(connection);
     return;
