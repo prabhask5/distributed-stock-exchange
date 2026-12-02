@@ -500,7 +500,8 @@ TEST(EngineProcess, OfTwoThatStartTogetherForOneMarketOneGivesWay) {
                  std::chrono::seconds(40)));
   const Engine& winner = one.health().starts_with("200") ? one : two;
   const Engine& loser = &winner == &one ? two : one;
-  EXPECT_EQ(loser.process->wait_for_exit(std::chrono::seconds(40)), 2);
+  EXPECT_EQ(loser.process->wait_for_exit(std::chrono::seconds(40)), 2)
+      << loser.process->standard_error();
   EXPECT_THAT(loser.process->standard_error(), HasSubstr("market main (1) is owned by the engine"));
   EXPECT_THAT(winner.health(), HasSubstr("200"));
   winner.stop();

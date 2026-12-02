@@ -189,6 +189,7 @@ gtest_discover_tests(
 find_package(OpenSSL REQUIRED)
 add_executable(
   dse_gateway_tests
+  gateway/api_messages_test.cpp
   gateway/books_test.cpp
   gateway/fix_market_data_test.cpp
   gateway/fix_messages_test.cpp
@@ -200,7 +201,8 @@ add_executable(
   gateway/tcp_test.cpp)
 target_link_libraries(
   dse_gateway_tests
-  PRIVATE dse_gateway
+  PRIVATE dse_gateway_api
+          dse_gateway
           dse_gateway_fix
           dse_gateway_io
           dse_gateway_http
@@ -208,6 +210,7 @@ target_link_libraries(
           GTest::gmock
           GTest::gtest_main
           OpenSSL::SSL)
+target_compile_definitions(dse_gateway_tests PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 gtest_discover_tests(
   dse_gateway_tests
   PROPERTIES LABELS unit

@@ -6,9 +6,9 @@ The listening socket is the gateway's own (`http.cpp`): one thread accepts and g
 
 ## Encoding and contracts
 
-- JSON, with **glaze** for (de)serialization from C++ structs in `fix-gateway/src/api/`. The same structs emit JSON Schema; `scripts/gen.sh` turns it into TypeScript types in `web/packages/api/` (committed, checked in CI) and into `docs/websocket-api.md` tables.
-- Prices are decimal **strings** with up to 4 decimals (`"101.25"`), quantities integers, times RFC 3339 with microseconds plus session time. Strings avoid float rounding in JavaScript.
-- Every message has `"v": 1`. Unknown fields are ignored; unknown types get an `error` reply. Requests carry a client-chosen `id` echoed in the reply.
+- JSON, with **glaze** for (de)serialization from C++ structs in `fix-gateway/include/dse/gateway/api/` (`messages.hpp` is the WebSocket's messages; **that file is the contract**). The same structs emit JSON Schema (`dse-fix-gateway api-schema`); `scripts/gen.sh` turns it into `web/packages/api/schema.json`, TypeScript types in `web/packages/api/src/messages.ts` (committed, checked in CI) and the tables of `docs/websocket-api.md`. `tests/contract/ws-examples.json` has a message or more of every type as it is on the wire: the gateway's tests read each into its struct and write it back the same, the TypeScript compiler holds the same examples to the generated types, and `tests/web/api.test.ts` holds them to the schema.
+- Prices are decimal **strings** with up to 4 decimals (`"101.25"`), quantities integers, times RFC 3339 in UTC with microseconds. Strings avoid float rounding in JavaScript; for the same reason the exchange's 64-bit ids (orders, executions, trades) are strings.
+- Every message has `"v": 1` and a `"type"`. Unknown fields are ignored; unknown types get an `error` reply. Requests carry a client-chosen `id` echoed in the reply. A member that may be absent is left out, never `null`; every other member is always there, and a request without one is refused. What cannot be read is answered with an `error` whose `code` says which: `too_large`, `bad_message` (not JSON, a member of the wrong kind or missing), `unknown_type` (also a message without a type, and a server's message sent by a client), `unsupported_version`; the request's `id` is in the answer whenever it could be read.
 - Limits: 16 KB per message, 64 subscriptions per connection, rate limits per spec 13.
 
 ## Accounts and authentication
@@ -54,7 +54,7 @@ The built UI (`web/app/dist`) is copied into the image at `/usr/share/dse/web` (
 
 ## Acceptance criteria
 
-- [ ] Contract tests: every message type round-trips between the C++ structs and the generated TypeScript types; the generated schema is committed and current.
+- [x] Contract tests: every message type round-trips between the C++ structs and the generated TypeScript types; the generated schema is committed and current. For the WebSocket's messages: `ApiMessages.EveryExampleOfTheContractIsReadAndWrittenBackTheSame` and `tests/web/api.test.ts` over `tests/contract/ws-examples.json`; `scripts/gen.sh --check` in the `static` stage. The HTTP bodies join as their endpoints are built.
 - [ ] Auth tests against a fake GitHub (OAuth server in `tests/fakes/github`): state and PKCE checks, merge choices, logout, token scopes, CSRF and Origin rejection.
 - [ ] WebSocket session tests: every request type, every error code, gap and re-subscribe, kick on lease loss.
 - [ ] JSON and WebSocket frame fuzzing in CI without findings.

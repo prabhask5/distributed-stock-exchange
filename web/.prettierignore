@@ -1,2 +1,5 @@
 pnpm-lock.yaml
 app/dist
+packages/api/schema.json
+packages/api/src/messages.ts
+packages/api/src/examples.ts
