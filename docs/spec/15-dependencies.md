@@ -32,4 +32,4 @@ Tools, not linked into anything: clang, lld, clang-tidy and clang-format 19; CMa
 
 ## Test-only
 
-Python 3 with `simplefix` and `pytest` (FIX tests); QuickFIX/J (FIX client compatibility, in a test container).
+Python 3 with `simplefix` (1.0.17, from PyPI: Debian has no package of it) and `pytest` (Debian's) for the FIX tests; QuickFIX/J (FIX client compatibility, in a test container).

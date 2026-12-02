@@ -24,16 +24,20 @@ ARG TARGETARCH
 ARG VCPKG_COMMIT
 ARG PNPM_VERSION
 ARG LLVM_VERSION=19
+# The FIX client the conformance tests are written with (spec 15); Debian has no package of it.
+ARG SIMPLEFIX_VERSION=1.0.17
 
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ca-certificates curl git zip unzip tar pkg-config make \
       autoconf autoconf-archive automake libtool \
-      cmake ninja-build ccache cmake-format shellcheck python3 perl default-jre-headless \
+      cmake ninja-build ccache cmake-format shellcheck python3 python3-pytest python3-pip perl \
+      default-jre-headless \
       clang-${LLVM_VERSION} clang-tidy-${LLVM_VERSION} clang-format-${LLVM_VERSION} \
       lld-${LLVM_VERSION} llvm-${LLVM_VERSION} libclang-rt-${LLVM_VERSION}-dev \
       libstdc++-14-dev libc6-dev \
  && rm -rf /var/lib/apt/lists/* \
+ && python3 -m pip install --no-cache-dir --break-system-packages simplefix==${SIMPLEFIX_VERSION} \
  && for tool in clang clang++ clang-tidy clang-format run-clang-tidy ld.lld llvm-symbolizer llvm-cov llvm-profdata llvm-ar llvm-ranlib; do \
       ln -s "/usr/bin/${tool}-${LLVM_VERSION}" "/usr/local/bin/${tool}"; \
     done \
