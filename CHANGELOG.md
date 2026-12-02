@@ -28,7 +28,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 - The leaderboard in the data service: human accounts that have traded, by return over the current trading day and since they were made, worked out every 10 s.
 - The gateway's pre-trade risk and rate limits as a library: cash and shares set aside for every open order, limits per order and per account, and a token bucket per session.
 - The gateway's session API: an account's lease and loading, orders checked and sent to the engine, reports applied and passed back, cancel on disconnect, and an answer for a request the engine never answered.
-- FIX 4.4 messages in the gateway's core (not yet connected to the binary): the dictionary of what the exchange takes (`fix-gateway/spec/FIX44.xml`), new orders, cancels, replacements and mass cancels read into the exchange's requests, and execution reports, cancel rejects and mass cancel reports written from its reports.
+- FIX 4.4 messages in the gateway's core (not yet connected to the binary): the dictionary of what the exchange takes (`fix-gateway/spec/FIX44.xml`), new orders, cancels, replacements and mass cancels read into the exchange's requests, and execution reports, cancel rejects and mass cancel reports written from its reports. FIX sessions on QuickFIX: logon with a credential checked by the data service, heartbeats, resending, logout, limits on message size and logon attempts.
 
 
 ### Changed

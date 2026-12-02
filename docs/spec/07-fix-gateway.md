@@ -26,7 +26,7 @@ On DDS (`connection.hpp`, `Connection`): the gateway learns the markets and thei
 - **QuickFIX** (C++) handles the session layer: logon, heartbeats and test requests, sequence numbers, resend and gap fill, sequence reset, logout. Message stores are in memory with `ResetOnLogon=Y` (sessions are not resumable across gateway restarts, which the docs state), and logs go to the gateway's structured log, not files.
 - The data dictionary is `fix-gateway/spec/FIX44.xml`, trimmed to the supported messages and fields plus custom tag `7928` (self-trade prevention).
 - **Acceptor:** plain TCP on `DSE_FIX_ADDR` (default `0.0.0.0:9878`). TLS is terminated by the reverse proxy in production (spec 12); the gateway can also terminate TLS itself (`DSE_FIX_TLS_CERT`, `DSE_FIX_TLS_KEY`) for self-hosters without one.
-- **Dynamic sessions:** any `SenderCompID` may connect; the logon (`35=A`) must carry `553` (Username, the credential's SenderCompID) and `554` (Password). Credentials are checked with the data service; failure gets a `Logout` with the fixed text `invalid credentials`, rate-limited per address. `TargetCompID` must be the gateway's `DSE_FIX_COMP_ID` (default `DSE`).
+- **Dynamic sessions:** any `SenderCompID` may connect; the logon (`35=A`) must carry `553` (Username, the credential's SenderCompID, the same as the session's `49`) and `554` (Password). Credentials are checked with the data service; failure gets a `Logout` with the fixed text `invalid credentials`, rate-limited per address. `TargetCompID` must be the gateway's `DSE_FIX_COMP_ID` (default `DSE`).
 
 Supported application messages:
 
@@ -39,9 +39,22 @@ Supported application messages:
 | `AF` OrderMassStatusRequest | `8` per order (`912` LastRptRequested on the last) |
 | `x` SecurityListRequest | `y` SecurityList |
 | `V` MarketDataRequest (snapshot and snapshot+updates; `264` depth; entry types bid, offer, trade, opening, closing, high, low, VWAP, volume, imbalance) | `W` snapshot, `X` incremental refresh, `Y` reject |
-| anything else | `j` BusinessMessageReject |
+| any other message of the dictionary (one only the exchange sends) | `j` BusinessMessageReject (`380=3`) |
+| a message that is not in the dictionary | `3` Reject (`373=11`), QuickFIX's answer |
 
-`ClOrdID` must be unique per session per trading day; `OrigClOrdID` refers to the latest id in a replace chain. Execution reports carry `37` OrderID (exchange id), `17` ExecID, `31`/`32` last price and quantity, `14`/`151` cumulative and leaves, `6` average price, `60` transact time (UTC, microseconds).
+`ClOrdID` must be unique per session per trading day; `OrigClOrdID` refers to the latest id in a replace chain. Execution reports carry `37` OrderID (exchange id), `17` ExecID, `31`/`32` last price and quantity, `14`/`151` cumulative and leaves, `6` average price, `60` transact time (UTC, microseconds). The gateway refuses a `ClOrdID` that an open order of the session or a request not yet answered has (`duplicate client order id`); it does not look for one that an order now over had.
+
+How a session goes (`fix_server.hpp`, `Server`):
+
+- **QuickFIX 1.16.0's acceptors serve only sessions that their settings list**, so the connections are the gateway's own and a QuickFIX `Session` is made for each client that has logged on, and given every message from its logon on.
+- **A connection's first message must be a logon** of FIX 4.4 that the dictionary accepts, within 10 s; anything else closes it without a word. Then, in this order: an address that has sent more than 10 logons in a minute is closed without a word for 15 minutes (every logon counts, good or not); `TargetCompID` other than the gateway's gets a `Logout` with `unknown TargetCompID`; `553` or `554` missing, or `553` other than `49`, gets `invalid credentials`; a `HeartBtInt` outside 5 to 300 s gets `HeartBtInt not accepted`; a credential that has a session on this gateway already gets `already logged on`. Each such `Logout` is the only message sent, numbered 1, and the connection is closed.
+- **The logon is answered when the account can trade.** The data service is asked about the credential (no answer in 5 s: `Logout` with `exchange busy`), the account's session is opened (its lease taken, which tells another gateway that holds it to let go; the account and its open orders loaded), and only then does the client get its `Logon`. An order sent before that waits behind it.
+- **From there QuickFIX keeps the session**: sequence numbers from 1 at every logon, heartbeats at the client's interval, a test request to a silent client and the end of the session if it stays silent, resending on request (session messages as a gap fill), a `Logout` with `MsgSeqNum too low` for a number below the expected one, a resend request for one above.
+- **The gateway ends a session** with a `Logout` that says why: `account in use elsewhere` (another gateway took the account), `account closed`, `rate limit exceeded`, `exchange busy` (the lease could not be kept).
+- **When a session ends**, however it does, and when the gateway stops, the account's open orders are cancelled if the credential says so (cancel on disconnect).
+- **Size:** a message of more than 4,096 bytes closes the connection. Bytes that are no message are passed over, as FIX has it, until 8,192 of them have come.
+- A session is told of its own orders only, under the ids it gave them: `11` is the order's `ClOrdID`, or that of the cancel or replacement the report answers with the order's in `41`. After a replacement the order goes by the replacement's `ClOrdID`.
+- A cancel or replacement of a `ClOrdID` that is no open order of the session is answered by a cancel reject with `unknown order`, `37=NONE`.
 
 How the messages are read and written (`fix_messages.hpp`; QuickFIX's messages, checked against the dictionary first):
 
