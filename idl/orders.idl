@@ -90,12 +90,23 @@ struct AdminCommand {
   int64 value;
 };
 
+/// A gateway has taken the account (its lease, spec 06): the account's open
+/// orders in the market are this gateway's from now on. Reports about them
+/// go to it, and it names them by the ids they have. Answered with an
+/// execution report `ORDERS_TAKEN` that says how many there were.
+@appendable
+struct OrderTake {
+  uint64 account_id;
+  uint64 client_order_id;
+};
+
 enum OrderRequestKind {
   NEW_ORDER,
   CANCEL_ORDER,
   REPLACE_ORDER,
   MASS_CANCEL,
-  ADMIN
+  ADMIN,
+  TAKE_ORDERS
 };
 
 @appendable
@@ -110,6 +121,8 @@ union OrderRequestBody switch (OrderRequestKind) {
     OrderMassCancel mass_cancel;
   case ADMIN:
     AdminCommand admin;
+  case TAKE_ORDERS:
+    OrderTake take;
 };
 
 @appendable

@@ -73,6 +73,8 @@ enum class ExecType : std::uint8_t {
   cancel_rejected,
   mass_cancel_done,
   trade_break,
+  /// The answer to `take_orders`: `affected_orders` of the account are the asking gateway's now.
+  orders_taken,
 };
 enum class OrderStatus : std::uint8_t {
   open,
@@ -125,6 +127,9 @@ enum class InputKind : std::uint8_t {
   /// An operator's command (spec 04): `admin_action` says which, about `symbol`
   /// or `account_id`; `quantity` is its parameter.
   admin,
+  /// The gateway of the input has taken the account (its lease): the
+  /// account's open orders are that gateway's from now on.
+  take_orders,
 };
 
 /// What an operator can tell a market to do (spec 04).

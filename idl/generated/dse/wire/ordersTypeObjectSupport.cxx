@@ -1328,6 +1328,101 @@ void register_AdminCommand_type_identifier(
                     "dse::wire::AdminCommand already registered in TypeObjectRegistry for a different type.");
         }
     }
+}// TypeIdentifier is returned by reference: dependent structures/unions are registered in this same method
+void register_OrderTake_type_identifier(
+        TypeIdentifierPair& type_ids_OrderTake)
+{
+
+    ReturnCode_t return_code_OrderTake {eprosima::fastdds::dds::RETCODE_OK};
+    return_code_OrderTake =
+        eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+        "dse::wire::OrderTake", type_ids_OrderTake);
+    if (eprosima::fastdds::dds::RETCODE_OK != return_code_OrderTake)
+    {
+        StructTypeFlag struct_flags_OrderTake = TypeObjectUtils::build_struct_type_flag(eprosima::fastdds::dds::xtypes::ExtensibilityKind::APPENDABLE,
+                false, false);
+        QualifiedTypeName type_name_OrderTake = "dse::wire::OrderTake";
+        eprosima::fastcdr::optional<AppliedBuiltinTypeAnnotations> type_ann_builtin_OrderTake;
+        eprosima::fastcdr::optional<AppliedAnnotationSeq> ann_custom_OrderTake;
+        AppliedAnnotationSeq tmp_ann_custom_OrderTake;
+        eprosima::fastcdr::optional<AppliedVerbatimAnnotation> verbatim_OrderTake;
+        if (!tmp_ann_custom_OrderTake.empty())
+        {
+            ann_custom_OrderTake = tmp_ann_custom_OrderTake;
+        }
+
+        CompleteTypeDetail detail_OrderTake = TypeObjectUtils::build_complete_type_detail(type_ann_builtin_OrderTake, ann_custom_OrderTake, type_name_OrderTake.to_string());
+        CompleteStructHeader header_OrderTake;
+        header_OrderTake = TypeObjectUtils::build_complete_struct_header(TypeIdentifier(), detail_OrderTake);
+        CompleteStructMemberSeq member_seq_OrderTake;
+        {
+            TypeIdentifierPair type_ids_account_id;
+            ReturnCode_t return_code_account_id {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_account_id =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint64_t", type_ids_account_id);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_account_id)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "account_id Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_account_id = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_account_id = 0x00000000;
+            bool common_account_id_ec {false};
+            CommonStructMember common_account_id {TypeObjectUtils::build_common_struct_member(member_id_account_id, member_flags_account_id, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_account_id, common_account_id_ec))};
+            if (!common_account_id_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure account_id member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_account_id = "account_id";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_account_id;
+            ann_custom_OrderTake.reset();
+            CompleteMemberDetail detail_account_id = TypeObjectUtils::build_complete_member_detail(name_account_id, member_ann_builtin_account_id, ann_custom_OrderTake);
+            CompleteStructMember member_account_id = TypeObjectUtils::build_complete_struct_member(common_account_id, detail_account_id);
+            TypeObjectUtils::add_complete_struct_member(member_seq_OrderTake, member_account_id);
+        }
+        {
+            TypeIdentifierPair type_ids_client_order_id;
+            ReturnCode_t return_code_client_order_id {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_client_order_id =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint64_t", type_ids_client_order_id);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_client_order_id)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "client_order_id Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_client_order_id = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_client_order_id = 0x00000001;
+            bool common_client_order_id_ec {false};
+            CommonStructMember common_client_order_id {TypeObjectUtils::build_common_struct_member(member_id_client_order_id, member_flags_client_order_id, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_client_order_id, common_client_order_id_ec))};
+            if (!common_client_order_id_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure client_order_id member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_client_order_id = "client_order_id";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_client_order_id;
+            ann_custom_OrderTake.reset();
+            CompleteMemberDetail detail_client_order_id = TypeObjectUtils::build_complete_member_detail(name_client_order_id, member_ann_builtin_client_order_id, ann_custom_OrderTake);
+            CompleteStructMember member_client_order_id = TypeObjectUtils::build_complete_struct_member(common_client_order_id, detail_client_order_id);
+            TypeObjectUtils::add_complete_struct_member(member_seq_OrderTake, member_client_order_id);
+        }
+        CompleteStructType struct_type_OrderTake = TypeObjectUtils::build_complete_struct_type(struct_flags_OrderTake, header_OrderTake, member_seq_OrderTake);
+        if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                TypeObjectUtils::build_and_register_struct_type_object(struct_type_OrderTake, type_name_OrderTake.to_string(), type_ids_OrderTake))
+        {
+            EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                    "dse::wire::OrderTake already registered in TypeObjectRegistry for a different type.");
+        }
+    }
 }void register_OrderRequestKind_type_identifier(
         TypeIdentifierPair& type_ids_OrderRequestKind)
 {
@@ -1395,6 +1490,16 @@ void register_AdminCommand_type_identifier(
             CompleteMemberDetail detail_ADMIN = TypeObjectUtils::build_complete_member_detail(name_ADMIN, member_ann_builtin_ADMIN, ann_custom_OrderRequestKind);
             CompleteEnumeratedLiteral literal_ADMIN = TypeObjectUtils::build_complete_enumerated_literal(common_ADMIN, detail_ADMIN);
             TypeObjectUtils::add_complete_enumerated_literal(literal_seq_OrderRequestKind, literal_ADMIN);
+        }
+        {
+            EnumeratedLiteralFlag flags_TAKE_ORDERS = TypeObjectUtils::build_enumerated_literal_flag(false);
+            CommonEnumeratedLiteral common_TAKE_ORDERS = TypeObjectUtils::build_common_enumerated_literal(5, flags_TAKE_ORDERS);
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_TAKE_ORDERS;
+            ann_custom_OrderRequestKind.reset();
+            MemberName name_TAKE_ORDERS = "TAKE_ORDERS";
+            CompleteMemberDetail detail_TAKE_ORDERS = TypeObjectUtils::build_complete_member_detail(name_TAKE_ORDERS, member_ann_builtin_TAKE_ORDERS, ann_custom_OrderRequestKind);
+            CompleteEnumeratedLiteral literal_TAKE_ORDERS = TypeObjectUtils::build_complete_enumerated_literal(common_TAKE_ORDERS, detail_TAKE_ORDERS);
+            TypeObjectUtils::add_complete_enumerated_literal(literal_seq_OrderRequestKind, literal_TAKE_ORDERS);
         }
         CompleteEnumeratedType enumerated_type_OrderRequestKind = TypeObjectUtils::build_complete_enumerated_type(enum_flags_OrderRequestKind, header_OrderRequestKind,
                 literal_seq_OrderRequestKind);
@@ -1608,6 +1713,36 @@ void register_OrderRequestBody_type_identifier(
             CompleteMemberDetail detail_admin = TypeObjectUtils::build_complete_member_detail(name_admin, member_ann_builtin_admin, ann_custom_OrderRequestBody);
             CompleteUnionMember member_admin = TypeObjectUtils::build_complete_union_member(common_admin, detail_admin);
             TypeObjectUtils::add_complete_union_member(member_seq_OrderRequestBody, member_admin);
+        }
+        {
+            return_code_OrderRequestBody =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::OrderTake", type_ids_OrderRequestBody);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_OrderRequestBody)
+            {
+                ::dse::wire::register_OrderTake_type_identifier(type_ids_OrderRequestBody);
+            }
+            UnionMemberFlag member_flags_take = TypeObjectUtils::build_union_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false);
+            UnionCaseLabelSeq label_seq_take;
+            TypeObjectUtils::add_union_case_label(label_seq_take, static_cast<int32_t>(dse::wire::OrderRequestKind::TAKE_ORDERS));
+            MemberId member_id_take = 0x00000006;
+            bool common_take_ec {false};
+            CommonUnionMember common_take {TypeObjectUtils::build_common_union_member(member_id_take,
+                    member_flags_take, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_OrderRequestBody,
+                        common_take_ec), label_seq_take)};
+            if (!common_take_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Union take member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_take = "take";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_take;
+            ann_custom_OrderRequestBody.reset();
+            CompleteMemberDetail detail_take = TypeObjectUtils::build_complete_member_detail(name_take, member_ann_builtin_take, ann_custom_OrderRequestBody);
+            CompleteUnionMember member_take = TypeObjectUtils::build_complete_union_member(common_take, detail_take);
+            TypeObjectUtils::add_complete_union_member(member_seq_OrderRequestBody, member_take);
         }
         CompleteUnionType union_type_OrderRequestBody = TypeObjectUtils::build_complete_union_type(union_flags_OrderRequestBody, header_OrderRequestBody, discriminator_OrderRequestBody,
                 member_seq_OrderRequestBody);

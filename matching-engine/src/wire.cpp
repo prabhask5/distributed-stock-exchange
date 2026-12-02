@@ -50,7 +50,8 @@ static_assert(same(ExecType::order_accepted, wire::ExecType::ORDER_ACCEPTED) &&
               same(ExecType::restated, wire::ExecType::RESTATED) &&
               same(ExecType::cancel_rejected, wire::ExecType::CANCEL_REJECTED) &&
               same(ExecType::mass_cancel_done, wire::ExecType::MASS_CANCEL_DONE) &&
-              same(ExecType::trade_break, wire::ExecType::TRADE_BREAK));
+              same(ExecType::trade_break, wire::ExecType::TRADE_BREAK) &&
+              same(ExecType::orders_taken, wire::ExecType::ORDERS_TAKEN));
 static_assert(same(OrderStatus::open, wire::OrderStatus::OPEN) &&
               same(OrderStatus::partially_filled, wire::OrderStatus::PARTIALLY_FILLED) &&
               same(OrderStatus::filled, wire::OrderStatus::FILLED) &&
@@ -172,6 +173,13 @@ bool from_wire(const wire::OrderRequest& request, Routed& routed) {
       input.account_id = admin.account_id();
       input.quantity = admin.value();
       return input.admin_action <= AdminAction::end_trading_day;
+    }
+    case wire::OrderRequestKind::TAKE_ORDERS: {
+      const wire::OrderTake& take = body.take();
+      input.kind = InputKind::take_orders;
+      input.account_id = take.account_id();
+      input.client_order_id = take.client_order_id();
+      return true;
     }
   }
   return false;

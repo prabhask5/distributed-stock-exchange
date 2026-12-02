@@ -369,7 +369,7 @@ TEST(Gateway, SessionsTradeThroughTheRealEngineAndASecondGatewayTakesAnAccountOv
   EXPECT_TRUE(buyer_risk.consistent());
 
   // The buyer leaves an order resting, and signs in through another gateway.
-  gateway.connection->sessions().submit(buying, order(5, wire::Side::BUY, 5, kPrice - 100'000),
+  gateway.connection->sessions().submit(buying, order(5, wire::Side::BUY, 5, kPrice - 40'000),
                                         wall_clock());
   ASSERT_EQ(gateway.reports(buyer, 1).size(), 1U);
   Gateway second(exchange, 602);
@@ -389,13 +389,39 @@ TEST(Gateway, SessionsTradeThroughTheRealEngineAndASecondGatewayTakesAnAccountOv
   const AccountRisk& moved_risk = *second.connection->sessions().risk_of(buyer_account);
   EXPECT_EQ(moved_risk.cash(), 95'000 * kDollar);
   EXPECT_EQ(moved_risk.position(symbol_key("TESTA")), 50);
-  EXPECT_EQ(moved_risk.reserved_cash(), 450 * kDollar);
+  EXPECT_EQ(moved_risk.reserved_cash(), 480 * kDollar);
   EXPECT_EQ(second.connection->sessions().open_orders(), 1U);
   EXPECT_EQ(gateway.connection->refused_orders(), 0U);
 
+  // The resting order is the second gateway's now: the engine tells it, not the first, when the
+  // seller (still at the first gateway) sells two of the five into it at its price, $96.
+  moved.take();
+  gateway.connection->sessions().submit(selling, order(9, wire::Side::SELL, 2, kPrice - 40'000),
+                                        wall_clock());
+  ASSERT_TRUE(eventually([&] {
+    gateway.connection->poll(wall_clock());
+    second.connection->poll(wall_clock());
+    return std::ranges::any_of(moved.reports, [](const wire::ExecutionReport& report) {
+      return report.exec_type() == ExecType::TRADE;
+    });
+  })) << "the seller was told "
+      << seller.reports.size() << " reports, the last of kind "
+      << (seller.reports.empty() ? -1 : static_cast<int>(seller.reports.back().exec_type()))
+      << " reason "
+      << (seller.reports.empty() ? -1 : static_cast<int>(seller.reports.back().reject_reason()))
+      << "; the mover " << moved.reports.size() << "; its stream is at "
+      << second.connection->report_stream(1).next << " holding "
+      << second.connection->report_stream(1).held;
+  const wire::ExecutionReport fill = moved.take().back();
+  EXPECT_EQ(fill.last_quantity(), 2);
+  EXPECT_EQ(fill.leaves_quantity(), 3);
+  EXPECT_EQ(moved_risk.position(symbol_key("TESTA")), 52);
+  EXPECT_EQ(moved_risk.reserved_cash(), 288 * kDollar);
+  EXPECT_EQ(moved_risk.cash(), 94'808 * kDollar);
+
   // The second gateway joined a stream that had long begun, and has the same
   // book as the first, which followed it from the start: the buyer's five
-  // at $90, and what the trades made of the day.
+  // at $96, and what the trades made of the day.
   const Book* late = nullptr;
   ASSERT_TRUE(eventually([&] {
     gateway.connection->poll(wall_clock());
@@ -403,11 +429,11 @@ TEST(Gateway, SessionsTradeThroughTheRealEngineAndASecondGatewayTakesAnAccountOv
     late = second.connection->books().find(symbol_key("TESTA"));
     return late != nullptr && late->whole && late->statistics.volume() == book->statistics.volume();
   }));
-  EXPECT_THAT(late->bids, ElementsAre(BookLevel{900'000, 5, 1}));
+  EXPECT_THAT(late->bids, ElementsAre(BookLevel{960'000, 3, 1}));
   EXPECT_EQ(late->bids, book->bids);
   EXPECT_EQ(late->asks, book->asks);
   EXPECT_EQ(late->statistics, book->statistics);
-  EXPECT_EQ(late->statistics.last(), kPrice);
+  EXPECT_EQ(late->statistics.last(), kPrice - 40'000);
   EXPECT_GT(late->statistics.volume(), 40);
   // Snapshots went on coming all the while, each of them compared with the book where it could
   // be: the stream and the snapshots never disagreed, and nothing was lost.

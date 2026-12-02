@@ -69,7 +69,8 @@ enum class ExecType : int32_t
     RESTATED,
     CANCEL_REJECTED,
     MASS_CANCEL_DONE,
-    TRADE_BREAK
+    TRADE_BREAK,
+    ORDERS_TAKEN
 };
 /*!
  * @brief This class represents the enumeration OrderStatus defined by the user in the IDL file.

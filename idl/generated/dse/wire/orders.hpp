@@ -1782,6 +1782,166 @@ private:
 
 };
 /*!
+ * @brief This class represents the structure OrderTake defined by the user in the IDL file.
+ * @ingroup orders
+ */
+class OrderTake
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport OrderTake()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~OrderTake()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object OrderTake that will be copied.
+     */
+    eProsima_user_DllExport OrderTake(
+            const OrderTake& x)
+    {
+                    m_account_id = x.m_account_id;
+
+                    m_client_order_id = x.m_client_order_id;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object OrderTake that will be copied.
+     */
+    eProsima_user_DllExport OrderTake(
+            OrderTake&& x) noexcept
+    {
+        m_account_id = x.m_account_id;
+        m_client_order_id = x.m_client_order_id;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object OrderTake that will be copied.
+     */
+    eProsima_user_DllExport OrderTake& operator =(
+            const OrderTake& x)
+    {
+
+                    m_account_id = x.m_account_id;
+
+                    m_client_order_id = x.m_client_order_id;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object OrderTake that will be copied.
+     */
+    eProsima_user_DllExport OrderTake& operator =(
+            OrderTake&& x) noexcept
+    {
+
+        m_account_id = x.m_account_id;
+        m_client_order_id = x.m_client_order_id;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x OrderTake object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const OrderTake& x) const
+    {
+        return (m_account_id == x.m_account_id &&
+           m_client_order_id == x.m_client_order_id);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x OrderTake object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const OrderTake& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function sets a value in member account_id
+     * @param _account_id New value for member account_id
+     */
+    eProsima_user_DllExport void account_id(
+            uint64_t _account_id)
+    {
+        m_account_id = _account_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member account_id
+     * @return Value of member account_id
+     */
+    eProsima_user_DllExport uint64_t account_id() const
+    {
+        return m_account_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member account_id
+     * @return Reference to member account_id
+     */
+    eProsima_user_DllExport uint64_t& account_id()
+    {
+        return m_account_id;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member client_order_id
+     * @param _client_order_id New value for member client_order_id
+     */
+    eProsima_user_DllExport void client_order_id(
+            uint64_t _client_order_id)
+    {
+        m_client_order_id = _client_order_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member client_order_id
+     * @return Value of member client_order_id
+     */
+    eProsima_user_DllExport uint64_t client_order_id() const
+    {
+        return m_client_order_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member client_order_id
+     * @return Reference to member client_order_id
+     */
+    eProsima_user_DllExport uint64_t& client_order_id()
+    {
+        return m_client_order_id;
+    }
+
+
+
+private:
+
+    uint64_t m_account_id{0};
+    uint64_t m_client_order_id{0};
+
+};
+/*!
  * @brief This class represents the enumeration OrderRequestKind defined by the user in the IDL file.
  * @ingroup orders
  */
@@ -1791,7 +1951,8 @@ enum class OrderRequestKind : int32_t
     CANCEL_ORDER,
     REPLACE_ORDER,
     MASS_CANCEL,
-    ADMIN
+    ADMIN,
+    TAKE_ORDERS
 };
 /*!
  * @brief This class represents the union OrderRequestBody defined by the user in the IDL file.
@@ -1857,6 +2018,10 @@ public:
                             admin_() = x.m_admin;
                             break;
 
+                        case 0x00000006:
+                            take_() = x.m_take;
+                            break;
+
         }
     }
 
@@ -1889,6 +2054,10 @@ public:
 
                         case 0x00000005:
                             admin_() = std::move(x.m_admin);
+                            break;
+
+                        case 0x00000006:
+                            take_() = std::move(x.m_take);
                             break;
 
         }
@@ -1925,6 +2094,10 @@ public:
                             admin_() = x.m_admin;
                             break;
 
+                        case 0x00000006:
+                            take_() = x.m_take;
+                            break;
+
         }
 
         return *this;
@@ -1959,6 +2132,10 @@ public:
 
                         case 0x00000005:
                             admin_() = std::move(x.m_admin);
+                            break;
+
+                        case 0x00000006:
+                            take_() = std::move(x.m_take);
                             break;
 
         }
@@ -2001,6 +2178,10 @@ public:
 
                                                     case 0x00000005:
                                                         ret_value = (x.m_admin == m_admin);
+                                                        break;
+
+                                                    case 0x00000006:
+                                                        ret_value = (x.m_take == m_take);
                                                         break;
 
                     }
@@ -2067,6 +2248,13 @@ public:
 
                         case dse::wire::OrderRequestKind::ADMIN:
                             if (0x00000005 == selected_member_)
+                            {
+                                valid_discriminator = true;
+                            }
+                            break;
+
+                        case dse::wire::OrderRequestKind::TAKE_ORDERS:
+                            if (0x00000006 == selected_member_)
                             {
                                 valid_discriminator = true;
                             }
@@ -2356,6 +2544,59 @@ public:
     }
 
 
+    /*!
+     * @brief This function copies the value in member take
+     * @param _take New value to be copied in member take
+     */
+    eProsima_user_DllExport void take(
+            const OrderTake& _take)
+    {
+        take_() = _take;
+        m__d = dse::wire::OrderRequestKind::TAKE_ORDERS;
+    }
+
+    /*!
+     * @brief This function moves the value in member take
+     * @param _take New value to be moved in member take
+     */
+    eProsima_user_DllExport void take(
+            OrderTake&& _take)
+    {
+        take_() = _take;
+        m__d = dse::wire::OrderRequestKind::TAKE_ORDERS;
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member take
+     * @return Constant reference to member take
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport const OrderTake& take() const
+    {
+        if (0x00000006 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_take;
+    }
+
+    /*!
+     * @brief This function returns a reference to member take
+     * @return Reference to member take
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport OrderTake& take()
+    {
+        if (0x00000006 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_take;
+    }
+
+
     void _default()
     {
         if (member_destructor_)
@@ -2474,6 +2715,27 @@ private:
                 return m_admin;
             }
 
+            OrderTake& take_()
+            {
+                if (0x00000006 != selected_member_)
+                {
+                    if (member_destructor_)
+                    {
+                        member_destructor_();
+                    }
+
+                    selected_member_ = 0x00000006;
+                    member_destructor_ = [&]()
+                    {
+                        m_take.~OrderTake();
+                    };
+                    new(&m_take) OrderTake();
+
+                }
+
+                return m_take;
+            }
+
 
     OrderRequestKind m__d {dse::wire::OrderRequestKind::NEW_ORDER};
 
@@ -2484,6 +2746,7 @@ private:
         OrderReplace m_replace;
         OrderMassCancel m_mass_cancel;
         AdminCommand m_admin;
+        OrderTake m_take;
     };
 
     uint32_t selected_member_ {0x0FFFFFFFu};

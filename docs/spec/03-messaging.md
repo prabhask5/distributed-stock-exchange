@@ -38,7 +38,7 @@ Design rules for wire types:
 
 | Topic | Type | Writer → Reader | Partition | QoS |
 |---|---|---|---|---|
-| `dse.orders.v1` | `OrderRequest` (union) | gateway → engine | market | reliable, keep-all, volatile |
+| `dse.orders.v1` | `OrderRequest` (union: new order, cancel, replace, mass cancel, an operator's command, a gateway taking an account's orders) | gateway → engine | market | reliable, keep-all, volatile |
 | `dse.exec.v1` | `ExecutionReport` | engine → gateway, data service | market | reliable, keep-last 8192, volatile; gateways content-filter on `gateway_id` (writer-side filtering) |
 | `dse.md.v1` | `MarketDataUpdate` (union: book level change, trade, statistics, phase change, auction indicative, halt) | engine → gateway, data service | market | reliable, keep-last 4096, volatile |
 | `dse.snapshot.v1` | `BookSnapshot` (chunked) | engine → any | market | best-effort periodic (every `DSE_SNAPSHOT_INTERVAL`, default 1 s) and reliable on request |
