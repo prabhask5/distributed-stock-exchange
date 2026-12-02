@@ -106,6 +106,7 @@ struct Exchange {
                                      .quantity = quantity,
                                      .order_count = 1,
                                      .side = bid ? engine::Side::buy : engine::Side::sell}}));
+    ++put_out;
     std::map<std::int64_t, std::int64_t>& side = bid ? bids : asks;
     if (quantity == 0) {
       side.erase(price);
@@ -163,6 +164,8 @@ struct Exchange {
   std::map<std::int64_t, std::int64_t> bids;
   std::map<std::int64_t, std::int64_t> asks;
   std::int64_t sent = 0;
+  /// Every update the market has put out: the stream's last number.
+  std::uint64_t put_out = 0;
 };
 
 TEST(GatewayStreams, ReportsPutOutBeforeTheGatewayReadTheMarketAreAskedForAndHad) {
@@ -190,30 +193,26 @@ TEST(GatewayStreams, MarketDataTheGatewayFellBehindOnIsAskedForAndTheBookIsTheEn
   Exchange exchange;
   exchange.announce();
   exchange.level(true, 990'000, 10);
+  // The gateway has the update itself, not only a snapshot that includes it: it follows the
+  // stream from its first update.
   ASSERT_TRUE(eventually([&] {
     exchange.turn();
-    return exchange.book_is_right();
+    return exchange.book_is_right() && exchange.connection->market_data_stream(kMarket).next == 2;
   }));
   // The gateway does not look while the engine puts out three times what a reader keeps:
   // the oldest two thirds are gone from its reader when it looks again.
-  const std::uint64_t before = exchange.connection->market_data_stream(kMarket).next;
   exchange.updates_unseen(3 * dds::kEngineOutputDepth);
-  // The market goes on while the gateway catches up, an update to a look. (If it went quiet,
-  // updates lost at the very end would show no gap: more may come early than the gateway
-  // keeps, the newest of them are dropped, and only a later update or the engine's status
-  // tells that they are missing.)
+  // The market goes on while the gateway catches up, an update to a look.
   ASSERT_TRUE(eventually(
       [&] {
         exchange.updates_unseen(1);
         exchange.turns();
-        return exchange.connection->market_data_stream(kMarket).next ==
-               before + static_cast<std::uint64_t>(exchange.sent);
+        return exchange.connection->market_data_stream(kMarket).next == exchange.put_out + 1;
       },
       std::chrono::seconds(240)))
       << "next " << exchange.connection->market_data_stream(kMarket).next << " of "
-      << before + static_cast<std::uint64_t>(exchange.sent) << ", held "
-      << exchange.connection->market_data_stream(kMarket).held << ", asked "
-      << exchange.connection->asked_again() << " times, resyncs "
+      << exchange.put_out + 1 << ", held " << exchange.connection->market_data_stream(kMarket).held
+      << ", asked " << exchange.connection->asked_again() << " times, resyncs "
       << exchange.connection->book_resyncs();
   // It asked the engine for them and applied every one in order: the book is the engine's,
   // nothing was made anew, and no snapshot since has said otherwise.
