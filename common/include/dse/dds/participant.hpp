@@ -58,6 +58,12 @@ struct ParticipantOptions {
   /// The discovery servers; names are resolved now and again whenever fewer
   /// servers answer than are listed.
   std::vector<SocketAddress> discovery;
+  /// This participant is itself a discovery server, at this address (one of
+  /// `discovery` may be the same address: it is then not a server to reach).
+  /// The others watch a server's lease themselves and one another's only
+  /// through a server (spec 03), so a process that hosts the server has to
+  /// be the server, or its end would go unnoticed when both end together.
+  std::optional<SocketAddress> serve;
   /// Shown to peers; the node name.
   std::string name;
   /// Interface names or addresses to announce and use; empty chooses the

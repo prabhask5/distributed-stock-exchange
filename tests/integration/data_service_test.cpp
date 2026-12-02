@@ -909,16 +909,19 @@ wire::ServiceReply ask_until_answered(dds::Writer<wire::ServiceRequest>& request
 struct Running {
   explicit Running(const Scratch& scratch, std::map<std::string, std::string> settings = {})
       : health_port(dse::test::free_port()) {
-    const std::string discovery = "127.0.0.1:" + std::to_string(dse::test::free_port());
+    settings.try_emplace("DSE_DISCOVERY", "127.0.0.1:" + std::to_string(dse::test::free_port()));
+    const std::string discovery = settings.at("DSE_DISCOVERY");
     settings.try_emplace("DSE_DATA_DIR", scratch.directory().string());
     settings.try_emplace("DSE_SEED_DIR", DSE_SOURCE_DIR "/deploy/seed");
     settings.try_emplace("DSE_DISCOVERY_SERVER", discovery);
-    settings.try_emplace("DSE_DISCOVERY", discovery);
     settings.try_emplace("DSE_HEALTH_ADDR", "127.0.0.1:" + std::to_string(health_port));
     process = std::make_unique<dse::test::Process>(DSE_DATA_SERVICE_BINARY,
                                                    std::vector<std::string>{}, settings);
     dds::ParticipantOptions options;
     options.name = "gateway";
+    if (const auto domain = settings.find("DSE_DOMAIN_ID"); domain != settings.end()) {
+      options.domain_id = static_cast<std::uint32_t>(std::stoul(domain->second));
+    }
     options.discovery = {SocketAddress{
         .host = "127.0.0.1",
         .port = static_cast<std::uint16_t>(std::stoi(discovery.substr(discovery.find(':') + 1)))}};
@@ -1027,6 +1030,49 @@ TEST(DataServiceProcess, MakesAccountsTellsOfTheirChangesAndKeepsThem) {
            board.body().leaderboard().computed_at() > 0;
   }));
   again.stop();
+}
+
+// Spec 03: the others watch the lease of a discovery server only, and learn that anyone else
+// is gone from a server. The data service hosts the server; killed, both are gone at once.
+TEST(DataServiceProcess, KilledWithTheDiscoveryServerItHostsItIsDroppedByThoseItLeavesBehind) {
+  const Scratch scratch;
+  const std::uint16_t port = dse::test::free_port();
+  const std::string discovery = "127.0.0.1:" + std::to_string(port);
+  // A domain of its own: a participant that is killed leaves ports behind that the next
+  // participant on the host's domain is given, and with them what its peers still send
+  // (CLAUDE.md, outside programs). Other tests run beside this one.
+  const std::map<std::string, std::string> settings{
+      {"DSE_DISCOVERY_SERVER", discovery},
+      {"DSE_DISCOVERY", discovery},
+      {"DSE_DOMAIN_ID", std::to_string(1 + (port % 200))}};
+  const Running service(scratch, settings);
+  ASSERT_TRUE(service.ready()) << service.process->standard_error();
+  const std::vector<std::string> partition{dds::shard_partition(0)};
+  auto requests = service.gateway->writer(dds::kRpcRequests, partition.front()).value();
+  auto replies = service.gateway->reader(dds::kRpcReplies, partition).value();
+  ASSERT_TRUE(eventually([&] { return requests.matched() == 1 && replies.matched() == 1; }));
+  // The service is the server, and nobody else is there.
+  EXPECT_EQ(service.gateway->discovery_servers(), 1U);
+  EXPECT_EQ(service.gateway->peers(), 0U);
+
+  service.process->send_signal(SIGKILL);
+  EXPECT_NE(service.process->wait_for_exit(std::chrono::seconds(20)), 0);
+  ASSERT_TRUE(eventually([&] { return requests.matched() == 0 && replies.matched() == 0; }))
+      << "the gateway still writes to a data service that is gone";
+  EXPECT_EQ(service.gateway->discovery_servers(), 0U);
+
+  // The one that takes its place is the only one the gateway writes to, and it answers.
+  std::map<std::string, std::string> again = settings;
+  again.try_emplace("DSE_DATA_DIR", scratch.directory().string());
+  again.try_emplace("DSE_SEED_DIR", DSE_SOURCE_DIR "/deploy/seed");
+  again.try_emplace("DSE_HEALTH_ADDR", "127.0.0.1:" + std::to_string(dse::test::free_port()));
+  dse::test::Process next(DSE_DATA_SERVICE_BINARY, std::vector<std::string>{}, again);
+  ASSERT_TRUE(eventually([&] { return requests.matched() == 1 && replies.matched() == 1; }));
+  const auto answer = ask_until_answered(requests, replies, Exchange::last_prices(1, "", 9));
+  EXPECT_EQ(answer.status(), wire::RpcStatus::RPC_OK);
+  EXPECT_EQ(requests.matched(), 1);
+  next.send_signal(SIGTERM);
+  EXPECT_EQ(next.wait_for_exit(std::chrono::seconds(20)), 0) << next.standard_error();
 }
 
 TEST(DataServiceProcess, KeepsItsDatabaseAcrossRestartsUnlessToldToReset) {

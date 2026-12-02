@@ -39,7 +39,6 @@ class DataService final : public RunningService {
     rpc_.reset();
     recorder_.reset();
     participant_.reset();
-    discovery_.reset();
     store_.reset();
   }
 
@@ -83,14 +82,10 @@ class DataService final : public RunningService {
              reference->markets.size(), reference->instruments.size());
 
     context.health.set_starting("messaging");
-    if (const auto server = dds::DiscoveryServerOptions::from(config)) {
-      auto started = dds::DiscoveryServer::start(*server);
-      if (!started) {
-        return std::unexpected(std::format("discovery server: {}", started.error()));
-      }
-      discovery_ = std::move(*started);
-    }
     dds::ParticipantOptions options = dds::ParticipantOptions::from(config);
+    // The discovery server it hosts is this participant and not one beside it: the others
+    // watch the lease of a server, so they notice when this process is gone (spec 03).
+    options.serve = config.discovery_server;
     options.metrics = &context.metrics;
     auto participant = dds::Participant::create(std::move(options));
     if (!participant) {
@@ -188,7 +183,6 @@ class DataService final : public RunningService {
   }
 
   std::unique_ptr<Store> store_;
-  std::unique_ptr<dds::DiscoveryServer> discovery_;
   std::unique_ptr<dds::Participant> participant_;
   std::unique_ptr<RpcServer> rpc_;
   std::unique_ptr<Recorder> recorder_;
