@@ -77,7 +77,7 @@ def test_the_orders_of_an_earlier_session_are_told_by_the_exchanges_id_and_cance
     second.close()
 
 
-def test_after_a_gateway_restart_a_client_finds_its_orders():
+def test_after_a_gateway_restart_a_client_finds_its_orders_is_told_their_fills_and_can_cancel_them():
     exchange = Exchange()
     try:
         sender = exchange.trader(keep_orders=True)
@@ -92,6 +92,21 @@ def test_after_a_gateway_restart_a_client_finds_its_orders():
         found = statuses(client, 1)
         has(found[0], {37: placed[37], 39: "0", 44: "95.00", 151: "10", 584: "after"})
         assert 11 not in found[0]
+        # The order is the new gateway's now: a fill of it is told to the new session, by the
+        # exchange's id.
+        seller = exchange.session(exchange.trader({"TESTA": 100}))
+        seller.send("D", [(11, "s-1"), (55, "TESTA"), (54, 2), (38, 4), (40, 2), (44, "95"), (59, 3)])
+        has(seller.told(), {150: "0"})
+        has(seller.told(), {150: "F", 32: "4"})
+        filled = client.told()
+        has(filled, {35: "8", 150: "F", 37: placed[37], 32: "4", 151: "6", 39: "1"})
+        assert 11 not in filled
+        client.send("F", [(11, "can-1"), (41, "NONE"), (37, placed[37]), (55, "TESTA"), (54, 1)])
+        has(client.told(), {35: "8", 150: "4", 11: "can-1", 37: placed[37]})
+        # What the fill cost and what the cancel freed are the account's: it can buy with it.
+        client.send("D", order("after-1", "100", quantity=990))
+        has(client.told(), {150: "0", 11: "after-1"})
         client.close()
+        seller.close()
     finally:
         exchange.stop()

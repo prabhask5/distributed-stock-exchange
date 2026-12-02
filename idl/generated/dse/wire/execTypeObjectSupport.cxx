@@ -159,6 +159,16 @@ void register_ExecType_type_identifier(
             CompleteEnumeratedLiteral literal_TRADE_BREAK = TypeObjectUtils::build_complete_enumerated_literal(common_TRADE_BREAK, detail_TRADE_BREAK);
             TypeObjectUtils::add_complete_enumerated_literal(literal_seq_ExecType, literal_TRADE_BREAK);
         }
+        {
+            EnumeratedLiteralFlag flags_ORDERS_TAKEN = TypeObjectUtils::build_enumerated_literal_flag(false);
+            CommonEnumeratedLiteral common_ORDERS_TAKEN = TypeObjectUtils::build_common_enumerated_literal(10, flags_ORDERS_TAKEN);
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_ORDERS_TAKEN;
+            ann_custom_ExecType.reset();
+            MemberName name_ORDERS_TAKEN = "ORDERS_TAKEN";
+            CompleteMemberDetail detail_ORDERS_TAKEN = TypeObjectUtils::build_complete_member_detail(name_ORDERS_TAKEN, member_ann_builtin_ORDERS_TAKEN, ann_custom_ExecType);
+            CompleteEnumeratedLiteral literal_ORDERS_TAKEN = TypeObjectUtils::build_complete_enumerated_literal(common_ORDERS_TAKEN, detail_ORDERS_TAKEN);
+            TypeObjectUtils::add_complete_enumerated_literal(literal_seq_ExecType, literal_ORDERS_TAKEN);
+        }
         CompleteEnumeratedType enumerated_type_ExecType = TypeObjectUtils::build_complete_enumerated_type(enum_flags_ExecType, header_ExecType,
                 literal_seq_ExecType);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==

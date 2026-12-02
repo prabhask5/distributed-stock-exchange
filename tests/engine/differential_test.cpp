@@ -71,6 +71,9 @@ class Stream {
     const std::uint64_t roll = pick(1, 100);
     if (chance(1) && chance(40)) {
       admin(input);
+    } else if (chance(1)) {
+      // The account moves to this gateway, with whatever orders it has.
+      input.kind = InputKind::take_orders;
     } else if (open_orders > kCrowded || (roll > 99 && chance(60))) {
       input.kind = InputKind::mass_cancel;
       input.scope = chance(50) ? MassCancelScope::all_orders : MassCancelScope::symbol_orders;
@@ -386,7 +389,7 @@ TEST(Differential, EngineAndModelAgreeOnRandomStreams) {
   std::uint64_t reports = 0;
   // What the streams made happen, so that agreement is known to be about something.
   struct {
-    std::array<std::uint64_t, 10> exec_types{};
+    std::array<std::uint64_t, 11> exec_types{};
     std::array<std::uint64_t, 17> reasons{};
     std::uint64_t stop_fills = 0;
     std::uint64_t outside_window = 0;
@@ -468,7 +471,7 @@ TEST(Differential, EngineAndModelAgreeOnRandomStreams) {
     for (const ExecType happened :
          {ExecType::order_accepted, ExecType::trade, ExecType::canceled, ExecType::replaced,
           ExecType::rejected, ExecType::expired, ExecType::restated, ExecType::cancel_rejected,
-          ExecType::mass_cancel_done}) {
+          ExecType::mass_cancel_done, ExecType::orders_taken}) {
       EXPECT_GT(seen.exec_types.at(static_cast<std::size_t>(happened)), 1000U)
           << "execution type " << static_cast<int>(happened);
     }

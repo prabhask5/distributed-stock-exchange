@@ -173,6 +173,7 @@ struct Exchange {
         break;
       case wire::OrderRequestKind::MASS_CANCEL:
       case wire::OrderRequestKind::ADMIN:
+      case wire::OrderRequestKind::TAKE_ORDERS:
         break;
     }
     return true;

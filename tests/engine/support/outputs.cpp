@@ -22,9 +22,9 @@ constexpr std::array<std::string_view, 7> kTimeInForce{"day", "gtc", "ato", "ioc
                                                        "fok", "gtd", "atc"};
 constexpr std::array<std::string_view, 5> kSelfTrade{"default", "newest", "oldest", "both",
                                                      "decrement"};
-constexpr std::array<std::string_view, 10> kExecType{
-    "accepted", "trade",    "canceled",        "replaced",         "rejected",
-    "expired",  "restated", "cancel_rejected", "mass_cancel_done", "trade_break"};
+constexpr std::array<std::string_view, 11> kExecType{
+    "accepted", "trade",           "canceled",         "replaced",    "rejected",    "expired",
+    "restated", "cancel_rejected", "mass_cancel_done", "trade_break", "orders_taken"};
 constexpr std::array<std::string_view, 6> kStatus{"open",     "partial",  "filled",
                                                   "canceled", "rejected", "expired"};
 constexpr std::array<std::string_view, 4> kCondition{"regular", "opening", "closing", "reopening"};
@@ -82,7 +82,8 @@ std::string report_text(const Report& report) {
     text += std::format(" order={}", report.order_id & kOrderNumberMask);
   }
   const bool about_an_order = report.exec_type != ExecType::cancel_rejected &&
-                              report.exec_type != ExecType::mass_cancel_done;
+                              report.exec_type != ExecType::mass_cancel_done &&
+                              report.exec_type != ExecType::orders_taken;
   if (about_an_order) {
     text += std::format(" {} {} {} {}", side_text(report.side), report.quantity,
                         report.symbol.text().data(),
@@ -112,7 +113,8 @@ std::string report_text(const Report& report) {
   if (report.reject_reason != RejectReason::none) {
     text += std::format(" reason={}", kReason.at(static_cast<std::size_t>(report.reject_reason)));
   }
-  if (report.exec_type == ExecType::mass_cancel_done) {
+  if (report.exec_type == ExecType::mass_cancel_done ||
+      report.exec_type == ExecType::orders_taken) {
     text += std::format(" affected={}", report.affected_orders);
   }
   if (report.gateway_id != 1) {
@@ -445,7 +447,16 @@ std::optional<Input> parse_input(std::string_view line, std::string& error) {
     input.kind = InputKind::timer;
     return input;
   }
-  return fail("starts with new, cancel, replace, masscancel, timer or admin");
+  if (words[0] == "take") {
+    input.kind = InputKind::take_orders;
+    for (; next < words.size(); ++next) {
+      if (!option(words[next])) {
+        return fail(std::format("unknown word '{}'", words[next]));
+      }
+    }
+    return input;
+  }
+  return fail("starts with new, cancel, replace, masscancel, take, timer or admin");
 }
 
 std::string to_text(const Input& input) {
@@ -484,6 +495,9 @@ std::string to_text(const Input& input) {
       break;
     case InputKind::timer:
       text = std::format("timer {} {}", input.account_id, input.client_order_id);
+      break;
+    case InputKind::take_orders:
+      text = std::format("take {} {}", input.account_id, input.client_order_id);
       break;
     case InputKind::admin:
       text = std::format("admin {}", kAdmin.at(static_cast<std::size_t>(input.admin_action)));

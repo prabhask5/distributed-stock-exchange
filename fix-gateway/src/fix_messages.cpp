@@ -454,6 +454,7 @@ void start(FIX::Message& out, const char* type) {
       return 'H';
     case wire::ExecType::CANCEL_REJECTED:
     case wire::ExecType::MASS_CANCEL_DONE:
+    case wire::ExecType::ORDERS_TAKEN:
       break;
   }
   return 0;

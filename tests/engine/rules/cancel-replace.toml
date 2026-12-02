@@ -35,6 +35,32 @@ then = [
 ]
 
 [[case]]
+name = "the orders of an account that another gateway takes are that gateway's from then on"
+setup = [
+  "new 1 1 buy 100 ACME @9.99 gw=2",
+  "new 1 2 buy 50 ACME @9.98 gw=2",
+  "new 7 3 buy 10 ACME @9.97 gw=2",
+]
+when = [
+  "take 1 20 gw=3",
+  "new 2 4 sell 40 ACME @9.99",
+  "cancel 1 21 2 ACME gw=3",
+  "take 1 22 gw=3",
+]
+then = [
+  "orders_taken cl=20 affected=2 gw=3",
+  "accepted cl=4 order=4 sell 40 ACME @9.99 leaves=40 open",
+  "trade cl=1 order=1 buy 100 ACME @9.99 leaves=60 cum=40 notional=399.60 partial 40@9.99 trade=1 gw=3",
+  "trade cl=4 order=4 sell 40 ACME @9.99 leaves=0 cum=40 notional=399.60 filled 40@9.99 trade=1 aggressor",
+  "print ACME 40@9.99 sell trade=1",
+  "level ACME bid 9.99 60 1",
+  "statistics ACME open=9.99 high=9.99 low=9.99 last=9.99 volume=40 notional=399.60 bands=9.50..10.50",
+  "canceled cl=21 orig=2 order=2 buy 50 ACME @9.98 leaves=0 canceled gw=3",
+  "level ACME bid 9.98 0 0",
+  "orders_taken cl=22 affected=0 gw=3",
+]
+
+[[case]]
 name = "a cancel of an order that never existed is refused as unknown"
 when = [
   "cancel 1 5 4 ACME",

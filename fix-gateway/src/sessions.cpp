@@ -39,7 +39,7 @@ struct Order {
 
 /// A cancel, replace or mass cancel on its way, by the gateway's id for the request.
 struct Request {
-  enum class Kind : std::uint8_t { cancel, replace, mass_cancel };
+  enum class Kind : std::uint8_t { cancel, replace, mass_cancel, take };
   Kind kind = Kind::cancel;
   std::uint64_t account_id = 0;
   SessionId session = 0;
@@ -276,6 +276,12 @@ struct Sessions::State {
       adopt(account, open);
     }
     account.open_orders.clear();
+    // Its open orders were placed through another gateway, or through this one before it
+    // started again: the engines are told that they are this gateway's now, so that what
+    // happens to them is told here.
+    for (const std::uint16_t market_id : account.markets) {
+      take(account.account_id, market_id, now);
+    }
     account.step = Step::active;
     account.asking = false;
     account.renew_at = now + options.lease_renewal;
@@ -315,6 +321,24 @@ struct Sessions::State {
                          .reserve_price = std::max<std::int64_t>(reserve, 1)},
                         report.quantity() - report.leaves_quantity());
     note_market(account, report.market_id());
+  }
+
+  /// Tells a market's engine that the account's orders there are this gateway's. Asked again
+  /// until the engine has answered.
+  void take(std::uint64_t account_id, std::uint16_t market_id, std::int64_t now) {
+    const std::uint64_t request_id = next_id(now);
+    wire::OrderTake body;
+    body.account_id(account_id);
+    body.client_order_id(request_id);
+    wire::OrderRequest request;
+    request.body().take(body);
+    // The market is kept where a symbol would be: a request that gets no answer is made again.
+    if (requests.insert(request_id, Request{.kind = Request::Kind::take,
+                                            .account_id = account_id,
+                                            .symbol = market_id}) != nullptr) {
+      send(market_id, request);
+      waiting.push_back({.deadline = now + options.report_timeout, .id = request_id});
+    }
   }
 
   static void note_market(Account& account, std::uint16_t market_id) {
@@ -888,6 +912,11 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
                            type == wire::ExecType::CANCEL_REJECTED);
   const std::uint64_t order_id =
       by_request ? report.original_client_order_id() : report.client_order_id();
+  if (type == wire::ExecType::ORDERS_TAKEN) {
+    // The engine's answer to this gateway taking the account's orders: no session's affair.
+    state.requests.erase(report.client_order_id());
+    return;
+  }
   const Request* const request = by_request || type == wire::ExecType::MASS_CANCEL_DONE
                                      ? state.requests.find(report.client_order_id())
                                      : nullptr;
@@ -994,6 +1023,7 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
       break;
     case wire::ExecType::MASS_CANCEL_DONE:
     case wire::ExecType::TRADE_BREAK:
+    case wire::ExecType::ORDERS_TAKEN:
       break;
   }
   const std::uint64_t group = request != nullptr ? request->group : 0;
@@ -1062,6 +1092,14 @@ void Sessions::tick(std::int64_t now) {
     if (const Request* const request = state.requests.find(id)) {
       const Request gone = *request;
       state.requests.erase(id);
+      if (gone.kind == Request::Kind::take) {
+        // The engine did not answer: asked again, for as long as the account is held.
+        if (const auto account = state.accounts.find(gone.account_id);
+            account != state.accounts.end() && account->second.step == Step::active) {
+          state.take(gone.account_id, static_cast<std::uint16_t>(gone.symbol), now);
+        }
+        continue;
+      }
       if (gone.kind == Request::Kind::mass_cancel) {
         // A market did not answer the mass cancel: it is refused once, when the others have
         // answered or given up too.

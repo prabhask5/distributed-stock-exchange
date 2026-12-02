@@ -571,6 +571,76 @@ TEST(Sessions, AnOrderNoSessionPlacedIsToldToAFixSessionAndCancelledByTheExchang
   EXPECT_EQ(gateway.sessions.open_orders(), 0U);
 }
 
+TEST(Sessions, AnAccountTakenWithOpenOrdersTellsTheirEnginesThatTheyAreThisGatewaysNow) {
+  Gateway gateway;
+  Client client;
+  // Orders in two markets were open when the gateway took the account.
+  wire::ExecutionReport first;
+  first.market_id(1);
+  first.account_id(kAccount);
+  first.client_order_id(900);
+  first.order_id(5551);
+  first.symbol("QUILO");
+  first.side(wire::Side::BUY);
+  first.price(40 * kDollar);
+  first.quantity(10);
+  first.leaves_quantity(10);
+  wire::ExecutionReport second = first;
+  second.market_id(2);
+  second.client_order_id(901);
+  second.order_id(5552);
+  second.symbol("NIGHT");
+  second.price(20 * kDollar);
+  const SessionId session = gateway.sessions.open({.account_id = kAccount}, client, gateway.now);
+  auto asked = gateway.world.take_asked();
+  gateway.grant(asked[0]);
+  asked = gateway.world.take_asked();
+  wire::AccountPage page;
+  page.account_id(kAccount);
+  page.cash(100'000 * kDollar);
+  page.last_page(true);
+  wire::ServiceReply reply = Gateway::reply_to(asked[0]);
+  reply.body().account(page);
+  gateway.sessions.on_reply(reply, gateway.now);
+  asked = gateway.world.take_asked();
+  wire::OrderStatusPage orders;
+  orders.orders({first, second});
+  reply = Gateway::reply_to(asked[0]);
+  reply.body().order_status(orders);
+  gateway.sessions.on_reply(reply, gateway.now);
+  EXPECT_EQ(client.readies, 1);
+  static_cast<void>(session);
+
+  // Each market's engine is told once.
+  auto sent = gateway.world.take_orders();
+  ASSERT_EQ(sent.size(), 2U);
+  for (const wire::OrderRequest& request : sent) {
+    ASSERT_EQ(request.body()._d(), wire::OrderRequestKind::TAKE_ORDERS);
+    EXPECT_EQ(request.body().take().account_id(), kAccount);
+  }
+  EXPECT_EQ(sent[0].market_id() + sent[1].market_id(), 3);
+  // One answers. The other does not, and is told again when its time is up, and again.
+  wire::ExecutionReport taken;
+  taken.market_id(sent[0].market_id());
+  taken.gateway_id(kGateway);
+  taken.account_id(kAccount);
+  taken.client_order_id(sent[0].body().take().client_order_id());
+  taken.exec_type(ExecType::ORDERS_TAKEN);
+  taken.affected_orders(1);
+  gateway.sessions.on_report(taken);
+  EXPECT_THAT(client.take(), IsEmpty()) << "no session's affair";
+  for (int again = 0; again < 2; ++again) {
+    gateway.now += 6 * kSecond;
+    gateway.sessions.tick(gateway.now);
+    const auto retried = gateway.world.take_orders();
+    ASSERT_EQ(retried.size(), 1U);
+    EXPECT_EQ(retried[0].body()._d(), wire::OrderRequestKind::TAKE_ORDERS);
+    EXPECT_EQ(retried[0].market_id(), sent[1].market_id());
+    gateway.world.take_asked();
+  }
+  EXPECT_THAT(client.take(), IsEmpty());
+}
+
 TEST(Sessions, WhenReportsAreLostForGoodEveryAccountIsLetGo) {
   Gateway gateway;
   Client client;

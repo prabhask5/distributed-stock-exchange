@@ -83,6 +83,7 @@ class Model {
   void cancel(const Input& input);
   void replace(const Input& input);
   void mass_cancel(const Input& input);
+  void take_orders(const Input& input);
   void timer(const Input& input);
   void admin(const Input& input);
 

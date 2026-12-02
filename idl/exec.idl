@@ -22,7 +22,9 @@ enum ExecType {
   CANCEL_REJECTED,
   /// A mass cancel finished; `affected_orders` counts what it cancelled.
   MASS_CANCEL_DONE,
-  TRADE_BREAK
+  TRADE_BREAK,
+  /// The answer to `TAKE_ORDERS`: `affected_orders` of the account are the asking gateway's now.
+  ORDERS_TAKEN
 };
 
 enum OrderStatus {

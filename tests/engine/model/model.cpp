@@ -59,6 +59,9 @@ void Model::process(const Input& input) {
     case InputKind::admin:
       admin(input);
       break;
+    case InputKind::take_orders:
+      take_orders(input);
+      break;
   }
 }
 
@@ -927,6 +930,33 @@ void Model::mass_cancel(const Input& input) {
   done.exec_type = ExecType::mass_cancel_done;
   done.order_status = OrderStatus::closed_canceled;
   done.affected_orders = static_cast<std::uint32_t>(mine.size());
+  emit(done);
+}
+
+void Model::take_orders(const Input& input) {
+  // The account's orders, oldest first: across books, by order id. One whose id the taking
+  // gateway already uses for another order stays with the gateway it had.
+  std::vector<std::pair<std::uint64_t, Book*>> mine;
+  for (Book& book : books_) {
+    for (const auto& [order_id, order] : book.orders) {
+      if (order.account_id == input.account_id) {
+        mine.emplace_back(order_id, &book);
+      }
+    }
+  }
+  std::ranges::sort(mine);
+  std::uint32_t taken = 0;
+  for (const auto& [order_id, book] : mine) {
+    Order& order = book->orders.at(order_id);
+    if (order.gateway_id != input.gateway_id &&
+        !client_id_in_use(input.gateway_id, order.client_order_id, order_id)) {
+      order.gateway_id = input.gateway_id;
+      ++taken;
+    }
+  }
+  Report done = answer(input);
+  done.exec_type = ExecType::orders_taken;
+  done.affected_orders = taken;
   emit(done);
 }
 

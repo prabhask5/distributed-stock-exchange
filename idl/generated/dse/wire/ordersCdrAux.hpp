@@ -37,6 +37,9 @@ constexpr uint32_t dse_wire_OrderRequest_max_key_cdr_typesize {0UL};
 constexpr uint32_t dse_wire_OrderNew_max_cdr_typesize {96UL};
 constexpr uint32_t dse_wire_OrderNew_max_key_cdr_typesize {0UL};
 
+constexpr uint32_t dse_wire_OrderTake_max_cdr_typesize {24UL};
+constexpr uint32_t dse_wire_OrderTake_max_key_cdr_typesize {0UL};
+
 constexpr uint32_t dse_wire_OrderReplace_max_cdr_typesize {80UL};
 constexpr uint32_t dse_wire_OrderReplace_max_key_cdr_typesize {0UL};
 
@@ -74,6 +77,10 @@ eProsima_user_DllExport void serialize_key(
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,
         const dse::wire::AdminCommand& data);
+
+eProsima_user_DllExport void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::OrderTake& data);
 
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,

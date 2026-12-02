@@ -110,6 +110,9 @@ class Market {
       case InputKind::admin:
         admin(input);
         break;
+      case InputKind::take_orders:
+        take_orders(input);
+        break;
     }
 #ifdef DSE_CHECK_INVARIANTS
     if (!check_invariants()) {
@@ -798,6 +801,34 @@ class Market {
     done.exec_type = ExecType::mass_cancel_done;
     done.order_status = OrderStatus::closed_canceled;
     done.affected_orders = cancelled;
+    emit(done);
+  }
+
+  /// The gateway of `input` holds the account now: the account's open orders
+  /// become that gateway's. Reports about them go to it from here on, and it
+  /// names them by the ids they have. An order whose id the gateway already
+  /// uses for another order stays where it was (the ids are the gateways' own
+  /// and follow the clock, so this is not expected to happen).
+  void take_orders(const Input& input) {
+    std::uint32_t taken = 0;
+    Handle handle = by_account_.find(input.account_id);
+    bool more = handle != kNone;
+    while (more) {
+      const Handle next = pool_[handle].account_next;
+      more = next != by_account_.find(input.account_id);
+      Order& order = pool_[handle];
+      if (order.gateway_id != input.gateway_id &&
+          by_client_order_id_.find({input.gateway_id, order.client_order_id}) == kNone) {
+        by_client_order_id_.erase(handle);
+        order.gateway_id = input.gateway_id;
+        by_client_order_id_.insert(handle);
+        ++taken;
+      }
+      handle = next;
+    }
+    Report done = answer(input);
+    done.exec_type = ExecType::orders_taken;
+    done.affected_orders = taken;
     emit(done);
   }
 
