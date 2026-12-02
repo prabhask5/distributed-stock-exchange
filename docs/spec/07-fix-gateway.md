@@ -36,7 +36,7 @@ Supported application messages:
 | `F` OrderCancelRequest | `8` or `9` OrderCancelReject |
 | `G` OrderCancelReplaceRequest | `8` or `9` |
 | `q` OrderMassCancelRequest (`530` = 1 by symbol, 7 all) | `r` OrderMassCancelReport |
-| `AF` OrderMassStatusRequest | `8` per order (`912` LastRptRequested on the last) |
+| `AF` OrderMassStatusRequest | `8` per order (`150=I`; `912` LastRptRequested on the last) |
 | `x` SecurityListRequest | `y` SecurityList |
 | `V` MarketDataRequest (snapshot and snapshot+updates; `264` depth; entry types bid, offer, trade, opening, closing, high, low, VWAP, volume, imbalance) | `W` snapshot, `X` incremental refresh, `Y` reject |
 | any other message of the dictionary (one only the exchange sends) | `j` BusinessMessageReject (`380=3`) |
@@ -54,11 +54,13 @@ How a session goes (`fix_server.hpp`, `Server`):
 - **When a session ends**, however it does, and when the gateway stops, the account's open orders are cancelled if the credential says so (cancel on disconnect).
 - **Size:** a message of more than 4,096 bytes closes the connection. Bytes that are no message are passed over, as FIX has it, until 8,192 of them have come.
 - A session is told of its own orders only, under the ids it gave them: `11` is the order's `ClOrdID`, or that of the cancel or replacement the report answers with the order's in `41`. After a replacement the order goes by the replacement's `ClOrdID`.
-- A cancel or replacement of a `ClOrdID` that is no open order of the session is answered by a cancel reject with `unknown order`, `37=NONE`.
+- A cancel names its order by `OrigClOrdID`, the order's `ClOrdID` in this session. **An order the session did not place** (an earlier session's of the same account) has no `ClOrdID` that anyone still knows: a `ClOrdID` never leaves the gateway. Such an order is told by the exchange's id alone (`37`, no `11`), and a cancel names it by `37` (the exchange's number; `41` must be there, as FIX has it, and is not looked at). A cancel or replacement that names no open order of the account is answered by a cancel reject with `unknown order`, `37=NONE`.
+- **`AF`** (order mass status, `585=7` every order or `585=1` those of `55`) is answered from the data service's record with one execution report for each open order of the account: `150=I`, how the order stands (`39` `38` `14` `151` `6` `44`), `584` the request's id, `911` how many reports there are and `912=Y` on the last; under `11` if this session placed the order. With no such order the answer is one report of none (`39=8`, `103=5`, `unknown order`, `912=Y`). One request is answered at a time; if the data service does not answer in 5 s, a business reject (`380=4`, `exchange busy`). The record is a moment behind the engine: an order accepted an instant ago may not be in it yet.
+- **A session is told of its account's orders that no session of now placed** as well as of its own: their fills and their end, by `37`.
 
 How the messages are read and written (`fix_messages.hpp`; QuickFIX's messages, checked against the dictionary first):
 
-- **The dictionary is the whole of what is taken.** A message type, a field or a value that is not in it is refused at the session level (`35=3`) by QuickFIX with its reason: selling short (`54=5`), a pegged order, a field of FIX 4.4 that an order here does not have. `1` Account, `21` HandlInst and `60` TransactTime are taken in an order and not used; `37` OrderID, `54`, `38` in a cancel and `54`, `59` in a replacement likewise: an order is found by its `OrigClOrdID`, and a replacement changes its price, stop price and quantity only.
+- **The dictionary is the whole of what is taken.** A message type, a field or a value that is not in it is refused at the session level (`35=3`) by QuickFIX with its reason: selling short (`54=5`), a pegged order, a field of FIX 4.4 that an order here does not have. `1` Account, `21` HandlInst and `60` TransactTime are taken in an order and not used; `54`, `38` in a cancel and `37`, `54`, `59` in a replacement likewise: a replacement changes its order's price, stop price and quantity only, and names it by `OrigClOrdID`.
 - **Prices** are decimals of at most four places (ten-thousandths of a dollar); more zeros may follow. **Quantities** are whole shares. `ExpireTime` is UTC, with or without a fraction of a second.
 - **`ClOrdID`** is at most 32 characters.
 - **`7928`** (self-trade prevention of this order): `N` cancel newest, `O` cancel oldest, `B` cancel both, `D` decrement and cancel; without it the account's setting. **All-or-none** is `18=G`.

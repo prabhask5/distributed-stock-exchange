@@ -2,7 +2,9 @@
 // make when it exists: a guest account and a FIX credential of it. Configured
 // like a service (DSE_DISCOVERY, DSE_DOMAIN_ID).
 //
-//   dse-test-desk trader <key> <password>   prints "<account id> <SenderCompID>"
+//   dse-test-desk trader <key> <password> [keep]   prints "<account id> <SenderCompID>"
+//
+// With `keep` the credential's orders are not cancelled when its session ends.
 //
 // `key` is a number of the caller's choosing, different for each trader.
 
@@ -52,7 +54,8 @@ std::optional<wire::ServiceReply> ask(dds::Writer<wire::ServiceRequest>& request
   return answer;
 }
 
-int trader(dds::Participant& participant, std::uint64_t key, const std::string& password) {
+int trader(dds::Participant& participant, std::uint64_t key, const std::string& password,
+           bool cancel_on_disconnect) {
   const std::vector<std::string> shard{dds::shard_partition(0)};
   auto requests = participant.writer(dds::kRpcRequests, shard.front());
   auto replies = participant.reader(dds::kRpcReplies, shard);
@@ -76,7 +79,7 @@ int trader(dds::Participant& participant, std::uint64_t key, const std::string& 
   credential.account_id(account);
   credential.secret(password.c_str());
   credential.label("test");
-  credential.cancel_on_disconnect(true);
+  credential.cancel_on_disconnect(cancel_on_disconnect);
   request.body().credential_change(credential);
   const auto given = ask(*requests, *replies, request, key + 1);
   if (!given || given->body().credentials().credentials().empty()) {
@@ -92,11 +95,12 @@ int trader(dds::Participant& participant, std::uint64_t key, const std::string& 
 int run(int argc, char** argv) {
   const std::vector<std::string_view> arguments(argv + 1, argv + argc);
   std::uint64_t key = 0;
-  if (arguments.size() != 3 || arguments[0] != "trader" ||
+  const bool keep = arguments.size() == 4 && arguments[3] == "keep";
+  if ((arguments.size() != 3 && !keep) || arguments[0] != "trader" ||
       std::from_chars(arguments[1].data(), arguments[1].data() + arguments[1].size(), key).ec !=
           std::errc{} ||
       key == 0) {
-    std::fputs("usage: dse-test-desk trader <key> <password>\n", stderr);
+    std::fputs("usage: dse-test-desk trader <key> <password> [keep]\n", stderr);
     return 2;
   }
   const auto loaded = load_config(Component::fix_gateway, process_environment());
@@ -110,7 +114,7 @@ int run(int argc, char** argv) {
   if (!participant) {
     return fail(participant.error());
   }
-  return trader(**participant, key, std::string{arguments[2]});
+  return trader(**participant, key, std::string{arguments[2]}, !keep);
 }
 
 }  // namespace

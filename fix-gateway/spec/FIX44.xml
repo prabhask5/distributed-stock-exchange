@@ -69,6 +69,9 @@
    <field name='TransactTime' required='N' />
    <field name='TrdMatchID' required='N' />
    <field name='LastLiquidityInd' required='N' />
+   <field name='MassStatusReqID' required='N' />
+   <field name='TotNumReports' required='N' />
+   <field name='LastRptRequested' required='N' />
    <field name='Text' required='N' />
   </message>
   <message name='OrderCancelReject' msgtype='9' msgcat='app'>
@@ -138,6 +141,11 @@
    <field name='Symbol' required='N' />
    <field name='TransactTime' required='N' />
    <field name='Text' required='N' />
+  </message>
+  <message name='OrderMassStatusRequest' msgtype='AF' msgcat='app'>
+   <field name='MassStatusReqID' required='Y' />
+   <field name='MassStatusReqType' required='Y' />
+   <field name='Symbol' required='N' />
   </message>
   <message name='MarketDataRequest' msgtype='V' msgcat='app'>
    <field name='MDReqID' required='Y' />
@@ -333,6 +341,7 @@
    <value enum='D' description='RESTATED' />
    <value enum='F' description='TRADE' />
    <value enum='H' description='TRADE_CANCEL' />
+   <value enum='I' description='ORDER_STATUS' />
   </field>
   <field number='151' name='LeavesQty' type='QTY' />
   <field number='262' name='MDReqID' type='STRING' />
@@ -450,6 +459,11 @@
    <value enum='2' description='NO_INSTRUMENTS_FOUND' />
   </field>
   <field number='561' name='RoundLot' type='QTY' />
+  <field number='584' name='MassStatusReqID' type='STRING' />
+  <field number='585' name='MassStatusReqType' type='INT'>
+   <value enum='1' description='STATUS_FOR_ORDERS_FOR_A_SECURITY' />
+   <value enum='7' description='STATUS_FOR_ALL_ORDERS' />
+  </field>
   <field number='851' name='LastLiquidityInd' type='INT'>
    <value enum='1' description='ADDED_LIQUIDITY' />
    <value enum='2' description='REMOVED_LIQUIDITY' />
@@ -459,6 +473,8 @@
    <value enum='Y' description='YES' />
    <value enum='N' description='NO' />
   </field>
+  <field number='911' name='TotNumReports' type='INT' />
+  <field number='912' name='LastRptRequested' type='BOOLEAN' />
   <field number='7928' name='SelfTradePrevention' type='CHAR'>
    <value enum='N' description='CANCEL_NEWEST' />
    <value enum='O' description='CANCEL_OLDEST' />

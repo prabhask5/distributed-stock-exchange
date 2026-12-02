@@ -23,7 +23,9 @@ namespace dse::gateway {
 using SessionId = std::uint64_t;
 
 enum class SessionKind : std::uint8_t {
-  /// A FIX session: told of its own orders only.
+  /// A FIX session: told of its own orders, and of the account's orders that
+  /// no session of now placed (their reports name no order of its own:
+  /// `client_order_id` is 0 and `order_id` says which).
   fix,
   /// A web connection or a simulated trader: told of all its account's orders.
   web,
@@ -145,7 +147,10 @@ class Sessions {
   /// it, unique among the session's open orders; reports carry it back.
   /// What is wrong with it is told as a rejected report.
   void submit(SessionId id, wire::OrderNew order, std::int64_t now);
-  /// Cancels the order that session `id` numbered `original_client_order_id`.
+  /// Cancels the order that session `id` numbered `original_client_order_id`;
+  /// or, when that is 0, the order of the session's account that the
+  /// exchange numbered `order_id`: one that an earlier session placed, or
+  /// that was open when this gateway took the account.
   void cancel(SessionId id, const wire::OrderCancel& cancel, std::int64_t now);
   void replace(SessionId id, const wire::OrderReplace& replace, std::int64_t now);
   void mass_cancel(SessionId id, const wire::OrderMassCancel& cancel, std::int64_t now);

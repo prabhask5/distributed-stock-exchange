@@ -53,6 +53,9 @@ void read(const FIX::Message& message) {
     require(request.symbols.size() <= fix::kMaxSymbols);
     require(request.reject != 0 || request.kind == '2' ||
             (request.entries != 0 && !request.symbols.empty()));
+  } else if (type == "AF") {
+    const fix::MassStatus request = fix::mass_status(message);
+    require(request.request_id.size() <= fix::kMaxClientIdLength);
   } else if (type == "x") {
     const fix::SecurityListRequest request = fix::security_list_request(message);
     require(!request.request_id.empty());

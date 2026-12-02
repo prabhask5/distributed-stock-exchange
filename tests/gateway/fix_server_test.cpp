@@ -937,5 +937,112 @@ TEST(FixServer, TheSecurityListIsEverySecurityOrTheOneAskedFor) {
               ElementsAre("35=y|34=4|49=DSE|56=TRADER1|320=list-3|322=3|393=0|560=2|893=Y|"));
 }
 
+TEST(FixServer, AMassStatusRequestTellsHowEveryOpenOrderOfTheAccountStands) {
+  Exchange exchange;
+  // An order of an earlier session is open when the account is loaded.
+  wire::ExecutionReport earlier;
+  earlier.market_id(1);
+  earlier.account_id(kAccount);
+  earlier.client_order_id(900);
+  earlier.order_id(5551);
+  earlier.symbol("QUILO");
+  earlier.side(wire::Side::SELL);
+  earlier.type(wire::OrderType::LIMIT);
+  earlier.price(45 * kDollar);
+  earlier.quantity(10);
+  earlier.leaves_quantity(6);
+  earlier.cumulative_quantity(4);
+  earlier.cumulative_notional(Money{180} * kDollar);
+  earlier.order_status(wire::OrderStatus::PARTIALLY_FILLED);
+  earlier.exec_type(ExecType::TRADE);
+  earlier.timestamp(exchange.now());
+  exchange.server.connected(kLine, "203.0.113.5", exchange.now());
+  exchange.from_client("A", 1, "98=0|108=30|553=TRADER1|554=FAKEPASSWORD");
+  exchange.credential(std::exchange(exchange.desk.asked, {}).front(), true, false);
+  exchange.gateway.load(kAccount, {earlier});
+  ASSERT_THAT(exchange.sent(), SizeIs(1));
+  // And one of this session's.
+  exchange.from_client("D", 2, "11=ord-1|55=QUILO|54=1|38=100|40=2|44=40");
+  const wire::OrderRequest placed = exchange.to_engine();
+  exchange.from_engine(placed, ExecType::ORDER_ACCEPTED, 31);
+  const std::uint64_t mine = placed.body().new_order().client_order_id() + 7;
+  exchange.sent();
+
+  exchange.from_client("AF", 3, "584=status-1|585=7");
+  ASSERT_THAT(exchange.desk.asked, SizeIs(1));
+  const wire::ServiceRequest asked = std::exchange(exchange.desk.asked, {}).front();
+  ASSERT_EQ(asked.body()._d(), wire::RpcKind::ORDER_STATUS);
+  EXPECT_EQ(asked.body().order_status().account_id(), kAccount);
+  EXPECT_TRUE(asked.body().order_status().open_only());
+  // The data service's record of the two.
+  wire::ExecutionReport own = Gateway::from_engine(placed, ExecType::ORDER_ACCEPTED);
+  own.order_id(mine);
+  own.type(wire::OrderType::LIMIT);
+  own.timestamp(exchange.now());
+  wire::OrderStatusPage page;
+  page.orders({earlier, own});
+  wire::ServiceReply reply = Gateway::reply_to(asked);
+  reply.body().order_status(page);
+  EXPECT_TRUE(exchange.server.on_reply(reply, exchange.now()));
+  // The earlier session's order by the exchange's id alone; this session's under its own too.
+  EXPECT_THAT(
+      exchange.sent(),
+      ElementsAre("35=8|34=3|49=DSE|56=TRADER1|6=45.00|14=4|17=G1|37=5551|38=10|39=1|"
+                  "40=2|44=45.00|54=2|55=QUILO|59=0|60=" +
+                      std::string{kNow} + "|150=I|151=6|584=status-1|911=2|",
+                  "35=8|34=4|49=DSE|56=TRADER1|6=0.00|11=ord-1|14=0|17=G2|37=" +
+                      std::to_string(mine) + "|38=100|39=0|40=2|44=40.00|54=1|55=QUILO|" +
+                      "59=0|60=" + std::string{kNow} + "|150=I|151=100|584=status-1|911=2|912=Y|"));
+
+  // The earlier order is cancelled by the exchange's id; `41` has to be there and says nothing.
+  exchange.from_client("F", 4, "11=can-1|41=NONE|37=5551|55=QUILO|54=2");
+  const wire::OrderRequest cancel = exchange.to_engine();
+  ASSERT_EQ(cancel.body()._d(), wire::OrderRequestKind::CANCEL_ORDER);
+  EXPECT_EQ(cancel.body().cancel().original_client_order_id(), 900U);
+  wire::ExecutionReport cancelled = Gateway::from_engine(cancel, ExecType::CANCELED);
+  cancelled.exec_id(40);
+  cancelled.order_id(5551);
+  cancelled.symbol("QUILO");
+  cancelled.side(wire::Side::SELL);
+  cancelled.order_status(wire::OrderStatus::CLOSED_CANCELED);
+  cancelled.timestamp(exchange.now());
+  exchange.gateway.sessions.on_report(cancelled);
+  const std::vector<std::string> sent = exchange.sent();
+  ASSERT_THAT(sent, SizeIs(1));
+  EXPECT_THAT(sent[0], ::testing::StartsWith("35=8|34=5|49=DSE|56=TRADER1|6=0.00|11=can-1|"));
+  EXPECT_THAT(sent[0], ::testing::HasSubstr("|37=5551|"));
+  EXPECT_THAT(sent[0], ::testing::HasSubstr("|150=4|"));
+  // An id of the exchange's that is no order of the account is no order.
+  exchange.from_client("F", 5, "11=can-2|41=NONE|37=424242|55=QUILO|54=2");
+  EXPECT_THAT(exchange.sent().front(), ::testing::HasSubstr("|58=unknown order|"));
+}
+
+TEST(FixServer, AMassStatusRequestWithNoOrdersOrNoAnswerSaysSo) {
+  Exchange exchange;
+  exchange.log_on();
+  exchange.from_client("AF", 2, "584=status-1|585=1|55=QUILO");
+  wire::ServiceReply reply = Gateway::reply_to(std::exchange(exchange.desk.asked, {}).front());
+  reply.body().order_status({});
+  EXPECT_TRUE(exchange.server.on_reply(reply, exchange.now()));
+  EXPECT_THAT(exchange.sent(),
+              ElementsAre("35=8|34=2|49=DSE|56=TRADER1|6=0.00|14=0|17=G1|37=NONE|38=0|39=8|"
+                          "40=2|54=1|55=QUILO|58=unknown order|59=0|60=" +
+                          std::string{kNow} + "|103=5|150=I|151=0|584=status-1|911=0|912=Y|"));
+
+  // One at a time; and when the data service does not answer, the client is told.
+  exchange.from_client("AF", 3, "584=status-2|585=7");
+  exchange.from_client("AF", 4, "584=status-3|585=7");
+  EXPECT_THAT(exchange.sent(),
+              ElementsAre("35=j|34=3|49=DSE|56=TRADER1|45=4|"
+                          "58=a mass status request is being answered|372=AF|379=status-3|380=0|"));
+  exchange.pass(5);
+  EXPECT_THAT(exchange.sent(), ElementsAre("35=j|34=4|49=DSE|56=TRADER1|58=exchange busy|372=AF|"
+                                           "379=status-2|380=4|"));
+  // It may ask again.
+  exchange.desk.asked.clear();
+  exchange.from_client("AF", 5, "584=status-4|585=7");
+  EXPECT_THAT(exchange.desk.asked, SizeIs(1));
+}
+
 }  // namespace
 }  // namespace dse::gateway::fix

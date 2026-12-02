@@ -62,6 +62,7 @@ struct NewOrder {
 struct Cancel {
   std::string client_id;
   std::string original_client_id;
+  /// `cancel.order_id` is `37` when it is the exchange's number of an order; 0 otherwise.
   wire::OrderCancel cancel;
   Fault fault;
 };
@@ -82,6 +83,14 @@ struct MassCancel {
 [[nodiscard]] Replace replace(const FIX::Message& message);
 [[nodiscard]] MassCancel mass_cancel(const FIX::Message& message);
 
+/// A mass status request (`AF`): every open order of the account, or those of one symbol.
+struct MassStatus {
+  std::string request_id;
+  /// Empty for every symbol.
+  std::string symbol;
+};
+[[nodiscard]] MassStatus mass_status(const FIX::Message& message);
+
 /// What an execution report does not say and the FIX session knows.
 struct ReportText {
   /// `ClOrdID`: of the order, or of the request the report answers.
@@ -96,6 +105,12 @@ struct ReportText {
   std::int64_t now = 0;
   /// The request refused was a replacement (`CxlRejResponseTo`).
   bool replacement = false;
+  /// The report answers a mass status request of this id: it says how the
+  /// order stands (`150=I`), whatever last happened to it.
+  std::string_view status_request;
+  /// How many reports answer the request, and whether this is the last.
+  std::uint32_t status_reports = 0;
+  bool last_status = false;
 };
 
 enum class Encoded : std::uint8_t {

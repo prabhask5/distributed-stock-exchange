@@ -33,6 +33,8 @@ struct Order {
   /// The replacement on its way, by the gateway's id and the session's number.
   std::uint64_t replacement = 0;
   std::uint64_t replacement_session_order_id = 0;
+  /// The exchange's id of it, once a report has said it.
+  std::uint64_t exchange_id = 0;
 };
 
 /// A cancel, replace or mass cancel on its way, by the gateway's id for the request.
@@ -113,7 +115,8 @@ struct Sessions::State {
         ports(&world),
         orders(given.max_orders),
         requests(given.max_orders),
-        by_session(given.max_orders * 2) {}
+        by_session(given.max_orders * 2),
+        by_exchange(given.max_orders * 2) {}
 
   SessionsOptions options;
   Ports* ports;
@@ -123,6 +126,9 @@ struct Sessions::State {
   std::unordered_map<std::uint64_t, MassCancel> masses;
   /// A session's number for an order or a replacement, to the gateway's id.
   IdTable<std::uint64_t> by_session;
+  /// The orders by the exchange's id of them: how an order that no session of
+  /// now placed is named by one that wants it cancelled.
+  IdTable<std::uint64_t> by_exchange;
   std::deque<Waiting> waiting;
   std::unordered_map<std::uint64_t, Account> accounts;
   std::unordered_map<SessionId, Session> sessions;
@@ -244,7 +250,22 @@ struct Sessions::State {
           by_session.erase(key_of(order->session, order->replacement_session_order_id));
         }
       }
+      if (order->exchange_id != 0) {
+        by_exchange.erase(order->exchange_id);
+      }
       orders.erase(id);
+    }
+  }
+
+  /// The exchange's id of an order, as a report has just said it.
+  void known_as(std::uint64_t id, Order& order, std::uint64_t exchange_id) {
+    if (exchange_id != 0 && order.exchange_id != exchange_id) {
+      if (order.exchange_id != 0) {
+        by_exchange.erase(order.exchange_id);
+      }
+      order.exchange_id = exchange_id;
+      by_exchange.erase(exchange_id);
+      by_exchange.insert(exchange_id, id);
     }
   }
 
@@ -278,13 +299,15 @@ struct Sessions::State {
     const bool has_limit = report.price() > 0;
     const std::int64_t band = info.value_or(SymbolInfo{}).far_band;
     const std::int64_t reserve = has_limit ? report.price() : band > 0 ? band : report.stop_price();
-    if (orders.insert(id, Order{.account_id = account.account_id,
-                                .symbol = symbol,
-                                .market_id = report.market_id(),
-                                .has_limit = has_limit,
-                                .awaiting = false}) == nullptr) {
+    Order* const adopted = orders.insert(id, Order{.account_id = account.account_id,
+                                                   .symbol = symbol,
+                                                   .market_id = report.market_id(),
+                                                   .has_limit = has_limit,
+                                                   .awaiting = false});
+    if (adopted == nullptr) {
       return;
     }
+    known_as(id, *adopted, report.order_id());
     account.risk->adopt({.client_order_id = id,
                          .symbol = symbol,
                          .buy = report.side() == wire::Side::BUY,
@@ -345,7 +368,9 @@ struct Sessions::State {
         continue;
       }
       const bool own = id == owner;
-      if (!own && session->second.options.kind == SessionKind::fix) {
+      // A FIX session is told of its own orders, and of those that no session of now placed
+      // (an earlier one's, or another gateway's before this one took the account).
+      if (!own && owner != 0 && session->second.options.kind == SessionKind::fix) {
         continue;
       }
       report.client_order_id(own ? session_request_id : 0);
@@ -530,9 +555,13 @@ void Sessions::cancel(SessionId id, const wire::OrderCancel& cancel, std::int64_
     state.refuse(*session, wire::ExecType::CANCEL_REJECTED, reason, theirs, their_order, symbol,
                  now);
   };
-  const std::uint64_t* const ours = state.by_session.find(key_of(id, their_order));
+  // By the session's own number for it, or by the exchange's id for an order of the account
+  // that the session did not place.
+  const std::uint64_t* const ours = their_order != 0
+                                        ? state.by_session.find(key_of(id, their_order))
+                                        : state.by_exchange.find(cancel.order_id());
   const Order* const order = ours != nullptr ? state.orders.find(*ours) : nullptr;
-  if (order == nullptr) {
+  if (order == nullptr || order->account_id != session->options.account_id) {
     refuse(wire::RejectReason::UNKNOWN_ORDER);
     return;
   }
@@ -872,6 +901,9 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
     order = state.orders.find(order_id);
   }
   SessionId owner = order != nullptr ? order->session : 0;
+  if (owner != 0 && !state.sessions.contains(owner)) {
+    owner = 0;  // the session that placed it is gone: it is nobody's in particular
+  }
   std::uint64_t their_request = order != nullptr ? order->session_order_id : 0;
   std::uint64_t their_order = 0;
   // The engine names a mass cancel in the report of every order it cancels,
@@ -889,11 +921,13 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
     case wire::ExecType::ORDER_ACCEPTED:
       if (order != nullptr) {
         order->awaiting = false;
+        state.known_as(order_id, *order, report.order_id());
       }
       break;
     case wire::ExecType::TRADE:
       if (order != nullptr) {
         order->awaiting = false;
+        state.known_as(order_id, *order, report.order_id());
         risk.filled(order_id, report.last_quantity(), report.last_price());
         if (!risk.is_open(order_id)) {
           state.forget(order_id);
@@ -916,9 +950,16 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
         if (order->session != 0) {
           state.by_session.erase(key_of(order->session, order->session_order_id));
         }
+        if (next.exchange_id != 0) {
+          state.by_exchange.erase(next.exchange_id);
+        }
         state.orders.erase(order_id);
         if (risk.is_open(report.client_order_id())) {
           state.orders.insert(report.client_order_id(), next);
+          if (next.exchange_id != 0) {
+            // The exchange's id stays the order's under its new one.
+            state.by_exchange.insert(next.exchange_id, report.client_order_id());
+          }
           if (next.session != 0) {
             // The session's new number now names the order under its new id.
             state.by_session.erase(key_of(next.session, next.session_order_id));
