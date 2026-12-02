@@ -198,13 +198,23 @@ TEST(GatewayStreams, MarketDataTheGatewayFellBehindOnIsAskedForAndTheBookIsTheEn
   // the oldest two thirds are gone from its reader when it looks again.
   const std::uint64_t before = exchange.connection->market_data_stream(kMarket).next;
   exchange.updates_unseen(3 * dds::kEngineOutputDepth);
+  // The market goes on while the gateway catches up, an update to a look. (If it went quiet,
+  // updates lost at the very end would show no gap: more may come early than the gateway
+  // keeps, the newest of them are dropped, and only a later update or the engine's status
+  // tells that they are missing.)
   ASSERT_TRUE(eventually(
       [&] {
+        exchange.updates_unseen(1);
         exchange.turns();
         return exchange.connection->market_data_stream(kMarket).next ==
-               before + static_cast<std::uint64_t>(3 * dds::kEngineOutputDepth);
+               before + static_cast<std::uint64_t>(exchange.sent);
       },
-      std::chrono::seconds(240)));
+      std::chrono::seconds(240)))
+      << "next " << exchange.connection->market_data_stream(kMarket).next << " of "
+      << before + static_cast<std::uint64_t>(exchange.sent) << ", held "
+      << exchange.connection->market_data_stream(kMarket).held << ", asked "
+      << exchange.connection->asked_again() << " times, resyncs "
+      << exchange.connection->book_resyncs();
   // It asked the engine for them and applied every one in order: the book is the engine's,
   // nothing was made anew, and no snapshot since has said otherwise.
   EXPECT_TRUE(exchange.book_is_right());
@@ -231,6 +241,7 @@ TEST(GatewayStreams, WhenTheEngineNoLongerHasWhatWasMissedTheBookIsMadeAnewFromA
   exchange.updates_unseen(3 * dds::kEngineOutputDepth);
   ASSERT_TRUE(eventually(
       [&] {
+        exchange.updates_unseen(1);
         exchange.turns();
         return exchange.connection->book_resyncs() >= 1 && exchange.book_is_right();
       },
