@@ -200,7 +200,7 @@ Two things about messaging came out of building it and are in spec 03: an engine
 
 ## CI
 
-CI is the shared pipeline ([prabhask5/standards](https://github.com/prabhask5/standards)). Its stages, in `tests/ci.toml`, are the stages of `scripts/ci.sh`, so CI runs exactly what a developer runs: `static` (clang-format, cmake-format, shellcheck, hygiene, test locations, links, generated files, clang-tidy on the files changed since `main`, the web checks), `build`, `unit`, `sanitizers`, `fuzz` (60 s per target), `integration`, `compat`, `fix`, `api`, `budgets`, and the host stages `e2e` and `images`, which drive Docker themselves. Nightly: clang-tidy on every file, and 30 minutes of fuzzing per target. Each stage pulls the pinned toolchain image from GHCR. `ci / required` gates merges into `main`, which takes squash-merged pull requests only.
+CI is the shared pipeline ([prabhask5/standards](https://github.com/prabhask5/standards)). Its stages, in `tests/ci.toml`, are the stages of `scripts/ci.sh`, so CI runs exactly what a developer runs: `static` (clang-format, cmake-format, shellcheck, hygiene, test locations, links, generated files, clang-tidy on the files changed since `main`, the web checks), `build`, `unit`, `sanitizers`, `fuzz` (60 s per target), `integration`, `compat`, `fix`, `api`, `budgets`, and the host stages `e2e` and `images`, which drive Docker themselves. Nightly: clang-tidy on every file, and 100 minutes of fuzzing shared equally by the targets (`DSE_FUZZ_BUDGET`, so that adding a target never pushes the run past its two-hour limit). Each stage pulls the pinned toolchain image from GHCR. `ci / required` gates merges into `main`, which takes squash-merged pull requests only.
 
 ## Decisions
 

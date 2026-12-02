@@ -14,6 +14,8 @@
 #   DSE_TOOLCHAIN_IMAGE    the toolchain image to use instead of looking for one
 #   DSE_TIDY=full          clang-tidy on every file, not only those changed since main
 #   DSE_FUZZ_SECONDS=60    how long each fuzz target runs
+#   DSE_FUZZ_BUDGET=6000   or: seconds for all targets together, shared equally (the nightly run,
+#                          so that a new target never pushes it past its time limit)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -111,8 +113,12 @@ stage_sanitizers() {
 
 stage_fuzz() {
   build_preset fuzz
-  local seconds=${DSE_FUZZ_SECONDS:-60} binary target found artifacts
-  for binary in build/fuzz/tests/fuzz/fuzz_*; do
+  local seconds=${DSE_FUZZ_SECONDS:-60} binary target found artifacts targets
+  targets=(build/fuzz/tests/fuzz/fuzz_*)
+  if [[ -n "${DSE_FUZZ_BUDGET:-}" ]]; then
+    seconds=$((DSE_FUZZ_BUDGET / ${#targets[@]}))
+  fi
+  for binary in "${targets[@]}"; do
     target=${binary##*/fuzz_}
     log "fuzz $target for ${seconds}s"
     # New inputs go to a scratch directory; the committed corpus is read-only input.
@@ -219,7 +225,7 @@ run_in_toolchain() {
     --volume "$PWD:/src" --workdir /src \
     --user "$(id -u):$(id -g)" \
     --env HOME=/tmp \
-    --env DSE_TIDY --env DSE_FUZZ_SECONDS \
+    --env DSE_TIDY --env DSE_FUZZ_SECONDS --env DSE_FUZZ_BUDGET \
     "$image" scripts/ci.sh "$1"
 }
 

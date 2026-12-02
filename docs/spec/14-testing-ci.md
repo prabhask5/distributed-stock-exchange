@@ -42,7 +42,7 @@ CI is the owner's shared pipeline ([prabhask5/standards](https://github.com/prab
 | `e2e` | Playwright against docker compose |
 | `images` | discovery on a Docker bridge and a Swarm overlay network (`tests/deploy/discovery-test.sh`); builds the three images, `check-image.sh`, all-in-one smoke, single-node Swarm deployment and rollback tests |
 | `budgets` | benchmarks against `budgets.toml` |
-| nightly | clang-tidy on every file (`static-full`), 30 minutes of fuzzing per target (`fuzz-long`), the soak, and the full compatibility run |
+| nightly | clang-tidy on every file (`static-full`), 100 minutes of fuzzing shared equally by the targets (`fuzz-long`, `DSE_FUZZ_BUDGET`), the soak, and the full compatibility run |
 
 Other workflows: `toolchain.yml` (when an input of the toolchain image changes: build, push and pin it, then run CI on the new commit), `release.yml` (on `v*`: multi-arch images, attestations, GitHub release with notes from the changelog), Dependabot. Each stage pulls the toolchain image `deploy/toolchain.ref` pins from GHCR.
 

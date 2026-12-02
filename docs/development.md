@@ -36,7 +36,7 @@ cmake --preset asan && cmake --build --preset asan && ctest --preset asan
 pnpm -C web install && pnpm -C web test && pnpm -C web lint
 ```
 
-Environment for `scripts/ci.sh`: `DSE_TOOLCHAIN_IMAGE` (use this image), `DSE_TIDY=full` (clang-tidy on every file, not only those changed since `main`), `DSE_FUZZ_SECONDS` (per fuzz target, default 60).
+Environment for `scripts/ci.sh`: `DSE_TOOLCHAIN_IMAGE` (use this image), `DSE_TIDY=full` (clang-tidy on every file, not only those changed since `main`), `DSE_FUZZ_SECONDS` (per fuzz target, default 60), `DSE_FUZZ_BUDGET` (seconds for all fuzz targets together, shared equally; the nightly run uses 6000).
 
 ## CI
 

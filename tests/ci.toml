@@ -104,6 +104,7 @@ name = "fuzz-long"
 on = ["nightly"]
 retry = 0
 timeout = 120
-env = { DSE_FUZZ_SECONDS = "1800" }
+# 100 minutes shared by every target (4 now: 25 minutes each), so the build and a new target fit.
+env = { DSE_FUZZ_BUDGET = "6000" }
 run = "scripts/ci.sh fuzz"
 upload = { name = "fuzz-long-artifacts", path = "build/fuzz/artifacts", when = "failure" }
