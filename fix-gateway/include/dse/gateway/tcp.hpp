@@ -63,6 +63,8 @@ class TcpServer {
   /// Sends `bytes`, now or when the client takes them. Nothing happens for
   /// a connection that is gone.
   void send(TcpConnectionId connection, std::string_view bytes);
+  /// Bytes sent to the connection that it has not taken yet.
+  [[nodiscard]] std::size_t pending(TcpConnectionId connection) const noexcept;
   /// What was sent goes out, and the connection is closed; nothing more is
   /// told of it.
   void close(TcpConnectionId connection);

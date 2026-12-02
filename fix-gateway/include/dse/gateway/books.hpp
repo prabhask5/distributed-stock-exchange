@@ -77,6 +77,9 @@ class Books {
   Books& operator=(Books&&) = delete;
   ~Books();
 
+  /// Who is told from now on; null for no one.
+  void listen(BookEvents* events) noexcept;
+
   /// The market's stream is followed from update `at` on, after updates
   /// that were not seen: at the start, or when the engine no longer had
   /// what was missed. Its books are not whole until a snapshot that

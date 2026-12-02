@@ -611,6 +611,27 @@ void Sessions::replace(SessionId id, const wire::OrderReplace& replace, std::int
   state.waiting.push_back({.deadline = now + state.options.report_timeout, .id = replacement});
 }
 
+bool Sessions::counted(SessionId id, std::int64_t now) {
+  State& state = *state_;
+  const auto found = state.sessions.find(id);
+  if (found == state.sessions.end()) {
+    return false;
+  }
+  switch (found->second.limiter.message(now)) {
+    case RateLimiter::Verdict::allowed:
+      return true;
+    case RateLimiter::Verdict::refused:
+      return false;
+    case RateLimiter::Verdict::log_out: {
+      SessionSink* const sink = found->second.sink;
+      state.end_session(id, now);
+      sink->ended(EndReason::rate_limit);
+      return false;
+    }
+  }
+  return false;
+}
+
 void Sessions::mass_cancel(SessionId id, const wire::OrderMassCancel& cancel, std::int64_t now) {
   State& state = *state_;
   const std::uint64_t theirs = cancel.client_order_id();

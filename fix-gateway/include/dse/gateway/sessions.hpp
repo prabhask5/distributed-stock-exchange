@@ -146,6 +146,12 @@ class Sessions {
   void replace(SessionId id, const wire::OrderReplace& replace, std::int64_t now);
   void mass_cancel(SessionId id, const wire::OrderMassCancel& cancel, std::int64_t now);
 
+  /// A message of session `id` that is not about an order (a market data
+  /// request) counts against its rate like any other. False when it is
+  /// beyond the rate: it is not to be acted on, and a session that has kept
+  /// at it is ended (`rate_limit`) from within this call.
+  [[nodiscard]] bool counted(SessionId id, std::int64_t now);
+
   /// What arrives: the data service's answers and events, the engines' reports.
   void on_reply(const wire::ServiceReply& reply, std::int64_t now);
   void on_event(const wire::AccountEvent& event, std::int64_t now);

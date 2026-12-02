@@ -24,7 +24,7 @@ set_property(
   APPEND
   PROPERTY CMAKE_CONFIGURE_DEPENDS spec/FIX44.xml)
 configure_file(src/fix_dictionary.cpp.in fix_dictionary.cpp @ONLY)
-add_library(dse_gateway_fix STATIC src/fix_messages.cpp src/fix_server.cpp
+add_library(dse_gateway_fix STATIC src/fix_market_data.cpp src/fix_messages.cpp src/fix_server.cpp
                                    ${CMAKE_CURRENT_BINARY_DIR}/fix_dictionary.cpp)
 target_link_libraries(
   dse_gateway_fix

@@ -163,6 +163,8 @@ struct Books::State {
 Books::Books(BookEvents* events) : state_(std::make_unique<State>()) { state_->events = events; }
 Books::~Books() = default;
 
+void Books::listen(BookEvents* events) noexcept { state_->events = events; }
+
 void Books::resume(std::uint16_t market_id, std::uint64_t at) {
   State::Market& market = state_->markets[market_id];
   market.applied = at == 0 ? 0 : at - 1;

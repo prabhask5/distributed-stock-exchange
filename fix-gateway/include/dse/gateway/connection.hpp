@@ -4,10 +4,12 @@
 #include <expected>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "dse/dds/participant.hpp"
 #include "dse/gateway/books.hpp"
 #include "dse/gateway/sessions.hpp"
+#include "dse/wire/ref.hpp"
 
 /// The gateway's sessions on DDS (specs 03 and 07): orders out to the
 /// engines, their reports back, the data service asked and heard, and what
@@ -72,6 +74,12 @@ class Connection {
   [[nodiscard]] const Books& books() const noexcept;
   /// Times that happened.
   [[nodiscard]] std::uint64_t book_resyncs() const noexcept;
+  /// Who is told of what happens to the books; null for no one.
+  void book_events(BookEvents* events) noexcept;
+  /// Whether the reference data has the symbol.
+  [[nodiscard]] bool listed(SymbolKey symbol) const noexcept;
+  /// Every instrument of the reference data, as last told.
+  [[nodiscard]] const std::vector<wire::Instrument>& instruments() const noexcept;
   /// Orders that could not be written to an engine, and samples of a market it cannot read.
   [[nodiscard]] std::uint64_t refused_orders() const noexcept;
 

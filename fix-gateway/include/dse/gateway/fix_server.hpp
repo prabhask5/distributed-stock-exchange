@@ -4,7 +4,10 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "dse/gateway/books.hpp"
+#include "dse/gateway/fix_market_data.hpp"
 #include "dse/gateway/sessions.hpp"
 #include "dse/wire/rpc.hpp"
 
@@ -34,6 +37,9 @@ class Transport {
   virtual ~Transport() = default;
 
   virtual void send(ConnectionId connection, std::string_view bytes) = 0;
+  /// Bytes sent to the connection that its client has not taken yet: market
+  /// data waits while there are many (spec 07, conflation).
+  [[nodiscard]] virtual std::size_t backlog(ConnectionId connection) const = 0;
   /// The server is done with the connection: what was sent goes out and it
   /// is closed. `Server::disconnected` need not be called for it.
   virtual void close(ConnectionId connection) = 0;
@@ -51,6 +57,24 @@ class Asker {
 
   /// Sends `request` (its body is set) and returns the correlation id its answer will carry.
   virtual std::uint64_t ask(wire::ServiceRequest request) = 0;
+};
+
+/// The books and the instruments, for market data and the security list.
+class MarketView {
+ public:
+  MarketView() = default;
+  MarketView(const MarketView&) = delete;
+  MarketView& operator=(const MarketView&) = delete;
+  MarketView(MarketView&&) = delete;
+  MarketView& operator=(MarketView&&) = delete;
+  virtual ~MarketView() = default;
+
+  /// Whether the exchange has the symbol.
+  [[nodiscard]] virtual bool listed(std::string_view symbol) const = 0;
+  /// Its book; null or not whole while there is none to show.
+  [[nodiscard]] virtual const Book* book(std::string_view symbol) const = 0;
+  /// Every security, in any order.
+  virtual void securities(std::vector<Security>& out) const = 0;
 };
 
 struct ServerOptions {
@@ -73,12 +97,25 @@ struct ServerOptions {
   std::int64_t attempt_block = 900'000'000'000;
   /// Connections at a time; one more is closed at once.
   std::size_t max_connections = 4096;
+  /// Market data requests a session may have open, and symbols over all of them.
+  std::size_t max_subscriptions = 64;
+  std::size_t max_watched = 256;
+  /// A client with more than this many bytes it has not taken gets no
+  /// market data until it has: the books go on, and it is then told once
+  /// how to get to where they are.
+  std::size_t backlog_limit = 65'536;
+  /// Trades kept for a client that is behind. One more and it is logged
+  /// out: trades are not merged.
+  std::size_t max_trades_behind = 10'000;
 };
 
 /// Single-threaded, like `Sessions`: driven by its calls, with `now` in Unix nanoseconds.
 class Server {
  public:
-  Server(const ServerOptions& options, Sessions& sessions, Asker& asker, Transport& transport);
+  /// Without a `market` there is no market data and no security list: such
+  /// requests are answered as unsupported.
+  Server(const ServerOptions& options, Sessions& sessions, Asker& asker, Transport& transport,
+         const MarketView* market = nullptr);
   Server(const Server&) = delete;
   Server& operator=(const Server&) = delete;
   Server(Server&&) = delete;
@@ -96,6 +133,9 @@ class Server {
   /// turn before what has arrived is given to `Sessions`: what the sessions
   /// tell a client in that turn is stamped with this `now`.
   void tick(std::int64_t now);
+
+  /// What the books tell the server, for its subscribers: give it to `Books::listen`.
+  [[nodiscard]] BookEvents& book_events() noexcept;
 
   /// For tests and metrics.
   [[nodiscard]] std::size_t connections() const noexcept;
@@ -115,5 +155,6 @@ inline constexpr std::string_view kBusy = "exchange busy";
 inline constexpr std::string_view kElsewhere = "account in use elsewhere";
 inline constexpr std::string_view kAccountClosed = "account closed";
 inline constexpr std::string_view kRateLimit = "rate limit exceeded";
+inline constexpr std::string_view kTooFarBehind = "market data too far behind";
 
 }  // namespace dse::gateway::fix

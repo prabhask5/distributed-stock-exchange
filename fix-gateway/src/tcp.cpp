@@ -291,6 +291,11 @@ void TcpServer::send(TcpConnectionId connection, std::string_view bytes) {
   }
 }
 
+std::size_t TcpServer::pending(TcpConnectionId connection) const noexcept {
+  const auto found = state_->links.find(connection);
+  return found == state_->links.end() ? 0 : found->second.pending.size();
+}
+
 void TcpServer::close(TcpConnectionId connection) {
   State& state = *state_;
   const auto found = state.links.find(connection);

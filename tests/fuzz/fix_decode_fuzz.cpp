@@ -8,6 +8,7 @@
 #include <sstream>
 #include <string>
 
+#include "dse/gateway/fix_market_data.hpp"
 #include "dse/gateway/fix_messages.hpp"
 
 // What a FIX client sends, as the gateway takes it (spec 07): QuickFIX's
@@ -45,6 +46,16 @@ void read(const FIX::Message& message) {
   } else if (type == "q") {
     const fix::MassCancel cancel = fix::mass_cancel(message);
     require(cancel.fault || !cancel.client_id.empty());
+  } else if (type == "V") {
+    const fix::MarketDataRequest request = fix::market_data_request(message);
+    require(request.request_id.size() <= fix::kMaxClientIdLength);
+    require(request.depth >= 1 && request.depth <= fix::kMaxDepth);
+    require(request.symbols.size() <= fix::kMaxSymbols);
+    require(request.reject != 0 || request.kind == '2' ||
+            (request.entries != 0 && !request.symbols.empty()));
+  } else if (type == "x") {
+    const fix::SecurityListRequest request = fix::security_list_request(message);
+    require(!request.request_id.empty());
   }
   // The answer to a message that could not be acted on names it.
   FIX::Message reject;

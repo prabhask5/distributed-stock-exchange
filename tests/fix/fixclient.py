@@ -8,6 +8,27 @@ import simplefix
 SOH = b"\x01"
 
 
+class Message(dict):
+    """A message as {tag: text}, the first of a repeated tag; `pairs` has them all in order."""
+
+    def __init__(self, pairs):
+        super().__init__()
+        self.pairs = [(int(tag), value.decode()) for tag, value in pairs]
+        for tag, value in self.pairs:
+            self.setdefault(tag, value)
+
+    def entries(self, first):
+        """The entries of a repeating group whose first field is `first`, each as {tag: text},
+        up to the trailer."""
+        groups = []
+        for tag, value in self.pairs:
+            if tag == first:
+                groups.append({})
+            if groups and tag != 10:
+                groups[-1][tag] = value
+        return groups
+
+
 class Client:
     def __init__(self, port, sender, target="DSE"):
         self.socket = socket.create_connection(("127.0.0.1", port), timeout=10)
@@ -58,10 +79,7 @@ class Client:
         while True:
             message = self.parser.get_message()
             if message is not None:
-                fields = {}
-                for tag, value in message.pairs:
-                    fields.setdefault(int(tag), value.decode())
-                return fields
+                return Message(message.pairs)
             try:
                 data = self.socket.recv(4096)
             except (socket.timeout, ConnectionError):
