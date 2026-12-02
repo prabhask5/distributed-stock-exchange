@@ -61,6 +61,12 @@ max = 100
 what = "The data service with the seed and nothing to do: resident memory"
 
 [[budget]]
+name = "engine.idle.memory"
+unit = "MB"
+max = 150
+what = "An engine with the seed's three markets, room for 1,000,000 orders in each, and no order: resident memory"
+
+[[budget]]
 name = "gateway.idle.memory"
 unit = "MB"
 max = 150

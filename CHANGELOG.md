@@ -4,6 +4,10 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+### Changed
+
+- An engine's memory follows the most orders it has held open, not its limit (`DSE_MAX_ORDERS`): an idle engine of three markets holds 57 MB where it held 495 MB with room for a million orders each.
+
 ### Added
 
 - The three services (`dse-matching-engine`, `dse-data-service`, `dse-fix-gateway`) as processes that read their configuration from the environment and an optional TOML file, serve `/health` and `/metrics`, answer a `healthcheck` subcommand and stop cleanly on `SIGTERM`.

@@ -478,7 +478,9 @@ constexpr std::array<Option, 27> kOptions{{
      .apply = apply_journal_segment,
      .only = Component::matching_engine},
     {.variable = "DSE_MAX_ORDERS",
-     .meaning = "Open orders a market can hold; the memory is taken at start",
+     .meaning =
+         "Open orders a market can hold. The room is address space; memory is taken as orders "
+         "fill it (about 150 bytes each) and kept",
      .default_for = [](Component) -> std::string_view { return "4000000"; },
      .computed_default = {},
      .apply = apply_max_orders,
