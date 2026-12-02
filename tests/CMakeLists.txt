@@ -180,8 +180,9 @@ gtest_discover_tests(
 
 # The gateway's core (spec 07), label `unit`: risk, rate limits, the words of a refusal, FIX
 # messages to and from the exchange's own.
-add_executable(dse_gateway_tests gateway/fix_messages_test.cpp gateway/rate_limit_test.cpp
-                                 gateway/risk_test.cpp gateway/sessions_test.cpp)
+add_executable(
+  dse_gateway_tests gateway/fix_messages_test.cpp gateway/fix_server_test.cpp
+                    gateway/rate_limit_test.cpp gateway/risk_test.cpp gateway/sessions_test.cpp)
 target_link_libraries(dse_gateway_tests PRIVATE dse_gateway dse_gateway_fix dse_warnings
                                                 GTest::gmock GTest::gtest_main)
 gtest_discover_tests(
