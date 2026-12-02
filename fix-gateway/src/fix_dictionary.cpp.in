@@ -1,0 +1,11 @@
+#include "dse/gateway/fix_messages.hpp"
+
+namespace dse::gateway::fix {
+
+// fix-gateway/spec/FIX44.xml, put here by CMake so that the gateway needs no file beside it.
+std::string_view dictionary_xml() noexcept {
+  static constexpr std::string_view text = R"dse_fix(@DSE_FIX_DICTIONARY@)dse_fix";
+  return text;
+}
+
+}  // namespace dse::gateway::fix

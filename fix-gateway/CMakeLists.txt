@@ -13,5 +13,23 @@ target_link_libraries(
   PUBLIC dse_gateway dse_dds
   PRIVATE dse_warnings)
 
-add_executable(dse-fix-gateway src/main.cpp)
-target_link_libraries(dse-fix-gateway PRIVATE dse_common dse_warnings)
+# FIX 4.4 at the gateway's edge (spec 07): QuickFIX's messages to and from the exchange's own. The
+# dictionary is compiled in, so the gateway needs no file beside it.
+find_package(quickfix CONFIG REQUIRED)
+file(READ spec/FIX44.xml DSE_FIX_DICTIONARY)
+set_property(
+  DIRECTORY
+  APPEND
+  PROPERTY CMAKE_CONFIGURE_DEPENDS spec/FIX44.xml)
+configure_file(src/fix_dictionary.cpp.in fix_dictionary.cpp @ONLY)
+add_library(dse_gateway_fix STATIC src/fix_messages.cpp
+                                   ${CMAKE_CURRENT_BINARY_DIR}/fix_dictionary.cpp)
+target_link_libraries(
+  dse_gateway_fix
+  PUBLIC dse_gateway quickfix
+  PRIVATE dse_warnings)
+
+if(NOT DSE_FUZZ)
+  add_executable(dse-fix-gateway src/main.cpp)
+  target_link_libraries(dse-fix-gateway PRIVATE dse_common dse_warnings)
+endif()
