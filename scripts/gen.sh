@@ -24,6 +24,7 @@ emit() {
     fi
   else
     cp "$generated" "$path"
+    chmod 644 "$path"
   fi
   rm -f "$generated"
 }
@@ -71,5 +72,18 @@ generate_idl
 cmake --preset dev >/dev/null
 cmake --build --preset dev --target dse-data-service >/dev/null
 build/dev/data-service/dse-data-service config-doc | emit docs/configuration.md
+
+# The web API's contract (spec 08): the JSON Schema of the structs in
+# fix-gateway/include/dse/gateway/api/messages.hpp, and from it the TypeScript types and the
+# tables of docs/websocket-api.md; the examples of tests/contract/ws-examples.json as
+# TypeScript the compiler holds to those types.
+cmake --build --preset dev --target dse-fix-gateway >/dev/null
+api_schema=$(mktemp)
+build/dev/fix-gateway/dse-fix-gateway api-schema >"$api_schema"
+scripts/gen-api.py schema "$api_schema" | emit web/packages/api/schema.json
+scripts/gen-api.py types "$api_schema" | emit web/packages/api/src/messages.ts
+scripts/gen-api.py examples tests/contract/ws-examples.json | emit web/packages/api/src/examples.ts
+scripts/gen-api.py docs "$api_schema" tests/contract/ws-examples.json | emit docs/websocket-api.md
+rm -f "$api_schema"
 
 exit "$status"

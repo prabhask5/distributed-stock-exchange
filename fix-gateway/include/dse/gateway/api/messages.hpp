@@ -1,0 +1,444 @@
+#pragma once
+
+#include <glaze/glaze.hpp>
+
+#include <cstdint>
+#include <expected>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+/// The WebSocket messages of the public API (spec 08), as the structs they
+/// are written from and read into. **This file is the contract**: the JSON
+/// Schema, the TypeScript types of `web/packages/api` and the tables of
+/// `docs/websocket-api.md` are generated from it (`scripts/gen.sh`).
+///
+/// - A message is a JSON object with `"type"`, which says which of these it
+///   is, and `"v": 1`.
+/// - A price is a decimal string with at most four decimals (`"101.25"`);
+///   a quantity is an integer; a time is RFC 3339 in UTC with microseconds
+///   (`"2026-12-02T14:30:00.123456Z"`). The exchange's 64-bit ids (orders,
+///   executions, trades) are decimal strings: a JavaScript number does not
+///   hold them.
+/// - A member that is `std::optional` may be left out, and is left out when
+///   it has no value; every other member is always there.
+/// - Unknown members are ignored. An unknown `type` is answered with an `error`.
+namespace dse::gateway::api {
+
+inline constexpr int kVersion = 1;
+
+enum class Side : std::uint8_t { buy, sell };
+enum class OrderType : std::uint8_t { limit, market, stop, stop_limit };
+enum class TimeInForce : std::uint8_t {
+  day,
+  gtc,
+  at_the_open,
+  ioc,
+  fok,
+  gtd,
+  at_the_close,
+};
+/// Self-trade prevention (spec 05); `account` is the account's own setting.
+enum class SelfTrade : std::uint8_t {
+  account,
+  cancel_newest,
+  cancel_oldest,
+  cancel_both,
+  decrement_and_cancel,
+};
+enum class Phase : std::uint8_t { closed, pre_open, continuous, closing_call, paused, halted };
+enum class TradeCondition : std::uint8_t { regular, opening_cross, closing_cross, reopening_cross };
+/// What an execution report tells of (FIX `150`).
+enum class ExecKind : std::uint8_t {
+  accepted,
+  trade,
+  canceled,
+  replaced,
+  rejected,
+  expired,
+  restated,
+  cancel_rejected,
+  mass_cancel_done,
+  trade_break,
+};
+/// How an order stands (FIX `39`).
+enum class OrderState : std::uint8_t {
+  open,
+  partially_filled,
+  filled,
+  canceled,
+  rejected,
+  expired,
+};
+/// Why the account's connections were closed.
+enum class KickReason : std::uint8_t {
+  /// The account was opened on another gateway: another device signed in.
+  signed_in_elsewhere,
+  /// The account is no more: it was merged into another, or closed.
+  account_closed,
+  /// The gateway is being replaced; connect again.
+  reconnect,
+  /// It kept sending beyond its rate.
+  rate_limit,
+};
+
+// --- client to server ------------------------------------------------------------------
+
+/// Every request carries an `id` the client chooses (at most 64 characters);
+/// the `ack` or `error` that answers it carries the same.
+
+/// Channels: `book:SYM` or `book:SYM:DEPTH` (depth 1 to 50, default 10),
+/// `trades:SYM`, `stats:SYM`, `candles:SYM:INTERVAL` (seconds: 1, 60, 300 or
+/// 3600), `market:NAME`, `account`. At most 64 at a time on a connection.
+struct Subscribe {
+  int v = kVersion;
+  std::string id;
+  std::vector<std::string> channels;
+};
+
+struct Unsubscribe {
+  int v = kVersion;
+  std::string id;
+  std::vector<std::string> channels;
+};
+
+/// A new order. `ack` says that it was taken; what becomes of it is told in
+/// `exec` messages, which carry `client_id`.
+struct OrderNew {
+  int v = kVersion;
+  std::string id;
+  /// The client's own name for the order, unique among its open orders, at
+  /// most 32 characters; the request's `id` when left out.
+  std::optional<std::string> client_id;
+  std::string symbol;
+  Side side = Side::buy;
+  OrderType order_type = OrderType::limit;
+  TimeInForce time_in_force = TimeInForce::day;
+  std::int64_t quantity = 0;
+  /// The limit price: for `limit` and `stop_limit`.
+  std::optional<std::string> price;
+  /// For `stop` and `stop_limit`.
+  std::optional<std::string> stop_price;
+  /// For `gtd`: when the order expires.
+  std::optional<std::string> expire_time;
+  std::optional<SelfTrade> self_trade;
+};
+
+/// Cancels the order named by `order_id` (the exchange's) or `client_id`.
+struct OrderCancel {
+  int v = kVersion;
+  std::string id;
+  std::optional<std::string> order_id;
+  std::optional<std::string> client_id;
+};
+
+/// Replaces the order named by `order_id` or `client_id` with one of this
+/// quantity and these prices (spec 05 says when it keeps its place).
+struct OrderReplace {
+  int v = kVersion;
+  std::string id;
+  std::optional<std::string> order_id;
+  std::optional<std::string> client_id;
+  /// The name of the order from now on; the request's `id` when left out.
+  std::optional<std::string> new_client_id;
+  std::int64_t quantity = 0;
+  std::optional<std::string> price;
+  std::optional<std::string> stop_price;
+};
+
+/// Cancels every open order of the account, or those of one symbol.
+struct OrderMassCancel {
+  int v = kVersion;
+  std::string id;
+  std::optional<std::string> symbol;
+};
+
+/// Answered with `pong`. A connection that sends nothing for two minutes is closed.
+struct Ping {
+  int v = kVersion;
+  std::string id;
+};
+
+using ClientMessage = std::variant<Subscribe, Unsubscribe, OrderNew, OrderCancel, OrderReplace,
+                                   OrderMassCancel, Ping>;
+
+// --- server to client ------------------------------------------------------------------
+
+/// The request `id` was taken.
+struct Ack {
+  int v = kVersion;
+  std::string id;
+};
+
+/// The request `id` was refused, or (without an `id`) a message could not
+/// be read at all. `code` is fixed and meant for programs; `text` is for
+/// people. An order the exchange refuses is told with `exec`, not with this.
+struct Error {
+  int v = kVersion;
+  std::optional<std::string> id;
+  std::string code;
+  std::string text;
+};
+
+struct Pong {
+  int v = kVersion;
+  std::string id;
+};
+
+/// One price of a book. In an update a quantity of 0 says the price is gone.
+struct Level {
+  std::string price;
+  std::int64_t quantity = 0;
+  /// How many orders are at the price.
+  std::uint32_t orders = 0;
+};
+
+/// The book of a symbol to the depth subscribed to, best price first on each
+/// side. Sent when a subscription starts, and again whenever the updates
+/// cannot go on from the last (then `seq` does not follow).
+struct BookSnapshot {
+  int v = kVersion;
+  std::string symbol;
+  std::uint64_t seq = 0;
+  std::vector<Level> bids;
+  std::vector<Level> asks;
+};
+
+/// The levels that changed since the message with the `seq` one less. A
+/// client that sees another `seq` than that has lost updates and subscribes
+/// again.
+struct BookUpdate {
+  int v = kVersion;
+  std::string symbol;
+  std::uint64_t seq = 0;
+  std::vector<Level> bids;
+  std::vector<Level> asks;
+};
+
+struct Trade {
+  int v = kVersion;
+  std::string symbol;
+  std::string trade_id;
+  std::string price;
+  std::int64_t quantity = 0;
+  std::string time;
+  /// The side that took.
+  Side aggressor = Side::buy;
+  TradeCondition condition = TradeCondition::regular;
+};
+
+/// The day's figures of a symbol, sent when one of them changes.
+struct Stats {
+  int v = kVersion;
+  std::string symbol;
+  std::optional<std::string> last;
+  std::optional<std::string> open;
+  std::optional<std::string> high;
+  std::optional<std::string> low;
+  std::string previous_close;
+  std::int64_t volume = 0;
+  /// The prices trading is held between (spec 05).
+  std::string lower_band;
+  std::string upper_band;
+};
+
+/// A candle of a symbol, sent when a print changes it. `time` is its start.
+struct Candle {
+  int v = kVersion;
+  std::string symbol;
+  /// Seconds: 1, 60, 300 or 3600.
+  std::uint32_t interval = 0;
+  std::string time;
+  std::string open;
+  std::string high;
+  std::string low;
+  std::string close;
+  std::int64_t volume = 0;
+};
+
+/// A market, or one symbol of it, has entered a phase of the trading day.
+struct PhaseChange {
+  int v = kVersion;
+  std::string market;
+  /// Left out when it is the whole market's.
+  std::optional<std::string> symbol;
+  Phase phase = Phase::closed;
+  /// When the phase is to end, if it is known.
+  std::optional<std::string> until;
+};
+
+/// What an auction would do if it ended now (spec 05).
+struct Imbalance {
+  int v = kVersion;
+  std::string symbol;
+  /// The price it would cross at; left out when nothing would trade.
+  std::optional<std::string> price;
+  std::int64_t matched = 0;
+  std::int64_t imbalance = 0;
+  /// The side with more to trade than the other can take.
+  std::optional<Side> side;
+};
+
+/// An execution report: everything that happens to an order of the account,
+/// with the fields FIX has in its `8` (spec 07).
+struct Exec {
+  int v = kVersion;
+  ExecKind exec_type = ExecKind::accepted;
+  /// The exchange's id of this report.
+  std::string exec_id;
+  /// The exchange's id of the order; left out when the gateway refused the request itself.
+  std::optional<std::string> order_id;
+  /// The client's name for the order, when a connection of now gave it one.
+  std::optional<std::string> client_id;
+  /// For a replacement or its refusal: the name the order had.
+  std::optional<std::string> original_client_id;
+  std::string symbol;
+  Side side = Side::buy;
+  OrderType order_type = OrderType::limit;
+  TimeInForce time_in_force = TimeInForce::day;
+  OrderState status = OrderState::open;
+  std::int64_t quantity = 0;
+  std::optional<std::string> price;
+  std::optional<std::string> stop_price;
+  std::int64_t leaves = 0;
+  std::int64_t filled = 0;
+  /// The average price of what is filled.
+  std::optional<std::string> average_price;
+  /// For a trade: what traded now.
+  std::optional<std::string> last_price;
+  std::optional<std::int64_t> last_quantity;
+  std::optional<std::string> trade_id;
+  /// For a refusal: the reason of spec 05, as a code and in words.
+  std::optional<std::string> reason;
+  std::optional<std::string> text;
+  /// For `mass_cancel_done`: how many orders were cancelled.
+  std::optional<std::uint32_t> affected;
+  std::string time;
+};
+
+struct Position {
+  std::string symbol;
+  std::int64_t quantity = 0;
+  /// Of that, held back for open sell orders.
+  std::int64_t reserved = 0;
+  std::string average_cost;
+};
+
+/// The account, sent when a subscription to `account` starts and whenever
+/// anything in it changes.
+struct Account {
+  int v = kVersion;
+  std::string cash;
+  /// Cash that is not held back for open buy orders.
+  std::string buying_power;
+  std::vector<Position> positions;
+};
+
+/// The connection is about to be closed, and why.
+struct Kick {
+  int v = kVersion;
+  KickReason reason = KickReason::reconnect;
+};
+
+using ServerMessage = std::variant<Ack, Error, Pong, BookSnapshot, BookUpdate, Trade, Stats, Candle,
+                                   PhaseChange, Imbalance, Exec, Account, Kick>;
+
+/// The codes of an `error` that is not about an order.
+namespace code {
+inline constexpr std::string_view kBadMessage = "bad_message";
+inline constexpr std::string_view kUnknownType = "unknown_type";
+inline constexpr std::string_view kUnsupportedVersion = "unsupported_version";
+inline constexpr std::string_view kTooLarge = "too_large";
+inline constexpr std::string_view kUnknownChannel = "unknown_channel";
+inline constexpr std::string_view kTooManySubscriptions = "too_many_subscriptions";
+inline constexpr std::string_view kNotSignedIn = "not_signed_in";
+inline constexpr std::string_view kReadOnly = "read_only";
+inline constexpr std::string_view kRateLimit = "rate_limit";
+}  // namespace code
+
+/// The largest message a client may send (spec 13).
+inline constexpr std::size_t kMaxMessageBytes = 16'384;
+
+/// Reads a client's message. What cannot be read is the `error` to answer
+/// with: `too_large`, `bad_message` (not JSON, a member of the wrong kind, a
+/// member that must be there and is not), `unknown_type`, `unsupported_version`.
+[[nodiscard]] std::expected<ClientMessage, Error> read(std::string_view json);
+
+/// A message as the JSON that is sent.
+[[nodiscard]] std::string write(const ServerMessage& message);
+[[nodiscard]] std::string write(const ClientMessage& message);
+[[nodiscard]] std::expected<ServerMessage, std::string> read_server(std::string_view json);
+
+/// The JSON Schema of the two unions, as one document.
+[[nodiscard]] std::string schema();
+
+}  // namespace dse::gateway::api
+
+// --- how they are written in JSON -------------------------------------------------------
+
+template <>
+struct glz::meta<dse::gateway::api::Side> {
+  using enum dse::gateway::api::Side;
+  static constexpr auto value = enumerate(buy, sell);
+};
+template <>
+struct glz::meta<dse::gateway::api::OrderType> {
+  using enum dse::gateway::api::OrderType;
+  static constexpr auto value = enumerate(limit, market, stop, stop_limit);
+};
+template <>
+struct glz::meta<dse::gateway::api::TimeInForce> {
+  using enum dse::gateway::api::TimeInForce;
+  static constexpr auto value = enumerate(day, gtc, at_the_open, ioc, fok, gtd, at_the_close);
+};
+template <>
+struct glz::meta<dse::gateway::api::SelfTrade> {
+  using enum dse::gateway::api::SelfTrade;
+  static constexpr auto value =
+      enumerate(account, cancel_newest, cancel_oldest, cancel_both, decrement_and_cancel);
+};
+template <>
+struct glz::meta<dse::gateway::api::Phase> {
+  using enum dse::gateway::api::Phase;
+  static constexpr auto value =
+      enumerate(closed, pre_open, continuous, closing_call, paused, halted);
+};
+template <>
+struct glz::meta<dse::gateway::api::TradeCondition> {
+  using enum dse::gateway::api::TradeCondition;
+  static constexpr auto value = enumerate(regular, opening_cross, closing_cross, reopening_cross);
+};
+template <>
+struct glz::meta<dse::gateway::api::ExecKind> {
+  using enum dse::gateway::api::ExecKind;
+  static constexpr auto value = enumerate(accepted, trade, canceled, replaced, rejected, expired,
+                                          restated, cancel_rejected, mass_cancel_done, trade_break);
+};
+template <>
+struct glz::meta<dse::gateway::api::OrderState> {
+  using enum dse::gateway::api::OrderState;
+  static constexpr auto value =
+      enumerate(open, partially_filled, filled, canceled, rejected, expired);
+};
+template <>
+struct glz::meta<dse::gateway::api::KickReason> {
+  using enum dse::gateway::api::KickReason;
+  static constexpr auto value =
+      enumerate(signed_in_elsewhere, account_closed, reconnect, rate_limit);
+};
+template <>
+struct glz::meta<dse::gateway::api::ClientMessage> {
+  static constexpr std::string_view tag = "type";
+  static constexpr auto ids =
+      std::array{"subscribe",     "unsubscribe",       "order.new", "order.cancel",
+                 "order.replace", "order.mass_cancel", "ping"};
+};
+template <>
+struct glz::meta<dse::gateway::api::ServerMessage> {
+  static constexpr std::string_view tag = "type";
+  static constexpr auto ids =
+      std::array{"ack",    "error", "pong",      "book.snapshot", "book.update", "trade", "stats",
+                 "candle", "phase", "imbalance", "exec",          "account",     "kick"};
+};

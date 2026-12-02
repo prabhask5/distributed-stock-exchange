@@ -1,0 +1,1102 @@
+{
+  "client": {
+    "type": "object",
+    "$defs": {
+      "int32_t": {
+        "type": "integer",
+        "minimum": -2147483648,
+        "maximum": 2147483647
+      },
+      "int64_t": {
+        "type": "integer",
+        "minimum": -9223372036854775808,
+        "maximum": 9223372036854775807
+      },
+      "std::vector<std::string>": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "channels": {
+            "$ref": "#/$defs/std::vector<std::string>"
+          },
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "const": "subscribe"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "subscribe"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "channels": {
+            "$ref": "#/$defs/std::vector<std::string>"
+          },
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "const": "unsubscribe"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "unsubscribe"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expire_time": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "order_type": {
+            "type": "string",
+            "oneOf": [
+              {
+                "title": "limit",
+                "const": "limit"
+              },
+              {
+                "title": "market",
+                "const": "market"
+              },
+              {
+                "title": "stop",
+                "const": "stop"
+              },
+              {
+                "title": "stop_limit",
+                "const": "stop_limit"
+              }
+            ]
+          },
+          "price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity": {
+            "$ref": "#/$defs/int64_t"
+          },
+          "self_trade": {
+            "anyOf": [
+              {
+                "type": "string",
+                "oneOf": [
+                  {
+                    "title": "account",
+                    "const": "account"
+                  },
+                  {
+                    "title": "cancel_newest",
+                    "const": "cancel_newest"
+                  },
+                  {
+                    "title": "cancel_oldest",
+                    "const": "cancel_oldest"
+                  },
+                  {
+                    "title": "cancel_both",
+                    "const": "cancel_both"
+                  },
+                  {
+                    "title": "decrement_and_cancel",
+                    "const": "decrement_and_cancel"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "side": {
+            "type": "string",
+            "oneOf": [
+              {
+                "title": "buy",
+                "const": "buy"
+              },
+              {
+                "title": "sell",
+                "const": "sell"
+              }
+            ]
+          },
+          "stop_price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "time_in_force": {
+            "type": "string",
+            "oneOf": [
+              {
+                "title": "day",
+                "const": "day"
+              },
+              {
+                "title": "gtc",
+                "const": "gtc"
+              },
+              {
+                "title": "at_the_open",
+                "const": "at_the_open"
+              },
+              {
+                "title": "ioc",
+                "const": "ioc"
+              },
+              {
+                "title": "fok",
+                "const": "fok"
+              },
+              {
+                "title": "gtd",
+                "const": "gtd"
+              },
+              {
+                "title": "at_the_close",
+                "const": "at_the_close"
+              }
+            ]
+          },
+          "type": {
+            "const": "order.new"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "order.new"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "const": "order.cancel"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "order.cancel"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "new_client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity": {
+            "$ref": "#/$defs/int64_t"
+          },
+          "stop_price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "const": "order.replace"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "order.replace"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "const": "order.mass_cancel"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "order.mass_cancel"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "const": "ping"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "ping"
+      }
+    ],
+    "title": "std::variant<dse::gateway::api::Subscribe, dse::gateway::api::Unsubscribe, dse::gateway::api::OrderNew, dse::gateway::api::OrderCancel, dse::gateway::api::OrderReplace, dse::gateway::api::OrderMassCancel, dse::gateway::api::Ping>"
+  },
+  "server": {
+    "type": "object",
+    "$defs": {
+      "dse::gateway::api::Side": {
+        "type": "string",
+        "oneOf": [
+          {
+            "title": "buy",
+            "const": "buy"
+          },
+          {
+            "title": "sell",
+            "const": "sell"
+          }
+        ]
+      },
+      "int32_t": {
+        "type": "integer",
+        "minimum": -2147483648,
+        "maximum": 2147483647
+      },
+      "int64_t": {
+        "type": "integer",
+        "minimum": -9223372036854775808,
+        "maximum": 9223372036854775807
+      },
+      "std::vector<dse::gateway::api::Level>": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "orders": {
+              "$ref": "#/$defs/uint32_t"
+            },
+            "price": {
+              "type": "string"
+            },
+            "quantity": {
+              "$ref": "#/$defs/int64_t"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "uint32_t": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 4294967295
+      },
+      "uint64_t": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 18446744073709551615
+      }
+    },
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "const": "ack"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "ack"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "type": {
+            "const": "error"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "error"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "const": "pong"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "pong"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "asks": {
+            "$ref": "#/$defs/std::vector<dse::gateway::api::Level>"
+          },
+          "bids": {
+            "$ref": "#/$defs/std::vector<dse::gateway::api::Level>"
+          },
+          "seq": {
+            "$ref": "#/$defs/uint64_t"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "type": {
+            "const": "book.snapshot"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "book.snapshot"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "asks": {
+            "$ref": "#/$defs/std::vector<dse::gateway::api::Level>"
+          },
+          "bids": {
+            "$ref": "#/$defs/std::vector<dse::gateway::api::Level>"
+          },
+          "seq": {
+            "$ref": "#/$defs/uint64_t"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "type": {
+            "const": "book.update"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "book.update"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "aggressor": {
+            "$ref": "#/$defs/dse::gateway::api::Side"
+          },
+          "condition": {
+            "type": "string",
+            "oneOf": [
+              {
+                "title": "regular",
+                "const": "regular"
+              },
+              {
+                "title": "opening_cross",
+                "const": "opening_cross"
+              },
+              {
+                "title": "closing_cross",
+                "const": "closing_cross"
+              },
+              {
+                "title": "reopening_cross",
+                "const": "reopening_cross"
+              }
+            ]
+          },
+          "price": {
+            "type": "string"
+          },
+          "quantity": {
+            "$ref": "#/$defs/int64_t"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "trade_id": {
+            "type": "string"
+          },
+          "type": {
+            "const": "trade"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "trade"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "high": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "low": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lower_band": {
+            "type": "string"
+          },
+          "open": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "previous_close": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "type": {
+            "const": "stats"
+          },
+          "upper_band": {
+            "type": "string"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          },
+          "volume": {
+            "$ref": "#/$defs/int64_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "stats"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "close": {
+            "type": "string"
+          },
+          "high": {
+            "type": "string"
+          },
+          "interval": {
+            "$ref": "#/$defs/uint32_t"
+          },
+          "low": {
+            "type": "string"
+          },
+          "open": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "type": {
+            "const": "candle"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          },
+          "volume": {
+            "$ref": "#/$defs/int64_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "candle"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "market": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string",
+            "oneOf": [
+              {
+                "title": "closed",
+                "const": "closed"
+              },
+              {
+                "title": "pre_open",
+                "const": "pre_open"
+              },
+              {
+                "title": "continuous",
+                "const": "continuous"
+              },
+              {
+                "title": "closing_call",
+                "const": "closing_call"
+              },
+              {
+                "title": "paused",
+                "const": "paused"
+              },
+              {
+                "title": "halted",
+                "const": "halted"
+              }
+            ]
+          },
+          "symbol": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "const": "phase"
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "phase"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "imbalance": {
+            "$ref": "#/$defs/int64_t"
+          },
+          "matched": {
+            "$ref": "#/$defs/int64_t"
+          },
+          "price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "side": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/dse::gateway::api::Side"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "type": {
+            "const": "imbalance"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "imbalance"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "affected": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/uint32_t"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "average_price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exec_id": {
+            "type": "string"
+          },
+          "exec_type": {
+            "type": "string",
+            "oneOf": [
+              {
+                "title": "accepted",
+                "const": "accepted"
+              },
+              {
+                "title": "trade",
+                "const": "trade"
+              },
+              {
+                "title": "canceled",
+                "const": "canceled"
+              },
+              {
+                "title": "replaced",
+                "const": "replaced"
+              },
+              {
+                "title": "rejected",
+                "const": "rejected"
+              },
+              {
+                "title": "expired",
+                "const": "expired"
+              },
+              {
+                "title": "restated",
+                "const": "restated"
+              },
+              {
+                "title": "cancel_rejected",
+                "const": "cancel_rejected"
+              },
+              {
+                "title": "mass_cancel_done",
+                "const": "mass_cancel_done"
+              },
+              {
+                "title": "trade_break",
+                "const": "trade_break"
+              }
+            ]
+          },
+          "filled": {
+            "$ref": "#/$defs/int64_t"
+          },
+          "last_price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_quantity": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/int64_t"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "leaves": {
+            "$ref": "#/$defs/int64_t"
+          },
+          "order_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order_type": {
+            "type": "string",
+            "oneOf": [
+              {
+                "title": "limit",
+                "const": "limit"
+              },
+              {
+                "title": "market",
+                "const": "market"
+              },
+              {
+                "title": "stop",
+                "const": "stop"
+              },
+              {
+                "title": "stop_limit",
+                "const": "stop_limit"
+              }
+            ]
+          },
+          "original_client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity": {
+            "$ref": "#/$defs/int64_t"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "side": {
+            "$ref": "#/$defs/dse::gateway::api::Side"
+          },
+          "status": {
+            "type": "string",
+            "oneOf": [
+              {
+                "title": "open",
+                "const": "open"
+              },
+              {
+                "title": "partially_filled",
+                "const": "partially_filled"
+              },
+              {
+                "title": "filled",
+                "const": "filled"
+              },
+              {
+                "title": "canceled",
+                "const": "canceled"
+              },
+              {
+                "title": "rejected",
+                "const": "rejected"
+              },
+              {
+                "title": "expired",
+                "const": "expired"
+              }
+            ]
+          },
+          "stop_price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time": {
+            "type": "string"
+          },
+          "time_in_force": {
+            "type": "string",
+            "oneOf": [
+              {
+                "title": "day",
+                "const": "day"
+              },
+              {
+                "title": "gtc",
+                "const": "gtc"
+              },
+              {
+                "title": "at_the_open",
+                "const": "at_the_open"
+              },
+              {
+                "title": "ioc",
+                "const": "ioc"
+              },
+              {
+                "title": "fok",
+                "const": "fok"
+              },
+              {
+                "title": "gtd",
+                "const": "gtd"
+              },
+              {
+                "title": "at_the_close",
+                "const": "at_the_close"
+              }
+            ]
+          },
+          "trade_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "const": "exec"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "exec"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "buying_power": {
+            "type": "string"
+          },
+          "cash": {
+            "type": "string"
+          },
+          "positions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "average_cost": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "$ref": "#/$defs/int64_t"
+                },
+                "reserved": {
+                  "$ref": "#/$defs/int64_t"
+                },
+                "symbol": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "type": {
+            "const": "account"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "account"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "oneOf": [
+              {
+                "title": "signed_in_elsewhere",
+                "const": "signed_in_elsewhere"
+              },
+              {
+                "title": "account_closed",
+                "const": "account_closed"
+              },
+              {
+                "title": "reconnect",
+                "const": "reconnect"
+              },
+              {
+                "title": "rate_limit",
+                "const": "rate_limit"
+              }
+            ]
+          },
+          "type": {
+            "const": "kick"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "kick"
+      }
+    ],
+    "title": "std::variant<dse::gateway::api::Ack, dse::gateway::api::Error, dse::gateway::api::Pong, dse::gateway::api::BookSnapshot, dse::gateway::api::BookUpdate, dse::gateway::api::Trade, dse::gateway::api::Stats, dse::gateway::api::Candle, dse::gateway::api::PhaseChange, dse::gateway::api::Imbalance, dse::gateway::api::Exec, dse::gateway::api::Account, dse::gateway::api::Kick>"
+  }
+}

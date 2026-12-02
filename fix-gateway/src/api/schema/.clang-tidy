@@ -1,0 +1,7 @@
+# glaze 9.0.0's json/schema.hpp, instantiated for a std::variant with a tag, is reported by
+# clang's analyzer as calling through an uninitialized pointer (schema.hpp:941 and :950, the
+# `ids[I]` of the variant's meta, which is a constexpr array). The report is of glaze's header,
+# so no comment in our code can answer it; the one file that asks glaze for a schema is alone in
+# this directory with that one check off.
+InheritParentConfig: true
+Checks: '-clang-analyzer-core.CallAndMessage'

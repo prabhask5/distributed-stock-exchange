@@ -120,6 +120,10 @@ Filled in as behaviour is verified: uWebSockets, SQLite, Dokploy, Traefik, Chrom
   - A Swarm config is how a file reaches a service without a volume (`--config source=…,target=…`).
   - `docker compose up --wait` waits for the containers' health checks.
   - Traefik's file provider takes a TCP router with `HostSNI(...)` and `tls` on an entry point that also serves HTTP; it ends the TLS and passes plain bytes on. A handshake with a name no router has does not reach the service.
+- **glaze 9.0.0** (checked by `ApiMessages.*`):
+  - A `std::variant` with `tag` and `ids` in its `glz::meta` is written with the tag first and read by it; but a JSON object *without* the tag is still read, as whichever alternative its members fit, and text that is not JSON is reported as `no_matching_variant_type`. The type is therefore read by itself first.
+  - With `error_on_missing_keys` a member that is not `std::optional` must be there; an empty optional is not written.
+  - The schema marks an optional as `["T","null"]`, or `anyOf` with `{"type":"null"}` for an enumeration; `required` has only the tag; members are in alphabetical order; a type it reflects on must have linkage (not in an unnamed namespace).
 - **QuickFIX (C++) 1.16.0** (checked by `FixMessages.*` and `FixServer.*`; read in its headers where marked):
   - Its acceptors serve only the sessions their settings list: `Acceptor` keeps them in a private map filled at start and has no template for others (header). `FIX::Session` can be made and driven without one: given a `Responder` for its bytes out, a function for the time, each message as text (`next`), and a call a second for its timers. It may be sent on from within its own callbacks, and must not be destroyed there.
   - A message type that the dictionary does not have is answered with a session-level reject (`373=11`), not a business reject; one the dictionary has and the application throws `UnsupportedMessageType` for gets the business reject (`380=3`). `IncorrectTagValue` thrown from `fromApp` becomes a reject naming the tag.

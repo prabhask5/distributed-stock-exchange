@@ -10,6 +10,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- The WebSocket API's messages as a contract: [docs/websocket-api.md](docs/websocket-api.md), a JSON Schema and TypeScript types in `web/packages/api`, all generated from the gateway's own structs.
 - The gateway's HTTP listener (`DSE_HTTP_ADDR`, `DSE_HTTP_THREADS`, `DSE_WEB_DIR`): `GET /api/v1/status`, and the web terminal's files with their security headers when they are installed.
 - Images of the three components (`fix-gateway/Dockerfile`, `matching-engine/Dockerfile`, `data-service/Dockerfile`), the gateway's being the whole exchange in one container by default (`DSE_MODE`), `deploy/compose.yml`, and [docs/deploy-docker.md](docs/deploy-docker.md).
 - The gateway drains when it is told to stop: FIX clients are logged out with `gateway restarting`, their accounts' leases released, and it is gone within ten seconds.
