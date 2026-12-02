@@ -134,6 +134,15 @@ class Server {
   /// tell a client in that turn is stamped with this `now`.
   void tick(std::int64_t now);
 
+  /// The gateway is stopping (spec 12): every client that has logged on is
+  /// logged out with `gateway restarting`, one that has not is closed, and
+  /// whoever connects from now on is closed without a word. A session ends
+  /// as it does at any logout the gateway begins, when its client has
+  /// answered or has had its time to.
+  void drain(std::int64_t now);
+  /// After `drain`: no client is left.
+  [[nodiscard]] bool drained() const noexcept;
+
   /// What the books tell the server, for its subscribers: give it to `Books::listen`.
   [[nodiscard]] BookEvents& book_events() noexcept;
 
@@ -156,5 +165,6 @@ inline constexpr std::string_view kElsewhere = "account in use elsewhere";
 inline constexpr std::string_view kAccountClosed = "account closed";
 inline constexpr std::string_view kRateLimit = "rate limit exceeded";
 inline constexpr std::string_view kTooFarBehind = "market data too far behind";
+inline constexpr std::string_view kRestarting = "gateway restarting";
 
 }  // namespace dse::gateway::fix

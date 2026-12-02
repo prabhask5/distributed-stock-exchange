@@ -67,6 +67,10 @@ class Gateway final : public RunningService,
       connection_->book_events(nullptr);
     }
     fix_.reset();
+    // Fast DDS wakes this gateway's sockets from a thread of its own for as long as there is
+    // a reader: the readers go before the sockets do.
+    connection_.reset();
+    participant_.reset();
   }
 
   [[nodiscard]] std::expected<void, std::string> start() {
@@ -137,6 +141,39 @@ class Gateway final : public RunningService,
         LOG_INFO(log::logger(), "ready: {} markets", connection_->markets());
       }
     }
+    drain();
+  }
+
+  /// Spec 12: told to stop, the gateway takes no more clients, logs out those it has with
+  /// `gateway restarting`, lets go of their accounts' leases, and is gone within ten seconds
+  /// whether or not they have answered.
+  void drain() {
+    constexpr std::int64_t kLongest = 8'000'000'000;
+    // What was last written (the releases of the leases) is given this long to leave.
+    constexpr std::int64_t kSettle = 200'000'000;
+    health_->set_degraded("draining");
+    tcp_->stop_listening();
+    now_ = unix_now();
+    const std::int64_t began = now_;
+    const std::size_t clients = fix_->connections();
+    fix_->drain(now_);
+    std::int64_t done_at = 0;
+    while (now_ - began < kLongest) {
+      fix_->tick(now_);
+      tcp_->poll(*this, 10);
+      now_ = unix_now();
+      connection_->poll(now_);
+      if (!fix_->drained() || tcp_->connections() != 0) {
+        continue;
+      }
+      if (done_at == 0) {
+        done_at = now_;
+      } else if (now_ - done_at >= kSettle) {
+        break;
+      }
+    }
+    LOG_INFO(log::logger(), "drained: {} clients logged out in {} ms, {} left", clients,
+             (now_ - began) / 1'000'000, tcp_->connections());
   }
 
   // TcpEvents

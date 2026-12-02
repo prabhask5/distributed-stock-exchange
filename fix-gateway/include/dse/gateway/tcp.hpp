@@ -56,6 +56,10 @@ class TcpServer {
   [[nodiscard]] std::uint16_t port() const noexcept;
   [[nodiscard]] std::size_t connections() const noexcept;
 
+  /// Takes no more connections: the address is free for another to listen
+  /// on, and a client that connects is refused by the system. Those there are stay.
+  void stop_listening();
+
   /// Waits up to `timeout_ms` for something to happen and tells `events` of
   /// it. Returns how many things happened.
   std::size_t poll(TcpEvents& events, int timeout_ms);

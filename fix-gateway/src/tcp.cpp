@@ -301,6 +301,14 @@ std::size_t TcpServer::poll(TcpEvents& events, int timeout_ms) {
   return happened;
 }
 
+void TcpServer::stop_listening() {
+  if (state_->listen_fd >= 0) {
+    // Closing it takes it out of the watched set as well.
+    ::close(state_->listen_fd);
+    state_->listen_fd = -1;
+  }
+}
+
 void TcpServer::wake() noexcept {
   if (!state_->woken.exchange(true, std::memory_order_acq_rel)) {
     const std::uint64_t one = 1;

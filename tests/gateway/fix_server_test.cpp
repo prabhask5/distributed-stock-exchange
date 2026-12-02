@@ -743,6 +743,50 @@ TEST(FixServer, AnAccountTakenByAnotherGatewayLogsItsSessionOutWithTheReason) {
   EXPECT_EQ(exchange.server.connections(), 0U);
 }
 
+// Spec 12: a gateway that is told to stop says so to its clients and takes no more.
+TEST(FixServer, ADrainLogsEveryClientOutWithTheReasonAndTakesNoMore) {
+  Exchange exchange;
+  exchange.log_on();
+  exchange.from_client("D", 2, "11=ord-1|55=QUILO|54=1|38=100|40=2|44=40");
+  exchange.from_engine(exchange.to_engine(), ExecType::ORDER_ACCEPTED, 31);
+  exchange.sent();
+  EXPECT_FALSE(exchange.server.drained());
+
+  exchange.server.drain(exchange.now());
+  EXPECT_THAT(exchange.sent(), ElementsAre("35=5|34=3|49=DSE|56=TRADER1|58=gateway restarting|"));
+  EXPECT_FALSE(exchange.server.drained());
+  // Whoever connects now is not answered.
+  constexpr ConnectionId kLate = 77;
+  exchange.server.connected(kLate, "10.0.0.9", exchange.now());
+  EXPECT_THAT(exchange.wire.closed, ElementsAre(kLate));
+  exchange.wire.closed.clear();
+
+  // The client answers the logout: its session is over as if it had logged out itself, with
+  // the cancel of its orders that its credential asks for, and the account is let go.
+  exchange.from_client("5", 3, "");
+  EXPECT_THAT(exchange.wire.closed, ElementsAre(kLine));
+  EXPECT_TRUE(exchange.server.drained());
+  const auto orders = exchange.gateway.world.take_orders();
+  ASSERT_THAT(orders, SizeIs(1));
+  EXPECT_EQ(orders[0].body()._d(), wire::OrderRequestKind::MASS_CANCEL);
+  EXPECT_EQ(exchange.gateway.sessions.accounts(), 0U);
+}
+
+TEST(FixServer, ADrainDoesNotWaitForAClientThatDoesNotAnswerOrHasNotLoggedOn) {
+  Exchange exchange;
+  exchange.log_on();
+  constexpr ConnectionId kSilent = 78;
+  exchange.server.connected(kSilent, "10.0.0.9", exchange.now());
+  exchange.sent();
+  exchange.server.drain(exchange.now());
+  EXPECT_THAT(exchange.sent(), ElementsAre("35=5|34=2|49=DSE|56=TRADER1|58=gateway restarting|"));
+  // The one that had said nothing yet is closed at once; the other when it has had its time.
+  EXPECT_THAT(exchange.wire.closed, ElementsAre(kSilent));
+  exchange.pass(3);
+  EXPECT_THAT(exchange.wire.closed, ElementsAre(kSilent, kLine));
+  EXPECT_TRUE(exchange.server.drained());
+}
+
 TEST(FixServer, ASessionThatKeepsSendingBeyondItsRateIsLoggedOut) {
   Exchange exchange;
   exchange.log_on();
