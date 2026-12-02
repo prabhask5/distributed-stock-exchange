@@ -77,8 +77,8 @@ Each component serves, on `DSE_HEALTH_ADDR` (internal network only):
 
 ## Acceptance criteria
 
-- [ ] Integration test: 2 gateways, 3 engines owning 3 markets, 1 data service, real FastDDS on localhost; orders for every market from both gateways match and report correctly.
+- [x] Integration test: 2 gateways, 3 engines owning 3 markets, 1 data service, real FastDDS on localhost; orders for every market from both gateways match and report correctly. `tests/fix/topology/test_topology.py::test_two_gateways_and_three_engines_each_with_a_market_trade_every_market`: the built services as processes, FIX clients at both gateways; in each of the three markets a seller at either gateway is bought from at the other and at its own, and each side's report names the trade and the market's engine.
 - [x] A second engine configured with an owned market exits with status 2 and a message naming the owner. `EngineProcess.AMarketHasOneEngine`, `EngineProcess.OfTwoThatStartTogetherForOneMarketOneGivesWay`.
-- [ ] Components start in every order (all 6 permutations) and reach `ready`.
-- [ ] Killing a consumer's subscription for N messages triggers gap recovery and ends with an identical book view.
+- [x] Components start in every order (all 6 permutations) and reach `ready`. `test_the_components_start_in_any_order_and_an_order_trades` (the six orders, each component a second and a half after the one before; all reach ready and an order trades).
+- [x] Killing a consumer's subscription for N messages triggers gap recovery and ends with an identical book view. `GatewayStreams.MarketDataTheGatewayFellBehindOnIsAskedForAndTheBookIsTheEngines` (a gateway that does not read while the engine's publisher puts out 24,576 updates loses 16,384 of them, asks, and has the engine's book) and `GatewayStreams.WhenTheEngineNoLongerHasWhatWasMissedTheBookIsMadeAnewFromASnapshot`.
 - [x] `docs/configuration.md` is generated and checked in CI. Tests: `ConfigurationDocument.CommittedFileMatchesTheCode`, `scripts/check-generated.sh` in the `static` stage.

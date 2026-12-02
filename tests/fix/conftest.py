@@ -19,32 +19,35 @@ from fixclient import Client
 BUILD = pathlib.Path(os.environ.get("DSE_BUILD_DIR", "build/dev")).resolve()
 PASSWORD = "FAKEPASSWORD-fix-suite"
 
-SEED = """
+# One market that trades all day, with two symbols.
+ONE_MARKET = {"main": {"TESTA": "100.00", "TESTB": "20.00"}}
+
+
+def seed(markets):
+    """The seed file of `markets` (name to {symbol: reference price}), each trading all day."""
+    text = ""
+    for number, (name, symbols) in enumerate(markets.items(), start=1):
+        text += f"""
 [[market]]
-id = 1
-name = "main"
+id = {number}
+name = "{name}"
 closed_seconds = 1
 pre_open_seconds = 1
 continuous_seconds = 86400
 closing_call_seconds = 1
 closing_cutoff_seconds = 0
-
+"""
+        for symbol, price in symbols.items():
+            text += f"""
 [[instrument]]
-symbol = "TESTA"
-market = 1
-name = "Example A"
+symbol = "{symbol}"
+market = {number}
+name = "Example {symbol[-1]}"
 sector = "Technology"
-reference_price = "100.00"
-volatility = 2000
-
-[[instrument]]
-symbol = "TESTB"
-market = 1
-name = "Example B"
-sector = "Energy"
-reference_price = "20.00"
+reference_price = "{price}"
 volatility = 2000
 """
+    return text
 
 
 def free_port():
@@ -62,12 +65,19 @@ def healthy(port):
 
 
 class Exchange:
-    def __init__(self):
+    """The services of an exchange as processes.
+
+    `engines` is what each engine owns (`DSE_MARKETS`), `gateways` how many
+    gateways there are, and `order` the order the components are started in
+    (`data`, `engine`, `gateway`), each a moment after the one before."""
+
+    def __init__(self, markets=None, engines=("all",), gateways=1, order=("data", "engine", "gateway")):
         self.directory = pathlib.Path(tempfile.mkdtemp(prefix="dse-fix-"))
         (self.directory / "seed").mkdir()
-        (self.directory / "seed" / "exchange.toml").write_text(SEED)
+        (self.directory / "seed" / "exchange.toml").write_text(seed(markets or ONE_MARKET))
         discovery = free_port()
-        self.fix_port = free_port()
+        self.fix_ports = [free_port() for _ in range(gateways)]
+        self.fix_port = self.fix_ports[0]
         self.keys = 1000
         self.environment = {
             "PATH": os.environ.get("PATH", ""),
@@ -77,35 +87,54 @@ class Exchange:
         }
         self.processes = []
         self.health = []
-        self.start(
-            "data-service/dse-data-service",
-            DSE_DATA_DIR=str(self.directory / "data"),
-            DSE_SEED_DIR=str(self.directory / "seed"),
-            DSE_DISCOVERY_SERVER=f"127.0.0.1:{discovery}",
-        )
-        self.start(
-            "matching-engine/dse-matching-engine",
-            DSE_DATA_DIR=str(self.directory / "engine"),
-            DSE_MAX_ORDERS="20000",
-            DSE_JOURNAL_SEGMENT_RECORDS="4096",
-        )
-        self.start(
-            "fix-gateway/dse-fix-gateway",
-            DSE_FIX_ADDR=f"127.0.0.1:{self.fix_port}",
-            # Every test logs on from the same address.
-            DSE_FIX_LOGONS_PER_MINUTE="100000",
-        )
-        deadline = time.monotonic() + 60
+        for component in order:
+            if component == "data":
+                self.start(
+                    "data-service/dse-data-service",
+                    "data-service",
+                    DSE_DATA_DIR=str(self.directory / "data"),
+                    DSE_SEED_DIR=str(self.directory / "seed"),
+                    DSE_DISCOVERY_SERVER=f"127.0.0.1:{discovery}",
+                )
+            elif component == "engine":
+                for number, owned in enumerate(engines):
+                    self.start(
+                        "matching-engine/dse-matching-engine",
+                        f"engine-{number}",
+                        DSE_DATA_DIR=str(self.directory / f"engine-{number}"),
+                        DSE_MARKETS=owned,
+                        DSE_MAX_ORDERS="20000",
+                        DSE_JOURNAL_SEGMENT_RECORDS="4096",
+                    )
+            else:
+                for number, port in enumerate(self.fix_ports):
+                    self.start(
+                        "fix-gateway/dse-fix-gateway",
+                        f"gateway-{number}",
+                        DSE_FIX_ADDR=f"127.0.0.1:{port}",
+                        # Every test logs on from the same address.
+                        DSE_FIX_LOGONS_PER_MINUTE="100000",
+                    )
+            if len(order) > 1 and component != order[-1]:
+                # Long enough for the one before to be up, and waiting for the others.
+                time.sleep(1.5)
+        deadline = time.monotonic() + 90
         while not all(healthy(port) for port in self.health):
             if time.monotonic() > deadline:
+                logs = self.logs()
                 self.stop()
-                raise RuntimeError("the exchange did not become ready")
+                raise RuntimeError("the exchange did not become ready\n" + logs)
             time.sleep(0.2)
 
-    def start(self, binary, **settings):
+    def logs(self):
+        return "\n".join(
+            f"--- {path.name}\n{path.read_text()[-2000:]}" for path in sorted(self.directory.glob("*.log"))
+        )
+
+    def start(self, binary, name, **settings):
         port = free_port()
         self.health.append(port)
-        log = open(self.directory / (pathlib.Path(binary).name + ".log"), "w")
+        log = open(self.directory / (name + ".log"), "w")
         self.processes.append(
             subprocess.Popen(
                 [BUILD / binary],
@@ -154,12 +183,12 @@ class Exchange:
                     )
         return sender
 
-    def connect(self, sender, target="DSE"):
-        return Client(self.fix_port, sender, target)
+    def connect(self, sender, target="DSE", gateway=0):
+        return Client(self.fix_ports[gateway], sender, target)
 
-    def session(self, sender, heartbeat=30):
-        """A client that has logged on as `sender`."""
-        client = self.connect(sender)
+    def session(self, sender, heartbeat=30, gateway=0):
+        """A client that has logged on as `sender`, at one of the gateways."""
+        client = self.connect(sender, gateway=gateway)
         client.logon(PASSWORD, heartbeat)
         answer = client.receive()
         assert answer is not None and answer[35] == "A", answer

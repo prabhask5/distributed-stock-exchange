@@ -95,7 +95,8 @@ Specs: 07, 02 (topology, recovery), 13 (FIX limits)
 - [x] FIX conformance suites in Python (`scripts/ci.sh fix`) — `tests/fix/session/test_logon.py` (11), `tests/fix/session/test_session.py` (12), `tests/fix/application/test_orders.py` (27); FIX fuzzing — `fuzz_fix_decode`
 - [ ] FIX clients tested with QuickFIX/J (spec 07's last criterion)
 - [ ] A mass cancel of everything is answered once when the account has orders in several markets (today once for each market, and FIX has one report for it)
-- [ ] `deploy/compose.yml` and `deploy/compose.topology.yml`; integration tests for every topology criterion in spec 02
+- [x] Integration tests for every topology criterion in spec 02 — `tests/fix/topology/test_topology.py` (7: two gateways and three engines with a market each; the six start orders), `GatewayStreams.*`
+- [ ] `deploy/compose.yml` and `deploy/compose.topology.yml` (they need the components' images)
 - [ ] `dse-loadgen` and the end-to-end latency budget rows; the data service keeping up at the budgeted rate without growing its input queue (spec 06's last criterion: it holds 5,000 trades a second on one host and falls behind at 10,000)
 - [ ] Cleanup pass
 
