@@ -24,6 +24,8 @@ struct MarketLink {
   dds::Reader<wire::RetransmitReply> answers;
   /// The market-data stream, through its gaps.
   dds::Follower<wire::MarketDataUpdate> stream;
+  /// The gateway's own execution reports, likewise.
+  dds::Follower<wire::ExecutionReport> report_stream;
 };
 
 }  // namespace
@@ -88,13 +90,25 @@ struct Connection::State final : Ports {
                      .snapshots = std::move(*snapshots),
                      .asks = *asks,
                      .answers = std::move(*answers),
-                     .stream = {}});
+                     .stream = {},
+                     .report_stream = {}});
+    // A gateway's reports are numbered from 1 for it alone, and its id is new at every start.
+    links.back().report_stream.join_at(1);
   }
 
   /// One market's market data: the stream in its order into the books, the
   /// snapshots as they come, and what is missing asked for.
   std::size_t follow(MarketLink& link, std::int64_t now) {
     const auto apply = [this](const wire::MarketDataUpdate& update) { books.update(update); };
+    const auto report = [this](const wire::ExecutionReport& told) { sessions.on_report(told); };
+    std::size_t reports = link.reports.take([&](const wire::ExecutionReport& told) {
+      if (told.stream_seq() == 0) {
+        // An answer that is in no stream (the engine had no room for the request).
+        sessions.on_report(told);
+      } else {
+        link.report_stream.arrive(told.stream_seq(), told, report);
+      }
+    });
     std::size_t taken = link.market_data.take([&](const wire::MarketDataUpdate& update) {
       if (!link.stream.joined()) {
         // The stream is joined where it is; the books come from the next snapshots.
@@ -113,6 +127,7 @@ struct Connection::State final : Ports {
           break;
         case wire::RetransmitKind::RANGE_DONE:
           link.stream.done(reply.request_id());
+          link.report_stream.done(reply.request_id());
           break;
         case wire::RetransmitKind::OUT_OF_WINDOW:
           // The engine no longer has what was missed, and starts a round of
@@ -122,8 +137,18 @@ struct Connection::State final : Ports {
             ++resyncs;
             books.resume(link.market_id, link.stream.next());
           }
+          // Or reports: then nothing known of any account can be trusted.
+          if (link.report_stream.out_of_window(reply.request_id(),
+                                               reply.body().first_available_seq(), report) > 0) {
+            ++report_resyncs;
+            sessions.reports_lost(now);
+          }
           break;
         case wire::RetransmitKind::EXECUTION_REPORT_MESSAGE:
+          if (reply.body().report().gateway_id() == options.sessions.gateway_id) {
+            link.report_stream.arrive(reply.body().report().stream_seq(), reply.body().report(),
+                                      report);
+          }
           break;
       }
     });
@@ -141,7 +166,19 @@ struct Connection::State final : Ports {
       // One that is not written is made again when its time is up.
       [[maybe_unused]] const bool written = link.asks.write(request);
     }
-    return taken;
+    if (const auto missing = link.report_stream.ask(last_ask + 1, now)) {
+      wire::RetransmitRequest request;
+      request.protocol_version(wire::PROTOCOL_VERSION);
+      request.market_id(link.market_id);
+      request.requester_id(options.sessions.gateway_id);
+      request.request_id(++last_ask);
+      request.stream(wire::StreamKind::EXECUTION_REPORTS);
+      request.gateway_id(options.sessions.gateway_id);
+      request.first_seq(missing->first);
+      request.last_seq(missing->last);
+      [[maybe_unused]] const bool written = link.asks.write(request);
+    }
+    return taken + reports;
   }
 
   dds::Participant* participant;
@@ -159,6 +196,7 @@ struct Connection::State final : Ports {
   std::uint64_t last_ask = 0;
   /// Times a market's books had to be made anew because updates were lost for good.
   std::uint64_t resyncs = 0;
+  std::uint64_t report_resyncs = 0;
   std::uint64_t refused = 0;
   /// The questions that are not the sessions': their ids have the top bit, the sessions' do not.
   std::uint64_t asked = 0;
@@ -221,8 +259,6 @@ std::size_t Connection::poll(std::int64_t now) {
   });
   for (MarketLink& link : state.links) {
     taken += state.follow(link, now);
-    taken += link.reports.take(
-        [&](const wire::ExecutionReport& report) { state.sessions.on_report(report); });
   }
   taken += state.replies.take([&](const wire::ServiceReply& reply) {
     if ((reply.correlation_id() & kOthers) == 0) {
@@ -255,6 +291,31 @@ std::size_t Connection::symbols() const noexcept { return state_->known.size(); 
 const Books& Connection::books() const noexcept { return state_->books; }
 std::uint64_t Connection::book_resyncs() const noexcept { return state_->resyncs; }
 void Connection::book_events(BookEvents* events) noexcept { state_->books.listen(events); }
+
+Connection::Stream Connection::market_data_stream(std::uint16_t market_id) const noexcept {
+  for (const MarketLink& link : state_->links) {
+    if (link.market_id == market_id) {
+      return {.next = link.stream.joined() ? link.stream.next() : 0,
+              .repeats = link.stream.repeats(),
+              .held = link.stream.held()};
+    }
+  }
+  return {};
+}
+
+Connection::Stream Connection::report_stream(std::uint16_t market_id) const noexcept {
+  for (const MarketLink& link : state_->links) {
+    if (link.market_id == market_id) {
+      return {.next = link.report_stream.next(),
+              .repeats = link.report_stream.repeats(),
+              .held = link.report_stream.held()};
+    }
+  }
+  return {};
+}
+
+std::uint64_t Connection::report_resyncs() const noexcept { return state_->report_resyncs; }
+std::uint64_t Connection::asked_again() const noexcept { return state_->last_ask; }
 bool Connection::listed(SymbolKey symbol) const noexcept { return state_->known.contains(symbol); }
 const std::vector<wire::Instrument>& Connection::instruments() const noexcept {
   return state_->instruments;

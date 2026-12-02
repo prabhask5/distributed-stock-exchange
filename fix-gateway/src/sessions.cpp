@@ -935,6 +935,18 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
   state.deliver(account, report, owner, their_request, their_order);
 }
 
+void Sessions::reports_lost(std::int64_t now) {
+  State& state = *state_;
+  std::vector<std::uint64_t> held;
+  held.reserve(state.accounts.size());
+  for (const auto& [id, account] : state.accounts) {
+    held.push_back(id);
+  }
+  for (const std::uint64_t id : held) {
+    state.drop(id, EndReason::lease_lost, true, now);
+  }
+}
+
 void Sessions::tick(std::int64_t now) {
   State& state = *state_;
   // What has waited too long for the engine is answered here.

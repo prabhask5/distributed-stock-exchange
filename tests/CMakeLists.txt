@@ -49,6 +49,7 @@ add_executable(
   integration/data_service_test.cpp
   integration/dds_test.cpp
   integration/engine_process_test.cpp
+  integration/gateway_stream_test.cpp
   integration/gateway_test.cpp
   integration/process.cpp
   integration/publisher_test.cpp
