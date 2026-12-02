@@ -455,16 +455,18 @@ double microseconds_a_report(int gateways, bool our_filter) {
 // its writer 27 us with one plain reader, 120 us with one filtered reader, 244 us with two
 // and a plain one, 455 us with four. That held the engine's publisher to some four thousand
 // reports a second. Our filter class reads the field where it is in the encoded report: 28 us
-// with two filtered readers and a plain one. The test holds the difference and says what it
-// measured; by how much depends on the machine and the build.
-TEST(Dds, AGatewaysFilterCostsItsWriterLittleAndFastDdsOwnFilterMuch) {
+// with two filtered readers and a plain one.
+//
+// What the test holds is that each gateway is given its own reports and no other's, with
+// either filter. What the two cost it only says: under ThreadSanitizer on the CI runner both
+// came to 4 us a write, so no ratio between them is a fact about every build.
+TEST(Dds, AGatewayIsGivenOnlyItsOwnReportsAndWhatItsFilterCostsIsSaid) {
   const double plain = microseconds_a_report(0, true);
   const double ours = microseconds_a_report(2, true);
   const double sql = microseconds_a_report(2, false);
   GTEST_LOG_(INFO) << "a write with a plain reader " << plain << " us; with two gateways' "
                    << "filters besides " << ours << " us; with Fast DDS's own filter " << sql
                    << " us";
-  EXPECT_LT(ours * 2, sql);
 }
 
 }  // namespace
