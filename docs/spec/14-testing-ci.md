@@ -40,7 +40,7 @@ CI is the owner's shared pipeline ([prabhask5/standards](https://github.com/prab
 | `fix` | FIX conformance against the built gateway |
 | `api` | web API tests |
 | `e2e` | Playwright against docker compose |
-| `images` | discovery on a Docker bridge and a Swarm overlay network (`tests/deploy/discovery-test.sh`); builds the three images, `check-image.sh`, all-in-one smoke, single-node Swarm deployment and rollback tests |
+| `images` | discovery on a Docker bridge and a Swarm overlay network (`tests/deploy/discovery-test.sh`); builds the three images and holds them to spec 12 and their size budgets (`scripts/check-image.sh`, which also runs the gateway's image as the whole exchange); `deploy/compose.yml` brought up (`tests/deploy/compose-test.sh`); three Swarm services with a failed update rolled back and the gateway replaced under load (`tests/deploy/swarm-test.sh`); FIX over TLS through Traefik (`tests/deploy/traefik-test.sh`) |
 | `budgets` | benchmarks against `budgets.toml` |
 | nightly | clang-tidy on every file (`static-full`), 100 minutes of fuzzing shared equally by the targets (`fuzz-long`, `DSE_FUZZ_BUDGET`), the soak, and the full compatibility run |
 

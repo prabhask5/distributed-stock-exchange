@@ -30,8 +30,8 @@ class Message(dict):
 
 
 class Client:
-    def __init__(self, port, sender, target="DSE"):
-        self.socket = socket.create_connection(("127.0.0.1", port), timeout=10)
+    def __init__(self, port, sender, target="DSE", host="127.0.0.1"):
+        self.socket = socket.create_connection((host, port), timeout=10)
         self.sender = sender
         self.target = target
         self.sequence = 0

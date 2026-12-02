@@ -1,0 +1,74 @@
+# Deploying on Dokploy
+
+The public instance runs as three Dokploy **Applications**, one for each component, built by Dokploy from this repository. This is the list of what to set. The reasons are in [spec 12](spec/12-deployment.md).
+
+> **Not yet checked against a Dokploy.** Everything below that Docker itself does (the images, their health checks, an update that rolls back, a gateway replaced while clients trade, FIX through Traefik) is tested in CI on a single-node Swarm. What Dokploy adds on top (its screens, watch paths, previews, registry rollback) is written from its documentation and has not been run; the three questions at the end are the ones a first deployment has to answer. Until then, treat a field's name here as a description of the setting, not as the label on the screen.
+
+## Before you start
+
+- A server with Dokploy, and Dokploy's GitHub App installed on the repository.
+- DNS records pointing at the server: the web name (`exchange.example.com`), the FIX name (`fix.exchange.example.com`, **DNS only**: not through an HTTP proxy such as Cloudflare's, which does not carry raw TCP), and, for previews, a wildcard (`*.preview.example.com`, DNS only).
+- A registry for rollbacks: a GHCR token with `write:packages`, added to Dokploy as a registry.
+
+## The three applications
+
+For all three: provider GitHub, branch `main`, build type **Dockerfile** with the path below and build context `.` (the repository root), auto deploy on, one replica, rollback on a failed update (`failure_action: rollback`), registry rollback enabled.
+
+| | Data service | Matching engine | Gateway |
+|---|---|---|---|
+| Dockerfile | `data-service/Dockerfile` | `matching-engine/Dockerfile` | `fix-gateway/Dockerfile` |
+| Volume at `/var/lib/dse` | yes (the database) | yes (the journal) | no |
+| Update order | `stop-first` | `stop-first` | `start-first` |
+| Stop grace period | default | default | **15 s** |
+| Domain | none | none | the web name → port 8080 |
+| Environment | `DSE_DISCOVERY=<data service's service name>:11811` | the same | the same, and **`DSE_MODE=gateway`** |
+
+Three things in that table are easy to get wrong:
+
+- **`DSE_MODE=gateway` on the gateway.** The gateway's image is the whole exchange in one container unless told otherwise (that is what a preview is). Without the setting the gateway application runs a private exchange of its own and never sees the real engine. Its first log line says which it is: `dse-all-in-one: domain …, discovery on 127.0.0.1:…` means it is not the gateway of your deployment.
+- **`stop-first` for the data service and the engine.** Each is the one writer of its volume. Two at once would be two writers.
+- **15 seconds for the gateway to stop.** Told to stop, the gateway logs its FIX clients out with `gateway restarting`, lets go of their accounts, and exits, which can take eight seconds. Swarm kills a container ten seconds after asking it to stop unless told to wait longer.
+
+`DSE_DISCOVERY` is the data service's Swarm service name on Dokploy's network, with port 11811: the data service hosts the discovery server the other two find it through. Every other setting has a default that suits a single server; [configuration.md](configuration.md) lists them all.
+
+The health check is in the images (`<program> healthcheck`); Dokploy needs none of its own. A component is healthy when it is ready for work, so a `start-first` update of the gateway does not stop the old one before the new one can take clients.
+
+### Watch paths
+
+So that a push to `main` rebuilds only what it changed:
+
+| Application | Watch paths |
+|---|---|
+| Data service | `data-service/**`, `common/**`, `idl/**`, `deploy/seed/**`, `deploy/toolchain.ref`, `vcpkg.json`, `CMakeLists.txt`, `CMakePresets.json` |
+| Matching engine | `matching-engine/**`, `common/**`, `idl/**`, `deploy/toolchain.ref`, `vcpkg.json`, `CMakeLists.txt`, `CMakePresets.json` |
+| Gateway | `fix-gateway/**`, `web/**`, `common/**`, `idl/**`, `deploy/all-in-one/**`, `deploy/toolchain.ref`, `vcpkg.json`, `CMakeLists.txt`, `CMakePresets.json` |
+
+Any one of the three can be deployed or rolled back without the others: the messages between them are compatible across releases, and the database and the journal stay readable by the release before.
+
+## FIX over TLS
+
+FIX is raw TCP, so it goes through Traefik as a TCP router, not through the web domain. Put [`deploy/traefik/dse-fix.yml`](../deploy/traefik/dse-fix.yml) into Traefik's dynamic configuration (Dokploy → Traefik → File System) and change three things in it: the FIX host name, the name of your certificate resolver, and the gateway's service name. It shares port 443 with the web: Traefik tells the two apart by the name the client sends in its TLS handshake (SNI), so **a FIX client must send it**. QuickFIX/J does with `SocketUseSSL=Y`; a client that cannot can go through `stunnel`.
+
+## Previews
+
+On the **gateway application only**: enable preview deployments with the label filter `preview` and a limit of 3. The repository is public, and without the label filter anyone could start builds on your server by opening a pull request. Preview environment:
+
+```
+DSE_MODE=all-in-one
+DSE_SEED=reset
+DSE_JOURNAL_SYNC=none
+```
+
+A preview is then the whole exchange built from the pull request, in one container with a DDS domain of its own: it cannot reach the real exchange, and the real exchange cannot reach it.
+
+## Rolling back
+
+Use Dokploy's registry rollback on the one application that needs it. Nothing else has to move with it.
+
+## What a first deployment has to answer
+
+1. **Do watch paths gate preview builds?** If they do, a pull request that touches only the engine gets no preview. The fallback is to widen the gateway's watch paths to every source directory, and accept that an engine-only merge also redeploys the gateway.
+2. **How are preview-only environment variables set** in the Dokploy version in use?
+3. **Does Dokploy report deployments to GitHub's Deployments**, or only comment on the pull request?
+
+The answers go into [spec 12](spec/12-deployment.md) and this page.

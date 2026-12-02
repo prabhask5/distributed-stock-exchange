@@ -185,10 +185,10 @@ stage_e2e() {
 # The probe that stands in for the services in the Docker network tests.
 stage_probe() {
   cmake --preset dev >/dev/null
-  cmake --build --preset dev --target dse-dds-probe
+  cmake --build --preset dev --target dse-dds-probe dse-test-desk
 }
 
-# TODO(M6): component images.
+# Docker itself: discovery on its networks, the components' images, compose and Swarm (spec 12).
 stage_images() {
   run_in_toolchain probe
   log "discovery on a bridge and a Swarm overlay network"
@@ -201,6 +201,10 @@ stage_images() {
   python3 scripts/check-budgets.py --only image. build/image-results.txt
   log "deploy/compose.yml"
   tests/deploy/compose-test.sh "$(toolchain_image)"
+  log "three Swarm services: a failed update rolled back, the gateway replaced under load"
+  tests/deploy/swarm-test.sh "$(toolchain_image)" build/dev/tests/dse-test-desk
+  log "FIX over TLS through Traefik"
+  tests/deploy/traefik-test.sh "$(toolchain_image)"
 }
 
 # --- running stages -----------------------------------------------------------
