@@ -16,7 +16,7 @@ Three Dokploy **Applications**, one per component, all built from this repositor
 
 ## Dokploy applications
 
-Written step by step in `docs/deploy-dokploy.md`. For all three: provider GitHub (Dokploy's GitHub App), branch `main`, build type Dockerfile with the component's Dockerfile path and context `.`, **Auto Deploy on**, **watch paths** as below, one replica, Swarm health check on the `healthcheck` subcommand, update config with `failure_action: rollback`, and registry-based rollback enabled with a GHCR registry.
+Written step by step in `docs/deploy-dokploy.md`. For all three: provider GitHub (Dokploy's GitHub App), branch `main`, build type Dockerfile with the component's Dockerfile path and context `.`, **Auto Deploy on**, **watch paths** as below, one replica, Swarm health check on the `healthcheck` subcommand (it is in the images), update config with `failure_action: rollback`, **a stop grace period of 15 s for the gateway** (Swarm's default of 10 s is less than its drain may take), `DSE_MODE=gateway` on the gateway, and registry-based rollback enabled with a GHCR registry.
 
 | Application | Watch paths | Volume | Update order | Domain |
 |---|---|---|---|---|
