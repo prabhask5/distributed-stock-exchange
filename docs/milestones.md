@@ -86,7 +86,9 @@ Specs: 07, 02 (topology, recovery), 13 (FIX limits)
 - [x] FIX sessions: QuickFIX's `Session` for each client that has logged on with a credential, orders and reports through the session API — `FixServer.*` (23), on bytes in and out with a stand-in engine and data service
 - [x] `dse-fix-gateway` takes FIX clients over TCP (`DSE_FIX_ADDR`, `DSE_FIX_COMP_ID`) — `Gateway.FixClientsTradeThroughTheGatewayProcess` (the three binaries and FIX clients on sockets), `Tcp.*` (5)
 - [ ] QuickFIX acceptor with dynamic sessions, credential logon, every supported message, optional built-in TLS
-- [ ] Market-data book cache with gap recovery; fan-out with conflation
+- [x] Market-data book cache with gap recovery — `Books.*` (7, with `Books.WhateverIsLostOnTheWayTheBooksEndAsTheEnginesAre`: 40 streams of 3,000 updates with a tenth lost, outages of 350 updates, a window of 300 and snapshots with chunks missing), `Follower.*` (7), and against the real engine in `Gateway.SessionsTradeThroughTheRealEngineAndASecondGatewayTakesAnAccountOver` (a gateway that joins late has the same book; no snapshot ever disagreed with the stream)
+- [ ] Market-data fan-out with conflation; market data, security list and mass status over FIX
+- [ ] The gateway follows its execution reports' `stream_seq` (gaps asked for again, repeats dropped), and learns of a stream's end from `EngineStatus`
 - [x] FIX conformance suites in Python (`scripts/ci.sh fix`) — `tests/fix/session/test_logon.py` (11), `tests/fix/session/test_session.py` (12), `tests/fix/application/test_orders.py` (27); FIX fuzzing — `fuzz_fix_decode`
 - [ ] FIX clients tested with QuickFIX/J (spec 07's last criterion)
 - [ ] A mass cancel of everything is answered once when the account has orders in several markets (today once for each market, and FIX has one report for it)

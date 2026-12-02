@@ -6,6 +6,7 @@
 #include <string>
 
 #include "dse/dds/participant.hpp"
+#include "dse/gateway/books.hpp"
 #include "dse/gateway/sessions.hpp"
 
 /// The gateway's sessions on DDS (specs 03 and 07): orders out to the
@@ -38,8 +39,8 @@ class Replies {
 ///
 /// It learns the markets and their symbols from the reference data, and
 /// from then on reads each market's execution reports (its own, filtered at
-/// the engine) and market data, of which it keeps each symbol's upper band:
-/// what an order without a limit price is set aside at.
+/// the engine) and its market data, from which it keeps every symbol's book
+/// and its upper band: what an order without a limit price is set aside at.
 class Connection {
  public:
   [[nodiscard]] static std::expected<std::unique_ptr<Connection>, std::string> create(
@@ -65,6 +66,12 @@ class Connection {
   /// How many markets and symbols it knows.
   [[nodiscard]] std::size_t markets() const noexcept;
   [[nodiscard]] std::size_t symbols() const noexcept;
+  /// Every symbol's book, kept up with its market's stream through its gaps:
+  /// what is missing is asked of the engine again, and when the engine no
+  /// longer has it the market's books are made anew from its snapshots.
+  [[nodiscard]] const Books& books() const noexcept;
+  /// Times that happened.
+  [[nodiscard]] std::uint64_t book_resyncs() const noexcept;
   /// Orders that could not be written to an engine, and samples of a market it cannot read.
   [[nodiscard]] std::uint64_t refused_orders() const noexcept;
 
