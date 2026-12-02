@@ -7,14 +7,14 @@ Every dependency has a line here saying why; adding one means adding its line in
 | Dependency | Why | Replaces |
 |---|---|---|
 | Fast DDS 3.x, Fast CDR, `fastddsgen` | Inter-node messaging (spec 03). Fast CDR comes from an overlay port, `deploy/vcpkg-ports/fastcdr`: the vcpkg port plus two patches (spec 03, hostile lengths and hostile padding), to be dropped when a release contains the checks | same, upgraded and configured for Discovery Server |
-| QuickFIX (C++) | FIX 4.4 session layer (spec 07) | same; file logs and stores replaced |
-| uWebSockets (+ uSockets) | HTTP and WebSocket server on an event loop, among the fastest available | new |
-| glaze | JSON (de)serialization and JSON Schema from C++ structs | new |
+| QuickFIX (C++) 1.16.0 | FIX 4.4 session layer (spec 07) | same; file logs and stores replaced |
+| uWebSockets 20.80.0 (+ uSockets 0.8.8) | HTTP and WebSocket server on an event loop, among the fastest available | new |
+| glaze 9.0.0 | JSON (de)serialization and JSON Schema from C++ structs | new |
 | SQLite 3 | Data service storage, WAL mode | same, used on disk instead of in memory |
 | quill | Asynchronous low-latency logging; the hot path only enqueues | log4cxx (and APR) |
 | toml++ | Optional configuration file | Boost.PropertyTree INI files |
 | ankerl::unordered_dense | Fast hash maps outside the engine's custom id map | `std::unordered_map` |
-| mimalloc | Allocator for the services | glibc malloc |
+| mimalloc 3.5.3 | Allocator for the services | glibc malloc |
 | libsodium | argon2id hashing of credentials (`crypto_pwhash`), and random tokens | plaintext passwords |
 | OpenSSL | TLS for the optional built-in FIX TLS and the OAuth client | new |
 | HdrHistogram_c | Latency histograms for metrics and benchmarks | new |
@@ -32,4 +32,4 @@ Tools, not linked into anything: clang, lld, clang-tidy and clang-format 19; CMa
 
 ## Test-only
 
-Python 3 with `simplefix` (1.0.17, from PyPI: Debian has no package of it) and `pytest` (Debian's) for the FIX tests; QuickFIX/J (FIX client compatibility, in a test container).
+Python 3 with `simplefix` (1.0.17, from PyPI: Debian has no package of it) and `pytest` (8.3.5, Debian's) for the FIX tests; QuickFIX/J (FIX client compatibility, in a test container).
