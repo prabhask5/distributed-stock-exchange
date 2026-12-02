@@ -83,16 +83,16 @@ struct Session {
   bool ready = false;
 };
 
-RateLimit rate_of(SessionKind kind) noexcept {
+RateLimit rate_of(const SessionsOptions& options, SessionKind kind) noexcept {
   switch (kind) {
     case SessionKind::fix:
-      return kFixRate;
+      return options.fix_rate;
     case SessionKind::web:
-      return kWebRate;
+      return options.web_rate;
     case SessionKind::guest:
       break;
   }
-  return kGuestRate;
+  return options.guest_rate;
 }
 
 }  // namespace
@@ -421,9 +421,10 @@ Sessions::~Sessions() = default;
 SessionId Sessions::open(const SessionOptions& options, SessionSink& sink, std::int64_t now) {
   State& state = *state_;
   const SessionId id = ++state.last_session;
-  state.sessions.emplace(id, Session{.options = options,
-                                     .sink = &sink,
-                                     .limiter = RateLimiter(rate_of(options.kind), now)});
+  state.sessions.emplace(
+      id, Session{.options = options,
+                  .sink = &sink,
+                  .limiter = RateLimiter(rate_of(state.options, options.kind), now)});
   const auto [found, is_new] = state.accounts.try_emplace(options.account_id);
   Account& account = found->second;
   account.sessions.push_back(id);

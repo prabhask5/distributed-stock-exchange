@@ -30,10 +30,6 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 - The gateway's session API: an account's lease and loading, orders checked and sent to the engine, reports applied and passed back, cancel on disconnect, and an answer for a request the engine never answered.
 - FIX 4.4 messages in the gateway's core (not yet connected to the binary): the dictionary of what the exchange takes (`fix-gateway/spec/FIX44.xml`), new orders, cancels, replacements and mass cancels read into the exchange's requests, and execution reports, cancel rejects and mass cancel reports written from its reports. FIX sessions on QuickFIX: logon with a credential checked by the data service, heartbeats, resending, logout, limits on message size and logon attempts.
 - The gateway keeps every symbol's book from the engines' snapshots and market data, asking again for what it misses; it follows its execution reports the same way.
+- `dse-loadgen` measures order-to-acknowledgement times through a running exchange. An engine no longer spends a hundred microseconds on every gateway for every execution report it writes, and an idle gateway sleeps until a client or the exchange has something for it.
 - Market data over FIX (`V`: snapshots and subscriptions to a depth of 50, incremental or full refresh, trades and the day's statistics) and the security list (`x`).
-- `dse-fix-gateway` takes FIX 4.4 clients: `DSE_FIX_ADDR` (default `0.0.0.0:9878`), `DSE_FIX_COMP_ID` (default `DSE`) and `DSE_FIX_LOGONS_PER_MINUTE` (default 10, per address).
-
-
-### Changed
-
-- The project is being rebuilt from the specification in `docs/spec/`. The previous implementation is kept under `reference/original/` until its parts are ported.
+- `dse-fix-gateway` takes FIX 4.4 clients: `DSE_FIX_ADDR` (default `0.0.0.0:9878`), `D

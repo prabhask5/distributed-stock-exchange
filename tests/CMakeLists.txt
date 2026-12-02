@@ -214,6 +214,10 @@ if(NOT DSE_SANITIZER)
                                                  hdr_histogram::hdr_histogram_static)
   add_executable(dse-bench-record bench/record_bench.cpp)
   target_link_libraries(dse-bench-record PRIVATE dse_data dse_warnings)
+  # Orders at a fixed rate through a running exchange (spec 11): tests/bench/e2e_latency.sh.
+  add_executable(dse-loadgen bench/loadgen.cpp)
+  target_link_libraries(dse-loadgen PRIVATE dse_gateway_fix dse_gateway_io dse_warnings
+                                            hdr_histogram::hdr_histogram_static)
   add_executable(dse-bench-bitmap bench/bitmap_bench.cpp)
   target_link_libraries(dse-bench-bitmap PRIVATE dse_engine dse_warnings benchmark::benchmark)
 endif()

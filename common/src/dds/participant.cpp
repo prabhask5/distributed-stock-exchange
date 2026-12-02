@@ -17,6 +17,9 @@
 #include <stop_token>
 #include <thread>
 
+#include <fastcdr/Cdr.h>
+#include <fastcdr/FastBuffer.h>
+#include <fastcdr/exceptions/Exception.h>
 #include <fastdds/dds/core/policy/ParameterTypes.hpp>
 #include <fastdds/dds/domain/DomainParticipant.hpp>
 #include <fastdds/dds/domain/DomainParticipantFactory.hpp>
@@ -29,6 +32,8 @@
 #include <fastdds/dds/subscriber/qos/DataReaderQos.hpp>
 #include <fastdds/dds/subscriber/qos/SubscriberQos.hpp>
 #include <fastdds/dds/topic/ContentFilteredTopic.hpp>
+#include <fastdds/dds/topic/IContentFilter.hpp>
+#include <fastdds/dds/topic/IContentFilterFactory.hpp>
 #include <fastdds/dds/topic/Topic.hpp>
 #include <fastdds/rtps/attributes/RTPSParticipantAttributes.hpp>
 #include <fastdds/rtps/common/Locator.hpp>
@@ -198,8 +203,95 @@ std::string market_partition(std::uint16_t market_id) { return std::format("m{}"
 std::string shard_partition(std::uint32_t shard) { return std::format("s{}", shard); }
 
 ContentFilter gateway_filter(std::uint64_t gateway_id) {
-  return {.expression = "gateway_id = %0", .parameters = {std::to_string(gateway_id)}};
+  return {.expression = "gateway_id = %0",
+          .parameters = {std::to_string(gateway_id)},
+          .filter_class = kGatewayFilterClass};
 }
+
+namespace {
+
+/// `gateway_id = <id>` over an encoded `ExecutionReport`, read where it is:
+/// the fifth of the fields the report begins with, all of fixed size. Fast
+/// DDS's own filter for the same condition goes through the type's run-time
+/// description for every sample and takes a hundred microseconds over it.
+class GatewayFilter final : public fdds::IContentFilter {
+ public:
+  explicit GatewayFilter(std::uint64_t gateway_id) : gateway_id_(gateway_id) {}
+  void set(std::uint64_t gateway_id) noexcept { gateway_id_ = gateway_id; }
+
+  [[nodiscard]] bool evaluate(const SerializedPayload& payload,
+                              const FilterSampleInfo& /*sample_info*/,
+                              const GUID_t& /*reader_guid*/) const override {
+    try {
+      // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): Fast CDR reads chars
+      eprosima::fastcdr::FastBuffer buffer(reinterpret_cast<char*>(payload.data), payload.length);
+      eprosima::fastcdr::Cdr decoder(buffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN);
+      decoder.read_encapsulation();
+      // An appendable type begins with its length; then market_id, market_seq, stream_seq,
+      // timestamp, gateway_id (idl/exec.idl: fields are only ever added at the end).
+      std::uint32_t length = 0;
+      std::uint16_t market_id = 0;
+      std::uint64_t market_seq = 0;
+      std::uint64_t stream_seq = 0;
+      std::int64_t timestamp = 0;
+      std::uint64_t gateway_id = 0;
+      decoder >> length >> market_id >> market_seq >> stream_seq >> timestamp >> gateway_id;
+      return gateway_id == gateway_id_;
+    } catch (const eprosima::fastcdr::exception::Exception&) {
+      // What cannot be read is the reader's to refuse, not the filter's to hide.
+      return true;
+    }
+  }
+
+ private:
+  std::uint64_t gateway_id_;
+};
+
+class GatewayFilterFactory final : public fdds::IContentFilterFactory {
+ public:
+  fdds::ReturnCode_t create_content_filter(const char* /*filter_class_name*/, const char* type_name,
+                                           const fdds::TopicDataType* /*data_type*/,
+                                           const char* /*filter_expression*/,
+                                           const ParameterSeq& filter_parameters,
+                                           fdds::IContentFilter*& filter_instance) override {
+    std::uint64_t gateway_id = 0;
+    const std::string_view type = type_name == nullptr ? "" : type_name;
+    if (type != "dse::wire::ExecutionReport" || filter_parameters.length() != 1) {
+      return fdds::RETCODE_BAD_PARAMETER;
+    }
+    const std::string_view text = filter_parameters[0];
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), gateway_id);
+    if (error != std::errc{} || end != text.data() + text.size()) {
+      return fdds::RETCODE_BAD_PARAMETER;
+    }
+    if (filter_instance != nullptr) {
+      // The parameters of a filter that exists are being changed.
+      auto* const existing = dynamic_cast<GatewayFilter*>(filter_instance);
+      if (existing == nullptr) {
+        return fdds::RETCODE_BAD_PARAMETER;
+      }
+      existing->set(gateway_id);
+    } else {
+      filter_instance = new GatewayFilter(gateway_id);  // NOLINT(cppcoreguidelines-owning-memory)
+    }
+    return fdds::RETCODE_OK;
+  }
+
+  fdds::ReturnCode_t delete_content_filter(const char* /*filter_class_name*/,
+                                           fdds::IContentFilter* filter_instance) override {
+    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): made in `create_content_filter`
+    delete dynamic_cast<GatewayFilter*>(filter_instance);
+    return fdds::RETCODE_OK;
+  }
+};
+
+/// One for the process: it has no state, and every participant registers it.
+GatewayFilterFactory& gateway_filter_factory() {
+  static GatewayFilterFactory factory;
+  return factory;
+}
+
+}  // namespace
 
 std::vector<std::string> resolve_host(const std::string& host) {
   addrinfo hints{};
@@ -291,8 +383,24 @@ std::optional<DiscoveryServerOptions> DiscoveryServerOptions::from(const Config&
 
 // --- Participant ---------------------------------------------------------------
 
+namespace {
+
+/// Wakes a waiter when a reader has a sample.
+class DataListener final : public fdds::DataReaderListener {
+ public:
+  explicit DataListener(Waker& waker) : waker_(&waker) {}
+  void on_data_available(fdds::DataReader* /*reader*/) override { waker_->wake(); }
+
+ private:
+  Waker* waker_;
+};
+
+}  // namespace
+
 struct Participant::State : fdds::DomainParticipantListener {
   ParticipantOptions options;
+  /// The listeners of the readers that wake someone: as long-lived as the readers.
+  std::vector<std::unique_ptr<DataListener>> data_listeners;
   fdds::DomainParticipant* participant = nullptr;
   Gauge* servers_gauge = nullptr;
   Gauge* peers_gauge = nullptr;
@@ -449,6 +557,9 @@ std::expected<std::unique_ptr<Participant>, std::string> Participant::create(
   if (state->participant == nullptr) {
     return std::unexpected(std::format("dds: could not join domain {}", settings.domain_id));
   }
+  // A writer of this participant applies a gateway's filter itself; a reader makes one.
+  state->participant->register_content_filter_factory(kGatewayFilterClass,
+                                                      &gateway_filter_factory());
   State* const raw = state.get();
   state->resolver = std::jthread([raw](const std::stop_token& stop) { raw->follow_servers(stop); });
   return std::unique_ptr<Participant>(new Participant(std::move(state)));
@@ -460,6 +571,11 @@ Participant::~Participant() {
   state_->participant->set_listener(nullptr);
   state_->participant->delete_contained_entities();
   fdds::DomainParticipantFactory::get_instance()->delete_participant(state_->participant);
+}
+
+void Participant::watch(fdds::DataReader* reader, Waker& waker) {
+  state_->data_listeners.push_back(std::make_unique<DataListener>(waker));
+  reader->set_listener(state_->data_listeners.back().get(), fdds::StatusMask::data_available());
 }
 
 std::uint32_t Participant::discovery_servers() const noexcept {
@@ -530,9 +646,13 @@ std::expected<fdds::DataReader*, std::string> Participant::make_reader(
   fdds::TopicDescription* source = *dds_topic;
   if (filter != nullptr) {
     // A filtered topic is a local object; its name only has to be unique here.
-    source = state_->participant->create_contentfilteredtopic(
-        std::format("{}.filter{}", topic.name, state_->filters++), *dds_topic, filter->expression,
-        filter->parameters);
+    const std::string name = std::format("{}.filter{}", topic.name, state_->filters++);
+    source = filter->filter_class.empty()
+                 ? state_->participant->create_contentfilteredtopic(
+                       name, *dds_topic, filter->expression, filter->parameters)
+                 : state_->participant->create_contentfilteredtopic(
+                       name, *dds_topic, filter->expression, filter->parameters,
+                       filter->filter_class.c_str());
     if (source == nullptr) {
       return std::unexpected(
           std::format("dds: {} cannot be filtered by '{}'", topic.name, filter->expression));

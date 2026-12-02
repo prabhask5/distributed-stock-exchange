@@ -404,5 +404,68 @@ TEST(Dds, TcpCarriesDiscoveryAndTraffic) {
   EXPECT_THAT(gateway_seqs(collect(reader, 3)), ElementsAre(1, 2, 3));
 }
 
+/// What a write of an execution report costs its writer, in microseconds, with `gateways`
+/// readers that each filter for their own reports and one that reads them all.
+double microseconds_a_report(int gateways, bool our_filter) {
+  const DdsLoopback loopback;
+  const auto engine = loopback.join("engine");
+  const std::vector<std::string> partition{market_partition(1)};
+  auto writer = engine->writer(kExecutionReports, partition.front()).value();
+  std::vector<std::unique_ptr<Participant>> others;
+  std::vector<Reader<wire::ExecutionReport>> readers;
+  for (int i = 0; i <= gateways; ++i) {
+    others.push_back(loopback.join("reader-" + std::to_string(i)));
+    if (i < gateways) {
+      ContentFilter mine = gateway_filter(std::uint64_t{100} + static_cast<std::uint64_t>(i));
+      if (!our_filter) {
+        mine.filter_class.clear();
+      }
+      readers.push_back(others.back()->reader(kExecutionReports, partition, &mine).value());
+    } else {
+      readers.push_back(others.back()->reader(kExecutionReports, partition).value());
+    }
+  }
+  EXPECT_TRUE(eventually([&] {
+    return std::ranges::all_of(readers, [](const auto& reader) { return reader.matched() == 1; });
+  }));
+  wire::ExecutionReport report;
+  report.market_id(1);
+  report.gateway_id(100);
+  report.symbol("QUILO");
+  constexpr int kWrites = 4000;
+  std::size_t taken_by_another = 0;
+  const auto start = std::chrono::steady_clock::now();
+  for (int i = 0; i < kWrites; ++i) {
+    report.stream_seq(static_cast<std::uint64_t>(i) + 1);
+    EXPECT_TRUE(writer.write(report));
+    if (i % 64 == 0) {
+      for (std::size_t reader = 0; reader < readers.size(); ++reader) {
+        const std::size_t taken = readers[reader].take([](const wire::ExecutionReport&) {});
+        taken_by_another += reader != 0 && reader + 1 != readers.size() ? taken : 0;
+      }
+    }
+  }
+  const auto took = std::chrono::steady_clock::now() - start;
+  EXPECT_EQ(taken_by_another, 0U) << "a gateway was given another gateway's reports";
+  return std::chrono::duration<double, std::micro>(took).count() / kWrites;
+}
+
+// Fast DDS 3.6.2's own filter (DDS SQL) evaluates `gateway_id = %0` through the type's
+// run-time description: measured in a release build, a write of an execution report costs
+// its writer 27 us with one plain reader, 120 us with one filtered reader, 244 us with two
+// and a plain one, 455 us with four. That held the engine's publisher to some four thousand
+// reports a second. Our filter class reads the field where it is in the encoded report: 28 us
+// with two filtered readers and a plain one. The test holds the difference and says what it
+// measured; by how much depends on the machine and the build.
+TEST(Dds, AGatewaysFilterCostsItsWriterLittleAndFastDdsOwnFilterMuch) {
+  const double plain = microseconds_a_report(0, true);
+  const double ours = microseconds_a_report(2, true);
+  const double sql = microseconds_a_report(2, false);
+  GTEST_LOG_(INFO) << "a write with a plain reader " << plain << " us; with two gateways' "
+                   << "filters besides " << ours << " us; with Fast DDS's own filter " << sql
+                   << " us";
+  EXPECT_LT(ours * 2, sql);
+}
+
 }  // namespace
 }  // namespace dse::dds

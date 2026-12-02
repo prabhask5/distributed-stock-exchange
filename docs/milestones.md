@@ -97,7 +97,9 @@ Specs: 07, 02 (topology, recovery), 13 (FIX limits)
 - [ ] A mass cancel of everything is answered once when the account has orders in several markets (today once for each market, and FIX has one report for it)
 - [x] Integration tests for every topology criterion in spec 02 — `tests/fix/topology/test_topology.py` (7: two gateways and three engines with a market each; the six start orders), `GatewayStreams.*`
 - [ ] `deploy/compose.yml` and `deploy/compose.topology.yml` (they need the components' images)
-- [ ] `dse-loadgen` and the end-to-end latency budget rows; the data service keeping up at the budgeted rate without growing its input queue (spec 06's last criterion: it holds 5,000 trades a second on one host and falls behind at 10,000)
+- [x] `dse-loadgen` (`tests/bench/loadgen.cpp`, `tests/bench/e2e_latency.sh`, run by `scripts/bench.sh`): the session API and FIX at a fixed rate through the three binaries; what it found is in spec 03 (the gateways' filter) and spec 11 (the numbers)
+- [ ] The end-to-end latency rows of spec 11 met and in `budgets.toml` (measured so far: spec 11)
+- [ ] The data service keeping up at the budgeted rate without growing its input queue (spec 06's last criterion: it held 5,000 trades a second on one host and fell behind at 10,000, measured before the gateways' filter was replaced; to be measured again with the load generator)
 - [ ] Cleanup pass
 
 ## M6 — Deployment on Dokploy

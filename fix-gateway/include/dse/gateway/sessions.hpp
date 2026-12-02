@@ -99,6 +99,10 @@ struct SessionsOptions {
   /// This gateway instance: random at each start.
   std::uint64_t gateway_id = 0;
   RiskLimits limits;
+  /// How fast a session of each kind may send (spec 13).
+  RateLimit fix_rate = kFixRate;
+  RateLimit web_rate = kWebRate;
+  RateLimit guest_rate = kGuestRate;
   /// Orders open at a time, over all accounts; the memory is taken at start.
   std::size_t max_orders = 1 << 20;
   /// A request that has no report after this long is answered `exchange busy`.

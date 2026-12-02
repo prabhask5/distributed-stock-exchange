@@ -191,6 +191,11 @@ struct MatchingThread {
   std::thread thread;
 };
 
+/// Names a thread for `top`, `perf` and a debugger: which of the engine's threads is which.
+void name(std::thread& thread, const char* text) {
+  ::pthread_setname_np(thread.native_handle(), text);
+}
+
 void pin(std::thread& thread, const std::vector<std::uint32_t>& processors, std::size_t& next) {
   if (processors.empty()) {
     return;
@@ -437,14 +442,18 @@ class Engine final : public RunningService {
         &metrics_->counter("dse_engine_snapshots_total", "Snapshots of the markets written");
     std::size_t processor = 0;
     sequencer_thread_ = std::thread([this] { run_sequencer(); });
+    name(sequencer_thread_, "dse-sequencer");
     pin(sequencer_thread_, config_.cpu_affinity, processor);
     for (const auto& thread : matching_) {
       thread->thread = std::thread([this, matching = thread.get()] { run_matching(*matching); });
+      name(thread->thread, "dse-matching");
       pin(thread->thread, config_.cpu_affinity, processor);
     }
     publisher_thread_ = std::thread([this] { run_publisher(); });
+    name(publisher_thread_, "dse-publisher");
     pin(publisher_thread_, config_.cpu_affinity, processor);
     listener_ = std::thread([this] { run_listener(); });
+    name(listener_, "dse-listener");
     pin(listener_, config_.cpu_affinity, processor);
 
     ready_ = true;
