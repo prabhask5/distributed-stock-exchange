@@ -65,3 +65,9 @@ name = "gateway.idle.memory"
 unit = "MB"
 max = 150
 what = "The gateway with no client and its default room for 65,536 open orders: resident memory"
+
+[[budget]]
+name = "data.behind"
+unit = "reports"
+max = 2000
+what = "Reports the data service has yet to record when 10 s of 10,000 orders a second (20,000 reports a second) end: a tenth of a second's worth at most, so its queue does not grow"

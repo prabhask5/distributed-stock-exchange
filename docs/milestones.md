@@ -101,7 +101,7 @@ Specs: 07, 02 (topology, recovery), 13 (FIX limits)
 - [x] `dse-loadgen` (`tests/bench/loadgen.cpp`, `tests/bench/e2e_latency.sh`, run by `scripts/bench.sh`): the session API and FIX at a fixed rate through the three binaries; what it found is in spec 03 (the gateways' filter) and spec 11 (the numbers)
 - [ ] The end-to-end latency rows of spec 11 met and in `budgets.toml` (measured so far: spec 11)
 - [ ] The engine's idle memory within spec 11's 150 MB for a million orders (measured: 495 MB)
-- [ ] The data service keeping up at the budgeted rate without growing its input queue (spec 06's last criterion: it held 5,000 trades a second on one host and fell behind at 10,000, measured before the gateways' filter was replaced; to be measured again with the load generator)
+- [x] The data service keeps up at the budgeted rate without growing its input queue (spec 06's last criterion) — `data.behind` in `budgets.toml`: 0 reports behind when 10 s of 10,000 orders a second end
 - [ ] Cleanup pass
 
 ## M6 — Deployment on Dokploy
