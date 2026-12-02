@@ -17,6 +17,7 @@
 #include <charconv>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -59,6 +60,36 @@ struct Known {
   std::int64_t stop_price = 0;
 };
 
+/// One book that a subscription is shown.
+struct Watch {
+  SymbolKey key = 0;
+  std::string symbol;
+  /// What the client has of it.
+  Sent sent;
+  /// Trades since it was last told, when it wants them one by one.
+  std::vector<wire::TradePrint> trades;
+  /// It has been sent the book once: from then on, what changed.
+  bool begun = false;
+  /// The book is not what the client has.
+  bool dirty = true;
+  /// A snapshot was all that was asked, and it has been sent.
+  bool over = false;
+};
+
+/// A market data request that is open.
+struct Subscription {
+  std::string id;
+  int depth = kMaxDepth;
+  std::uint16_t entries = 0;
+  bool incremental = true;
+  /// A snapshot only.
+  bool once = false;
+  std::vector<Watch> watches;
+};
+
+/// Securities in one fragment of a list.
+constexpr std::size_t kSecuritiesPerMessage = 50;
+
 [[nodiscard]] bool closed(wire::OrderStatus status) noexcept {
   return status == wire::OrderStatus::FILLED || status == wire::OrderStatus::CLOSED_CANCELED ||
          status == wire::OrderStatus::CLOSED_REJECTED ||
@@ -81,7 +112,7 @@ struct Known {
 
 }  // namespace
 
-struct Server::State : FIX::Application {
+struct Server::State : FIX::Application, BookEvents {
   enum class Step : std::uint8_t {
     /// Connected; its logon has not come.
     waiting,
@@ -127,6 +158,7 @@ struct Server::State : FIX::Application {
     std::unique_ptr<FIX::Session> fix;
     std::unordered_map<std::uint64_t, Known> known;
     std::unordered_map<std::string, std::uint64_t> by_text;
+    std::vector<std::unique_ptr<Subscription>> subscriptions;
     std::uint64_t last_number = 0;
     std::uint64_t last_local = 0;
     /// The client has gone: nothing more is sent.
@@ -142,11 +174,12 @@ struct Server::State : FIX::Application {
   };
 
   State(ServerOptions server_options, Sessions& the_sessions, Asker& the_asker,
-        Transport& the_transport)
+        Transport& the_transport, const MarketView* the_market)
       : options(std::move(server_options)),
         sessions(&the_sessions),
         asker(&the_asker),
-        transport(&the_transport) {
+        transport(&the_transport),
+        market(the_market) {
     std::istringstream text{std::string{dictionary_xml()}};
     dictionary = std::make_shared<FIX::DataDictionary>(text);
     provider.addTransportDataDictionary(FIX::BeginString{kBeginString}, dictionary);
@@ -184,6 +217,7 @@ struct Server::State : FIX::Application {
       if (link.asked != 0) {
         by_question.erase(link.asked);
       }
+      unwatch(link);
       if (const auto mine = by_sender.find(link.sender);
           mine != by_sender.end() && mine->second == &link) {
         by_sender.erase(mine);
@@ -376,6 +410,10 @@ struct Server::State : FIX::Application {
       replace_order(link, message);
     } else if (type == "q") {
       cancel_all(link, message);
+    } else if (type == "V" && market != nullptr) {
+      market_data(link, message);
+    } else if (type == "x" && market != nullptr) {
+      securities(link, message);
     } else {
       throw FIX::UnsupportedMessageType{};
     }
@@ -594,6 +632,250 @@ struct Server::State : FIX::Application {
     sessions->mass_cancel(link.session, read.cancel, now);
   }
 
+  // --- market data --------------------------------------------------------------------
+
+  /// The link watches no book any more.
+  void unwatch(Link& link) {
+    for (const auto& subscription : link.subscriptions) {
+      for (const Watch& watch : subscription->watches) {
+        const auto found = watchers.find(watch.key);
+        if (found != watchers.end()) {
+          std::erase(found->second, &link);
+        }
+      }
+    }
+    link.subscriptions.clear();
+  }
+
+  /// The link watches the book of `key` if any of its subscriptions does.
+  void rewatch(Link& link, SymbolKey key) {
+    const bool wanted = std::ranges::any_of(link.subscriptions, [key](const auto& subscription) {
+      return std::ranges::any_of(subscription->watches,
+                                 [key](const Watch& watch) { return watch.key == key; });
+    });
+    std::vector<Link*>& watching = watchers[key];
+    const bool listed = std::ranges::find(watching, &link) != watching.end();
+    if (wanted && !listed) {
+      watching.push_back(&link);
+    } else if (!wanted && listed) {
+      std::erase(watching, &link);
+    }
+  }
+
+  void market_data(Link& link, const FIX::Message& message) {
+    const MarketDataRequest request = market_data_request(message);
+    FIX::Message out;
+    const auto reject = [&](char reason, std::string_view text) {
+      market_data_reject(request.request_id, reason, text, out);
+      send(link, out);
+    };
+    if (!sessions->counted(link.session, now)) {
+      if (link.session_open) {
+        reject(0, kRateLimit);
+      }
+      return;
+    }
+    if (request.reject != 0) {
+      reject(request.reject, request.reject_text);
+      return;
+    }
+    const auto existing =
+        std::ranges::find(link.subscriptions, request.request_id, &Subscription::id);
+    if (request.kind == '2') {
+      if (existing == link.subscriptions.end()) {
+        reject(0, "unknown MDReqID");
+        return;
+      }
+      const std::unique_ptr<Subscription> ended = std::move(*existing);
+      link.subscriptions.erase(existing);
+      for (const Watch& watch : ended->watches) {
+        rewatch(link, watch.key);
+      }
+      return;
+    }
+    if (existing != link.subscriptions.end()) {
+      reject('1', "MDReqID in use");
+      return;
+    }
+    for (const std::string& symbol : request.symbols) {
+      if (!market->listed(symbol)) {
+        reject('0', "unknown symbol");
+        return;
+      }
+    }
+    std::size_t watched = request.symbols.size();
+    for (const auto& subscription : link.subscriptions) {
+      watched += subscription->watches.size();
+    }
+    if (link.subscriptions.size() >= options.max_subscriptions || watched > options.max_watched) {
+      reject(0, "too many subscriptions");
+      return;
+    }
+    auto subscription = std::make_unique<Subscription>();
+    subscription->id = request.request_id;
+    subscription->depth = request.depth;
+    subscription->entries = request.entries;
+    subscription->incremental = request.incremental;
+    subscription->once = request.kind == '0';
+    subscription->watches.reserve(request.symbols.size());
+    for (const std::string& symbol : request.symbols) {
+      subscription->watches.push_back({.key = symbol_key(symbol), .symbol = symbol});
+    }
+    link.subscriptions.push_back(std::move(subscription));
+    for (const std::string& symbol : request.symbols) {
+      rewatch(link, symbol_key(symbol));
+    }
+    flush(link);
+  }
+
+  /// Tells the link's client what it has not been told of the books it
+  /// watches, unless it is behind with what it was sent already.
+  void flush(Link& link) {
+    if (link.finished || !link.session_open || !link.fix) {
+      return;
+    }
+    bool ended = false;
+    FIX::Message out;
+    for (const auto& subscription : link.subscriptions) {
+      const View view{.request_id = subscription->id,
+                      .depth = subscription->depth,
+                      .entries = subscription->entries};
+      for (Watch& watch : subscription->watches) {
+        if (!watch.dirty || watch.over) {
+          continue;
+        }
+        const Book* const book = market->book(watch.symbol);
+        if (book == nullptr || !book->whole) {
+          continue;  // told when there is a book to show
+        }
+        if (transport->backlog(link.id) > options.backlog_limit) {
+          return;  // it has enough to read: the rest when it has caught up
+        }
+        if (!watch.begun || !subscription->incremental) {
+          full_refresh(*book, view, watch.sent, out);
+          send(link, out);
+        } else if (incremental_refresh(*book, view, watch.trades, watch.sent, out)) {
+          send(link, out);
+        }
+        watch.trades.clear();
+        watch.begun = true;
+        watch.dirty = false;
+        watch.over = subscription->once;
+        ended = ended || watch.over;
+      }
+    }
+    if (!ended) {
+      return;
+    }
+    // Requests for a snapshot that have had it are over.
+    std::vector<SymbolKey> gone;
+    std::erase_if(link.subscriptions, [&gone](const auto& subscription) {
+      const bool over =
+          subscription->once && std::ranges::all_of(subscription->watches, &Watch::over);
+      if (over) {
+        for (const Watch& watch : subscription->watches) {
+          gone.push_back(watch.key);
+        }
+      }
+      return over;
+    });
+    for (const SymbolKey key : gone) {
+      rewatch(link, key);
+    }
+  }
+
+  /// Marks what every watcher of `book` has yet to be told, and tells those that keep up.
+  template <class Mark>
+  void tell(const Book& book, const Mark& mark) {
+    const auto found = watchers.find(symbol_key(book.symbol.c_str()));
+    if (found == watchers.end()) {
+      return;
+    }
+    const SymbolKey key = found->first;
+    // A copy: telling a client may end a snapshot request, which changes who watches.
+    const std::vector<Link*> watching = found->second;
+    for (Link* const link : watching) {
+      if (link->finished || !link->session_open) {
+        continue;
+      }
+      bool lost = false;
+      for (const auto& subscription : link->subscriptions) {
+        for (Watch& watch : subscription->watches) {
+          if (watch.key == key && !watch.over) {
+            watch.dirty = true;
+            lost = mark(*subscription, watch) || lost;
+          }
+        }
+      }
+      if (lost) {
+        // Trades are not merged: a client this far behind is let go, and told why.
+        link->session_open = false;
+        sessions->close(link->session, now);
+        link->fix->logout(std::string{kTooFarBehind});
+        try {
+          link->fix->next(stamp(now));
+        } catch (const FIX::Exception&) {
+          finish(*link);
+        }
+        continue;
+      }
+      flush(*link);
+    }
+  }
+
+  // BookEvents
+  void updated(const Book& book, const wire::MarketDataUpdate& update) override {
+    if (update.body()._d() == wire::MarketDataKind::PHASE) {
+      return;  // nothing of a book that FIX shows
+    }
+    const bool trade = update.body()._d() == wire::MarketDataKind::TRADE_PRINT;
+    tell(book, [&](const Subscription& subscription, Watch& watch) {
+      if (trade && watch.begun && subscription.incremental &&
+          (subscription.entries & Entry::trade) != 0) {
+        watch.trades.push_back(update.body().trade());
+        return watch.trades.size() > options.max_trades_behind;
+      }
+      return false;
+    });
+  }
+
+  void replaced(const Book& book) override {
+    tell(book, [](const Subscription& /*subscription*/, Watch& watch) {
+      // What the client has no longer leads to the book: it is given all of it again.
+      watch.begun = false;
+      watch.trades.clear();
+      return false;
+    });
+  }
+
+  void securities(Link& link, const FIX::Message& message) const {
+    FIX::Message out;
+    if (!sessions->counted(link.session, now)) {
+      if (link.session_open) {
+        business_reject(message, 0, {}, kRateLimit, out);
+        send(link, out);
+      }
+      return;
+    }
+    const SecurityListRequest request = security_list_request(message);
+    std::vector<Security> listed;
+    market->securities(listed);
+    // By symbol: the reference data comes in no order worth showing.
+    std::ranges::sort(listed, {}, &Security::symbol);
+    if (!request.symbol.empty()) {
+      std::erase_if(listed, [&](const Security& one) { return one.symbol != request.symbol; });
+    }
+    const std::span<const Security> all{listed};
+    std::size_t from = 0;
+    do {
+      const std::size_t count = std::min(kSecuritiesPerMessage, all.size() - from);
+      security_list(request.request_id, ++link.last_local, all.subspan(from, count), all.size(),
+                    from + count == all.size(), out);
+      send(link, out);
+      from += count;
+    } while (from < all.size());
+  }
+
   // --- reports out ------------------------------------------------------------------
 
   void report(Link& link, wire::ExecutionReport report) const {
@@ -701,6 +983,9 @@ struct Server::State : FIX::Application {
   Sessions* sessions;
   Asker* asker;
   Transport* transport;
+  const MarketView* market;
+  /// The links that watch each book.
+  std::unordered_map<SymbolKey, std::vector<Link*>> watchers;
   std::shared_ptr<FIX::DataDictionary> dictionary;
   FIX::DataDictionaryProvider provider;
   FIX::MemoryStoreFactory stores;
@@ -714,8 +999,11 @@ struct Server::State : FIX::Application {
   std::int64_t ticked = 0;
 };
 
-Server::Server(const ServerOptions& options, Sessions& sessions, Asker& asker, Transport& transport)
-    : state_(std::make_unique<State>(options, sessions, asker, transport)) {}
+Server::Server(const ServerOptions& options, Sessions& sessions, Asker& asker, Transport& transport,
+               const MarketView* market)
+    : state_(std::make_unique<State>(options, sessions, asker, transport, market)) {}
+
+BookEvents& Server::book_events() noexcept { return *state_; }
 
 Server::~Server() {
   // The sessions that are open are closed as if their clients had gone.
@@ -830,6 +1118,10 @@ void Server::tick(std::int64_t now) {
           link->fix->next(stamp(now));
         } catch (const FIX::Exception&) {
           state.finish(*link);
+        }
+        // Market data that waited for the client to catch up, or for a book.
+        if (state.market != nullptr) {
+          state.flush(*link);
         }
         break;
     }

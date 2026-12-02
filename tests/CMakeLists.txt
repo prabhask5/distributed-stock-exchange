@@ -188,6 +188,7 @@ gtest_discover_tests(
 add_executable(
   dse_gateway_tests
   gateway/books_test.cpp
+  gateway/fix_market_data_test.cpp
   gateway/fix_messages_test.cpp
   gateway/fix_server_test.cpp
   gateway/rate_limit_test.cpp

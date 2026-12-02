@@ -154,6 +154,7 @@ struct Connection::State final : Ports {
   std::vector<MarketLink> links;
   /// Every symbol of the reference data, and its market.
   std::unordered_map<SymbolKey, std::uint16_t> known;
+  std::vector<wire::Instrument> instruments;
   Books books;
   std::uint64_t last_ask = 0;
   /// Times a market's books had to be made anew because updates were lost for good.
@@ -205,7 +206,18 @@ std::size_t Connection::poll(std::int64_t now) {
     }
     const wire::Instrument& instrument = record.body().instrument();
     state.meet(instrument.market_id());
-    state.known[symbol_key(instrument.symbol().c_str())] = instrument.market_id();
+    const SymbolKey key = symbol_key(instrument.symbol().c_str());
+    if (!state.known.contains(key)) {
+      state.instruments.push_back(instrument);
+    } else {
+      // Told again because it changed.
+      for (wire::Instrument& listed : state.instruments) {
+        if (symbol_key(listed.symbol().c_str()) == key) {
+          listed = instrument;
+        }
+      }
+    }
+    state.known[key] = instrument.market_id();
   });
   for (MarketLink& link : state.links) {
     taken += state.follow(link, now);
@@ -242,6 +254,11 @@ std::size_t Connection::markets() const noexcept { return state_->links.size(); 
 std::size_t Connection::symbols() const noexcept { return state_->known.size(); }
 const Books& Connection::books() const noexcept { return state_->books; }
 std::uint64_t Connection::book_resyncs() const noexcept { return state_->resyncs; }
+void Connection::book_events(BookEvents* events) noexcept { state_->books.listen(events); }
+bool Connection::listed(SymbolKey symbol) const noexcept { return state_->known.contains(symbol); }
+const std::vector<wire::Instrument>& Connection::instruments() const noexcept {
+  return state_->instruments;
+}
 std::uint64_t Connection::refused_orders() const noexcept { return state_->refused; }
 
 }  // namespace dse::gateway

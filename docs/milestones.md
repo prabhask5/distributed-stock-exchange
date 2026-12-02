@@ -87,7 +87,9 @@ Specs: 07, 02 (topology, recovery), 13 (FIX limits)
 - [x] `dse-fix-gateway` takes FIX clients over TCP (`DSE_FIX_ADDR`, `DSE_FIX_COMP_ID`) — `Gateway.FixClientsTradeThroughTheGatewayProcess` (the three binaries and FIX clients on sockets), `Tcp.*` (5)
 - [ ] QuickFIX acceptor with dynamic sessions, credential logon, every supported message, optional built-in TLS
 - [x] Market-data book cache with gap recovery — `Books.*` (7, with `Books.WhateverIsLostOnTheWayTheBooksEndAsTheEnginesAre`: 40 streams of 3,000 updates with a tenth lost, outages of 350 updates, a window of 300 and snapshots with chunks missing), `Follower.*` (7), and against the real engine in `Gateway.SessionsTradeThroughTheRealEngineAndASecondGatewayTakesAnAccountOver` (a gateway that joins late has the same book; no snapshot ever disagreed with the stream)
-- [ ] Market-data fan-out with conflation; market data, security list and mass status over FIX
+- [x] Market data and the security list over FIX, with conflation — `FixMarketData.*` (7, with a client that applies every refresh of 12,000 random steps and must have the book), `FixServer.*` market data (7), `tests/fix/application/test_market_data.py` (6, against the real services)
+- [ ] Order mass status over FIX (`AF`), which needs an order's `ClOrdID` to outlive the gateway
+- [ ] Market-data fan-out for the web (one encoding for every subscriber, spec 11)
 - [ ] The gateway follows its execution reports' `stream_seq` (gaps asked for again, repeats dropped), and learns of a stream's end from `EngineStatus`
 - [x] FIX conformance suites in Python (`scripts/ci.sh fix`) — `tests/fix/session/test_logon.py` (11), `tests/fix/session/test_session.py` (12), `tests/fix/application/test_orders.py` (27); FIX fuzzing — `fuzz_fix_decode`
 - [ ] FIX clients tested with QuickFIX/J (spec 07's last criterion)

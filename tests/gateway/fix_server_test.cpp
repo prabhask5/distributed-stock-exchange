@@ -33,8 +33,14 @@ struct Wire : Transport {
     out[connection].append(bytes);
   }
   void close(ConnectionId connection) override { closed.push_back(connection); }
+  [[nodiscard]] std::size_t backlog(ConnectionId connection) const override {
+    const auto found = unread.find(connection);
+    return found == unread.end() ? 0 : found->second;
+  }
 
   std::unordered_map<ConnectionId, std::string> out;
+  /// Bytes a client has yet to take, as the test says.
+  std::unordered_map<ConnectionId, std::size_t> unread;
   std::vector<ConnectionId> closed;
 };
 
@@ -51,9 +57,27 @@ struct Desk : Asker {
   std::vector<wire::ServiceRequest> asked;
 };
 
+/// The books and the list of what is traded, for the server.
+struct Floor : MarketView {
+  [[nodiscard]] bool listed(std::string_view symbol) const override {
+    return symbol == "QUILO" || symbol == "NIGHT";
+  }
+  [[nodiscard]] const Book* book(std::string_view symbol) const override {
+    return books.find(symbol_key(symbol));
+  }
+  void securities(std::vector<Security>& out) const override {
+    out.push_back({.symbol = "QUILO", .name = "Quilo Industries", .round_lot = 100});
+    out.push_back({.symbol = "NIGHT", .name = "Night Owl", .round_lot = 1});
+  }
+
+  Books books;
+};
+
 struct Exchange {
   explicit Exchange(const ServerOptions& options = {})
-      : server(options, gateway.sessions, desk, wire) {}
+      : server(options, gateway.sessions, desk, wire, &floor) {
+    floor.books.listen(&server.book_events());
+  }
 
   [[nodiscard]] std::int64_t now() const { return gateway.now; }
 
@@ -175,10 +199,53 @@ struct Exchange {
     }
   }
 
+  /// An update of QUILO's book, as its market's stream brings it.
+  void level(wire::Side side, std::int64_t dollars, std::int64_t quantity) {
+    wire::LevelChange change;
+    change.side(side);
+    change.price(dollars * kDollar);
+    change.quantity(quantity);
+    change.order_count(1);
+    wire::MarketDataUpdate update = next_update();
+    update.body().level(change);
+    floor.books.update(update);
+  }
+
+  void trade(std::uint64_t id, std::int64_t dollars, std::int64_t quantity) {
+    wire::TradePrint print;
+    print.trade_id(id);
+    print.price(dollars * kDollar);
+    print.quantity(quantity);
+    wire::MarketDataUpdate update = next_update();
+    update.body().trade(print);
+    floor.books.update(update);
+  }
+
+  wire::MarketDataUpdate next_update() {
+    wire::MarketDataUpdate update;
+    update.market_id(1);
+    update.stream_seq(++stream);
+    update.symbol("QUILO");
+    return update;
+  }
+
+  /// QUILO's book is whole, and empty: from an engine's snapshot.
+  void open_book() {
+    floor.books.resume(1, 1);
+    wire::BookSnapshot snapshot;
+    snapshot.market_id(1);
+    snapshot.symbol("QUILO");
+    snapshot.snapshot_id(1);
+    snapshot.chunk_count(1);
+    floor.books.snapshot(snapshot);
+  }
+
   Gateway gateway;
   Wire wire;
   Desk desk;
+  Floor floor;
   Server server;
+  std::uint64_t stream = 0;
 };
 
 // 14:40:00 UTC on 15 January 2027, the stand-ins' start.
@@ -700,6 +767,174 @@ TEST(FixServer, ASessionThatKeepsSendingBeyondItsRateIsLoggedOut) {
                                     return request.body()._d() == wire::OrderRequestKind::NEW_ORDER;
                                   }),
             100);
+}
+
+TEST(FixServer, ASubscriptionIsSentTheBookAndThenEveryChangeToIt) {
+  Exchange exchange;
+  exchange.open_book();
+  exchange.level(wire::Side::BUY, 40, 100);
+  exchange.log_on();
+  exchange.from_client("V", 2, "262=md-1|263=1|264=5|265=1|267=3|269=0|269=1|269=2|146=1|55=QUILO");
+  EXPECT_THAT(exchange.sent(), ElementsAre("35=W|34=2|49=DSE|56=TRADER1|55=QUILO|262=md-1|268=1|"
+                                           "269=0|270=40.00|271=100|346=1|"));
+  // Each update is told as it comes: a client that keeps up sees every one.
+  exchange.level(wire::Side::SELL, 41, 30);
+  exchange.level(wire::Side::BUY, 40, 60);
+  exchange.trade(9, 40, 40);
+  exchange.level(wire::Side::BUY, 40, 0);
+  EXPECT_THAT(exchange.sent(), ElementsAre("35=X|34=3|49=DSE|56=TRADER1|262=md-1|268=1|"
+                                           "279=0|269=1|55=QUILO|270=41.00|271=30|346=1|",
+                                           "35=X|34=4|49=DSE|56=TRADER1|262=md-1|268=1|"
+                                           "279=1|269=0|55=QUILO|270=40.00|271=60|346=1|",
+                                           "35=X|34=5|49=DSE|56=TRADER1|262=md-1|268=1|"
+                                           "279=0|269=2|278=9|55=QUILO|270=40.00|271=40|",
+                                           "35=X|34=6|49=DSE|56=TRADER1|262=md-1|268=1|"
+                                           "279=2|269=0|55=QUILO|270=40.00|"));
+  // The request is ended: no more of it.
+  exchange.from_client("V", 3, "262=md-1|263=2|264=0|267=1|269=0|146=1|55=QUILO");
+  exchange.level(wire::Side::BUY, 39, 5);
+  EXPECT_THAT(exchange.sent(), IsEmpty());
+  exchange.from_client("V", 4, "262=md-1|263=2|264=0|267=1|269=0|146=1|55=QUILO");
+  EXPECT_THAT(exchange.sent(),
+              ElementsAre("35=Y|34=7|49=DSE|56=TRADER1|58=unknown MDReqID|262=md-1|"));
+}
+
+TEST(FixServer, ASnapshotRequestIsAnsweredOnceAndABookThatIsNotThereYetWhenItIs) {
+  Exchange exchange;
+  exchange.log_on();
+  // No snapshot of the book has come from the engine: the client waits for it.
+  exchange.from_client("V", 2, "262=snap-1|263=0|264=1|267=2|269=0|269=1|146=1|55=QUILO");
+  EXPECT_THAT(exchange.sent(), IsEmpty());
+  exchange.open_book();
+  EXPECT_THAT(exchange.sent(),
+              ElementsAre("35=W|34=2|49=DSE|56=TRADER1|55=QUILO|262=snap-1|268=0|"));
+  // And that was all it asked for; its id is free again.
+  exchange.level(wire::Side::BUY, 40, 100);
+  EXPECT_THAT(exchange.sent(), IsEmpty());
+  exchange.from_client("V", 3, "262=snap-1|263=0|264=1|267=2|269=0|269=1|146=1|55=QUILO");
+  EXPECT_THAT(exchange.sent(), ElementsAre("35=W|34=3|49=DSE|56=TRADER1|55=QUILO|262=snap-1|268=1|"
+                                           "269=0|270=40.00|271=100|346=1|"));
+}
+
+TEST(FixServer, AClientThatIsBehindIsToldOnceHowToCatchUpAndAFastOneEverything) {
+  Exchange exchange;
+  exchange.open_book();
+  exchange.log_on();
+  exchange.log_on(8, true, "TRADER2");
+  for (const ConnectionId line : {kLine, ConnectionId{8}}) {
+    exchange.server.received(
+        line,
+        exchange.message("V", 2, "262=md|263=1|264=3|267=3|269=0|269=1|269=2|146=1|55=QUILO",
+                         line == kLine ? "TRADER1" : "TRADER2"),
+        exchange.now());
+    ASSERT_THAT(exchange.sent(line), SizeIs(1));
+  }
+  // The second client stops reading: more waits for it than the gateway lets pile up.
+  exchange.wire.unread[8] = 100'000;
+  for (std::int64_t i = 0; i < 500; ++i) {
+    exchange.level(wire::Side::BUY, 40, 100 + i);
+    exchange.level(wire::Side::SELL, 41 + (i % 5), 10 + i);
+    exchange.trade(static_cast<std::uint64_t>(i) + 1, 40, 1);
+  }
+  // The first was told of every update to what it is shown, one by one: 500 to the bid, 500
+  // trades, and the 300 of the offers that are among the best three (those at $44 and $45 are
+  // not). Nothing was sent to the second.
+  EXPECT_THAT(exchange.sent(), SizeIs(1300));
+  EXPECT_THAT(exchange.sent(8), IsEmpty());
+  // It catches up: one message takes it from what it had to what is (a bid and three offers),
+  // with every one of the 500 trades.
+  exchange.wire.unread[8] = 0;
+  exchange.pass(1);
+  const std::vector<std::string> caught_up = exchange.sent(8);
+  ASSERT_THAT(caught_up, SizeIs(1));
+  EXPECT_THAT(caught_up[0], ::testing::StartsWith("35=X|34=3|49=DSE|56=TRADER2|262=md|268=504|"
+                                                  "279=0|269=0|55=QUILO|270=40.00|271=599|346=1|"));
+  EXPECT_THAT(caught_up[0], ::testing::HasSubstr("|279=0|269=2|278=500|55=QUILO|"));
+  EXPECT_EQ(exchange.server.logged_on(), 2U);
+}
+
+TEST(FixServer, AClientTenThousandTradesBehindIsLoggedOutWithTheReason) {
+  Exchange exchange;
+  exchange.open_book();
+  exchange.log_on();
+  exchange.from_client("V", 2, "262=md|263=1|264=1|267=1|269=2|146=1|55=QUILO");
+  exchange.sent();
+  exchange.wire.unread[kLine] = 100'000;
+  for (std::uint64_t i = 1; i <= 10'000; ++i) {
+    exchange.trade(i, 40, 1);
+  }
+  EXPECT_THAT(exchange.sent(), IsEmpty());
+  exchange.trade(10'001, 40, 1);
+  EXPECT_THAT(exchange.sent(),
+              ElementsAre("35=5|34=3|49=DSE|56=TRADER1|58=market data too far behind|"));
+  // Its orders are cancelled as when any session ends, and nothing more is sent to it.
+  exchange.trade(10'002, 40, 1);
+  EXPECT_THAT(exchange.sent(), IsEmpty());
+}
+
+TEST(FixServer, ABookMadeAnewIsSentWholeAgain) {
+  Exchange exchange;
+  exchange.open_book();
+  exchange.level(wire::Side::BUY, 40, 100);
+  exchange.log_on();
+  exchange.from_client("V", 2, "262=md|263=1|264=5|267=1|269=0|146=1|55=QUILO");
+  exchange.sent();
+  // Updates were lost for good; the next snapshot makes the book again.
+  exchange.floor.books.resume(1, 50);
+  exchange.stream = 49;
+  exchange.level(wire::Side::BUY, 39, 7);
+  EXPECT_THAT(exchange.sent(), IsEmpty()) << "a book that is not whole is not shown";
+  wire::BookSnapshot snapshot;
+  snapshot.market_id(1);
+  snapshot.symbol("QUILO");
+  snapshot.snapshot_id(2);
+  snapshot.md_stream_seq(49);
+  snapshot.chunk_count(1);
+  exchange.floor.books.snapshot(snapshot);
+  EXPECT_THAT(exchange.sent(), ElementsAre("35=W|34=3|49=DSE|56=TRADER1|55=QUILO|262=md|268=1|"
+                                           "269=0|270=39.00|271=7|346=1|"));
+}
+
+TEST(FixServer, AMarketDataRequestThatCannotBeIsRejectedWithItsReason) {
+  ServerOptions options;
+  options.max_subscriptions = 2;
+  Exchange exchange(options);
+  exchange.open_book();
+  exchange.log_on();
+  const auto rejected = [&](int sequence, std::string_view body) {
+    exchange.from_client("V", sequence, body);
+    const std::vector<std::string> sent = exchange.sent();
+    return sent.size() == 1 ? sent[0].substr(sent[0].find("|56=TRADER1|") + 12) : std::string{};
+  };
+  EXPECT_EQ(rejected(2, "262=a|263=1|264=1|267=1|269=0|146=1|55=NOSUCH"),
+            "58=unknown symbol|262=a|281=0|");
+  EXPECT_EQ(rejected(3, "262=a|263=1|264=99|267=1|269=0|146=1|55=QUILO"),
+            "58=MarketDepth is 0 (the whole book shown) or 1 to 50|262=a|281=5|");
+  exchange.from_client("V", 4, "262=a|263=1|264=1|267=1|269=0|146=1|55=QUILO");
+  exchange.sent();
+  EXPECT_EQ(rejected(5, "262=a|263=1|264=1|267=1|269=0|146=1|55=QUILO"),
+            "58=MDReqID in use|262=a|281=1|");
+  exchange.from_client("V", 6, "262=b|263=1|264=1|267=1|269=0|146=1|55=QUILO");
+  exchange.sent();
+  EXPECT_EQ(rejected(7, "262=c|263=1|264=1|267=1|269=0|146=1|55=QUILO"),
+            "58=too many subscriptions|262=c|");
+}
+
+TEST(FixServer, TheSecurityListIsEverySecurityOrTheOneAskedFor) {
+  Exchange exchange;
+  exchange.log_on();
+  exchange.from_client("x", 2, "320=list-1|559=4");
+  EXPECT_THAT(exchange.sent(), ElementsAre("35=y|34=2|49=DSE|56=TRADER1|146=2|"
+                                           "55=NIGHT|107=Night Owl|15=USD|561=1|"
+                                           "55=QUILO|107=Quilo Industries|15=USD|561=100|"
+                                           "320=list-1|322=1|393=2|560=0|893=Y|"));
+  exchange.from_client("x", 3, "320=list-2|559=0|55=NIGHT");
+  EXPECT_THAT(exchange.sent(),
+              ElementsAre("35=y|34=3|49=DSE|56=TRADER1|146=1|55=NIGHT|107=Night Owl|15=USD|561=1|"
+                          "320=list-2|322=2|393=1|560=0|893=Y|"));
+  exchange.from_client("x", 4, "320=list-3|559=0|55=NOSUCH");
+  EXPECT_THAT(exchange.sent(),
+              ElementsAre("35=y|34=4|49=DSE|56=TRADER1|320=list-3|322=3|393=0|560=2|893=Y|"));
 }
 
 }  // namespace

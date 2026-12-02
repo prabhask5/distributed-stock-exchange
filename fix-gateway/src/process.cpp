@@ -10,6 +10,7 @@
 #include <string_view>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include "dse/common/log.hpp"
 #include "dse/dds/participant.hpp"
@@ -41,6 +42,7 @@ class Gateway final : public RunningService,
                       private TcpEvents,
                       private fix::Transport,
                       private fix::Asker,
+                      private fix::MarketView,
                       private Replies {
  public:
   explicit Gateway(const ServiceContext& context)
@@ -57,6 +59,9 @@ class Gateway final : public RunningService,
     }
     // The FIX sessions end as if their clients had gone, while there is still somewhere to send
     // the cancels of those that asked for them.
+    if (connection_) {
+      connection_->book_events(nullptr);
+    }
     fix_.reset();
   }
 
@@ -87,7 +92,10 @@ class Gateway final : public RunningService,
     fix_options.max_attempts = static_cast<int>(config_->fix_logons_per_minute);
     fix::Asker& asker = *this;
     fix::Transport& transport = *this;
-    fix_ = std::make_unique<fix::Server>(fix_options, connection_->sessions(), asker, transport);
+    const fix::MarketView& market = *this;
+    fix_ = std::make_unique<fix::Server>(fix_options, connection_->sessions(), asker, transport,
+                                         &market);
+    connection_->book_events(&fix_->book_events());
     LOG_INFO(log::logger(), "gateway {}: FIX 4.4 as {} on {}", id, config_->fix_comp_id,
              to_string(config_->fix_addr));
 
@@ -134,6 +142,24 @@ class Gateway final : public RunningService,
     tcp_->send(connection, bytes);
   }
   void close(fix::ConnectionId connection) override { tcp_->close(connection); }
+  [[nodiscard]] std::size_t backlog(fix::ConnectionId connection) const override {
+    return tcp_->pending(connection);
+  }
+
+  // fix::MarketView
+  [[nodiscard]] bool listed(std::string_view symbol) const override {
+    return symbol.size() <= 8 && connection_->listed(symbol_key(symbol));
+  }
+  [[nodiscard]] const Book* book(std::string_view symbol) const override {
+    return connection_->books().find(symbol_key(symbol));
+  }
+  void securities(std::vector<fix::Security>& out) const override {
+    for (const wire::Instrument& instrument : connection_->instruments()) {
+      out.push_back({.symbol = instrument.symbol().c_str(),
+                     .name = instrument.display_name().c_str(),
+                     .round_lot = instrument.round_lot()});
+    }
+  }
 
   // fix::Asker
   std::uint64_t ask(wire::ServiceRequest request) override {
