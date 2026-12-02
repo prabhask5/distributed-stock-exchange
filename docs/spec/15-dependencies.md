@@ -32,4 +32,4 @@ Tools, not linked into anything: clang, lld, clang-tidy and clang-format 19; CMa
 
 ## Test-only
 
-Python 3 with `simplefix` (1.0.17, from PyPI: Debian has no package of it) and `pytest` (8.3.5, Debian's) for the FIX tests; QuickFIX/J (FIX client compatibility, in a test container).
+Python 3 with `simplefix` (1.0.17, from PyPI: Debian has no package of it) and `pytest` (8.3.5, Debian's) for the FIX tests; QuickFIX/J 3.0.2 with Apache MINA 2.2.9 and SLF4J 2.0.18 (the FIX client the gateway is tested against, spec 07; jars from Maven Central held to their checksums, in the toolchain image under `/opt/quickfixj`), and a JDK (Debian's default, OpenJDK 21) to build that client.

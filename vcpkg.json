@@ -9,6 +9,7 @@
     "hdr-histogram",
     "libsodium",
     "mimalloc",
+    "openssl",
     "quickfix",
     "quill",
     "rapidcheck",
