@@ -40,3 +40,6 @@ race:eprosima::fastdds::rtps::ReaderProxy::stop
 # is Fast DDS's to answer.
 race:eprosima::fastdds::dds::ReaderFilterCollection
 race:eprosima::fastdds::dds::MemberDescriptorImpl::copy_from
+# The same, further into the SQL filter: the sample it reads the fields out of
+# (DynamicDataImpl::set_primitive_value against the `new` in add_value).
+race:eprosima::fastdds::dds::DynamicDataImpl
