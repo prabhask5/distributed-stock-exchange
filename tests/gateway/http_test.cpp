@@ -1,5 +1,7 @@
 #include "dse/gateway/http.hpp"
 
+#include "ws_client.hpp"
+
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <netinet/in.h>
@@ -7,10 +9,13 @@
 #include <sys/time.h>
 #include <unistd.h>
 
+#include <chrono>
 #include <condition_variable>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -430,6 +435,269 @@ TEST(Http, AnAnswerToAClientThatHasGoneOrFromAServerThatHasStoppedGoesNowhere) {
   started->reset();
   asker.join();
   second({.status = "200 OK", .body = "{}", .headers = {}});
+}
+
+/// What the listener tells of its WebSocket, gathered from its threads.
+struct WsSeen {
+  [[nodiscard]] WsHandlers handlers() {
+    return {.opened =
+                [this](WsOpened opened) {
+                  const std::scoped_lock lock(mutex);
+                  connections.push_back(std::move(opened));
+                },
+            .message =
+                [this](WsId id, std::string text) {
+                  const std::scoped_lock lock(mutex);
+                  messages.emplace_back(id, std::move(text));
+                },
+            .closed =
+                [this](WsId id) {
+                  const std::scoped_lock lock(mutex);
+                  gone.push_back(id);
+                },
+            .caught_up =
+                [this](WsId id) {
+                  const std::scoped_lock lock(mutex);
+                  caught_up.push_back(id);
+                }};
+  }
+  /// Waits for `count` connections, and gives their ids in the order they came.
+  [[nodiscard]] std::vector<WsId> ids(std::size_t count) {
+    for (int i = 0; i < 400; ++i) {
+      {
+        const std::scoped_lock lock(mutex);
+        if (connections.size() >= count) {
+          break;
+        }
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    const std::scoped_lock lock(mutex);
+    std::vector<WsId> found;
+    found.reserve(connections.size());
+    for (const WsOpened& each : connections) {
+      found.push_back(each.id);
+    }
+    return found;
+  }
+  template <class Done>
+  [[nodiscard]] bool eventually(Done done) {
+    for (int i = 0; i < 1000; ++i) {
+      {
+        const std::scoped_lock lock(mutex);
+        if (done()) {
+          return true;
+        }
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return false;
+  }
+
+  std::mutex mutex;
+  std::vector<WsOpened> connections;
+  std::vector<std::pair<WsId, std::string>> messages;
+  std::vector<WsId> gone;
+  std::vector<WsId> caught_up;
+};
+
+std::unique_ptr<HttpServer> with_websocket(WsSeen& seen, const HealthState& health,
+                                           unsigned threads = 2) {
+  auto started = HttpServer::start({.address = {.host = "127.0.0.1", .port = 0},
+                                    .threads = threads,
+                                    .web_dir = {},
+                                    .documents = {},
+                                    .api = {},
+                                    .ws = seen.handlers()},
+                                   health);
+  EXPECT_TRUE(started.has_value()) << (started ? "" : started.error());
+  return started ? std::move(*started) : nullptr;
+}
+
+TEST(HttpWebSocket, AClientConnectsIsHeardAnsweredAndSeenToGo) {
+  WsSeen seen;
+  const HealthState health;
+  const auto server = with_websocket(seen, health);
+  ASSERT_NE(server, nullptr);
+  test::WsClient client(server->port(),
+                        "Origin: https://exchange.example.com\r\n"
+                        "Cookie: dse_session=abc\r\nAuthorization: Bearer dse_FAKE\r\n"
+                        "X-Forwarded-For: 203.0.113.7\r\n");
+  ASSERT_TRUE(client.open()) << client.head();
+  const std::vector<WsId> ids = seen.ids(1);
+  ASSERT_EQ(ids.size(), 1U);
+  {
+    const std::scoped_lock lock(seen.mutex);
+    const WsOpened& opened = seen.connections.front();
+    EXPECT_EQ(opened.origin, "https://exchange.example.com");
+    EXPECT_EQ(opened.cookie, "dse_session=abc");
+    EXPECT_EQ(opened.authorization, "Bearer dse_FAKE");
+    EXPECT_EQ(opened.forwarded_for, "203.0.113.7");
+    EXPECT_EQ(opened.address, "127.0.0.1");
+  }
+  client.say(R"({"type":"ping","v":1,"id":"p1"})");
+  ASSERT_TRUE(seen.eventually([&] { return seen.messages.size() == 1; }));
+  EXPECT_EQ(seen.messages.front(),
+            (std::pair<WsId, std::string>{ids[0], R"({"type":"ping","v":1,"id":"p1"})"}));
+  server->send(ids[0], R"({"type":"pong","v":1,"id":"p1"})");
+  EXPECT_EQ(client.hear(), R"({"type":"pong","v":1,"id":"p1"})");
+  // In the order they were sent.
+  for (int i = 0; i < 50; ++i) {
+    server->send(ids[0], std::to_string(i));
+  }
+  for (int i = 0; i < 50; ++i) {
+    ASSERT_EQ(client.hear(), std::to_string(i));
+  }
+
+  client.hang_up();
+  ASSERT_TRUE(seen.eventually([&] { return seen.gone.size() == 1; }));
+  EXPECT_EQ(seen.gone.front(), ids[0]);
+  // What is sent to a connection that is gone goes nowhere.
+  server->send(ids[0], "anyone?");
+  server->close(ids[0]);
+}
+
+TEST(HttpWebSocket, WhatIsBroadcastReachesThoseSubscribedOnWhicheverLoopTheyAre) {
+  WsSeen seen;
+  const HealthState health;
+  const auto server = with_websocket(seen, health, 3);
+  ASSERT_NE(server, nullptr);
+  // More clients than loops: every loop has some.
+  std::vector<std::unique_ptr<test::WsClient>> clients;
+  for (int i = 0; i < 7; ++i) {
+    clients.push_back(std::make_unique<test::WsClient>(server->port()));
+    ASSERT_TRUE(clients.back()->open());
+  }
+  // Each in turn, so that the ids are in the order of the clients.
+  std::vector<WsId> ids = seen.ids(7);
+  ASSERT_EQ(ids.size(), 7U);
+  for (std::size_t i = 0; i < 7; ++i) {
+    server->send(ids[i], "you are " + std::to_string(i));
+  }
+  std::vector<std::size_t> client_of(7);
+  for (std::size_t i = 0; i < 7; ++i) {
+    const std::string told = clients[i]->hear().value_or("");
+    ASSERT_TRUE(told.starts_with("you are "));
+    client_of[std::stoul(told.substr(8))] = i;
+  }
+  // The first five take the book; all but the first the trades.
+  for (std::size_t n = 0; n < 5; ++n) {
+    server->subscribe(ids[n], "book:QUILO");
+  }
+  for (std::size_t n = 1; n < 7; ++n) {
+    server->subscribe(ids[n], "trades:QUILO");
+  }
+  server->broadcast("book:QUILO", "book 1");
+  server->broadcast("trades:QUILO", "trade 1");
+  server->unsubscribe(ids[4], "book:QUILO");
+  server->broadcast("book:QUILO", "book 2");
+  server->send(ids[0], "end");
+  for (std::size_t n = 0; n < 7; ++n) {
+    server->send(ids[n], "end");
+  }
+  for (std::size_t n = 0; n < 7; ++n) {
+    std::vector<std::string> heard;
+    for (;;) {
+      const std::string message = clients[client_of[n]]->hear().value_or("end");
+      if (message == "end") {
+        break;
+      }
+      heard.push_back(message);
+    }
+    std::vector<std::string> expected;
+    if (n < 5) {
+      expected.emplace_back("book 1");
+    }
+    if (n >= 1) {
+      expected.emplace_back("trade 1");
+    }
+    if (n < 4) {
+      expected.emplace_back("book 2");
+    }
+    EXPECT_EQ(heard, expected) << "connection " << n;
+  }
+}
+
+TEST(HttpWebSocket, AConnectionIsClosedByTheServerAfterALastWord) {
+  WsSeen seen;
+  const HealthState health;
+  const auto server = with_websocket(seen, health);
+  ASSERT_NE(server, nullptr);
+  test::WsClient client(server->port());
+  ASSERT_TRUE(client.open());
+  const std::vector<WsId> ids = seen.ids(1);
+  ASSERT_EQ(ids.size(), 1U);
+  server->close(ids[0], R"({"type":"kick","v":1,"reason":"reconnect"})");
+  EXPECT_EQ(client.hear(), R"({"type":"kick","v":1,"reason":"reconnect"})");
+  EXPECT_EQ(client.hear(), std::nullopt);
+  EXPECT_TRUE(client.closed());
+  ASSERT_TRUE(seen.eventually([&] { return seen.gone.size() == 1; }));
+}
+
+// Spec 13: a WebSocket message may be 16 KB.
+TEST(HttpWebSocket, AMessageLargerThanTheLimitEndsTheConnection) {
+  WsSeen seen;
+  const HealthState health;
+  const auto server = with_websocket(seen, health, 1);
+  ASSERT_NE(server, nullptr);
+  test::WsClient client(server->port());
+  ASSERT_TRUE(client.open());
+  client.say(std::string(kMaxWsMessageBytes, 'x'));
+  ASSERT_TRUE(seen.eventually([&] { return seen.messages.size() == 1; }));
+  EXPECT_EQ(seen.messages.front().second.size(), kMaxWsMessageBytes);
+  client.say(std::string(kMaxWsMessageBytes + 1, 'x'));
+  ASSERT_TRUE(seen.eventually([&] { return seen.gone.size() == 1; }));
+  EXPECT_EQ(seen.messages.size(), 1U);
+}
+
+// Spec 07 and 08: a client that does not read is not sent what it has no room for, and is
+// known to have caught up when it has taken what was waiting.
+TEST(HttpWebSocket, AClientThatDoesNotReadIsNotSentMoreAndIsToldOfWhenItHasCaughtUp) {
+  WsSeen seen;
+  const HealthState health;
+  const auto server = with_websocket(seen, health, 1);
+  ASSERT_NE(server, nullptr);
+  test::WsClient slow(server->port());
+  test::WsClient quick(server->port());
+  ASSERT_TRUE(slow.open() && quick.open());
+  const std::vector<WsId> ids = seen.ids(2);
+  ASSERT_EQ(ids.size(), 2U);
+  server->subscribe(ids[0], "book:QUILO");
+  server->subscribe(ids[1], "book:QUILO");
+  // Far more than the system and the server keep for one client.
+  const std::string update(4'096, 'u');
+  constexpr int kUpdates = 4'000;
+  // One of the two reads each as it comes, and so gets every one; the other reads nothing.
+  // Which client is which connection is told to each first.
+  server->send(ids[0], "first");
+  server->send(ids[1], "second");
+  const bool slow_is_first = slow.hear() == "first";
+  ASSERT_EQ(quick.hear(), slow_is_first ? "second" : "first");
+  for (int i = 0; i < kUpdates; ++i) {
+    server->broadcast("book:QUILO", update);
+    ASSERT_EQ(quick.hear(), update) << i;
+  }
+  // (Whether it has "caught up" meanwhile is the system's doing: its buffers may have taken
+  // what waited and then filled again, any number of times.)
+  // Now it reads: fewer than were sent, and then the server knows it is there again.
+  slow.patience(300);
+  int got = 0;
+  while (slow.hear().has_value()) {
+    ++got;
+  }
+  EXPECT_GT(got, 0);
+  EXPECT_LT(got, kUpdates);
+  ASSERT_TRUE(seen.eventually([&] { return !seen.caught_up.empty(); }));
+  {
+    const std::scoped_lock lock(seen.mutex);
+    for (const WsId id : seen.caught_up) {
+      EXPECT_EQ(id, slow_is_first ? ids[0] : ids[1]) << "the quick one never fell behind";
+    }
+  }
+  // And what is sent from then on arrives.
+  server->broadcast("book:QUILO", "snapshot");
+  slow.patience(2000);
+  EXPECT_EQ(slow.hear(), "snapshot");
 }
 
 TEST(Http, WithoutATerminalOnlyTheApiIsThere) {

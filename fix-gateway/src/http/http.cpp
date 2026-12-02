@@ -105,6 +105,18 @@ using Files = std::unordered_map<std::string, File>;
   return files;
 }
 
+/// What a WebSocket connection carries with it.
+struct PerSocket {
+  WsId id = 0;
+  /// Told of at `open`, then empty.
+  WsOpened opened;
+  /// A message was not sent to it because too much was waiting.
+  bool behind = false;
+  /// What it is subscribed to.
+  std::vector<std::string> topics;
+};
+using Socket = uWS::WebSocket<false, true, PerSocket>;
+
 using Response = uWS::HttpResponse<false>;
 using Request = uWS::HttpRequest;
 
@@ -170,6 +182,21 @@ struct HttpServer::State {
     std::thread thread;
     uWS::Loop* loop = nullptr;
     uWS::App* app = nullptr;
+    /// Which of the loops it is: the top byte of its connections' ids.
+    std::uint64_t index = 0;
+    std::uint64_t last_socket = 0;
+    /// Its WebSocket connections. On its own thread only.
+    std::unordered_map<WsId, Socket*> sockets;
+    /// Who is subscribed to what. The lists are ours and not uWebSockets' topics: a message
+    /// that a connection has no room for is then known to have missed that connection.
+    std::unordered_map<std::string, std::vector<Socket*>> topics;
+
+    /// Sends `text` to `socket`, or notes that it could not be.
+    static void deliver(Socket& socket, std::string_view text) {
+      if (socket.send(text, uWS::OpCode::TEXT) == Socket::DROPPED) {
+        socket.getUserData()->behind = true;
+      }
+    }
     /// Held to use `loop` from another thread, and to end it: an answer that comes after
     /// the loop is gone finds it null.
     std::mutex alive;
@@ -182,6 +209,9 @@ struct HttpServer::State {
       const HttpResponse answer = health->response();
       plain(response, answer.status == 200 ? "200 OK" : "503 Service Unavailable", answer.body);
     });
+    if (options.ws.opened) {
+      websocket(app);
+    }
     app.any("/api/*", [this](Response* response, Request* request) {
       const auto document = documents.find(request->getUrl());
       if (document == documents.end() || request->getMethod() != "get") {
@@ -224,6 +254,88 @@ struct HttpServer::State {
       }
       serve(response, request, found->second, method == "head");
     });
+  }
+
+  /// `/api/v1/ws` (spec 08).
+  void websocket(uWS::App& app) const {
+    uWS::App::WebSocketBehavior<PerSocket> behavior;
+    behavior.maxPayloadLength = kMaxWsMessageBytes;
+    behavior.idleTimeout = kWsIdleSeconds;
+    behavior.maxBackpressure = kMaxWsBacklogBytes;
+    behavior.closeOnBackpressureLimit = false;
+    // A client says it is there with its own messages (`ping`); the server does not ask.
+    behavior.sendPingsAutomatically = false;
+    behavior.upgrade = [](Response* response, Request* request, us_socket_context_t* context) {
+      PerSocket data;
+      data.opened.origin = request->getHeader("origin");
+      data.opened.cookie = request->getHeader("cookie");
+      data.opened.authorization = request->getHeader("authorization");
+      data.opened.forwarded_for = request->getHeader("x-forwarded-for");
+      data.opened.address = response->getRemoteAddressAsText();
+      response->upgrade<PerSocket>(std::move(data), request->getHeader("sec-websocket-key"),
+                                   request->getHeader("sec-websocket-protocol"),
+                                   request->getHeader("sec-websocket-extensions"), context);
+    };
+    behavior.open = [this](Socket* socket) {
+      Worker& worker = *t_worker;
+      PerSocket& data = *socket->getUserData();
+      constexpr unsigned kIndexShift = 56;
+      data.id = (worker.index << kIndexShift) | ++worker.last_socket;
+      worker.sockets.emplace(data.id, socket);
+      data.opened.id = data.id;
+      options.ws.opened(std::exchange(data.opened, {}));
+    };
+    behavior.message = [this](Socket* socket, std::string_view text, uWS::OpCode code) {
+      if (code == uWS::OpCode::TEXT && options.ws.message) {
+        options.ws.message(socket->getUserData()->id, std::string{text});
+      }
+    };
+    behavior.drain = [this](Socket* socket) {
+      PerSocket& data = *socket->getUserData();
+      if (data.behind && socket->getBufferedAmount() == 0) {
+        data.behind = false;
+        if (options.ws.caught_up) {
+          options.ws.caught_up(data.id);
+        }
+      }
+    };
+    behavior.close = [this](Socket* socket, int /*code*/, std::string_view /*reason*/) {
+      const WsId id = socket->getUserData()->id;
+      Worker& worker = *t_worker;
+      worker.sockets.erase(id);
+      for (const std::string& topic : socket->getUserData()->topics) {
+        std::erase(worker.topics[topic], socket);
+      }
+      if (options.ws.closed) {
+        options.ws.closed(id);
+      }
+    };
+    app.ws<PerSocket>("/api/v1/ws", std::move(behavior));
+  }
+
+  /// Runs `task` on the loop of worker `index`, if that loop is still there.
+  template <class Task>
+  void on_loop(std::size_t index, Task task) const {
+    if (index >= workers.size()) {
+      return;
+    }
+    const std::shared_ptr<Worker>& worker = workers[index];
+    const std::scoped_lock lock(worker->alive);
+    if (worker->loop != nullptr) {
+      worker->loop->defer([raw = worker.get(), task = std::move(task)]() mutable { task(*raw); });
+    }
+  }
+
+  /// Runs `task` with the connection on its loop, if the connection is still there.
+  template <class Task>
+  void on_socket(WsId id, Task task) const {
+    constexpr unsigned kIndexShift = 56;
+    on_loop(static_cast<std::size_t>(id >> kIndexShift),
+            [id, task = std::move(task)](Worker& worker) mutable {
+              if (const auto found = worker.sockets.find(id); found != worker.sockets.end()) {
+                task(worker, *found->second);
+              }
+            });
   }
 
   /// The worker whose loop the thread runs: a thread of the listener knows its own.
@@ -464,6 +576,7 @@ std::expected<std::unique_ptr<HttpServer>, std::string> HttpServer::start(
   State* const raw = state.get();
   for (unsigned i = 0; i < std::max(1U, options.threads); ++i) {
     auto worker = std::make_shared<State::Worker>();
+    worker->index = i;
     State::Worker* const made = worker.get();
     std::promise<void> started;
     made->thread = std::thread([raw, worker, &started] { raw->serve_on(worker, started); });
@@ -472,6 +585,59 @@ std::expected<std::unique_ptr<HttpServer>, std::string> HttpServer::start(
   }
   state->acceptor = std::thread([raw] { raw->accept(); });
   return std::unique_ptr<HttpServer>(new HttpServer(std::move(state)));
+}
+
+void HttpServer::send(WsId connection, std::string text) {
+  state_->on_socket(connection,
+                    [text = std::move(text)](State::Worker& /*worker*/, Socket& socket) {
+                      State::Worker::deliver(socket, text);
+                    });
+}
+
+void HttpServer::close(WsId connection, std::string text) {
+  state_->on_socket(connection,
+                    [text = std::move(text)](State::Worker& /*worker*/, Socket& socket) {
+                      if (!text.empty()) {
+                        socket.send(text, uWS::OpCode::TEXT);
+                      }
+                      constexpr int kNormal = 1000;
+                      socket.end(kNormal);
+                    });
+}
+
+void HttpServer::subscribe(WsId connection, std::string topic) {
+  state_->on_socket(connection, [topic = std::move(topic)](State::Worker& worker, Socket& socket) {
+    std::vector<std::string>& mine = socket.getUserData()->topics;
+    if (std::ranges::find(mine, topic) == mine.end()) {
+      mine.push_back(topic);
+      worker.topics[topic].push_back(&socket);
+    }
+  });
+}
+
+void HttpServer::unsubscribe(WsId connection, std::string topic) {
+  state_->on_socket(connection, [topic = std::move(topic)](State::Worker& worker, Socket& socket) {
+    if (std::erase(socket.getUserData()->topics, topic) != 0) {
+      std::erase(worker.topics[topic], &socket);
+    }
+  });
+}
+
+void HttpServer::broadcast(std::string topic, std::string text) {
+  // One copy of the text for all the loops.
+  const auto shared = std::make_shared<const std::pair<std::string, std::string>>(std::move(topic),
+                                                                                  std::move(text));
+  for (std::size_t index = 0; index < state_->workers.size(); ++index) {
+    state_->on_loop(index, [shared](State::Worker& worker) {
+      const auto subscribed = worker.topics.find(shared->first);
+      if (subscribed == worker.topics.end()) {
+        return;
+      }
+      for (Socket* const socket : subscribed->second) {
+        State::Worker::deliver(*socket, shared->second);
+      }
+    });
+  }
 }
 
 void HttpServer::publish(std::string_view path, std::string body) {

@@ -49,6 +49,18 @@ Server → client: `ack` / `error` (with the spec 05 reason code and text), `boo
 
 Book subscriptions start with a snapshot and continue with sequenced updates; a client that sees a gap re-subscribes. Updates are batched per event-loop tick and conflated for slow clients (spec 07).
 
+How it is built (`api/stream.hpp`, `WebSocketApi`, in the gateway's core; the listener's part is `HttpServer`'s WebSocket):
+
+- **A connection needs no account** for the public channels (`book`, `trades`, `stats`, `market`). `account` and the order messages are answered `not_signed_in` until a connection has one.
+- **One encoding for every subscriber** (spec 11): the core is the books' listener; each change is written as JSON once and broadcast to the channel's subscribers on every event loop. `book.update`s of a symbol are numbered from 1 by the gateway (`seq`); a `book.snapshot` carries the number of the last update it includes, so the next update a client gets is that number and one.
+- **Depth** is that of the snapshot a subscription starts with (1 to 50, default 10). Updates are not cut to a depth: one encoding serves all, and a client keeps the levels it wants.
+- A subscription is told where things stand at once (`book.snapshot`, `stats`), then subscribed, in that order on the connection, so no update from before the snapshot arrives after it and none after it is missed. If the gateway has no whole book of the symbol yet, the subscription is taken and the snapshot comes when the book does.
+- When the gateway's own book is made anew (it had lost updates of the engine's stream), a snapshot of 50 levels goes to every subscriber.
+- **A client that does not read**: what waits for it may be 256 KB; a message beyond that is not sent to it. When it has taken what waited, it is sent a snapshot of each book it follows and the day's figures, and goes on from there. Trades it missed are not sent after.
+- `imbalance` comes on `stats:SYM`; `phase` on `market:NAME`, with the symbol it is of.
+- Limits (spec 13): 64 subscriptions a connection (a request that would exceed it is refused whole; the same channel twice, or a book at another depth, is not another); 20 connections an address (one more is told `too_many_connections` and closed); a message of more than 16 KB closes the connection; a connection that sends nothing for two minutes is closed.
+- Not built yet: `candles`, `account`, the order messages, `exec`, `kick`, the per-tick batching, and the per-session message rates.
+
 ## Static files
 
 The built UI (`web/app/dist`) is copied into the image at `/usr/share/dse/web` (`DSE_WEB_DIR`) and served with precompressed Brotli and gzip variants, `Cache-Control: immutable` for hashed assets, `no-cache` for `index.html`, and strict security headers (spec 13). Unknown non-API paths serve `index.html` (client-side routing).
