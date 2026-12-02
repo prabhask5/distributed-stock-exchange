@@ -24,3 +24,19 @@ race:eprosima::fastdds::rtps::EDP::valid_matching
 # on the CI runner, at the end of the test, where three participants of the
 # test process go one after the other.
 race:eprosima::fastdds::rtps::ReaderProxy::stop
+
+# A writer keeps the content filters of its readers (ReaderFilterCollection).
+# A filter is made on the thread that hears of the reader (update_entry, under
+# the participant's locks) and used on the thread that writes
+# (update_filter_info, under the writer's): nothing the two have in common
+# orders the making before the first use, and ThreadSanitizer says so, of our
+# own filter's fields (GatewayFilter::evaluate against the `new` in
+# GatewayFilterFactory::create_content_filter) and of the SQL filter's type
+# description (DynamicTypeMemberImpl::get_name against
+# MemberDescriptorImpl::copy_from). Seen in
+# Dds.AGatewayIsGivenOnlyItsOwnReportsAndWhatItsFilterCostsIsSaid on the CI
+# runner, three runs in a day. The filter object is complete before the
+# collection holds it; whether the collection itself may change under a write
+# is Fast DDS's to answer.
+race:eprosima::fastdds::dds::ReaderFilterCollection
+race:eprosima::fastdds::dds::MemberDescriptorImpl::copy_from
