@@ -919,6 +919,9 @@ struct Running {
                                                    std::vector<std::string>{}, settings);
     dds::ParticipantOptions options;
     options.name = "gateway";
+    if (const auto domain = settings.find("DSE_DOMAIN_ID"); domain != settings.end()) {
+      options.domain_id = static_cast<std::uint32_t>(std::stoul(domain->second));
+    }
     options.discovery = {SocketAddress{
         .host = "127.0.0.1",
         .port = static_cast<std::uint16_t>(std::stoi(discovery.substr(discovery.find(':') + 1)))}};
@@ -1033,9 +1036,15 @@ TEST(DataServiceProcess, MakesAccountsTellsOfTheirChangesAndKeepsThem) {
 // is gone from a server. The data service hosts the server; killed, both are gone at once.
 TEST(DataServiceProcess, KilledWithTheDiscoveryServerItHostsItIsDroppedByThoseItLeavesBehind) {
   const Scratch scratch;
-  const std::string discovery = "127.0.0.1:" + std::to_string(dse::test::free_port());
-  const std::map<std::string, std::string> settings{{"DSE_DISCOVERY_SERVER", discovery},
-                                                    {"DSE_DISCOVERY", discovery}};
+  const std::uint16_t port = dse::test::free_port();
+  const std::string discovery = "127.0.0.1:" + std::to_string(port);
+  // A domain of its own: a participant that is killed leaves ports behind that the next
+  // participant on the host's domain is given, and with them what its peers still send
+  // (CLAUDE.md, outside programs). Other tests run beside this one.
+  const std::map<std::string, std::string> settings{
+      {"DSE_DISCOVERY_SERVER", discovery},
+      {"DSE_DISCOVERY", discovery},
+      {"DSE_DOMAIN_ID", std::to_string(1 + (port % 200))}};
   const Running service(scratch, settings);
   ASSERT_TRUE(service.ready()) << service.process->standard_error();
   const std::vector<std::string> partition{dds::shard_partition(0)};
