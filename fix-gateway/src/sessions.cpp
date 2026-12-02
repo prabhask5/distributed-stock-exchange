@@ -682,11 +682,12 @@ void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
         account.lease_expires = reply.body().lease().expires_at();
       } else if (reply.status() == wire::RpcStatus::RPC_OK ||
                  reply.status() == wire::RpcStatus::RPC_NOT_FOUND) {
-        // Another gateway wants it, or it is gone: it is no longer this one's to renew.
-        state.drop(id,
-                   reply.status() == wire::RpcStatus::RPC_OK ? EndReason::lease_lost
-                                                             : EndReason::no_account,
-                   false, now);
+        // A renewal is refused when another gateway has asked for the account
+        // (the same as being told to let go, which may be a moment behind):
+        // it is released at once, so that the other need not wait for it to
+        // run out. Or the account is gone.
+        const bool wanted = reply.status() == wire::RpcStatus::RPC_OK;
+        state.drop(id, wanted ? EndReason::kicked : EndReason::no_account, wanted, now);
       }
       return;
     }

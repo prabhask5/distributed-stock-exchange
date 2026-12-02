@@ -177,13 +177,15 @@ TEST(Dds, AVolatileTopicGivesALateReaderNothingOfThePast) {
 }
 
 // What a consumer that falls behind costs the engine (Fast DDS 3.6.2,
-// CLAUDE.md §5). A write never waits for a reader and is never refused: the
-// engine's topics are keep-last. But once a matched reader is a whole
-// history (8,192 samples) behind, every write is dearer, for every reader of
-// the topic: by how much depends on the machine (nearly twice on the CI
-// runner, seven to ten times in a virtual machine on a laptop), so the test
-// holds the first two and only says what it measured of the third.
-TEST(Dds, AWriteNeitherWaitsForNorIsRefusedBecauseOfAReaderThatIsAHistoryBehind) {
+// CLAUDE.md §5). A write is never refused: the engine's topics are
+// keep-last. But once a matched reader is a whole history (8,192 samples)
+// behind, every write is dearer, for every reader of the topic, and now and
+// then one takes about the writer's blocking time of 100 ms. By how much
+// dearer depends on the machine (nearly twice on the CI runner, seven to ten
+// times in a virtual machine on a laptop, some twenty times under
+// ThreadSanitizer), so the test holds the first and says what it measured
+// of the rest.
+TEST(Dds, AWriteIsNotRefusedBecauseOfAReaderThatIsAHistoryBehindButCostsMore) {
   constexpr std::uint64_t kReports = std::uint64_t{3} * kEngineOutputDepth;
   // The time of the last `kEngineOutputDepth` writes, with the reader taking or not.
   const auto last_third = [&](bool taking, std::uint64_t& refused,
@@ -215,8 +217,11 @@ TEST(Dds, AWriteNeitherWaitsForNorIsRefusedBecauseOfAReaderThatIsAHistoryBehind)
   const auto keeping_up = last_third(true, refused, longest);
   const auto behind = last_third(false, refused, longest);
   EXPECT_EQ(refused, 0U);
-  EXPECT_LT(longest, std::chrono::milliseconds(90)) << "no write waited out a blocking time";
-  GTEST_LOG_(INFO) << "a history's worth of writes took "
+  // One blocking time, not one after another: a second of it would be something else.
+  EXPECT_LT(longest, std::chrono::seconds(1));
+  GTEST_LOG_(INFO) << "the longest write took "
+                   << std::chrono::duration_cast<std::chrono::milliseconds>(longest).count()
+                   << " ms; a history's worth of writes took "
                    << std::chrono::duration_cast<std::chrono::milliseconds>(keeping_up).count()
                    << " ms with a reader that keeps up and "
                    << std::chrono::duration_cast<std::chrono::milliseconds>(behind).count()

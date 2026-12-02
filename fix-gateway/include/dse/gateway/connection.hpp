@@ -1,0 +1,57 @@
+#pragma once
+
+#include <cstdint>
+#include <expected>
+#include <memory>
+#include <string>
+
+#include "dse/dds/participant.hpp"
+#include "dse/gateway/sessions.hpp"
+
+/// The gateway's sessions on DDS (specs 03 and 07): orders out to the
+/// engines, their reports back, the data service asked and heard, and what
+/// is known of every symbol kept up to date.
+namespace dse::gateway {
+
+struct ConnectionOptions {
+  SessionsOptions sessions;
+  /// The data service shard this gateway asks.
+  std::uint32_t shard = 0;
+};
+
+/// One gateway's end of the exchange. Single-threaded: `poll` takes
+/// everything that has arrived and gives it to the sessions, and what the
+/// sessions send goes out from within their calls.
+///
+/// It learns the markets and their symbols from the reference data, and
+/// from then on reads each market's execution reports (its own, filtered at
+/// the engine) and market data, of which it keeps each symbol's upper band:
+/// what an order without a limit price is set aside at.
+class Connection {
+ public:
+  [[nodiscard]] static std::expected<std::unique_ptr<Connection>, std::string> create(
+      dds::Participant& participant, const ConnectionOptions& options);
+
+  Connection(const Connection&) = delete;
+  Connection& operator=(const Connection&) = delete;
+  Connection(Connection&&) = delete;
+  Connection& operator=(Connection&&) = delete;
+  ~Connection();
+
+  /// One turn at `now` (Unix nanoseconds). Returns how many messages it took.
+  std::size_t poll(std::int64_t now);
+
+  [[nodiscard]] Sessions& sessions() noexcept;
+  /// How many markets and symbols it knows.
+  [[nodiscard]] std::size_t markets() const noexcept;
+  [[nodiscard]] std::size_t symbols() const noexcept;
+  /// Orders that could not be written to an engine, and samples of a market it cannot read.
+  [[nodiscard]] std::uint64_t refused_orders() const noexcept;
+
+ private:
+  struct State;
+  explicit Connection(std::unique_ptr<State> state);
+  std::unique_ptr<State> state_;
+};
+
+}  // namespace dse::gateway

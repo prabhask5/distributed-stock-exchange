@@ -515,7 +515,11 @@ TEST(Sessions, TheLeaseIsRenewedAndAnAccountThatLosesItIsLetGo) {
   asked = gateway.world.take_asked();
   ASSERT_EQ(asked.size(), 1U);
   gateway.grant(asked[0], false);
-  EXPECT_THAT(client.ends, ElementsAre(EndReason::lease_lost));
+  EXPECT_THAT(client.ends, ElementsAre(EndReason::kicked));
+  // It is released at once, so that the other need not wait for it to run out.
+  asked = gateway.world.take_asked();
+  ASSERT_EQ(asked.size(), 1U);
+  EXPECT_EQ(asked[0].body().lease().action(), wire::LeaseAction::RELEASE);
   EXPECT_EQ(gateway.sessions.accounts(), 0U);
   EXPECT_EQ(gateway.sessions.risk_of(kAccount), nullptr);
 }

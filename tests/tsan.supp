@@ -16,3 +16,11 @@ race:eprosima::fastdds::rtps::SharedMemTransport::send
 # seen in EngineProcess.AMarketHasOneEngine on the CI runner;
 # ReaderProxyData::operator=, in a Recorder test on a laptop).
 race:eprosima::fastdds::rtps::EDP::valid_matching
+
+# A participant is deleted while another participant of the same process
+# drops its proxy for one of the first one's readers: the reader's
+# RefCountedPointer is read in deactivate() while ReaderProxy::stop frees it.
+# Seen in Gateway.SessionsTradeThroughTheRealEngineAndASecondGatewayTakesAnAccountOver
+# on the CI runner, at the end of the test, where three participants of the
+# test process go one after the other.
+race:eprosima::fastdds::rtps::ReaderProxy::stop

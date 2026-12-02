@@ -72,7 +72,7 @@ Specs: 06, 03 (RPC)
 - [x] History, candles, order status — `Candles.*` (3), `History.*` (5), `Rpc.HistoryAndOrderStatusAreServedNewestFirstInPages`
 - [x] Leaderboard — `Leaderboard.*` (6), `Rpc.TheLeaderboardIsTheBoardAsLastWorkedOutWithTheAskersOwnPlace`, `DataServiceProcess.MakesAccountsTellsOfTheirChangesAndKeepsThem` (the service works it out by itself), `WireRpcRequest.Leaderboard`, `WireRpcReply.Leaderboard`
 - [x] Embedded discovery server — started by the data service unless `DSE_DISCOVERY_SERVER` is `off`; `DataServiceProcess.SeedsAnEmptyDatabasePublishesItAndAnswersAnEngine` reaches the service through it (the server itself: `Dds.*`, M1)
-- [x] What a consumer that is behind costs the engine, and the store's rate: retransmissions answered in slices between live output; `data.record.throughput` in `budgets.toml` — `Publisher.ALongAnswerGoesOutASliceAtATimeAndWhatIsNewIsNotHeldUp`, `Publisher.ARequestBeyondThoseBeingAnsweredIsPassedOver`, `Dds.AWriteNeitherWaitsForNorIsRefusedBecauseOfAReaderThatIsAHistoryBehind` (the rate the data service holds behind Fast DDS is measured end to end with the load generator, M5)
+- [x] What a consumer that is behind costs the engine, and the store's rate: retransmissions answered in slices between live output; `data.record.throughput` in `budgets.toml` — `Publisher.ALongAnswerGoesOutASliceAtATimeAndWhatIsNewIsNotHeldUp`, `Publisher.ARequestBeyondThoseBeingAnsweredIsPassedOver`, `Dds.AWriteIsNotRefusedBecauseOfAReaderThatIsAHistoryBehindButCostsMore` (the rate the data service holds behind Fast DDS is measured end to end with the load generator, M5)
 - [x] Idempotency and lease property tests, candle exactness (the crash-loop durability test and the migration tests are with their boxes above) — `RpcProperty.ARequestDeliveredAgainChangesNothingAndAChangeIsAnsweredAsBefore`, `Lease.HoweverTheMessagesAreDelayedOnlyOneGatewayAcceptsOrders`, `Candles.RandomTradeStreamsGiveExactlyTheCandlesOfTheTradeList`; `Accounts.AChangeThatWasRefusedIsRefusedAgainThoughItCouldBeMadeNow`, `Credentials.ACredentialThatWasRefusedIsRefusedAgainThoughItCouldBeMadeNow`
 - [x] Cleanup pass — `scripts/check-hygiene.sh` in `static`; the original data service, engine process and schema are deleted from `reference/original/`; README says what runs
 
@@ -80,6 +80,7 @@ Specs: 06, 03 (RPC)
 Specs: 07, 02 (topology, recovery), 13 (FIX limits)
 - [x] Risk (reservations, limits) and rate limits, as a library the session API uses — `Risk.*` (11, with the property test of spec 07), `RateLimit.*` (3), `Reasons.EveryReasonHasItsFixedText`
 - [x] Internal session API over them; leases, cancel on disconnect; a request that gets no execution report is answered to its client (spec 03, the orders stream) — `Sessions.*` (18), against a stand-in engine and data service
+- [x] The sessions on DDS against the real engine and data service — `Gateway.SessionsTradeThroughTheRealEngineAndASecondGatewayTakesAnAccountOver`
 - [ ] A participant that died together with its discovery server is dropped by the survivors (spec 03)
 - [ ] QuickFIX acceptor with dynamic sessions, credential logon, every supported message, optional built-in TLS
 - [ ] Market-data book cache with gap recovery; fan-out with conflation
