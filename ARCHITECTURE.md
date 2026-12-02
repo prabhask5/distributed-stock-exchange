@@ -176,6 +176,10 @@ Two things about messaging came out of building it and are in spec 03: an engine
 - **Rate limits** (`rate_limit.hpp`): a token bucket per session.
 - **The words of a refusal** (`reasons.hpp`): one fixed text per reason, the same over FIX and the web.
 
+## The gateway's HTTP listener
+
+`http.cpp` is the only file that sees uWebSockets (spec 08). `HttpServer::start` opens the listening socket itself, reads the terminal's files into memory, and starts `DSE_HTTP_THREADS` threads, each with a uWebSockets app and event loop of its own and the same routes; one more thread only accepts, and gives each connection to a loop in turn. A handler runs on its loop's thread and touches nothing that another thread writes: the files are read-only after the start, and the status is the process's `HealthState`, which is made for that. Stopping is the reverse: the listener is shut, then each loop is asked, from its own thread, to close what it has.
+
 ## Performance
 
 `budgets.toml` holds the numbers; `scripts/bench.sh` runs the benchmarks (`dse-bench-engine`, `dse-bench-bitmap`) and the `budgets` stage fails when one is exceeded. The rows cover latency per operation, throughput in process without and with the journal, and replay speed. The hot path (gateway decode → engine match → report encode) does not allocate, lock, throw, log synchronously, or use `std::string`, `std::map`, `std::function` or `shared_ptr`; a no-allocation check holds it.

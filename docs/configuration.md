@@ -69,4 +69,7 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_FIX_ADDR` | Where FIX 4.4 clients connect (plain TCP; TLS is the reverse proxy's) | `0.0.0.0:9878` |
 | `DSE_FIX_COMP_ID` | The gateway's FIX CompID: what a client's `TargetCompID` must be | `DSE` |
 | `DSE_GATEWAY_MAX_ORDERS` | Orders open at a time through this gateway, over all its accounts; the memory (about a kilobyte an order) is taken at start | `65536` |
+| `DSE_HTTP_ADDR` | Where the web terminal and the public API are served (plain HTTP; TLS is the reverse proxy's); `off` for a gateway that takes FIX only | `0.0.0.0:8080` |
+| `DSE_HTTP_THREADS` | Event loops of the HTTP listener, a thread each | `2` |
+| `DSE_WEB_DIR` | The built web terminal's files, read once at start; without the directory only the API is served | `/usr/share/dse/web` |
 | `DSE_FIX_LOGONS_PER_MINUTE` | FIX logons taken from one address in a minute; one more shuts the address out for 15 minutes | `10` |

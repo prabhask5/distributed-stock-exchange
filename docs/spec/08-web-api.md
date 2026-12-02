@@ -1,6 +1,8 @@
 # 08 — Web API
 
-The gateway serves the web UI and a public API from one HTTP listener, `DSE_HTTP_ADDR` (default `0.0.0.0:8080`), with **uWebSockets** (HTTP/1.1 and WebSocket on one event loop per thread, `DSE_HTTP_THREADS`, default 2). TLS is terminated by the reverse proxy. The UI uses exactly the public API; nothing is private to it.
+The gateway serves the web UI and a public API from one HTTP listener, `DSE_HTTP_ADDR` (default `0.0.0.0:8080`; `off` for a gateway that takes FIX only), with **uWebSockets** (HTTP/1.1 and WebSocket on one event loop per thread, `DSE_HTTP_THREADS`, default 2). TLS is terminated by the reverse proxy. The UI uses exactly the public API; nothing is private to it.
+
+The listening socket is the gateway's own (`http.cpp`): one thread accepts and gives each connection to one of the event loops in turn (`adoptSocket`). uSockets 0.8.8 does not let several loops listen on one port, and the hook uWebSockets 20.80 would hand connections between loops with is declared differently in that uSockets, so neither of uWebSockets' own ways of using several threads is to be had with the versions the toolchain pins.
 
 ## Encoding and contracts
 
@@ -42,7 +44,13 @@ Book subscriptions start with a snapshot and continue with sequenced updates; a 
 
 ## Static files
 
-The built UI (`web/app/dist`) is copied into the image at `/usr/share/dse/web` and served with precompressed Brotli and gzip variants, `Cache-Control: immutable` for hashed assets, `no-cache` for `index.html`, and strict security headers (spec 13). Unknown non-API paths serve `index.html` (client-side routing).
+The built UI (`web/app/dist`) is copied into the image at `/usr/share/dse/web` (`DSE_WEB_DIR`) and served with precompressed Brotli and gzip variants, `Cache-Control: immutable` for hashed assets, `no-cache` for `index.html`, and strict security headers (spec 13). Unknown non-API paths serve `index.html` (client-side routing).
+
+- The files are read into memory once, at start, with `<file>.br` and `<file>.gz` beside a file as its variants (they are not files of their own: such a path is a page of the terminal). The client's `Accept-Encoding` picks Brotli, then gzip, then the file as it is; a file with variants says `Vary: Accept-Encoding`.
+- **Hashed assets are what is under `/assets/`**, where the build puts everything it names by content: `Cache-Control: public, max-age=31536000, immutable`. Everything else is `no-cache`.
+- Only `GET` and `HEAD` are offered of the files (`405` with `Allow` otherwise). A path is looked up among the files that were read, as it was sent: nothing outside the directory can be named. Without the directory there is no terminal, the API is served, and `/` is `404`.
+- An API path that does not exist is `404` with `{"v":1,"type":"error","error":"not found"}`. `GET /api/v1/status` is the gateway's health as text, `200 ok` or `503` with the reason, `Cache-Control: no-store`.
+- Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `Strict-Transport-Security: max-age=31536000; includeSubDomains`; a file of the terminal also the content security policy: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`.
 
 ## Acceptance criteria
 

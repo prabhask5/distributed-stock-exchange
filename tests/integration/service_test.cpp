@@ -105,6 +105,7 @@ class Service : public ::testing::TestWithParam<Binary> {
         fix_ = address_text(free_port());
       }
       settings.try_emplace("DSE_FIX_ADDR", fix_);
+      settings.try_emplace("DSE_HTTP_ADDR", "off");
     } else {
       // One small market: a start of a few megabytes.
       settings.try_emplace("DSE_MARKETS", "micro");

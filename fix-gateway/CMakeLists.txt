@@ -31,8 +31,19 @@ target_link_libraries(
   PUBLIC dse_gateway quickfix
   PRIVATE dse_warnings)
 
+# The public HTTP listener (spec 08): uWebSockets, which stays inside this library.
+find_package(unofficial-uwebsockets CONFIG REQUIRED)
+find_package(ZLIB REQUIRED)
+add_library(dse_gateway_http STATIC src/http.cpp)
+target_include_directories(dse_gateway_http PUBLIC include)
+target_link_libraries(
+  dse_gateway_http
+  PUBLIC dse_common
+  PRIVATE dse_warnings unofficial::uwebsockets::uwebsockets unofficial::usockets::usockets
+          ZLIB::ZLIB)
+
 if(NOT DSE_FUZZ)
   add_executable(dse-fix-gateway src/main.cpp src/process.cpp)
-  target_link_libraries(dse-fix-gateway PRIVATE dse_common dse_gateway_fix dse_gateway_io
-                                                dse_warnings)
+  target_link_libraries(dse-fix-gateway PRIVATE dse_common dse_gateway_fix dse_gateway_http
+                                                dse_gateway_io dse_warnings)
 endif()

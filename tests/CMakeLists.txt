@@ -192,12 +192,20 @@ add_executable(
   gateway/fix_market_data_test.cpp
   gateway/fix_messages_test.cpp
   gateway/fix_server_test.cpp
+  gateway/http_test.cpp
   gateway/rate_limit_test.cpp
   gateway/risk_test.cpp
   gateway/sessions_test.cpp
   gateway/tcp_test.cpp)
-target_link_libraries(dse_gateway_tests PRIVATE dse_gateway dse_gateway_fix dse_gateway_io
-                                                dse_warnings GTest::gmock GTest::gtest_main)
+target_link_libraries(
+  dse_gateway_tests
+  PRIVATE dse_gateway
+          dse_gateway_fix
+          dse_gateway_io
+          dse_gateway_http
+          dse_warnings
+          GTest::gmock
+          GTest::gtest_main)
 gtest_discover_tests(
   dse_gateway_tests
   PROPERTIES LABELS unit

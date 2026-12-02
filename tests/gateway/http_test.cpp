@@ -1,0 +1,254 @@
+#include "dse/gateway/http.hpp"
+
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <string_view>
+
+// The gateway's public HTTP listener (spec 08, spec 13), against real sockets on loopback.
+
+namespace dse::gateway {
+namespace {
+
+using ::testing::HasSubstr;
+using ::testing::Not;
+using ::testing::StartsWith;
+
+/// A directory of the test's with the files of a built terminal in it.
+class WebDirectory {
+ public:
+  WebDirectory()
+      : path_(std::filesystem::temp_directory_path() /
+              ("dse-web-" + std::to_string(::getpid()) + "-" + std::to_string(++made_))) {
+    std::filesystem::create_directories(path_ / "assets");
+    write("index.html", "<!doctype html><title>exchange</title>");
+    write("favicon.svg", "<svg/>");
+    write("assets/app-4f9a1c.js", "console.log('plain')");
+    write("assets/app-4f9a1c.js.br", "BROTLI-BYTES");
+    write("assets/app-4f9a1c.js.gz", "GZIP-BYTES");
+    write("assets/style-77aa01.css", "body{}");
+    // A file whose own name ends as a variant's does: it is served as itself.
+    write("notes.gz", "not a variant");
+  }
+  WebDirectory(const WebDirectory&) = delete;
+  WebDirectory& operator=(const WebDirectory&) = delete;
+  WebDirectory(WebDirectory&&) = delete;
+  WebDirectory& operator=(WebDirectory&&) = delete;
+  ~WebDirectory() { std::filesystem::remove_all(path_); }
+
+  [[nodiscard]] const std::filesystem::path& path() const { return path_; }
+
+ private:
+  void write(const std::string& name, std::string_view text) const {
+    std::ofstream(path_ / name, std::ios::binary) << text;
+  }
+
+  static inline int made_ = 0;
+  std::filesystem::path path_;
+};
+
+/// Sends `request` on a new connection and returns everything the server answers until it
+/// closes the connection, or for two seconds.
+std::string converse(std::uint16_t port, const std::string& request) {
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_port = htons(port);
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  std::string answer;
+  if (fd < 0) {
+    return answer;
+  }
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the sockets API's own cast
+  if (::connect(fd, reinterpret_cast<const sockaddr*>(&address), sizeof address) == 0) {
+    const timeval patience{.tv_sec = 2, .tv_usec = 0};
+    ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof patience);
+    ::send(fd, request.data(), request.size(), MSG_NOSIGNAL);
+    std::string chunk(65'536, '\0');
+    for (;;) {
+      const ssize_t got = ::recv(fd, chunk.data(), chunk.size(), 0);
+      if (got <= 0) {
+        break;
+      }
+      answer.append(chunk.data(), static_cast<std::size_t>(got));
+    }
+  }
+  ::close(fd);
+  return answer;
+}
+
+std::string get(std::uint16_t port, std::string_view path, std::string_view headers = "",
+                std::string_view method = "GET") {
+  return converse(port, std::string{method} + " " + std::string{path} +
+                            " HTTP/1.1\r\nHost: test\r\nConnection: close\r\n" +
+                            std::string{headers} + "\r\n");
+}
+
+std::string_view body_of(std::string_view response) {
+  const auto end = response.find("\r\n\r\n");
+  return end == std::string_view::npos ? std::string_view{} : response.substr(end + 4);
+}
+
+struct Serving {
+  explicit Serving(unsigned threads = 2) {
+    auto started = HttpServer::start(
+        {.address = {.host = "127.0.0.1", .port = 0}, .threads = threads, .web_dir = web.path()},
+        health);
+    EXPECT_TRUE(started.has_value()) << (started ? "" : started.error());
+    server = started ? std::move(*started) : nullptr;
+  }
+
+  WebDirectory web;
+  HealthState health;
+  std::unique_ptr<HttpServer> server;
+};
+
+TEST(Http, TheStatusIsTheGatewaysHealthForAnyoneToAsk) {
+  Serving serving;
+  ASSERT_NE(serving.server, nullptr);
+  serving.health.set_starting("reference data");
+  std::string answer = get(serving.server->port(), "/api/v1/status");
+  EXPECT_THAT(answer, StartsWith("HTTP/1.1 503 "));
+  EXPECT_EQ(body_of(answer), "starting: reference data\n");
+  serving.health.set_ready();
+  answer = get(serving.server->port(), "/api/v1/status");
+  EXPECT_THAT(answer, StartsWith("HTTP/1.1 200 "));
+  EXPECT_EQ(body_of(answer), "ok\n");
+  EXPECT_THAT(answer, HasSubstr("Cache-Control: no-store\r\n"));
+}
+
+TEST(Http, TheTerminalsFilesAreServedWithTheirTypesAndHowLongTheyMayBeKept) {
+  Serving serving;
+  ASSERT_NE(serving.server, nullptr);
+  EXPECT_EQ(serving.server->files(), 5U) << "the two variants are not files of their own";
+  const std::uint16_t port = serving.server->port();
+
+  std::string answer = get(port, "/");
+  EXPECT_THAT(answer, StartsWith("HTTP/1.1 200 "));
+  EXPECT_THAT(answer, HasSubstr("Content-Type: text/html; charset=utf-8\r\n"));
+  EXPECT_THAT(answer, HasSubstr("Cache-Control: no-cache\r\n"));
+  EXPECT_EQ(body_of(answer), "<!doctype html><title>exchange</title>");
+
+  // What the build named by its content never changes under that name.
+  answer = get(port, "/assets/style-77aa01.css");
+  EXPECT_THAT(answer, HasSubstr("Content-Type: text/css; charset=utf-8\r\n"));
+  EXPECT_THAT(answer, HasSubstr("Cache-Control: public, max-age=31536000, immutable\r\n"));
+  EXPECT_THAT(answer, Not(HasSubstr("Content-Encoding")));
+  EXPECT_EQ(body_of(answer), "body{}");
+
+  answer = get(port, "/favicon.svg?v=2");
+  EXPECT_THAT(answer, HasSubstr("Content-Type: image/svg+xml\r\n"));
+  EXPECT_THAT(answer, HasSubstr("Cache-Control: no-cache\r\n"));
+  EXPECT_EQ(body_of(get(port, "/notes.gz")), "not a variant");
+
+  // A HEAD is the same without the body.
+  answer = get(port, "/assets/style-77aa01.css", "", "HEAD");
+  EXPECT_THAT(answer, StartsWith("HTTP/1.1 200 "));
+  EXPECT_THAT(answer, HasSubstr("Content-Length: 6\r\n"));
+  EXPECT_EQ(body_of(answer), "");
+}
+
+TEST(Http, AFileIsSentCompressedTheWayTheClientTakesIt) {
+  Serving serving;
+  ASSERT_NE(serving.server, nullptr);
+  const std::uint16_t port = serving.server->port();
+  std::string answer = get(port, "/assets/app-4f9a1c.js", "Accept-Encoding: gzip, deflate, br\r\n");
+  EXPECT_THAT(answer, HasSubstr("Content-Encoding: br\r\n"));
+  EXPECT_THAT(answer, HasSubstr("Vary: Accept-Encoding\r\n"));
+  EXPECT_THAT(answer, HasSubstr("Content-Type: text/javascript; charset=utf-8\r\n"));
+  EXPECT_EQ(body_of(answer), "BROTLI-BYTES");
+  answer = get(port, "/assets/app-4f9a1c.js", "Accept-Encoding: gzip\r\n");
+  EXPECT_THAT(answer, HasSubstr("Content-Encoding: gzip\r\n"));
+  EXPECT_EQ(body_of(answer), "GZIP-BYTES");
+  answer = get(port, "/assets/app-4f9a1c.js");
+  EXPECT_THAT(answer, Not(HasSubstr("Content-Encoding")));
+  EXPECT_THAT(answer, HasSubstr("Vary: Accept-Encoding\r\n"));
+  EXPECT_EQ(body_of(answer), "console.log('plain')");
+  // The variants are not to be had by their own names: such a path is a page of the terminal.
+  EXPECT_EQ(body_of(get(port, "/assets/app-4f9a1c.js.br")),
+            "<!doctype html><title>exchange</title>");
+}
+
+TEST(Http, APathThatIsNoFileIsTheTerminalsPageAndOneOfTheApiIsNotFound) {
+  Serving serving;
+  ASSERT_NE(serving.server, nullptr);
+  const std::uint16_t port = serving.server->port();
+  for (const char* path : {"/trade/QUILO", "/markets", "/../../etc/passwd", "/%2e%2e/secret"}) {
+    const std::string answer = get(port, path);
+    EXPECT_THAT(answer, StartsWith("HTTP/1.1 200 ")) << path;
+    EXPECT_EQ(body_of(answer), "<!doctype html><title>exchange</title>") << path;
+  }
+  std::string answer = get(port, "/api/v1/nothing");
+  EXPECT_THAT(answer, StartsWith("HTTP/1.1 404 "));
+  EXPECT_THAT(answer, HasSubstr("Content-Type: application/json\r\n"));
+  EXPECT_EQ(body_of(answer), R"({"v":1,"type":"error","error":"not found"})");
+  answer = get(port, "/api/v1/status", "", "POST");
+  EXPECT_THAT(answer, StartsWith("HTTP/1.1 404 "));
+  // Only reading is offered of the files.
+  answer = get(port, "/index.html", "Content-Length: 0\r\n", "POST");
+  EXPECT_THAT(answer, StartsWith("HTTP/1.1 405 "));
+  EXPECT_THAT(answer, HasSubstr("Allow: GET, HEAD\r\n"));
+}
+
+// Spec 13, hardening.
+TEST(Http, EveryAnswerCarriesTheSecurityHeadersAndAPageItsContentPolicy) {
+  Serving serving;
+  ASSERT_NE(serving.server, nullptr);
+  const std::uint16_t port = serving.server->port();
+  for (const char* path : {"/", "/assets/style-77aa01.css", "/api/v1/status", "/api/v1/nothing"}) {
+    const std::string answer = get(port, path);
+    EXPECT_THAT(answer, HasSubstr("X-Content-Type-Options: nosniff\r\n")) << path;
+    EXPECT_THAT(answer, HasSubstr("Referrer-Policy: no-referrer\r\n")) << path;
+    EXPECT_THAT(answer,
+                HasSubstr("Strict-Transport-Security: max-age=31536000; includeSubDomains\r\n"))
+        << path;
+  }
+  const std::string page = get(port, "/");
+  EXPECT_THAT(page, HasSubstr("Content-Security-Policy: default-src 'self'; script-src 'self';"));
+  EXPECT_THAT(page, HasSubstr("connect-src 'self';"));
+  EXPECT_THAT(page, HasSubstr("frame-ancestors 'none'"));
+  EXPECT_THAT(page, Not(HasSubstr("unsafe-inline")));
+}
+
+TEST(Http, WithoutATerminalOnlyTheApiIsThere) {
+  HealthState health;
+  health.set_ready();
+  auto server = HttpServer::start(
+      {.address = {.host = "127.0.0.1", .port = 0}, .threads = 1, .web_dir = "/nowhere/at/all"},
+      health);
+  ASSERT_TRUE(server.has_value()) << server.error();
+  EXPECT_EQ((*server)->files(), 0U);
+  EXPECT_THAT(get((*server)->port(), "/"), StartsWith("HTTP/1.1 404 "));
+  EXPECT_THAT(get((*server)->port(), "/api/v1/status"), StartsWith("HTTP/1.1 200 "));
+}
+
+TEST(Http, AnAddressInUseIsAnErrorAndAStoppedServerAnswersNoMore) {
+  auto serving = std::make_unique<Serving>(3);
+  ASSERT_NE(serving->server, nullptr);
+  const std::uint16_t port = serving->server->port();
+  // Its own loops share the port; another server may not have it.
+  HealthState health;
+  auto second = HttpServer::start(
+      {.address = {.host = "127.0.0.1", .port = port}, .threads = 1, .web_dir = {}}, health);
+  EXPECT_FALSE(second.has_value());
+  if (!second) {
+    EXPECT_THAT(second.error(), StartsWith("cannot listen on 127.0.0.1:"));
+  }
+  // Each of many connections is answered, whichever loop it is given to.
+  for (int i = 0; i < 40; ++i) {
+    ASSERT_THAT(get(port, "/"), StartsWith("HTTP/1.1 200 ")) << i;
+  }
+  second = std::unexpected("stopped");
+  serving.reset();
+  EXPECT_EQ(get(port, "/"), "");
+}
+
+}  // namespace
+}  // namespace dse::gateway
