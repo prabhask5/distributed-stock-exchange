@@ -5,7 +5,9 @@
 #include <utility>
 #include <vector>
 
+#include "dse/dds/follower.hpp"
 #include "dse/dds/topics.hpp"
+#include "dse/wire/retransmit.hpp"
 
 namespace dse::gateway {
 
@@ -17,6 +19,11 @@ struct MarketLink {
   dds::Writer<wire::OrderRequest> orders;
   dds::Reader<wire::ExecutionReport> reports;
   dds::Reader<wire::MarketDataUpdate> market_data;
+  dds::Reader<wire::BookSnapshot> snapshots;
+  dds::Writer<wire::RetransmitRequest> asks;
+  dds::Reader<wire::RetransmitReply> answers;
+  /// The market-data stream, through its gaps.
+  dds::Follower<wire::MarketDataUpdate> stream;
 };
 
 }  // namespace
@@ -45,7 +52,14 @@ struct Connection::State final : Ports {
 
   [[nodiscard]] std::optional<SymbolInfo> symbol(SymbolKey key) const override {
     const auto found = known.find(key);
-    return found != known.end() ? std::optional(found->second) : std::nullopt;
+    if (found == known.end()) {
+      return std::nullopt;
+    }
+    // The band as the market data last told it; none yet is 0, and an order
+    // that needs one is refused until there is.
+    const Book* const book = books.find(key);
+    return SymbolInfo{.market_id = found->second,
+                      .far_band = book != nullptr ? book->upper_band : 0};
   }
 
   /// A market the reference data tells of for the first time: its engine is written to and read.
@@ -60,14 +74,74 @@ struct Connection::State final : Ports {
     auto orders = participant->writer(dds::kOrders, partition.front());
     auto reports = participant->reader(dds::kExecutionReports, partition, &mine);
     auto market_data = participant->reader(dds::kMarketData, partition);
-    if (!orders || !reports || !market_data) {
+    auto snapshots = participant->reader(dds::kSnapshots, partition);
+    auto asks = participant->writer(dds::kRetransmitRequests, partition.front());
+    auto answers = participant->reader(dds::kRetransmitReplies, partition);
+    if (!orders || !reports || !market_data || !snapshots || !asks || !answers) {
       ++refused;
       return;
     }
     links.push_back({.market_id = market_id,
                      .orders = *orders,
                      .reports = std::move(*reports),
-                     .market_data = std::move(*market_data)});
+                     .market_data = std::move(*market_data),
+                     .snapshots = std::move(*snapshots),
+                     .asks = *asks,
+                     .answers = std::move(*answers),
+                     .stream = {}});
+  }
+
+  /// One market's market data: the stream in its order into the books, the
+  /// snapshots as they come, and what is missing asked for.
+  std::size_t follow(MarketLink& link, std::int64_t now) {
+    const auto apply = [this](const wire::MarketDataUpdate& update) { books.update(update); };
+    std::size_t taken = link.market_data.take([&](const wire::MarketDataUpdate& update) {
+      if (!link.stream.joined()) {
+        // The stream is joined where it is; the books come from the next snapshots.
+        link.stream.join_at(update.stream_seq());
+        books.resume(link.market_id, update.stream_seq());
+      }
+      link.stream.arrive(update.stream_seq(), update, apply);
+    });
+    taken += link.answers.take([&](const wire::RetransmitReply& reply) {
+      if (reply.requester_id() != options.sessions.gateway_id) {
+        return;
+      }
+      switch (reply.body()._d()) {
+        case wire::RetransmitKind::MARKET_DATA_MESSAGE:
+          link.stream.arrive(reply.body().update().stream_seq(), reply.body().update(), apply);
+          break;
+        case wire::RetransmitKind::RANGE_DONE:
+          link.stream.done(reply.request_id());
+          break;
+        case wire::RetransmitKind::OUT_OF_WINDOW:
+          // The engine no longer has what was missed, and starts a round of
+          // snapshots for the asking: the books are made anew from those.
+          if (link.stream.out_of_window(reply.request_id(), reply.body().first_available_seq(),
+                                        apply) > 0) {
+            ++resyncs;
+            books.resume(link.market_id, link.stream.next());
+          }
+          break;
+        case wire::RetransmitKind::EXECUTION_REPORT_MESSAGE:
+          break;
+      }
+    });
+    taken +=
+        link.snapshots.take([this](const wire::BookSnapshot& chunk) { books.snapshot(chunk); });
+    if (const auto missing = link.stream.ask(last_ask + 1, now)) {
+      wire::RetransmitRequest request;
+      request.protocol_version(wire::PROTOCOL_VERSION);
+      request.market_id(link.market_id);
+      request.requester_id(options.sessions.gateway_id);
+      request.request_id(++last_ask);
+      request.stream(wire::StreamKind::MARKET_DATA);
+      request.first_seq(missing->first);
+      request.last_seq(missing->last);
+      // One that is not written is made again when its time is up.
+      [[maybe_unused]] const bool written = link.asks.write(request);
+    }
+    return taken;
   }
 
   dds::Participant* participant;
@@ -78,7 +152,12 @@ struct Connection::State final : Ports {
   dds::Reader<wire::ServiceReply> replies;
   dds::Reader<wire::AccountEvent> events;
   std::vector<MarketLink> links;
-  std::unordered_map<SymbolKey, SymbolInfo> known;
+  /// Every symbol of the reference data, and its market.
+  std::unordered_map<SymbolKey, std::uint16_t> known;
+  Books books;
+  std::uint64_t last_ask = 0;
+  /// Times a market's books had to be made anew because updates were lost for good.
+  std::uint64_t resyncs = 0;
   std::uint64_t refused = 0;
   /// The questions that are not the sessions': their ids have the top bit, the sessions' do not.
   std::uint64_t asked = 0;
@@ -126,19 +205,10 @@ std::size_t Connection::poll(std::int64_t now) {
     }
     const wire::Instrument& instrument = record.body().instrument();
     state.meet(instrument.market_id());
-    // The band is kept: reference data comes again when it changes.
-    state.known[symbol_key(instrument.symbol().c_str())].market_id = instrument.market_id();
+    state.known[symbol_key(instrument.symbol().c_str())] = instrument.market_id();
   });
   for (MarketLink& link : state.links) {
-    taken += link.market_data.take([&](const wire::MarketDataUpdate& update) {
-      if (update.body()._d() != wire::MarketDataKind::STATISTICS) {
-        return;
-      }
-      const auto found = state.known.find(symbol_key(update.symbol().c_str()));
-      if (found != state.known.end()) {
-        found->second.far_band = update.body().statistics().upper_band();
-      }
-    });
+    taken += state.follow(link, now);
     taken += link.reports.take(
         [&](const wire::ExecutionReport& report) { state.sessions.on_report(report); });
   }
@@ -170,6 +240,8 @@ void Connection::answers_to(Replies* replies) noexcept { state_->others = replie
 Sessions& Connection::sessions() noexcept { return state_->sessions; }
 std::size_t Connection::markets() const noexcept { return state_->links.size(); }
 std::size_t Connection::symbols() const noexcept { return state_->known.size(); }
+const Books& Connection::books() const noexcept { return state_->books; }
+std::uint64_t Connection::book_resyncs() const noexcept { return state_->resyncs; }
 std::uint64_t Connection::refused_orders() const noexcept { return state_->refused; }
 
 }  // namespace dse::gateway

@@ -283,6 +283,14 @@ TEST(Gateway, SessionsTradeThroughTheRealEngineAndASecondGatewayTakesAnAccountOv
   EXPECT_EQ(told[0].client_order_id(), 1U);
   EXPECT_NE(told[0].order_id(), 0U);
   EXPECT_EQ(buyer_risk.reserved_cash(), 10'000 * kDollar);
+  // The gateway's book of the symbol is the engine's: whole from a snapshot, with the order in it.
+  const Book* const book = gateway.connection->books().find(symbol_key("TESTA"));
+  ASSERT_NE(book, nullptr);
+  ASSERT_TRUE(gateway.until([&] { return book->whole && !book->bids.empty(); }));
+  EXPECT_THAT(book->bids, ElementsAre(BookLevel{kPrice, 100, 1}));
+  EXPECT_THAT(book->asks, IsEmpty());
+  EXPECT_EQ(book->phase, wire::Phase::CONTINUOUS);
+  EXPECT_GT(book->upper_band, kPrice);
 
   // A sell of 40 meets it: both are told, and both accounts are what the trade makes them.
   gateway.connection->sessions().submit(selling, order(1, wire::Side::SELL, 40, kPrice),
@@ -384,6 +392,28 @@ TEST(Gateway, SessionsTradeThroughTheRealEngineAndASecondGatewayTakesAnAccountOv
   EXPECT_EQ(moved_risk.reserved_cash(), 450 * kDollar);
   EXPECT_EQ(second.connection->sessions().open_orders(), 1U);
   EXPECT_EQ(gateway.connection->refused_orders(), 0U);
+
+  // The second gateway joined a stream that had long begun, and has the same
+  // book as the first, which followed it from the start: the buyer's five
+  // at $90, and what the trades made of the day.
+  const Book* late = nullptr;
+  ASSERT_TRUE(eventually([&] {
+    gateway.connection->poll(wall_clock());
+    second.connection->poll(wall_clock());
+    late = second.connection->books().find(symbol_key("TESTA"));
+    return late != nullptr && late->whole && late->statistics.volume() == book->statistics.volume();
+  }));
+  EXPECT_THAT(late->bids, ElementsAre(BookLevel{900'000, 5, 1}));
+  EXPECT_EQ(late->bids, book->bids);
+  EXPECT_EQ(late->asks, book->asks);
+  EXPECT_EQ(late->statistics, book->statistics);
+  EXPECT_EQ(late->statistics.last(), kPrice);
+  EXPECT_GT(late->statistics.volume(), 40);
+  // Snapshots went on coming all the while, each of them compared with the book where it could
+  // be: the stream and the snapshots never disagreed, and nothing was lost.
+  EXPECT_EQ(gateway.connection->books().disagreements(), 0U);
+  EXPECT_EQ(second.connection->books().disagreements(), 0U);
+  EXPECT_EQ(gateway.connection->book_resyncs(), 0U);
 }
 
 /// A FIX client on a blocking socket: it numbers what it says and gives up

@@ -112,6 +112,16 @@ Risk state comes from the data service at logon and is kept in the gateway, whic
 
 The gateway subscribes to the market-data partitions its clients need, keeps a book per subscribed symbol (from snapshot + increments, with gap recovery), and fans out to sessions. Slow consumers get **conflation**: per session, per symbol, only the latest state of each level and the latest statistics are queued; trades are never conflated but a session more than 10,000 trades behind is disconnected with a reason.
 
+How the books are kept (`books.hpp`, `Books`; `Connection` feeds them):
+
+- The gateway reads the market data of **every market** the reference data names, not only of the symbols a client has asked for: it needs every symbol's upper band for orders without a limit price, and a book that is already there can be given to a client at once.
+- **A market's stream is joined where it is.** From the first update seen, the updates are applied in the stream's order, each once (`dds::Follower`): one that comes early is kept (up to 16,384), the missing range is asked of the engine again, and the request is made again after a second without an answer.
+- **A book is whole** from the first complete snapshot that includes every update before the one the stream was joined at; updates that came before that snapshot wait for it (up to 4,096 for a symbol; with more, a later snapshot is waited for). A snapshot with a chunk missing is not used: snapshots are sent without repair, and the next comes within the interval. Only a whole book is shown to anyone.
+- **When the engine no longer has what was missed** (`OUT_OF_WINDOW`), the stream goes on where the engine's window begins and the market's books are not whole until snapshots that reach that far have come; the engine starts a round of them for the asking (spec 03).
+- **Every snapshot is also a check**: one that was made at the very update the gateway's stream is at must be the gateway's book, level for level and in its statistics. One that is not is counted, and the engine's word is taken.
+- The band is taken from the statistics as they come, whether or not the book is whole.
+
+
 ## Configuration
 
 `DSE_FIX_ADDR`, `DSE_FIX_COMP_ID`, `DSE_FIX_TLS_*`, `DSE_HTTP_ADDR` (spec 08), `DSE_DATA_SHARDS`, limits as listed above. `/health` is ready when the gateway has heard of a market; a FIX client that connects before is not answered until its account can be loaded. A client that does not take what it is sent is disconnected when a megabyte waits for it. Each gateway process picks a random 64-bit instance id at start; it routes execution reports and keys leases, so gateways need no configured identity and two instances overlapping during an update never confuse their traffic (spec 12).

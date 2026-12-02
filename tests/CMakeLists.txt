@@ -21,8 +21,8 @@ target_compile_definitions(dse_unit_idl PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE
 target_link_libraries(dse_unit_idl PRIVATE dse_idl dse_warnings GTest::gtest GTest::gtest_main)
 gtest_discover_tests(dse_unit_idl PROPERTIES LABELS unit)
 
-add_executable(dse_unit_dds unit/dds/sequence_test.cpp unit/dds/topics_test.cpp
-                            unit/dds/wire_test.cpp)
+add_executable(dse_unit_dds unit/dds/follower_test.cpp unit/dds/sequence_test.cpp
+                            unit/dds/topics_test.cpp unit/dds/wire_test.cpp)
 target_link_libraries(dse_unit_dds PRIVATE dse_dds dse_warnings GTest::gmock GTest::gtest_main)
 gtest_discover_tests(dse_unit_dds PROPERTIES LABELS unit)
 
@@ -184,11 +184,16 @@ gtest_discover_tests(
   TIMEOUT 300)
 
 # The gateway's core (spec 07), label `unit`: risk, rate limits, the words of a refusal, FIX
-# messages to and from the exchange's own, FIX sessions, TCP connections.
+# messages to and from the exchange's own, FIX sessions, TCP connections, the books.
 add_executable(
   dse_gateway_tests
-  gateway/fix_messages_test.cpp gateway/fix_server_test.cpp gateway/rate_limit_test.cpp
-  gateway/risk_test.cpp gateway/sessions_test.cpp gateway/tcp_test.cpp)
+  gateway/books_test.cpp
+  gateway/fix_messages_test.cpp
+  gateway/fix_server_test.cpp
+  gateway/rate_limit_test.cpp
+  gateway/risk_test.cpp
+  gateway/sessions_test.cpp
+  gateway/tcp_test.cpp)
 target_link_libraries(dse_gateway_tests PRIVATE dse_gateway dse_gateway_fix dse_gateway_io
                                                 dse_warnings GTest::gmock GTest::gtest_main)
 gtest_discover_tests(
