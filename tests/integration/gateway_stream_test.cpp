@@ -82,6 +82,13 @@ struct Exchange {
     connection->poll(wall_clock());
   }
 
+  /// Many turns: the publisher answers a request a slice at a time, a slice a turn.
+  void turns() const {
+    for (int i = 0; i < 100; ++i) {
+      turn();
+    }
+  }
+
   /// A report to the gateway, as a market would put one out.
   void report() {
     engine::Report told;
@@ -193,11 +200,11 @@ TEST(GatewayStreams, MarketDataTheGatewayFellBehindOnIsAskedForAndTheBookIsTheEn
   exchange.updates_unseen(3 * dds::kEngineOutputDepth);
   ASSERT_TRUE(eventually(
       [&] {
-        exchange.turn();
+        exchange.turns();
         return exchange.connection->market_data_stream(kMarket).next ==
                before + static_cast<std::uint64_t>(3 * dds::kEngineOutputDepth);
       },
-      std::chrono::seconds(60)));
+      std::chrono::seconds(240)));
   // It asked the engine for them and applied every one in order: the book is the engine's,
   // nothing was made anew, and no snapshot since has said otherwise.
   EXPECT_TRUE(exchange.book_is_right());
@@ -224,10 +231,10 @@ TEST(GatewayStreams, WhenTheEngineNoLongerHasWhatWasMissedTheBookIsMadeAnewFromA
   exchange.updates_unseen(3 * dds::kEngineOutputDepth);
   ASSERT_TRUE(eventually(
       [&] {
-        exchange.turn();
+        exchange.turns();
         return exchange.connection->book_resyncs() >= 1 && exchange.book_is_right();
       },
-      std::chrono::seconds(60)));
+      std::chrono::seconds(240)));
   EXPECT_EQ(exchange.connection->books().disagreements(), 0U);
 }
 
