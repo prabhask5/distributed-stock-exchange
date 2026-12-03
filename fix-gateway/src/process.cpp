@@ -194,7 +194,12 @@ class Gateway final : public RunningService,
           .github = !web.github_client_id.empty(),
           .turnstile_site_key = config_->turnstile_site_key.empty()
                                     ? std::nullopt
-                                    : std::optional{config_->turnstile_site_key}};
+                                    : std::optional{config_->turnstile_site_key},
+          .fix_comp_id = config_->fix_comp_id,
+          .fix_address = config_->fix_public_address.empty()
+                             ? std::nullopt
+                             : std::optional{config_->fix_public_address},
+          .fix_tls = tcp_->tls() || !config_->fix_public_address.empty()};
       sweep_ = std::make_unique<api::SessionSweep>(connection_->sessions());
       web_ = std::make_unique<api::WebApi>(std::move(web), data_service, github, sweep_.get());
       ws_out_.http = &http_;

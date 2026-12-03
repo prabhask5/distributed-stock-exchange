@@ -65,6 +65,8 @@ export function Ticket() {
   };
   // Another symbol is another ticket.
   useEffect(clear, [one?.symbol]);
+  // What the exchange said was of the order as it was: a change to it is a new order.
+  useEffect(() => setFault(undefined), [side, kind, stands, meets, whole, typed, stop, lots]);
   // A price clicked on the book: the ticket takes it, and the side that would trade with it.
   useSignalEffect(() => {
     const pick = picked.value;

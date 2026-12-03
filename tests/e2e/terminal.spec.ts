@@ -4,7 +4,7 @@
 
 import { expect, settled, test } from './exchange';
 
-const desk = (name: string) => name === 'desk';
+const desk = (name: string) => name.startsWith('desk');
 
 test.describe('a first visit', () => {
   test('is offered play money, and one button makes the account', async ({ page }) => {
@@ -157,6 +157,10 @@ test.describe('the trade screen', () => {
     await expect(ticket.getByRole('status')).toHaveText(
       'quantity must be a multiple of the round lot',
     );
+    await expect(ticket).toHaveScreenshot('ticket-refused.png');
+    // Changed, it is a new order: what was said of the old one goes.
+    await ticket.getByLabel('Shares', { exact: true }).fill('100');
+    await expect(ticket.getByRole('status')).toHaveText('');
   });
 
   test('moves with the exchange: a level, a print, the last price', async ({
@@ -375,6 +379,7 @@ test.describe('the header', () => {
     await expect(page.getByRole('status').filter({ hasText: 'halted' })).toContainText(
       'Trading in QUILO is halted.',
     );
+    await expect(page).toHaveScreenshot('trade-halted.png');
     await page.goto('/s/MIRRW');
     await settled(page);
     await expect(page.getByRole('status').filter({ hasText: 'halted' })).toHaveCount(0);
@@ -630,6 +635,7 @@ test.describe('the blotter', () => {
     expect(cancels).toHaveLength(2);
 
     await place(page, 'Buy', '48.42');
+    await expect(blotter.getByRole('row', { name: /QUILO Buy Limit 48\.42/ })).toBeVisible();
     await blotter.getByRole('button', { name: 'Cancel all QUILO' }).click();
     await expect(blotter).toContainText('No open orders.');
     expect(

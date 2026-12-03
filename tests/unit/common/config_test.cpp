@@ -1,3 +1,5 @@
+#include <format>
+
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
@@ -123,6 +125,27 @@ TEST(Config, TheMatchingEngineHasOptionsOfItsOwn) {
           "DSE_RETRANSMIT_WINDOW: '-1' is not a number of messages (1000 to 100000000)",
           "DSE_SNAPSHOT_RECORDS: '0' is not a number of records (1 to 1000000000000)",
           "DSE_SNAPSHOT_INTERVAL: 'often' is not a number of milliseconds (0 to 3600000)"));
+}
+
+// The terminal tells FIX clients where to connect: a host and a port, or nothing.
+TEST(Config, WhereFixClientsConnectFromOutsideIsAHostAndAPort) {
+  const auto unset = load_config(Component::fix_gateway, {});
+  ASSERT_TRUE(unset.has_value());
+  EXPECT_EQ(unset->config.fix_public_address, "");
+  for (const char* good :
+       {"fix.exchange.example.com:443", "203.0.113.7:9878", "[2001:db8::1]:443"}) {
+    const auto set = load_config(Component::fix_gateway, {{"DSE_FIX_PUBLIC_ADDRESS", good}});
+    ASSERT_TRUE(set.has_value()) << good;
+    EXPECT_EQ(set->config.fix_public_address, good);
+  }
+  for (const char* bad : {"fix.exchange.example.com", "fix.exchange.example.com:", ":443",
+                          "fix.exchange.example.com:0", "fix.exchange.example.com:65536",
+                          "fix exchange:443", "fix.exchange.example.com:44x"}) {
+    const auto set = load_config(Component::fix_gateway, {{"DSE_FIX_PUBLIC_ADDRESS", bad}});
+    ASSERT_FALSE(set.has_value()) << bad;
+    EXPECT_THAT(set.error(),
+                ElementsAre(std::format("DSE_FIX_PUBLIC_ADDRESS: '{}' is not host:port", bad)));
+  }
 }
 
 // In the all-in-one image the three components share one environment: what

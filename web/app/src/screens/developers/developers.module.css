@@ -1,0 +1,289 @@
+/* The Developers, How it works and Rules pages: reading pages, one column, code set apart. */
+
+.developers {
+  max-width: 64rem;
+  padding: var(--gap-6) var(--gap-4) var(--gap-8);
+}
+
+.developers h1 {
+  font-size: var(--size-5);
+  font-weight: 700;
+  font-stretch: var(--width-display);
+}
+
+.part {
+  margin-top: var(--gap-8);
+}
+
+.part h2 {
+  margin-bottom: var(--gap-3);
+  font-size: var(--size-4);
+  font-weight: var(--weight-strong);
+}
+
+.part h3 {
+  margin: var(--gap-6) 0 var(--gap-2);
+  font-size: var(--size-3);
+  font-weight: var(--weight-strong);
+}
+
+.lead,
+.part > p {
+  max-width: 68ch;
+  margin: var(--gap-3) 0;
+  color: var(--chalk-dim);
+  line-height: 1.55;
+}
+
+.part ul,
+.part ol {
+  max-width: 68ch;
+  padding-left: var(--gap-6);
+  color: var(--chalk-dim);
+  line-height: 1.55;
+}
+
+.part li + li {
+  margin-top: var(--gap-1);
+}
+
+.part strong {
+  color: var(--chalk);
+}
+
+code {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.92em;
+}
+
+.where {
+  display: grid;
+  gap: var(--gap-2);
+  margin: 0;
+}
+
+.where div {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  gap: var(--gap-3);
+}
+
+.where dt {
+  color: var(--chalk-dim);
+}
+
+.where dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.list {
+  padding-top: var(--gap-3);
+}
+
+.make {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--gap-3);
+  margin: var(--gap-3) 0;
+}
+
+.make > div {
+  width: 14rem;
+}
+
+.make input {
+  text-align: left !important;
+}
+
+.secret {
+  display: grid;
+  gap: var(--gap-2);
+  margin: var(--gap-3) 0;
+  padding: var(--gap-3);
+  border-left: 3px solid var(--brass);
+  background: var(--brass-wash);
+}
+
+.code {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
+  padding: var(--gap-2);
+  background: var(--slate);
+  overflow-x: auto;
+}
+
+.fault {
+  color: var(--down);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  height: calc(var(--row) + var(--gap-1));
+  padding: 0 var(--gap-3) 0 0;
+  border-top: 1px solid var(--rule);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table thead th {
+  border-top: 0;
+  color: var(--chalk-faint);
+  font-size: var(--size-1);
+  font-weight: var(--weight-text);
+}
+
+.end {
+  text-align: right !important;
+}
+
+.sample {
+  position: relative;
+}
+
+.sample > button {
+  position: absolute;
+  top: var(--gap-2);
+  right: var(--gap-2);
+}
+
+pre {
+  margin: 0;
+  padding: var(--gap-3);
+  background: var(--board);
+  overflow-x: auto;
+  line-height: 1.5;
+}
+
+.messages {
+  display: grid;
+  gap: var(--gap-2);
+  margin: 0;
+}
+
+.messages div {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: var(--gap-3);
+}
+
+.messages dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.messages pre {
+  padding: var(--gap-1) var(--gap-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* --- How it works ------------------------------------------------------------------ */
+
+.topology {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap-4);
+  margin-top: var(--gap-3);
+}
+
+.tier h3 {
+  margin: 0 0 var(--gap-2);
+  color: var(--chalk-dim);
+  font-size: var(--size-2);
+  font-weight: var(--weight-text);
+}
+
+.node {
+  margin-bottom: var(--gap-2);
+  padding: var(--gap-2) var(--gap-3);
+  border: 1px solid var(--rule-strong);
+  border-left: 3px solid var(--up);
+  border-radius: var(--radius);
+}
+
+.node[data-health='degraded'],
+.node[data-health='starting'] {
+  border-left-color: var(--alarm);
+}
+
+.node strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.node span {
+  display: block;
+  color: var(--chalk-dim);
+  font-size: var(--size-1);
+}
+
+.node[data-self='true'] {
+  background: var(--brass-wash);
+}
+
+.part .path {
+  display: grid;
+  gap: 0;
+  max-width: 48rem;
+  margin: var(--gap-3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.path li {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  gap: var(--gap-3);
+  padding: var(--gap-2) 0;
+  border-top: 1px solid var(--rule);
+  color: var(--chalk-dim);
+}
+
+.path li[aria-current='step'] {
+  color: var(--chalk);
+}
+
+.path li[aria-current='step'] .step {
+  background: var(--brass);
+  color: var(--brass-ink);
+}
+
+.step {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 50%;
+  font-size: var(--size-1);
+}
+
+.path strong {
+  display: block;
+}
+
+.walk {
+  display: flex;
+  gap: var(--gap-2);
+}
+
+@media (width < 700px) {
+  .topology {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .where div,
+  .messages div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}

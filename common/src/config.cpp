@@ -351,6 +351,26 @@ Error apply_fix_comp_id(Config& config, std::string_view text) {
   return std::nullopt;
 }
 
+Error apply_fix_public_address(Config& config, std::string_view text) {
+  // A host name or address, a colon, a port: what a FIX engine is configured with.
+  const auto colon = text.rfind(':');
+  constexpr std::size_t kLongest = 253 + 6;
+  const std::string_view host = colon == std::string_view::npos ? text : text.substr(0, colon);
+  const std::string_view port = colon == std::string_view::npos ? "" : text.substr(colon + 1);
+  int number = 0;
+  const auto parsed = std::from_chars(port.data(), port.data() + port.size(), number);
+  const bool hostly = !host.empty() && std::ranges::all_of(host, [](char c) {
+    return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '.' || c == '-' || c == '[' ||
+           c == ']' || c == ':';
+  });
+  if (!text.empty() && (text.size() > kLongest || !hostly || parsed.ec != std::errc{} ||
+                        parsed.ptr != port.data() + port.size() || number < 1 || number > 65535)) {
+    return std::format("'{}' is not host:port", text);
+  }
+  config.fix_public_address = text;
+  return std::nullopt;
+}
+
 Error apply_http_addr(Config& config, std::string_view text) {
   if (text == "off") {
     config.http_addr.reset();
@@ -524,7 +544,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 47> kOptions{{
+constexpr std::array<Option, 48> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -698,6 +718,15 @@ constexpr std::array<Option, 47> kOptions{{
      .default_for = [](Component) -> std::string_view { return "DSE"; },
      .computed_default = {},
      .apply = apply_fix_comp_id,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_FIX_PUBLIC_ADDRESS",
+     .meaning = "Where FIX clients reach this gateway from outside, as `host:port` "
+                "(`fix.exchange.example.com:443` behind Traefik's TCP router, which ends TLS): "
+                "what the terminal's Developers page tells them. Unset, it tells them the web "
+                "address's host and port 9878",
+     .default_for = [](Component) -> std::string_view { return ""; },
+     .computed_default = "none",
+     .apply = apply_fix_public_address,
      .only = Component::fix_gateway},
     {.variable = "DSE_GATEWAY_MAX_ORDERS",
      .meaning = "Orders open at a time through this gateway, over all its accounts; the memory "

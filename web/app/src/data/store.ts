@@ -12,6 +12,7 @@ import type {
   Kick,
   Markets,
   Phase,
+  SiteConfig,
   Stats,
   Trade,
 } from '@dse/api';
@@ -52,6 +53,13 @@ export const kicked = signal<Kick['reason'] | undefined>(undefined);
 export const me = signal<AccountView | null | undefined>(undefined);
 export const instruments = signal<readonly Instrument[]>([]);
 export const markets = signal<readonly Market[]>([]);
+/** What this exchange offers: sign-in with GitHub, Turnstile. */
+export const site = signal<SiteConfig | undefined>(undefined);
+/**
+ * What the sign-in with GitHub came back with (spec 08 sends the browser to `/?auth=…`):
+ * signed in, a guest account to decide about, or a sign-in that failed.
+ */
+export const signIn = signal<'github' | 'merge' | 'failed' | undefined>(undefined);
 
 let worker: Worker | undefined;
 let queued: Frame[] = [];
@@ -204,6 +212,38 @@ async function identify(): Promise<void> {
   }
 }
 
+/** Who the browser is has changed: asked anew, and the connection made the new one's. */
+async function changed(): Promise<void> {
+  orders.value = new Map();
+  fills.value = [];
+  balances.value = undefined;
+  kicked.value = undefined;
+  await identify();
+  tell({ to: 'again' });
+}
+
+/** Back to the starting balance (spec 08): open orders cancelled first, positions gone. */
+export async function reset(): Promise<void> {
+  await api.reset();
+  await changed();
+}
+
+export async function setSelfTrade(selfTrade: AccountView['self_trade']): Promise<void> {
+  me.value = await api.settings({ self_trade: selfTrade });
+}
+
+/** What becomes of the guest account this browser had: kept apart, moved in, or dropped. */
+export async function merge(keep: 'both' | 'guest' | 'github'): Promise<void> {
+  await api.merge(keep);
+  signIn.value = undefined;
+  await changed();
+}
+
+export async function logout(): Promise<void> {
+  await api.logout();
+  await changed();
+}
+
 /** Makes the browser a guest, and the connection the guest's. */
 export async function becomeGuest(turnstile?: string): Promise<void> {
   me.value = await api.guest(turnstile);
@@ -232,5 +272,12 @@ export function start(): void {
   wantNow();
   void api.instruments().then((answer) => (instruments.value = answer.instruments));
   void api.markets().then((answer) => (markets.value = answer.markets));
+  void api.config().then((answer) => (site.value = answer));
+  // Back from GitHub: what it came to, said once and taken out of the address.
+  const said = new URLSearchParams(location.search).get('auth');
+  if (said === 'github' || said === 'merge' || said === 'failed') {
+    signIn.value = said;
+    history.replaceState(null, '', location.pathname);
+  }
   void identify();
 }

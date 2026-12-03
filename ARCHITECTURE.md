@@ -2,7 +2,7 @@
 
 A FIX 4.4 stock exchange split into three independently deployable C++ services that talk over Fast DDS, with a public web trading terminal: guests trade fictional stocks with play money against each other and against simulated market makers. It must behave like a real US equities venue, never allocate, lock or touch a string on the matching path, never lose an acknowledged order, and let each service deploy alone.
 
-**This document describes what is built.** The exchange is being built in milestones ([`docs/milestones.md`](docs/milestones.md)); the full design, including what is not built yet, is the specification in [`docs/spec/`](docs/spec/README.md), which this document links into rather than repeats. Built today (M0 to M8): the toolchain and build, the shared service runtime, the messaging layer and its contracts, the matching engine and its process, the data service, the gateway with FIX and with the web API, and the images and deployment. Built in part: the web terminal (its shell, the trade screen and the markets). Not built: the simulator, and several data-service shards behind one gateway.
+**This document describes what is built.** The exchange is being built in milestones ([`docs/milestones.md`](docs/milestones.md)); the full design, including what is not built yet, is the specification in [`docs/spec/`](docs/spec/README.md), which this document links into rather than repeats. Built today (M0 to M9): the toolchain and build, the shared service runtime, the messaging layer and its contracts, the matching engine and its process, the data service, the gateway with FIX and with the web API, the web terminal, and the images and deployment. Not built: the simulator, and several data-service shards behind one gateway.
 
 The rules for changing the code are in [CLAUDE.md](CLAUDE.md); the commands in [docs/development.md](docs/development.md).
 
@@ -205,7 +205,9 @@ A connection whose upgrade request showed a session cookie or an API token is al
 
 **The look is the tokens.** `packages/tokens/src/tokens.css` names every colour, size, width and gap; components are CSS modules that use only those names. The direction and why it was chosen are in spec 09.
 
-**Tested** by Vitest for what is pure (`tests/web`: the feed, the figures, the routes) and by Playwright for the rest (`tests/e2e`), against `tests/fakes/exchange`, a small real server that serves the built terminal with the gateway's headers and speaks the API with a market that never changes; its screenshots are the approved look.
+**Tested** by Vitest for what is pure (`tests/web`: the feed, the figures, the routes, the ticket's rules) and by Playwright for the rest (`tests/e2e`), in Chromium, Firefox and WebKit at a desk and as phones: against `tests/fakes/exchange`, a small real server that serves the built terminal with the gateway's headers and speaks the API with a market that never changes (its screenshots are the approved look), and against `dse-all-in-one` for what only the whole shows. Every screen is checked by axe; the first visit's JavaScript is held to 150 KB and the trade screen to its paint and frame budgets with the processor slowed.
+
+**Screens**: trade (`screens/trade`: header with the search and the session's clock, ticket, chart, book, tape, blotter), markets, portfolio, leaderboard, and the reading pages (`screens/developers`: Developers, How it works, Rules). The ticket's knowledge of spec 05 is `rules.ts`, a courtesy that saves a round trip: the exchange decides.
 
 ## Images and the all-in-one
 
@@ -256,7 +258,7 @@ The full list with reasons is in CLAUDE.md §4. The ones that shape what is buil
 
 ## What comes next
 
-In order ([`docs/milestones.md`](docs/milestones.md)): the rest of the web terminal's screens (M9), the simulator (M10), a performance pass (M11), and hardening and release (M12). This document gains a section for each as it ships.
+In order ([`docs/milestones.md`](docs/milestones.md)): the simulator (M10), a performance pass (M11), and hardening and release (M12). This document gains a section for each as it ships.
 
 ## Glossary
 

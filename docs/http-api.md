@@ -159,9 +159,12 @@ What a terminal needs to know of the exchange before anyone is signed in: whethe
 
 | Member | Type | |
 |---|---|---|
+| `fix_address` | string | optional |
+| `fix_comp_id` | string |  |
+| `fix_tls` | boolean |  |
 | `github` | boolean |  |
 | `turnstile_site_key` | string | optional |
 
 ```json
-{"v": 1, "github": true, "turnstile_site_key": "0x4AAAAAAAFAKEFAKEFAKEFA"}
+{"v": 1, "github": true, "turnstile_site_key": "0x4AAAAAAAFAKEFAKEFAKEFA", "fix_comp_id": "DSE", "fix_address": "fix.exchange.example.com:443", "fix_tls": true}
 ```

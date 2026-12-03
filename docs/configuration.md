@@ -70,6 +70,7 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_DDS_TRANSPORT` | What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP | `udp` |
 | `DSE_FIX_ADDR` | Where FIX 4.4 clients connect: plain TCP, or TLS when `DSE_FIX_TLS_CERT` and `DSE_FIX_TLS_KEY` are set | `0.0.0.0:9878` |
 | `DSE_FIX_COMP_ID` | The gateway's FIX CompID: what a client's `TargetCompID` must be | `DSE` |
+| `DSE_FIX_PUBLIC_ADDRESS` | Where FIX clients reach this gateway from outside, as `host:port` (`fix.exchange.example.com:443` behind Traefik's TCP router, which ends TLS): what the terminal's Developers page tells them. Unset, it tells them the web address's host and port 9878 | none |
 | `DSE_GATEWAY_MAX_ORDERS` | Orders open at a time through this gateway, over all its accounts; the memory (about a kilobyte an order) is taken at start | `65536` |
 | `DSE_HTTP_ADDR` | Where the web terminal and the public API are served (plain HTTP; TLS is the reverse proxy's); `off` for a gateway that takes FIX only | `0.0.0.0:8080` |
 | `DSE_HTTP_THREADS` | Event loops of the HTTP listener, a thread each. A change of a book reaches a loop's WebSocket clients one after another: about one loop for every 2,500 clients keeps it to all of them within about 20 ms | `2` |

@@ -1,0 +1,131 @@
+// The leaderboard (spec 09): the people's accounts by return, today or since they began; the
+// visitor's own row marked, and said beneath when it is not among those shown.
+
+import type { Leaderboard as Board } from '@dse/api';
+import { useEffect, useState } from 'preact/hooks';
+import { api } from '../../data/http';
+import { me } from '../../data/store';
+import { clock, money } from '../../format';
+import { Choice, Empty, tone } from '../../ui';
+import css from '../portfolio/portfolio.module.css';
+
+type Period = 'day' | 'all';
+type Row = Board['rows'][number];
+
+function returned(row: Row): 'up' | 'down' | 'flat' {
+  const percent = Number(row.return_percent);
+  return percent > 0 ? 'up' : percent < 0 ? 'down' : 'flat';
+}
+
+function Line({ row, own }: { row: Row; own: boolean }) {
+  const percent = Number(row.return_percent);
+  return (
+    <tr class={own ? css.own : undefined} aria-current={own ? 'true' : undefined}>
+      <td class={css.number}>{row.rank}</td>
+      <td>
+        {row.name}
+        {own && <span class="quiet"> (you)</span>}
+      </td>
+      <td class={css.wide}>{row.kind === 'github' ? 'GitHub' : 'Guest'}</td>
+      <td class={css.number}>{money(row.equity)}</td>
+      <td class={`${css.number} ${tone(returned(row))}`}>
+        {percent > 0 ? '+' : ''}
+        {row.return_percent}%
+      </td>
+    </tr>
+  );
+}
+
+export function Leaderboard() {
+  const [period, setPeriod] = useState<Period>('day');
+  const [board, setBoard] = useState<Board>();
+  const [failed, setFailed] = useState(false);
+  const signedIn = me.value !== null && me.value !== undefined;
+
+  useEffect(() => {
+    document.title = 'Leaderboard of the Distributed Stock Exchange';
+    let gone = false;
+    setFailed(false);
+    const load = () =>
+      api
+        .leaderboard(period)
+        .then((answer) => !gone && setBoard(answer))
+        .catch(() => !gone && setFailed(true));
+    void load();
+    // The exchange works it out every ten seconds; looked at once more as often.
+    const every = setInterval(() => void load(), 10_000);
+    return () => {
+      gone = true;
+      clearInterval(every);
+    };
+  }, [period, signedIn]);
+
+  const own = board?.own;
+  const shown =
+    own !== undefined && board?.rows.some((row) => row.rank === own.rank && row.name === own.name);
+  return (
+    <div class={css.portfolio}>
+      <header class={css.partHead}>
+        <h1>Leaderboard</h1>
+        <div class={css.period}>
+          <Choice
+            label="Period"
+            chosen={period}
+            onChoose={setPeriod}
+            options={[
+              { id: 'day', name: 'Today' },
+              { id: 'all', name: 'All time' },
+            ]}
+          />
+        </div>
+      </header>
+      <p class={css.note}>
+        People only: the simulated market makers are not ranked. Return on the $100,000 each account
+        starts with
+        {board?.computed_at === undefined ? '.' : `, as of ${clock(board.computed_at)}.`}
+      </p>
+      {board === undefined ? (
+        <Empty>
+          {failed ? 'The leaderboard could not be loaded.' : 'Loading the leaderboard…'}
+        </Empty>
+      ) : board.rows.length === 0 ? (
+        <Empty>
+          Nobody has traded {period === 'day' ? 'today' : 'yet'}. The first order puts you at the
+          top.
+        </Empty>
+      ) : (
+        <table class={css.table}>
+          <thead>
+            <tr>
+              <th class={css.number}>Rank</th>
+              <th>Name</th>
+              <th class={css.wide}>Account</th>
+              <th class={css.number}>Equity</th>
+              <th class={css.number}>Return</th>
+            </tr>
+          </thead>
+          <tbody>
+            {board.rows.map((row) => (
+              <Line
+                key={`${row.rank}-${row.name}`}
+                row={row}
+                own={own !== undefined && row.rank === own.rank && row.name === own.name}
+              />
+            ))}
+            {own !== undefined && !shown && (
+              <>
+                <tr aria-hidden="true">
+                  <td colSpan={5}>…</td>
+                </tr>
+                <Line row={own} own />
+              </>
+            )}
+          </tbody>
+        </table>
+      )}
+      {board !== undefined && (
+        <p class={css.note}>{board.accounts.toLocaleString('en-US')} accounts ranked.</p>
+      )}
+    </div>
+  );
+}

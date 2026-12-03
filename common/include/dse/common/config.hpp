@@ -73,6 +73,9 @@ struct Config {
   SocketAddress fix_addr;
   /// What a FIX client's `TargetCompID` must be.
   std::string fix_comp_id;
+  /// Where FIX clients reach the gateway from outside (`fix.exchange.example.com:443`), for the
+  /// terminal to tell them; empty when it is the address they reach the web at.
+  std::string fix_public_address;
   /// Where the web terminal and the API are served (spec 08); none with `off`.
   std::optional<SocketAddress> http_addr;
   /// The built web terminal's files.

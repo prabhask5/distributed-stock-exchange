@@ -133,10 +133,10 @@ Specs: 09 (design)
 
 ## M9 — Web UI features
 Specs: 09, 01
-- [ ] Trade screen complete (header, chart, ladder, tape, ticket with every order type and TIF, blotter with cancel, replace and mass cancel)
-- [ ] Markets, Portfolio (with reset and CSV export), Leaderboard, Developers, How it works, Rules
-- [ ] GitHub sign-in and merge in the UI; kick handling; reconnect
-- [ ] Playwright suites in three browsers and phone layouts; visual baselines for every screen and state; axe; bundle and performance budgets
+- [x] Trade screen complete (header, chart, ladder, tape, ticket with every order type and TIF, blotter with cancel, replace and mass cancel) — `tests/e2e/terminal.spec.ts` (the header, the ticket, the chart, the blotter), `tests/web/rules.test.ts`; `order.new` takes `all_or_none` and `GET /candles` a day (`ApiStream.AnOrderGoesToTheEngineAndWhatBecomesOfItIsToldAsExec`, `ApiWeb.ADaysCandlesAreTheDaysFigures`)
+- [x] Markets, Portfolio (with reset and CSV export), Leaderboard, Developers, How it works, Rules — `tests/e2e/account.spec.ts`, `pages.spec.ts`; `GET /config` says where FIX is (`DSE_FIX_PUBLIC_ADDRESS`, `Config.WhereFixClientsConnectFromOutsideIsAHostAndAPort`)
+- [x] GitHub sign-in and merge in the UI; kick handling; reconnect — `account.spec.ts` ("who the visitor is"), `terminal.spec.ts` (a lost connection, a kick), `tests/fix/session/test_github.py::test_a_merge_keeps_the_guests_positions_cash_open_orders_and_history_exactly`
+- [x] Playwright suites in three browsers and phone layouts; visual baselines for every screen and state; axe; bundle and performance budgets — five projects (`tests/e2e/playwright.config.ts`), `real.spec.ts` against `dse-all-in-one`, 20 baselines, `accessibility.spec.ts`, `bundle.mjs`, `performance.spec.ts`; 192 tests run in the `e2e` stage
 - [ ] Production: the public instance is usable end to end at the real domain
 - [ ] Cleanup pass
 

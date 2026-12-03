@@ -2383,6 +2383,18 @@
     "SiteConfig": {
       "type": "object",
       "properties": {
+        "fix_address": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fix_comp_id": {
+          "type": "string"
+        },
+        "fix_tls": {
+          "type": "boolean"
+        },
         "github": {
           "type": "boolean"
         },

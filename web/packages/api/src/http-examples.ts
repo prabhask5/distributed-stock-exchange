@@ -15,5 +15,5 @@ export const httpExamples = {
   Credentials: {"v": 1, "credentials": [{"id": "41", "name": "DSE-K7Q2M9XA4T", "label": "my bot", "cancel_on_disconnect": true, "created": "2026-12-02T14:30:00.000000Z", "last_used": "2026-12-02T15:02:11.000000Z"}]} satisfies Credentials,
   NewCredential: {"v": 1, "credential": {"id": "42", "name": "dse_Zk3v", "label": "notebook", "scope": "read", "created": "2026-12-02T14:31:00.000000Z"}, "secret": "dse_FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAK"} satisfies NewCredential,
   Topology: {"v": 1, "nodes": [{"kind": "engine", "name": "engine-1", "health": "ready", "messages_per_second": 1840, "markets": ["growth", "main"]}, {"kind": "gateway", "name": "gateway-1", "health": "ready", "messages_per_second": 912, "fix_sessions": 3, "web_connections": 41, "self": true}, {"kind": "data-service", "name": "data-1", "health": "degraded", "messages_per_second": 0}]} satisfies Topology,
-  SiteConfig: {"v": 1, "github": true, "turnstile_site_key": "0x4AAAAAAAFAKEFAKEFAKEFA"} satisfies SiteConfig,
+  SiteConfig: {"v": 1, "github": true, "turnstile_site_key": "0x4AAAAAAAFAKEFAKEFAKEFA", "fix_comp_id": "DSE", "fix_address": "fix.exchange.example.com:443", "fix_tls": true} satisfies SiteConfig,
 };

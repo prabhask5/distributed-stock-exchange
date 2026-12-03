@@ -2,6 +2,7 @@
 
 .shell {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto 1fr;
   height: 100%;
   min-height: 0;
@@ -28,8 +29,16 @@
 
 .nav {
   display: flex;
+  flex: 0 1 auto;
   gap: var(--gap-4);
   align-self: stretch;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.to {
+  white-space: nowrap;
 }
 
 .to {
@@ -53,10 +62,15 @@
 
 .right {
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
   gap: var(--gap-4);
   margin-left: auto;
   min-width: 0;
+}
+
+.name {
+  flex: none;
 }
 
 .simulated {
@@ -65,15 +79,81 @@
   white-space: nowrap;
 }
 
-.who {
-  display: flex;
-  align-items: baseline;
-  gap: var(--gap-2);
+.whoBox {
+  position: relative;
   min-width: 0;
-  white-space: nowrap;
 }
 
-.who span:first-child {
+.who {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
+  min-width: 0;
+  min-height: var(--control);
+  padding: 0 var(--gap-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.who:hover,
+.who[aria-expanded='true'] {
+  border-color: var(--rule-strong);
+}
+
+.who img {
+  border-radius: 50%;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + var(--gap-1));
+  right: 0;
+  z-index: 6;
+  display: grid;
+  min-width: 16rem;
+  padding: var(--gap-2) 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--board);
+}
+
+.menu p {
+  padding: var(--gap-1) var(--gap-3) var(--gap-2);
+  color: var(--chalk-dim);
+}
+
+.menu a,
+.menu button {
+  display: block;
+  padding: var(--gap-2) var(--gap-3);
+  border: 0;
+  background: none;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.menu a:hover,
+.menu button:hover {
+  background: var(--board-raised);
+}
+
+.github {
+  display: block;
+  margin-top: var(--gap-4);
+  color: var(--chalk-dim);
+  text-align: center;
+}
+
+.merge {
+  display: grid;
+  gap: var(--gap-3);
+}
+
+.who span:first-of-type {
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -124,5 +204,9 @@
   .simulated,
   .power {
     display: none;
+  }
+
+  .who span:first-of-type {
+    max-width: 6rem;
   }
 }

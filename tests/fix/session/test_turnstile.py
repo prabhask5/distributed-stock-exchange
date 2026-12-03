@@ -52,7 +52,13 @@ def guest(exchange, body):
 
 def test_the_terminal_is_told_which_widget_to_show_and_its_pages_let_it_in(exchange):
     with urllib.request.urlopen(f"http://127.0.0.1:{exchange.http_ports[0]}/api/v1/config", timeout=10) as answer:
-        assert json.loads(answer.read()) == {"v": 1, "github": False, "turnstile_site_key": SITE_KEY}
+        assert json.loads(answer.read()) == {
+            "v": 1,
+            "github": False,
+            "turnstile_site_key": SITE_KEY,
+            "fix_comp_id": "DSE",
+            "fix_tls": False,
+        }
 
 
 def test_a_guest_is_made_for_a_token_cloudflare_says_is_good_and_for_no_other(exchange, cloudflare):

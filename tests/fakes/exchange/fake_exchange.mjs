@@ -16,6 +16,7 @@ import { readFileSync, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import process from 'node:process';
+import { clearInterval, setInterval } from 'node:timers';
 import { URL } from 'node:url';
 
 /** The moment the fake market stands at: tests freeze the page's clock here. */
@@ -152,6 +153,13 @@ function tapeOf([symbol, , , , , last]) {
   })).reverse();
 }
 
+/** A credential as the API shows it: without which list it is in. */
+function withoutKind(made) {
+  const shown = { ...made };
+  delete shown.kind;
+  return shown;
+}
+
 /** An order as `GET /orders` has it: the report without what says it is a message. */
 function withoutType(report) {
   const order = { ...report };
@@ -236,6 +244,45 @@ export function start(directory, port = 0) {
   };
   /** Whether a guest is made when asked: a test turns it off to see the failure. */
   let guests = true;
+  /** Whether the exchange offers sign-in with GitHub. */
+  let github = false;
+  /** The account's credentials, of both kinds. */
+  const credentials = [];
+  let nextCredential = 40;
+  /** Every execution report of the account, oldest first: one fill from before the test. */
+  const reports = [
+    {
+      type: 'exec',
+      v: 1,
+      exec_type: 'trade',
+      exec_id: 'E1-6990',
+      order_id: '6990',
+      symbol: 'QUILO',
+      side: 'buy',
+      order_type: 'limit',
+      time_in_force: 'day',
+      quantity: 300,
+      price: '48.10',
+      last_price: '48.10',
+      last_quantity: 300,
+      leaves: 0,
+      filled: 300,
+      status: 'filled',
+      trade_id: '880',
+      time: '2026-12-02T14:02:11.000000Z',
+    },
+  ];
+  /** Reports go to every connection that follows the account, and into the history. */
+  const tell = (message) => {
+    if (message.type === 'exec') {
+      reports.push(message);
+    }
+    for (const connection of connections) {
+      if (connection.follows(message)) {
+        connection.send(message);
+      }
+    }
+  };
 
   const accountMessage = () => {
     const reserved = [...open.values()]
@@ -253,6 +300,12 @@ export function start(directory, port = 0) {
   function json(response, status, body, headers = {}) {
     response.writeHead(status, { ...kEverywhere, 'Content-Type': 'application/json', ...headers });
     response.end(JSON.stringify(body));
+  }
+
+  function readBody(request, then) {
+    let body = '';
+    request.on('data', (chunk) => (body += chunk));
+    request.on('end', () => then(body === '' ? {} : JSON.parse(body)));
   }
 
   function signedIn(request) {
@@ -276,7 +329,195 @@ export function start(directory, port = 0) {
       return json(response, 200, { v: 1, instruments: listed });
     }
     if (path === '/config') {
-      return json(response, 200, { v: 1, github: false });
+      return json(response, 200, {
+        v: 1,
+        github,
+        fix_comp_id: 'DSE',
+        fix_address: 'fix.exchange.example.com:443',
+        fix_tls: true,
+      });
+    }
+    if (path === '/topology') {
+      const node = (kind, name, extra) => ({
+        kind,
+        name,
+        health: 'ok',
+        messages_per_second: 0,
+        ...extra,
+      });
+      return json(response, 200, {
+        v: 1,
+        nodes: [
+          node('gateway', 'gateway-1', {
+            self: true,
+            fix_sessions: 3,
+            web_connections: 41,
+            messages_per_second: 1250,
+          }),
+          node('gateway', 'gateway-2', {
+            fix_sessions: 0,
+            web_connections: 12,
+            messages_per_second: 310,
+          }),
+          node('engine', 'engine-a', { markets: ['main', 'growth'], messages_per_second: 2210 }),
+          node('engine', 'engine-b', {
+            markets: ['micro'],
+            health: 'degraded: journal behind',
+            messages_per_second: 18,
+          }),
+          node('data-service', 'data-service', { messages_per_second: 640 }),
+        ],
+      });
+    }
+    if (path.startsWith('/credentials/')) {
+      const kind = path.slice('/credentials/'.length);
+      if (!signedIn(request) || (kind !== 'fix' && kind !== 'tokens')) {
+        return json(response, 401, { v: 1, type: 'error', error: 'not signed in' });
+      }
+      if (request.method === 'GET') {
+        return json(response, 200, {
+          v: 1,
+          credentials: credentials.filter((one) => one.kind === kind).map(withoutKind),
+        });
+      }
+      if (request.method === 'DELETE') {
+        const at = credentials.findIndex(
+          (one) => one.kind === kind && one.id === url.searchParams.get('id'),
+        );
+        if (at < 0) {
+          return json(response, 404, { v: 1, type: 'error', error: 'not found' });
+        }
+        credentials.splice(at, 1);
+        return json(response, 200, { v: 1 });
+      }
+      return readBody(request, (said) => {
+        const id = String((nextCredential += 1));
+        const made = {
+          kind,
+          id,
+          name: kind === 'fix' ? `DSE-FAKE${id.padStart(6, '0')}` : `dse_FAKE${id}`,
+          label: said.label ?? '',
+          created: '2026-12-02T14:30:00.000000Z',
+          ...(kind === 'fix'
+            ? { cancel_on_disconnect: said.cancel_on_disconnect ?? true }
+            : { scope: said.scope ?? 'trade' }),
+        };
+        credentials.push(made);
+        json(response, 201, {
+          v: 1,
+          credential: withoutKind(made),
+          secret:
+            kind === 'fix'
+              ? 'FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAK'
+              : `${made.name}FAKEFAKEFAKEFAKE`,
+        });
+      });
+    }
+    if (path === '/leaderboard') {
+      const rows = [
+        {
+          rank: 1,
+          name: 'octo-fake',
+          kind: 'github',
+          equity: '131250.00',
+          return_percent: '31.25',
+        },
+        {
+          rank: 2,
+          name: 'brisk-heron-1203',
+          kind: 'guest',
+          equity: '118400.50',
+          return_percent: '18.40',
+        },
+        {
+          rank: 3,
+          name: 'calm-lynx-0042',
+          kind: 'guest',
+          equity: '102010.00',
+          return_percent: '2.01',
+        },
+        {
+          rank: 4,
+          name: 'grey-wolf-7781',
+          kind: 'guest',
+          equity: '96930.00',
+          return_percent: '-3.07',
+        },
+      ];
+      const own = {
+        rank: 17,
+        name: account.account.name,
+        kind: account.account.kind,
+        equity: '100126.00',
+        return_percent: '0.13',
+      };
+      return json(response, 200, {
+        v: 1,
+        period: url.searchParams.get('period') ?? 'day',
+        rows,
+        accounts: 212,
+        computed_at: '2026-12-02T14:29:50.000000Z',
+        ...(signedIn(request) ? { own } : {}),
+      });
+    }
+    if (path === '/executions') {
+      if (!signedIn(request)) {
+        return json(response, 401, { v: 1, type: 'error', error: 'not signed in' });
+      }
+      const newest = [...reports].reverse().map(withoutType);
+      const from = Number(url.searchParams.get('before') ?? 0);
+      const page = newest.slice(from, from + 20);
+      return json(response, 200, {
+        v: 1,
+        executions: page,
+        ...(from + 20 < newest.length ? { next: String(from + 20) } : {}),
+      });
+    }
+    if (path === '/account/reset' && request.method === 'POST') {
+      for (const resting of [...open.values()]) {
+        open.delete(resting.order_id);
+        const report = {
+          ...resting,
+          exec_type: 'canceled',
+          exec_id: `E1-${(nextOrder += 1)}`,
+          status: 'canceled',
+          leaves: 0,
+        };
+        every.set(resting.order_id, report);
+        tell(report);
+      }
+      account = { ...account, cash: '100000.00', positions: [] };
+      tell(accountMessage());
+      return json(response, 200, account);
+    }
+    if (path === '/account/settings' && request.method === 'PATCH') {
+      return readBody(request, (said) => {
+        account = { ...account, self_trade: said.self_trade };
+        json(response, 200, account);
+      });
+    }
+    if (path === '/auth/merge' && request.method === 'POST') {
+      return readBody(request, (said) => {
+        account = {
+          ...account,
+          account: { id: '1000001', name: 'octo-fake', kind: 'github' },
+          cash:
+            said.keep === 'github'
+              ? '131250.00'
+              : said.keep === 'guest'
+                ? account.cash
+                : '231250.00',
+        };
+        json(response, 200, account, { 'Set-Cookie': 'dse_guest=; Path=/; Max-Age=0' });
+      });
+    }
+    if (path === '/auth/logout' && request.method === 'POST') {
+      return json(
+        response,
+        200,
+        {},
+        { 'Set-Cookie': 'dse_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' },
+      );
     }
     if (path === '/candles') {
       const row = kListed.find((one) => one[0] === url.searchParams.get('symbol'));
@@ -343,7 +584,50 @@ export function start(directory, port = 0) {
         }
       } else if (url.pathname === '/__fake/set') {
         guests = said.guests ?? guests;
+        github = said.github ?? github;
         account = said.account ?? account;
+      } else if (url.pathname === '/__fake/stream') {
+        // A busy book: `rate` updates a second of one symbol for `seconds`, each moving a few
+        // levels on both sides, numbered on from the snapshot (40), and a print every tenth.
+        const row = kListed.find((one) => one[0] === said.symbol);
+        const mid = cents(row[5]);
+        let seq = 40;
+        let sent = 0;
+        const total = said.rate * said.seconds;
+        const level = (offset, step) => ({
+          price: ((mid + offset) / 100).toFixed(2),
+          quantity: 100 * (1 + ((step * 7 + offset * 3) % 40)),
+          orders: 1 + ((step + offset) % 6),
+        });
+        const every = setInterval(() => {
+          for (let i = 0; i < said.rate / 100 && sent < total; i += 1, sent += 1) {
+            seq += 1;
+            tell({
+              type: 'book.update',
+              v: 1,
+              symbol: said.symbol,
+              seq,
+              bids: [level(-1 - (sent % 10), sent), level(-1 - ((sent + 3) % 10), sent)],
+              asks: [level(1 + (sent % 10), sent), level(1 + ((sent + 5) % 10), sent)],
+            });
+            if (sent % 10 === 0) {
+              tell({
+                type: 'trade',
+                v: 1,
+                symbol: said.symbol,
+                trade_id: String(1000 + sent),
+                price: (mid / 100).toFixed(2),
+                quantity: 100,
+                aggressor: sent % 20 === 0 ? 'buy' : 'sell',
+                condition: 'regular',
+                time: kNow,
+              });
+            }
+          }
+          if (sent >= total) {
+            clearInterval(every);
+          }
+        }, 10);
       } else if (url.pathname === '/__fake/drop') {
         for (const connection of connections) {
           connection.socket.destroy();
@@ -397,13 +681,7 @@ export function start(directory, port = 0) {
     };
     connections.add(connection);
     const { send } = connection;
-    const everyone = (message) => {
-      for (const other of connections) {
-        if (other.follows(message)) {
-          other.send(message);
-        }
-      }
-    };
+    const everyone = tell;
 
     function subscribe(channel) {
       const [kind, of] = channel.split(':');

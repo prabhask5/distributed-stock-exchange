@@ -120,7 +120,7 @@ interface FieldProps {
   onInput: (value: string) => void;
   /** With this, the field has a button to either side that moves it a step. */
   onStep?: (steps: 1 | -1) => void;
-  inputMode?: 'decimal' | 'numeric';
+  inputMode?: 'decimal' | 'numeric' | 'text';
   disabled?: boolean;
 }
 

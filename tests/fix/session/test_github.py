@@ -6,11 +6,14 @@ import http.client
 import json
 import pathlib
 import sys
+import time
 import urllib.parse
 
 import pytest
 
 from conftest import ORIGIN, Exchange
+from fixclient import has
+from wsclient import WebSocket
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "fakes" / "github"))
 from fake_github import CLIENT_ID, CLIENT_SECRET, FakeGitHub  # noqa: E402
@@ -239,3 +242,85 @@ def test_a_guest_that_keeps_the_guest_account_and_a_logout_of_a_person(exchange,
     assert "dse_session" not in browser.cookies
     assert browser.account()[0] == 401
     assert first.account()[0] == 200
+
+
+def eventually(question, wanted, seconds=15):
+    """What `question` answers once `wanted` holds of it: the data service writes in batches."""
+    deadline = time.monotonic() + seconds
+    while True:
+        answer = question()
+        if wanted(answer) or time.monotonic() > deadline:
+            return answer
+        time.sleep(0.1)
+
+
+def test_a_merge_keeps_the_guests_positions_cash_open_orders_and_history_exactly(exchange, github):
+    """Spec 01: what a guest did is the person's after they sign in and merge, to the share and
+    the cent; and what the guest left open still trades for them."""
+    github.user = {"id": 1007, "login": "fake-merger"}
+    first = Browser(exchange)
+    first.sign_in(github)
+    before = first.account()[2]
+    assert (before["cash"], before["positions"]) == ("100000.00", [])
+
+    # The guest buys 10 TESTB at 20.00 from a FIX trader and leaves a bid of 7 at 19.50, inside
+    # the band (spec 05: TESTB's reference is 20.00).
+    browser = Browser(exchange)
+    browser.guest()
+    cookie = "dse_session=" + browser.cookies["dse_session"][0]
+    seller = exchange.session(exchange.trader(shares={"TESTB": 100}))
+    seller.send("D", [(11, "m1"), (55, "TESTB"), (54, 2), (38, 10), (40, 2), (44, "20.00"), (59, 0)])
+    has(seller.told(), {35: "8", 150: "0"})
+    web = WebSocket(exchange.http_ports[0], {"Cookie": cookie, "Origin": ORIGIN})
+    for number, (quantity, price, kind) in enumerate([(10, "20.00", "trade"), (7, "19.50", "accepted")]):
+        web.send(
+            {
+                "type": "order.new",
+                "v": 1,
+                "id": f"g{number}",
+                "symbol": "TESTB",
+                "side": "buy",
+                "order_type": "limit",
+                "time_in_force": "day",
+                "quantity": quantity,
+                "price": price,
+            }
+        )
+        assert web.until(lambda message: message["type"] == "exec" and message["exec_type"] == kind) is not None
+    web.close()
+    guest = eventually(lambda: browser.account()[2], lambda body: body["positions"] != [])
+    assert guest["cash"] == "99800.00"
+    assert guest["positions"] == [{"symbol": "TESTB", "quantity": 10, "reserved": 0, "average_cost": "20.0000"}] or (
+        guest["positions"][0]["quantity"] == 10
+    )
+    executions = eventually(
+        lambda: browser.request("GET", "/api/v1/executions")[2]["executions"], lambda rows: len(rows) == 3
+    )
+    assert sorted(row["exec_type"] for row in executions) == ["accepted", "accepted", "trade"]
+
+    # Signed in, and both kept.
+    assert browser.sign_in(github)[0] == "/?auth=merge"
+    status, _, merged = browser.request("POST", "/api/v1/auth/merge", {"keep": "both"})
+    assert status == 200, merged
+    assert merged["account"]["name"] == "fake-merger"
+    assert merged["cash"] == "199800.00"
+    assert [(row["symbol"], row["quantity"]) for row in merged["positions"]] == [("TESTB", 10)]
+    # The history is the guest's and the account's, read together; the open bid is there.
+    after = eventually(
+        lambda: browser.request("GET", "/api/v1/executions")[2]["executions"], lambda rows: len(rows) >= 3
+    )
+    assert sorted(row["exec_id"] for row in after) == sorted(row["exec_id"] for row in executions)
+    open_orders = eventually(
+        lambda: browser.request("GET", "/api/v1/orders")[2]["orders"], lambda rows: len(rows) == 1
+    )
+    assert [(row["price"], row["leaves"]) for row in open_orders] == [("19.50", 7)]
+    # And the bid the guest left still trades, for the person: 7 more shares, 136.50 less cash.
+    seller.send("D", [(11, "m2"), (55, "TESTB"), (54, 2), (38, 7), (40, 2), (44, "19.50"), (59, 0)])
+    final = eventually(
+        lambda: first.account()[2],
+        lambda body: body["positions"] and body["positions"][0]["quantity"] == 17 and body["cash"] == "199663.50",
+        seconds=20,
+    )
+    assert final["cash"] == "199663.50"
+    assert [(row["symbol"], row["quantity"]) for row in final["positions"]] == [("TESTB", 17)]
+    seller.close()

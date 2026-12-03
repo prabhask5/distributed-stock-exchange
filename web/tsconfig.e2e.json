@@ -3,7 +3,8 @@
   "compilerOptions": {
     "types": ["node"],
     "paths": {
-      "@playwright/test": ["./node_modules/@playwright/test"]
+      "@playwright/test": ["./node_modules/@playwright/test"],
+      "@axe-core/playwright": ["./node_modules/@axe-core/playwright"]
     }
   },
   "include": ["../tests/e2e"]

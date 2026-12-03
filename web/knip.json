@@ -3,7 +3,7 @@
   "workspaces": {
     ".": {
       "entry": ["../tests/web/**/*.test.{ts,tsx}"],
-      "ignoreDependencies": ["preact", "@playwright/test"]
+      "ignoreDependencies": ["preact", "@playwright/test", "@axe-core/playwright"]
     }
   }
 }

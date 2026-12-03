@@ -40,7 +40,6 @@ function Side({
           key={row.price}
           type="button"
           class={`${css.level} ${side === 'buy' ? css.bid : css.ask}`}
-          aria-label={`${side === 'buy' ? 'Bid' : 'Ask'} ${price(row.price)}, ${quantity(row.quantity)} shares in ${row.orders} orders${mine.has(row.price) ? ', yours among them' : ''}`}
           // Taking an ask is buying; hitting a bid is selling.
           onClick={() =>
             (picked.value = { price: row.price, side: side === 'buy' ? 'sell' : 'buy' })
@@ -48,9 +47,21 @@ function Side({
         >
           <span class={css.depth} style={{ width: `${(row.total / deepest) * 100}%` }} />
           <span class={css.mine} data-mine={mine.has(row.price)} />
-          <span class={css.levelPrice}>{price(row.price)}</span>
-          <span>{quantity(row.quantity)}</span>
-          <span class={css.levelOrders}>{row.orders}</span>
+          {/* Heard as "Ask 48.72, 1,600 shares in 4 orders"; each figure is seen once. */}
+          <span class={css.levelPrice}>
+            <span class="quiet">{`${side === 'buy' ? 'Bid' : 'Ask'} ${price(row.price)},`}</span>
+            <span aria-hidden="true">{price(row.price)}</span>
+          </span>
+          <span>
+            <span class="quiet">{`${quantity(row.quantity)} shares in`}</span>
+            <span aria-hidden="true">{quantity(row.quantity)}</span>
+          </span>
+          <span class={css.levelOrders}>
+            <span class="quiet">
+              {`${row.orders} ${row.orders === 1 ? 'order' : 'orders'}${mine.has(row.price) ? ', yours among them' : ''}`}
+            </span>
+            <span aria-hidden="true">{row.orders}</span>
+          </span>
         </button>
       ))}
     </>

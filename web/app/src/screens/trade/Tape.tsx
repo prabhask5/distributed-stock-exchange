@@ -29,7 +29,8 @@ export function Tape() {
       {prints.length === 0 ? (
         <Empty>No trades yet today.</Empty>
       ) : (
-        <ol class={css.prints}>
+        /* A list that scrolls is reached by the keyboard too. */
+        <ol class={css.prints} tabIndex={0} aria-label="Trades, newest first">
           {prints.slice(0, kShown).map((print) => (
             <li key={print.trade_id} class={css.print}>
               <time dateTime={print.time}>{clock(print.time)}</time>

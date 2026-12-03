@@ -32,8 +32,13 @@ export class Exchange {
     return this.post('say', { messages });
   }
 
-  set(what: { guests?: boolean }): Promise<void> {
+  set(what: { guests?: boolean; github?: boolean }): Promise<void> {
     return this.post('set', what);
+  }
+
+  /** Has the exchange change `symbol`'s book `rate` times a second for `seconds`. */
+  stream(symbol: string, rate: number, seconds: number): Promise<void> {
+    return this.post('stream', { symbol, rate, seconds });
   }
 
   /** Closes every WebSocket, as a network that went away does. */

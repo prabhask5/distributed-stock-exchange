@@ -601,7 +601,10 @@
   .side {
     grid-area: pane;
     display: none;
+    min-height: 0;
     border: 0;
+    /* A pane taller than the screen scrolls inside its place, above the bar of panes. */
+    overflow-y: auto;
   }
 
   .trade[data-pane='ticket'] .ticket {

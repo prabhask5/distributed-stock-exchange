@@ -69,6 +69,14 @@ struct SiteConfig {
   bool github = false;
   /// With one, `POST /api/v1/auth/guest` wants a Turnstile token of this widget.
   std::optional<std::string> turnstile_site_key;
+  /// The gateway's FIX CompID: a client's `TargetCompID` (`DSE_FIX_COMP_ID`).
+  std::string fix_comp_id;
+  /// Where FIX clients reach the gateway from outside (`DSE_FIX_PUBLIC_ADDRESS`); when left
+  /// out, the host of the web address on port 9878.
+  std::optional<std::string> fix_address;
+  /// Whether a FIX client connects with TLS: the gateway's own, or a proxy's before the
+  /// public address.
+  bool fix_tls = false;
 };
 
 /// A program of the exchange that is running, as the gateway that answers hears of it.

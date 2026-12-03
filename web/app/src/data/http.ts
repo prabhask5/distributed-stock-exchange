@@ -1,6 +1,18 @@
 // The HTTP API (spec 08), as far as the terminal asks it.
 
-import type { AccountView, Candles, Instruments, Markets, Orders, SiteConfig } from '@dse/api';
+import type {
+  AccountView,
+  Candles,
+  Credentials,
+  Executions,
+  Instruments,
+  Leaderboard,
+  Markets,
+  NewCredential,
+  Orders,
+  SiteConfig,
+  Topology,
+} from '@dse/api';
 
 /** An answer that was not `2xx`: its status and what the exchange said. */
 class ApiError extends Error {
@@ -12,7 +24,11 @@ class ApiError extends Error {
   }
 }
 
-async function ask<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+async function ask<T>(
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  path: string,
+  body?: unknown,
+): Promise<T> {
   const answer = await fetch(`/api/v1${path}`, {
     method,
     credentials: 'same-origin',
@@ -48,6 +64,27 @@ export const api = {
   candles: (symbol: string, interval: number) =>
     ask<Candles>('GET', `/candles?symbol=${encodeURIComponent(symbol)}&interval=${interval}`),
   openOrders: () => ask<Orders>('GET', '/orders'),
+  /** A page of the account's execution reports, newest first; `before` is a page's `next`. */
+  executions: (before?: string) =>
+    ask<Executions>('GET', before === undefined ? '/executions' : `/executions?before=${before}`),
+  leaderboard: (period: 'day' | 'all') => ask<Leaderboard>('GET', `/leaderboard?period=${period}`),
+  /** Back to the starting balance: open orders cancelled, positions gone. */
+  reset: () => ask<AccountView>('POST', '/account/reset', {}),
+  settings: (settings: { self_trade: AccountView['self_trade'] }) =>
+    ask<AccountView>('PATCH', '/account/settings', settings),
+  /** What becomes of the guest account a browser had when its person signed in. */
+  merge: (keep: 'both' | 'guest' | 'github') => ask<AccountView>('POST', '/auth/merge', { keep }),
+  logout: () => ask<unknown>('POST', '/auth/logout', {}),
+  credentials: (kind: 'fix' | 'tokens') => ask<Credentials>('GET', `/credentials/${kind}`),
+  /** A new credential; its secret is in the answer and nowhere after. */
+  makeCredential: (
+    kind: 'fix' | 'tokens',
+    made: { label: string; scope?: 'read' | 'trade'; cancel_on_disconnect?: boolean },
+  ) => ask<NewCredential>('POST', `/credentials/${kind}`, made),
+  revoke: (kind: 'fix' | 'tokens', id: string) =>
+    // As everything that changes the account (spec 08), it is JSON from the exchange's page.
+    ask<unknown>('DELETE', `/credentials/${kind}?id=${encodeURIComponent(id)}`, {}),
+  topology: () => ask<Topology>('GET', '/topology'),
   /** Every order of the account, newest first: the first page, which is what a blotter shows. */
   everyOrder: () => ask<Orders>('GET', '/orders?status=all'),
 };

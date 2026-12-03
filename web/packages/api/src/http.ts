@@ -204,6 +204,9 @@ export interface Topology {
 
 export interface SiteConfig {
   v: number;
+  fix_address?: string;
+  fix_comp_id: string;
+  fix_tls: boolean;
   github: boolean;
   turnstile_site_key?: string;
 }

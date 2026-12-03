@@ -31,7 +31,7 @@ The listening socket is the gateway's own (`http.cpp`): one thread accepts and g
 | Method and path | Purpose |
 |---|---|
 | `GET /markets`, `GET /instruments` | Reference data with phases and bands (built: [docs/http-api.md](../http-api.md)) |
-| `GET /config` | What a terminal needs before anyone is signed in: whether there is GitHub sign-in, and Turnstile's site key where it is used. Published once, at start |
+| `GET /config` | What a terminal needs before anyone is signed in: whether there is GitHub sign-in, Turnstile's site key where it is used, and where FIX clients connect (the CompID, `DSE_FIX_PUBLIC_ADDRESS` when set, and whether it is TLS: the gateway's own, or a proxy's before the public address). Published once, at start |
 | `GET /candles?symbol&interval&from&to` | History (paged) |
 | `GET /trades?symbol&before` | Recent prints |
 | `GET /leaderboard?period=day|all` | Humans only |

@@ -18,7 +18,8 @@
   /* Chalk: text. `dim` is for labels and what is not the point; `faint` only for what may be missed. */
   --chalk: #ebe7da;
   --chalk-dim: #a9b5ab;
-  --chalk-faint: #74857b;
+  /* 4.9:1 on the lightest surface: faint, and still WCAG AA for small text. */
+  --chalk-faint: #8a9b91;
 
   /* Direction of a price, and their washes behind a row. */
   --up: #7fd6a6;
