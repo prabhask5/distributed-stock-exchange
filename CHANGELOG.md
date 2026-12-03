@@ -10,6 +10,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
+- `DELETE /credentials/fix?id=` revoked an API token of the account, and either path the session the request came with: a path now revokes only what it lists.
 - The WebSocket counted an address's connections by the connection's own address: behind a reverse proxy, every visitor's. It now takes the address a trusted proxy says (`DSE_TRUSTED_PROXIES`), as the HTTP API does.
 - The WebSocket's `error` for a message it could not read quoted a piece of the message, which need not be text; a message that is not UTF-8, or that names something with a control character, is now refused in fixed words. Found by fuzzing, with a read past the end of a message cut short and an overflow on a time far in the future.
 

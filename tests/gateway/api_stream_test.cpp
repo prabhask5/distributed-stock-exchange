@@ -1094,6 +1094,23 @@ TEST(ApiStream, AnAccountTakenElsewhereOrGoneKicksItsConnections) {
               ElementsAre(R"(close 12 {"type":"kick","v":1,"reason":"account_closed"})"));
 }
 
+// Spec 08: a gateway that cannot keep an account's lease (the data service does not
+// answer) lets the account go, and its connections are told to come back: `reconnect`,
+// which another gateway or this one answers once the lease can be had.
+TEST(ApiStream, AnAccountWhoseLeaseIsLostKicksItsConnectionsToReconnect) {
+  House house;
+  house.sign_in(kOne);
+  house.gateway.world.take_asked();
+  house.gateway.sessions.tick(house.gateway.now + (12 * kSecond));
+  EXPECT_THAT(house.wire.take(), IsEmpty());
+  house.gateway.sessions.tick(house.gateway.now + (13 * kSecond));
+  EXPECT_THAT(house.wire.take(),
+              ElementsAre(R"(close 11 {"type":"kick","v":1,"reason":"reconnect"})"));
+  house.api.message(kOne, R"({"type":"ping","v":1,"id":"p1"})");
+  EXPECT_THAT(house.wire.take(), IsEmpty());
+  EXPECT_EQ(house.gateway.sessions.accounts(), 0U);
+}
+
 TEST(ApiStream, AnAccountChangedFromOutsideIsToldToWhoeverFollowsIt) {
   House house;
   house.sign_in(kOne);

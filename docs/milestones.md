@@ -117,10 +117,10 @@ Specs: 12, 13 (surfaces, hardening)
 Specs: 08, 13 (web limits, authorization), 06 (sessions)
 - [x] uWebSockets server, static file serving with precompressed assets and security headers — `Http.*` (7), `tests/fix/session/test_http.py` (2, the gateway process)
 - [x] glaze structs, JSON Schema, generated TypeScript types, generated `docs/websocket-api.md` — the WebSocket's messages: `ApiMessages.*` (7), `tests/web/api.test.ts` (4), `scripts/gen.sh --check`; the HTTP bodies come with their endpoints
-- [ ] Guest accounts (optional Turnstile), GitHub OAuth with PKCE against the fake provider, merge flow, session cookies, API tokens, CSRF and Origin checks
-- [ ] Every HTTP endpoint and WebSocket message; conflation and gap handling; kick
-- [ ] API tests, authorization tests, fuzzing; 10,000-client test within budget
-- [ ] Market-data fan-out for the web (one encoding for every subscriber, spec 11)
+- [x] Guest accounts (optional Turnstile), GitHub OAuth with PKCE against the fake provider, merge flow, session cookies, API tokens, CSRF and Origin checks — `ApiWeb.*`, `tests/fix/session/test_accounts.py`, `test_github.py` (6, with `tests/fakes/github`), `test_turnstile.py`, `test_credentials.py`; sessions that end and guests that are let go: `Retention.*` (5)
+- [x] Every HTTP endpoint and WebSocket message; conflation and gap handling; kick — every route of spec 08 (`ApiWeb.*`, `Http.*`, `tests/fix/application/test_history.py`, `tests/fix/session/test_http.py`), every message and error code (`ApiStream.*` (30), `ApiMessages.*`, `test_websocket.py`, `test_web_orders.py`); a client that fell behind is sent where its books stand (`ApiStream.AClientThatFellBehindIsSentWhereItsBooksStandNow`, `HttpWebSocket.AClientThatDoesNotReadIsNotSentMoreAndIsToldOfWhenItHasCaughtUp`); the four kick reasons. The client's half of gap handling is the terminal's (M9)
+- [x] API tests, authorization tests, fuzzing; 10,000-client test within budget — the API's tests are the Python suites under `tests/fix/` against the three real binaries (the plan said Vitest under `tests/api`; one harness that starts an exchange is enough, and it was there); `tests/fix/application/test_authorization.py` (6); `fuzz_api_message`, `fuzz_api_stream`, `fuzz_api_web`; `tests/bench/ws_fanout.sh` with `gateway.ws.*` in `budgets.toml`
+- [x] Market-data fan-out for the web (one encoding for every subscriber, spec 11) — `ApiStream.WhatABookDidInOneTurnIsOneUpdateWithEachPriceAsItIsAtTheEnd`, `…ACandlesChannelIsTheCandleBeingMade…`, `HttpWebSocket.*` (a message is written once and published to its channel)
 - [ ] Cleanup pass
 
 ## M8 — Web UI design

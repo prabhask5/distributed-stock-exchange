@@ -94,6 +94,17 @@ TEST(Risk, AnOrderBeyondTheLimitsOfOneOrderIsTooLarge) {
             RejectReason::ORDER_TOO_LARGE);
 }
 
+// Spec 13: 500 open orders an account, unless the gateway is told otherwise.
+TEST(Risk, TheFiveHundredAndFirstOpenOrderIsRefused) {
+  AccountRisk risk = account({});
+  for (std::uint64_t id = 1; id <= 500; ++id) {
+    ASSERT_EQ(risk.place(buy(id, 1, 10)), RejectReason::NONE) << id;
+  }
+  EXPECT_EQ(risk.place(buy(501, 1, 10)), RejectReason::TOO_MANY_OPEN_ORDERS);
+  risk.closed(77);
+  EXPECT_EQ(risk.place(buy(501, 1, 10)), RejectReason::NONE);
+}
+
 TEST(Risk, AnAccountHasAtMostSoManyOpenOrders) {
   AccountRisk risk = account({.max_open_orders = 3});
   for (std::uint64_t id = 1; id <= 3; ++id) {

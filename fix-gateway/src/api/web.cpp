@@ -1115,9 +1115,11 @@ struct WebApi::State {
                                                  : std::nullopt};
   }
 
-  /// The account's credentials of `kind` after `after`, a page at a time, onto `so_far`.
+  /// The account's credentials of `kind` after `after`, a page at a time, onto `so_far`;
+  /// `then` is given all of them.
+  using Listed = std::function<void(Credentials)>;
   void list_from(std::uint64_t account_id, wire::CredentialKind kind, std::uint64_t after,
-                 Credentials so_far, int pages, const ApiRespond& respond) {
+                 Credentials so_far, int pages, const ApiRespond& respond, Listed then) {
     wire::CredentialChangeRequest list;
     list.action(wire::CredentialAction::LIST_CREDENTIALS);
     list.request_key(random_key());
@@ -1125,8 +1127,8 @@ struct WebApi::State {
     list.credential_id(after);
     wire::ServiceRequest asked;
     asked.body().credential_change(list);
-    ask(std::move(asked), [this, respond, account_id, kind, pages,
-                           so_far = std::move(so_far)](const wire::ServiceReply* reply) mutable {
+    ask(std::move(asked), [this, respond, account_id, kind, pages, so_far = std::move(so_far),
+                           then = std::move(then)](const wire::ServiceReply* reply) mutable {
       if (reply == nullptr || reply->status() != wire::RpcStatus::RPC_OK ||
           reply->body()._d() != wire::RpcKind::CREDENTIAL_CHANGE) {
         respond(error("503 Service Unavailable", "exchange busy"));
@@ -1146,9 +1148,9 @@ struct WebApi::State {
       // An account has twenty that are not revoked, and those it revoked: a few pages.
       constexpr int kMostPages = 16;
       if (page.last_page() || last == 0 || pages + 1 >= kMostPages) {
-        respond({.status = "200 OK", .body = write(so_far), .headers = {}});
+        then(std::move(so_far));
       } else {
-        list_from(account_id, kind, last, std::move(so_far), pages + 1, respond);
+        list_from(account_id, kind, last, std::move(so_far), pages + 1, respond, std::move(then));
       }
     });
   }
@@ -1162,7 +1164,9 @@ struct WebApi::State {
     identify(*secret, respond,
              [this, respond, kind](std::uint64_t account_id, std::uint64_t /*credential*/) {
                list_from(account_id, kind, 0, Credentials{.v = kVersion, .credentials = {}}, 0,
-                         respond);
+                         respond, [respond](const Credentials& all) {
+                           respond({.status = "200 OK", .body = write(all), .headers = {}});
+                         });
              });
   }
 
@@ -1223,7 +1227,10 @@ struct WebApi::State {
         });
   }
 
-  void revoke(const ApiRequest& request, const ApiRespond& respond) {
+  /// Revokes one of the credentials the kind's list has: what a path does not list it does
+  /// not revoke either (a token under `/credentials/fix`, or the session a request came
+  /// with, which is ended by logging out). The data service revokes by id and account.
+  void revoke(const ApiRequest& request, const ApiRespond& respond, wire::CredentialKind kind) {
     std::uint64_t id = 0;
     const std::string text = query_value(request.query, "id").value_or(std::string{});
     const char* const end = text.data() + text.size();
@@ -1232,7 +1239,23 @@ struct WebApi::State {
       respond(error("400 Bad Request", "bad request"));
       return;
     }
-    owner(request, respond, [this, respond, id](std::uint64_t account_id) {
+    owner(request, respond, [this, respond, id, kind](std::uint64_t account_id) {
+      list_from(account_id, kind, 0, Credentials{.v = kVersion, .credentials = {}}, 0, respond,
+                [this, respond, id, account_id](const Credentials& all) {
+                  const std::string wanted = std::to_string(id);
+                  if (std::ranges::none_of(all.credentials, [&](const CredentialRow& row) {
+                        return row.id == wanted;
+                      })) {
+                    respond(error("404 Not Found", "not found"));
+                    return;
+                  }
+                  revoke_listed(account_id, id, respond);
+                });
+    });
+  }
+
+  void revoke_listed(std::uint64_t account_id, std::uint64_t id, const ApiRespond& respond) {
+    {
       wire::CredentialChangeRequest change;
       change.action(wire::CredentialAction::REVOKE_CREDENTIAL);
       change.request_key(random_key());
@@ -1249,9 +1272,15 @@ struct WebApi::State {
           respond({.status = "200 OK", .body = R"({"v":1})", .headers = {}});
         }
       });
-    });
+    }
   }
 
+  void fix_revoke(const ApiRequest& request, const ApiRespond& respond) {
+    revoke(request, respond, wire::CredentialKind::FIX_LOGON);
+  }
+  void token_revoke(const ApiRequest& request, const ApiRespond& respond) {
+    revoke(request, respond, wire::CredentialKind::API_TOKEN);
+  }
   void fix_list(const ApiRequest& request, const ApiRespond& respond) {
     list(request, respond, wire::CredentialKind::FIX_LOGON);
   }
@@ -1347,10 +1376,10 @@ void WebApi::handle(const ApiRequest& request, const ApiRespond& respond, std::i
       Route{.path = "/account/settings", .method = "PATCH", .handler = &State::settings},
       Route{.path = "/credentials/fix", .method = "GET", .handler = &State::fix_list},
       Route{.path = "/credentials/fix", .method = "POST", .handler = &State::fix_make},
-      Route{.path = "/credentials/fix", .method = "DELETE", .handler = &State::revoke},
+      Route{.path = "/credentials/fix", .method = "DELETE", .handler = &State::fix_revoke},
       Route{.path = "/credentials/tokens", .method = "GET", .handler = &State::token_list},
       Route{.path = "/credentials/tokens", .method = "POST", .handler = &State::token_make},
-      Route{.path = "/credentials/tokens", .method = "DELETE", .handler = &State::revoke},
+      Route{.path = "/credentials/tokens", .method = "DELETE", .handler = &State::token_revoke},
   };
   // The methods the path has, and the route of this request's among them.
   std::string allowed;
