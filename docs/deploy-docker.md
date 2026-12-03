@@ -2,7 +2,7 @@
 
 Three ways, from the least to the most to set up. All of them build the images from this repository; nothing is pulled but the toolchain image the build happens in and Debian.
 
-What works today is FIX 4.4 on port 9878 and the web API on port 8080: HTTP ([http-api.md](http-api.md)) and a WebSocket ([websocket-api.md](websocket-api.md)). The web terminal is not built yet, and neither is the simulator, so a new exchange is empty and silent until its clients trade on it.
+What works today is FIX 4.4 on port 9878 and the web API on port 8080: HTTP ([http-api.md](http-api.md)) and a WebSocket ([websocket-api.md](websocket-api.md)). The simulator's bots make a market in every symbol: in the single container unless `DSE_SIM=off`, and in `deploy/compose.yml`, where its gateway has `DSE_SIM=on`.
 
 **Accounts from a browser or a script.** A guest is made with `POST /api/v1/auth/guest` and from then on is its session cookie; a FIX credential or an API token is made by that session (the README has the three `curl` lines). Nothing needs to be set for this on one gateway reached at its own address. Set these on the gateway when it applies:
 

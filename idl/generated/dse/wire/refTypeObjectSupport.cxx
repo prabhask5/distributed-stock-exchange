@@ -960,6 +960,36 @@ void register_Instrument_type_identifier(
             CompleteStructMember member_tick_table = TypeObjectUtils::build_complete_struct_member(common_tick_table, detail_tick_table);
             TypeObjectUtils::add_complete_struct_member(member_seq_Instrument, member_tick_table);
         }
+        {
+            TypeIdentifierPair type_ids_volatility;
+            ReturnCode_t return_code_volatility {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_volatility =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint32_t", type_ids_volatility);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_volatility)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "volatility Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_volatility = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_volatility = 0x00000008;
+            bool common_volatility_ec {false};
+            CommonStructMember common_volatility {TypeObjectUtils::build_common_struct_member(member_id_volatility, member_flags_volatility, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_volatility, common_volatility_ec))};
+            if (!common_volatility_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure volatility member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_volatility = "volatility";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_volatility;
+            ann_custom_Instrument.reset();
+            CompleteMemberDetail detail_volatility = TypeObjectUtils::build_complete_member_detail(name_volatility, member_ann_builtin_volatility, ann_custom_Instrument);
+            CompleteStructMember member_volatility = TypeObjectUtils::build_complete_struct_member(common_volatility, detail_volatility);
+            TypeObjectUtils::add_complete_struct_member(member_seq_Instrument, member_volatility);
+        }
         CompleteStructType struct_type_Instrument = TypeObjectUtils::build_complete_struct_type(struct_flags_Instrument, header_Instrument, member_seq_Instrument);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
                 TypeObjectUtils::build_and_register_struct_type_object(struct_type_Instrument, type_name_Instrument.to_string(), type_ids_Instrument))

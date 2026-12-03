@@ -16,6 +16,8 @@ struct RateLimit {
 inline constexpr RateLimit kFixRate{.per_second = 50, .burst = 100};
 inline constexpr RateLimit kWebRate{.per_second = 20, .burst = 40};
 inline constexpr RateLimit kGuestRate{.per_second = 10, .burst = 20};
+/// A bot of the simulator speaks for every symbol at once (spec 10: a higher tier).
+inline constexpr RateLimit kBotRate{.per_second = 2000, .burst = 4000};
 
 /// A token bucket: a message takes a token, tokens come back at the
 /// sustained rate, and at most `burst` are kept. Times are nanoseconds of

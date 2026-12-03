@@ -153,7 +153,10 @@ enum AccountAction {
   /// Guest `account_id` ends and GitHub account `other_account_id` goes on, with what `keep` says.
   MERGE,
   /// What `self_trade_prevention` an order of the account has that names none.
-  SET_SELF_TRADE_PREVENTION
+  SET_SELF_TRADE_PREVENTION,
+  /// The simulator's account named `bot_name`: made the first time it is asked for, with a
+  /// large balance and shares of every instrument; the same account every time after.
+  CREATE_BOT
 };
 
 enum MergeKeep {
@@ -178,6 +181,8 @@ struct AccountChangeRequest {
   MergeKeep keep;
   /// For `SET_SELF_TRADE_PREVENTION`: one of the four modes, not `ACCOUNT_DEFAULT`.
   SelfTradePrevention self_trade_prevention;
+  /// For `CREATE_BOT`: the bot's name, 1 to 32 lower-case letters, digits and hyphens.
+  string<32> bot_name;
 };
 
 @appendable

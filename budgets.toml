@@ -113,3 +113,15 @@ name = "image.data-service.size"
 unit = "MB"
 max = 100
 what = "The data service's image, compressed"
+
+[[budget]]
+name = "deployment.sim.cpu"
+unit = "permille"
+max = 1000
+what = "The whole exchange (the all-in-one, 24 symbols, every market open) with the simulator at its default rate: thousandths of one processor, over a minute"
+
+[[budget]]
+name = "deployment.sim.memory"
+unit = "MB"
+max = 1024
+what = "The same exchange's resident memory, its three services together"

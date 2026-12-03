@@ -148,6 +148,29 @@ TEST(Config, WhereFixClientsConnectFromOutsideIsAHostAndAPort) {
   }
 }
 
+// Spec 10: the simulator is off unless asked for, with a seed of its own unless given one.
+TEST(Config, TheSimulatorIsOffUnlessAskedForAndItsSeedAndRateAreNumbers) {
+  const auto defaults = load_config(Component::fix_gateway, {});
+  ASSERT_TRUE(defaults.has_value());
+  EXPECT_FALSE(defaults->config.sim);
+  EXPECT_EQ(defaults->config.sim_seed, 0U);
+  EXPECT_EQ(defaults->config.sim_rate, 20U);
+  const auto set = load_config(Component::fix_gateway,
+                               {{"DSE_SIM", "on"}, {"DSE_SIM_SEED", "42"}, {"DSE_SIM_RATE", "5"}});
+  ASSERT_TRUE(set.has_value());
+  EXPECT_TRUE(set->config.sim);
+  EXPECT_EQ(set->config.sim_seed, 42U);
+  EXPECT_EQ(set->config.sim_rate, 5U);
+  const auto wrong = load_config(
+      Component::fix_gateway, {{"DSE_SIM", "yes"}, {"DSE_SIM_SEED", "0"}, {"DSE_SIM_RATE", "0"}});
+  ASSERT_FALSE(wrong.has_value());
+  EXPECT_THAT(
+      wrong.error(),
+      UnorderedElementsAre("DSE_SIM: 'yes' is not one of on, off",
+                           HasSubstr("DSE_SIM_SEED: '0' is not a seed"),
+                           HasSubstr("DSE_SIM_RATE: '0' is not a number of messages a second")));
+}
+
 // In the all-in-one image the three components share one environment: what
 // is another component's is neither applied, nor checked, nor warned about.
 TEST(Config, AnotherComponentsOptionIsPassedOverInSilence) {

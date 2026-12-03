@@ -17,7 +17,7 @@ runs=${DSE_BENCH_RUNS:-5}
 
 cmake --preset release >/dev/null
 cmake --build --preset release --target dse-bench-engine dse-bench-bitmap dse-bench-record dse-matching-engine \
-  dse-data-service dse-fix-gateway dse-loadgen dse-ws-fanout
+  dse-data-service dse-fix-gateway dse-loadgen dse-ws-fanout dse-all-in-one
 
 results=build/release/bench-results.txt
 : >"$results"
@@ -55,6 +55,10 @@ for run in 1 2 3; do
   echo "10,000 WebSocket clients on a book, run $run of 3" >&2
   tests/bench/ws_fanout.sh build/release >>"$results" || true
 done
+
+# The whole exchange with the simulator at its default rate (spec 11).
+echo "the exchange with the simulator on" >&2
+tests/bench/sim_load.sh build/release >>"$results" || true
 
 echo
 build/release/tests/dse-bench-bitmap --benchmark_min_time=0.2s

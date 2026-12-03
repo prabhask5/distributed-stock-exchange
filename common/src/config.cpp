@@ -9,6 +9,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <limits>
 
 #include <toml++/toml.hpp>
 
@@ -510,6 +511,29 @@ Error apply_ws_connections(Config& config, std::string_view text) {
                                      "a number of connections");
 }
 
+Error apply_sim(Config& config, std::string_view text) {
+  if (text != "on" && text != "off") {
+    return std::format("'{}' is not one of on, off", text);
+  }
+  config.sim = text == "on";
+  return std::nullopt;
+}
+
+Error apply_sim_seed(Config& config, std::string_view text) {
+  if (text == "random") {
+    config.sim_seed = 0;
+    return std::nullopt;
+  }
+  return apply_number<std::uint64_t>(config.sim_seed, text, 1,
+                                     std::numeric_limits<std::uint64_t>::max(),
+                                     "a seed (a positive number, or 'random')");
+}
+
+Error apply_sim_rate(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.sim_rate, text, 1, 1000,
+                                     "a number of messages a second");
+}
+
 Error apply_api_requests(Config& config, std::string_view text) {
   return apply_number<std::uint32_t>(config.api_requests_per_second, text, 1, 1'000'000,
                                      "a number of requests");
@@ -544,7 +568,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 48> kOptions{{
+constexpr std::array<Option, 51> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -858,6 +882,28 @@ constexpr std::array<Option, 48> kOptions{{
      .default_for = [](Component) -> std::string_view { return "20"; },
      .computed_default = {},
      .apply = apply_ws_connections,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_SIM",
+     .meaning = "`on` runs the simulator's bots in this gateway (spec 10): market makers, noise "
+                "traders and momentum traders, so that every symbol has a two-sided market. On in "
+                "exactly one gateway of a deployment",
+     .default_for = [](Component) -> std::string_view { return "off"; },
+     .computed_default = {},
+     .apply = apply_sim,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_SIM_SEED",
+     .meaning = "The simulator's seed: the same seed, given the same market, makes the same "
+                "orders. `random` takes one from the clock at start",
+     .default_for = [](Component) -> std::string_view { return "random"; },
+     .computed_default = {},
+     .apply = apply_sim_seed,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_SIM_RATE",
+     .meaning = "Order messages a second a symbol the bots send at most, on average over a "
+                "second; about half of it is spent in a quiet market",
+     .default_for = [](Component) -> std::string_view { return "20"; },
+     .computed_default = {},
+     .apply = apply_sim_rate,
      .only = Component::fix_gateway},
     {.variable = "DSE_API_REQUESTS_PER_SECOND",
      .meaning = "Requests to the HTTP API (accounts, history) one address may send in a second, "

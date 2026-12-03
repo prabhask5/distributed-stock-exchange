@@ -17,6 +17,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- The simulator (spec 10): `DSE_SIM`, `DSE_SIM_SEED`, `DSE_SIM_RATE`. Market makers, noise traders and momentum traders as bot accounts (`CREATE_BOT`), in the gateway that runs them; on in the all-in-one and in `deploy/compose.yml`. `Instrument` carries the seed's `volatility`.
 - The rest of the terminal: the portfolio (equity, gains, positions, every execution with a CSV, the reset, the default for meeting one's own orders), the leaderboard, the Developers page (FIX credentials and API tokens, where to connect, code to start from, every WebSocket message), how it works (what is running, the path of an order), the rules; sign-in with GitHub and the choice of what becomes of a guest; an account menu.
 - `GET /config` says where FIX clients connect: `fix_comp_id`, `fix_address` (`DSE_FIX_PUBLIC_ADDRESS`), `fix_tls`.
 - `order.new` over the WebSocket takes `all_or_none`; `GET /candles` takes `interval=86400`, a candle a trading day.

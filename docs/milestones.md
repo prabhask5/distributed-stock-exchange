@@ -142,9 +142,9 @@ Specs: 09, 01
 
 ## M10 — Simulator
 Specs: 10
-- [ ] Fair-value model with sector factor and jumps; market makers, noise traders, momentum traders; bot accounts; the seed's per-symbol volatility reaches the gateway (a field appended to `Instrument` in `idl/ref.idl`)
-- [ ] Determinism test; simulated-week soak criteria (two-sided books, spreads, limit states)
-- [ ] Enabled on the public instance and in previews and all-in-one
+- [x] Fair-value model with sector factor and jumps; market makers, noise traders, momentum traders; bot accounts; the seed's per-symbol volatility reaches the gateway (a field appended to `Instrument` in `idl/ref.idl`) — `Simulator.*` (10), `Accounts.ABotIsMadeOnceWithABalanceAndSharesOfEveryInstrument`, `WireReference.Instrument` (with `volatility`), `Config.TheSimulatorIsOffUnlessAskedForAndItsSeedAndRateAreNumbers`
+- [x] Determinism test; simulated-week soak criteria (two-sided books, spreads, limit states) — `Simulator.TheSameSeedAndTheSameCallsGiveTheSameOrders`, `SimulatedWeek.EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesReached`, `tests/fix/application/test_simulator.py` (3)
+- [x] Enabled on the public instance and in previews and all-in-one — the all-in-one has it on unless `DSE_SIM=off` (`test_all_in_one.py::test_its_market_is_made_unless_it_is_told_not_to`), `deploy/compose.yml`, and `docs/deploy-dokploy.md` says to set it on the gateway application
 - [ ] Cleanup pass
 
 ## M11 — Performance and hardening

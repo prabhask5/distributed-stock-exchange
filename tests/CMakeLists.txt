@@ -61,6 +61,7 @@ add_executable(
   integration/recorder_test.cpp
   integration/rpc_property_test.cpp
   integration/service_test.cpp
+  integration/sim_week_test.cpp
   recovery/data_service_kill_test.cpp
   recovery/journal_kill_test.cpp)
 
@@ -91,6 +92,7 @@ target_link_libraries(
   PRIVATE dse_common
           dse_data_service
           dse_engine_process
+          dse_gateway_sim
           dse_gateway_fix
           dse_gateway_io
           dse_test_dds
@@ -207,12 +209,15 @@ add_executable(
   gateway/fix_server_test.cpp
   gateway/http_test.cpp
   gateway/rate_limit_test.cpp
+  gateway/sim_test.cpp
   gateway/risk_test.cpp
   gateway/sessions_test.cpp
   gateway/tcp_test.cpp)
 target_link_libraries(
   dse_gateway_tests
   PRIVATE dse_gateway_api
+          dse_gateway_bots
+          dse_gateway_sim
           dse_gateway
           dse_gateway_fix
           dse_gateway_io

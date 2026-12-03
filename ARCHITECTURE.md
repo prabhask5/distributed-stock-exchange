@@ -2,7 +2,7 @@
 
 A FIX 4.4 stock exchange split into three independently deployable C++ services that talk over Fast DDS, with a public web trading terminal: guests trade fictional stocks with play money against each other and against simulated market makers. It must behave like a real US equities venue, never allocate, lock or touch a string on the matching path, never lose an acknowledged order, and let each service deploy alone.
 
-**This document describes what is built.** The exchange is being built in milestones ([`docs/milestones.md`](docs/milestones.md)); the full design, including what is not built yet, is the specification in [`docs/spec/`](docs/spec/README.md), which this document links into rather than repeats. Built today (M0 to M9): the toolchain and build, the shared service runtime, the messaging layer and its contracts, the matching engine and its process, the data service, the gateway with FIX and with the web API, the web terminal, and the images and deployment. Not built: the simulator, and several data-service shards behind one gateway.
+**This document describes what is built.** The exchange is being built in milestones ([`docs/milestones.md`](docs/milestones.md)); the full design, including what is not built yet, is the specification in [`docs/spec/`](docs/spec/README.md), which this document links into rather than repeats. Built today (M0 to M10): the toolchain and build, the shared service runtime, the messaging layer and its contracts, the matching engine and its process, the data service, the gateway with FIX and with the web API, the web terminal, the simulator, and the images and deployment. Not built: several data-service shards behind one gateway.
 
 The rules for changing the code are in [CLAUDE.md](CLAUDE.md); the commands in [docs/development.md](docs/development.md).
 
@@ -21,6 +21,7 @@ The rules for changing the code are in [CLAUDE.md](CLAUDE.md); the commands in [
 - [The gateway](#the-gateway)
 - [The gateway's HTTP listener](#the-gateways-http-listener)
 - [The web terminal](#the-web-terminal)
+- [The simulator](#the-simulator)
 - [Images and the all-in-one](#images-and-the-all-in-one)
 - [Performance](#performance)
 - [Testing](#testing)
@@ -209,6 +210,17 @@ A connection whose upgrade request showed a session cookie or an API token is al
 
 **Screens**: trade (`screens/trade`: header with the search and the session's clock, ticket, chart, book, tape, blotter), markets, portfolio, leaderboard, and the reading pages (`screens/developers`: Developers, How it works, Rules). The ticket's knowledge of spec 05 is `rules.ts`, a courtesy that saves a round trip: the exchange decides.
 
+
+## The simulator
+
+`dse_gateway_sim` (`fix-gateway/include/dse/gateway/sim/simulator.hpp`) is the model and the bots, and knows nothing else: it is told the time, what each symbol shows (best bid and offer, last price, bands, limit state, phase) and what became of its orders, and it says what to send through a `Desk`. Its randomness is its own split of a 64-bit Mersenne twister from the seed, so the same seed and the same calls give the same orders on any machine (`Simulator.TheSameSeedAndTheSameCallsGiveTheSameOrders`).
+
+In a gateway, `dse_gateway_bots` (`sim::Bots`) is the desk: on the core thread, it asks the data service for the five bots' accounts (`CREATE_BOT`), opens a session of kind `bot` for each (its own rate tier, the same risk checks as anyone), and then each turn shows the simulator the gateway's books and lets it think ten times a second. A report of a bot's order becomes the simulator's event; a session that ends (the lease went elsewhere, the gateway drains) stops the bots and starts them again five seconds later. Their orders are cancelled when their sessions end.
+
+In the simulated-week test the desk is the matching engine itself, in process, with a `MarketView` of its outputs for what the bots are shown: five compressed days of six symbols in about a second and a half.
+
+The numbers and the decisions are in spec 10.
+
 ## Images and the all-in-one
 
 Each component has a Dockerfile of its own (spec 12) that builds the `release` preset in the pinned toolchain image and copies one program into Debian with `tini` and a user that is not root; the program's `healthcheck` subcommand is the container's health check. `scripts/check-image.sh` (the `images` stage) builds the three and holds them to that, and to the size budgets.
@@ -258,7 +270,7 @@ The full list with reasons is in CLAUDE.md §4. The ones that shape what is buil
 
 ## What comes next
 
-In order ([`docs/milestones.md`](docs/milestones.md)): the simulator (M10), a performance pass (M11), and hardening and release (M12). This document gains a section for each as it ships.
+In order ([`docs/milestones.md`](docs/milestones.md)): a performance pass (M11), and hardening and release (M12). This document gains a section for each as it ships.
 
 ## Glossary
 

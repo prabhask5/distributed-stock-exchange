@@ -28,7 +28,7 @@ constexpr uint32_t dse_wire_Market_max_cdr_typesize {344UL};
 constexpr uint32_t dse_wire_Market_max_key_cdr_typesize {0UL};
 
 
-constexpr uint32_t dse_wire_Instrument_max_cdr_typesize {344UL};
+constexpr uint32_t dse_wire_Instrument_max_cdr_typesize {348UL};
 constexpr uint32_t dse_wire_Instrument_max_key_cdr_typesize {0UL};
 
 
@@ -39,7 +39,7 @@ constexpr uint32_t dse_wire_TickRule_max_key_cdr_typesize {0UL};
 
 
 
-constexpr uint32_t dse_wire_ReferenceRecord_max_cdr_typesize {384UL};
+constexpr uint32_t dse_wire_ReferenceRecord_max_cdr_typesize {388UL};
 constexpr uint32_t dse_wire_ReferenceRecord_max_key_cdr_typesize {17UL};
 
 

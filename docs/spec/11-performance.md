@@ -27,7 +27,7 @@ Efficiency is the first tie-breaker after correctness. Everything below is measu
 | Idle CPU per service (simulator off), `adaptive` | ≤ 1 % of one core |
 | Idle memory: engine (1,000,000 order pool) / data service / gateway | ≤ 150 MB / 100 MB / 150 MB |
 | Gateway with 10,000 WebSocket clients on books (four event loops) | ≤ 400 MB, fan-out p99 ≤ 30 ms |
-| Whole public deployment with the simulator at default rate | ≤ 1 core average, ≤ 1 GB total memory |
+| Whole public deployment with the simulator at default rate | ≤ 1 core average, ≤ 1 GB total memory (`deployment.sim.*`, `tests/bench/sim_load.sh`: 13 % of a core and 310 MB measured) |
 | Images (compressed): gateway / engine / data service | ≤ 150 / 100 / 100 MB |
 | Warm image build of one component on a 6-core server (toolchain image cached) | ≤ 5 min |
 

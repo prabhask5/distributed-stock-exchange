@@ -45,6 +45,8 @@ services:
       # The image by itself is the whole exchange; here it is the gateway of this one.
       DSE_MODE: gateway
       DSE_DISCOVERY: data-service:11811
+      # The bots that make the market: on in exactly one gateway of a deployment (spec 10).
+      DSE_SIM: "on"
     ports:
       - "8080:8080"
       - "9878:9878"

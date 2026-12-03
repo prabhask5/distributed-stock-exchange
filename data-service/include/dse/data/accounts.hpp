@@ -16,6 +16,10 @@ namespace dse::data {
 inline constexpr std::int64_t kStartingBalance = 100'000 * 10'000LL;
 /// The first id given to an account made here; the ids below are for bots and seeds.
 inline constexpr std::int64_t kFirstAccountId = 1'000'000;
+/// What a bot of the simulator starts with (spec 10: large balances): cash, and shares of each
+/// instrument for its market makers to quote from.
+inline constexpr std::int64_t kBotCash = 50'000'000 * 10'000LL;
+inline constexpr std::int64_t kBotShares = 1'000'000;
 
 enum class AccountAction : std::uint8_t {
   create_guest,
@@ -23,6 +27,7 @@ enum class AccountAction : std::uint8_t {
   reset,
   merge,
   set_self_trade_prevention,
+  create_bot,
 };
 enum class MergeKeep : std::uint8_t { guest, github, both };
 
@@ -37,6 +42,8 @@ struct AccountChange {
   MergeKeep keep = MergeKeep::guest;
   /// For `set_self_trade_prevention`: 1 to 4, the modes of spec 05.
   std::int64_t self_trade_prevention = 0;
+  /// For `create_bot`: its name.
+  std::string bot_name;
 };
 
 enum class ChangeStatus : std::uint8_t {

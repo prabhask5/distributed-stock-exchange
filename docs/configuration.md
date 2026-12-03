@@ -89,5 +89,8 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_TRUSTED_PROXIES` | Addresses of the reverse proxies whose `X-Forwarded-For` says where a request comes from (comma-separated); from anyone else the header is ignored | none |
 | `DSE_GUESTS_PER_HOUR` | Guest accounts one address may make in an hour; its /24 may make ten times as many | `5` |
 | `DSE_WS_CONNECTIONS_PER_ADDRESS` | WebSocket connections one address may have at a time; one more is told `too_many_connections` and closed. Behind a proxy that is not in `DSE_TRUSTED_PROXIES`, every client has the proxy's address | `20` |
+| `DSE_SIM` | `on` runs the simulator's bots in this gateway (spec 10): market makers, noise traders and momentum traders, so that every symbol has a two-sided market. On in exactly one gateway of a deployment | `off` |
+| `DSE_SIM_SEED` | The simulator's seed: the same seed, given the same market, makes the same orders. `random` takes one from the clock at start | `random` |
+| `DSE_SIM_RATE` | Order messages a second a symbol the bots send at most, on average over a second; about half of it is spent in a quiet market | `20` |
 | `DSE_API_REQUESTS_PER_SECOND` | Requests to the HTTP API (accounts, history) one address may send in a second, and twice as many at once; one more is answered `429` | `20` |
 | `DSE_FIX_LOGONS_PER_MINUTE` | FIX logons taken from one address in a minute; one more shuts the address out for 15 minutes | `10` |

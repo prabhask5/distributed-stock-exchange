@@ -1,0 +1,55 @@
+#pragma once
+
+// The simulator in a gateway (spec 10, `DSE_SIM=on`): its bots are accounts of their own,
+// made by the data service, and trade through the gateway's sessions like anyone, under the
+// same risk checks and rules, with a rate tier of their own. What the bots see is the
+// gateway's books: what anyone on the terminal sees.
+//
+// Driven from the gateway's one thread: `tick` every turn, `on_reply` with every answer of
+// the data service. It goes through three steps, and back to the first if a session ends:
+// the bots' accounts are asked for, their sessions opened, and then the market made.
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <vector>
+
+#include "dse/gateway/books.hpp"
+#include "dse/gateway/sessions.hpp"
+#include "dse/gateway/sim/simulator.hpp"
+#include "dse/wire/ref.hpp"
+#include "dse/wire/rpc.hpp"
+
+namespace dse::gateway::sim {
+
+/// Sends a request to the data service; returns the correlation id its answer will carry.
+using Ask = std::function<std::uint64_t(wire::ServiceRequest)>;
+
+class Bots {
+ public:
+  Bots(Sessions& sessions, Ask ask, Options options);
+  Bots(const Bots&) = delete;
+  Bots& operator=(const Bots&) = delete;
+  Bots(Bots&&) = delete;
+  Bots& operator=(Bots&&) = delete;
+  ~Bots();
+
+  /// A turn of the gateway: what the market shows now, and the time.
+  void tick(std::int64_t now, const Books& books, const std::vector<wire::Instrument>& instruments,
+            const std::vector<wire::Market>& markets);
+  /// An answer of the data service; true when it was the bots'.
+  bool on_reply(const wire::ServiceReply& reply, std::int64_t now);
+
+  /// Whether the market is being made: every bot's session is ready.
+  [[nodiscard]] bool running() const noexcept;
+  /// The bots' orders that are open or on their way.
+  [[nodiscard]] std::size_t working() const noexcept;
+  /// The bots' accounts, once the data service has said: for tests.
+  [[nodiscard]] std::vector<std::uint64_t> accounts() const;
+
+ private:
+  struct State;
+  std::unique_ptr<State> state_;
+};
+
+}  // namespace dse::gateway::sim

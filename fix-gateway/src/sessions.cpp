@@ -105,6 +105,8 @@ RateLimit rate_of(const SessionsOptions& options, SessionKind kind) noexcept {
       return options.fix_rate;
     case SessionKind::web:
       return options.web_rate;
+    case SessionKind::bot:
+      return options.bot_rate;
     case SessionKind::guest:
       break;
   }

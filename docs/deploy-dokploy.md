@@ -45,6 +45,10 @@ So that a push to `main` rebuilds only what it changed:
 
 Any one of the three can be deployed or rolled back without the others: the messages between them are compatible across releases, and the database and the journal stay readable by the release before.
 
+## The market's bots
+
+On the gateway application, `DSE_SIM=on`: the simulator's market makers, noise traders and momentum traders (spec 10), so that every symbol has a two-sided market from the open. On exactly one gateway of a deployment. `DSE_SIM_RATE` (20) is the most they send a second for each symbol; the whole exchange with 24 symbols takes about an eighth of a processor with them. They are accounts of their own (`maker-1` and so on), never on the leaderboard.
+
 ## Many clients
 
 The gateway's defaults suit a few hundred people at once. For thousands: `DSE_HTTP_THREADS`, one for every 2,500 WebSocket clients or so (a book's change reaches the clients of one event loop one after another; 10,000 clients on four loops have it within 10 ms as a rule and about 20 ms at worst, and take about 100 MB). Behind Traefik, also set `DSE_TRUSTED_PROXIES` to Traefik's address on the internal network: without it every visitor has the proxy's address, and the limits of an address (20 WebSocket connections, 5 guest accounts an hour, 20 API requests a second) are shared by everyone.

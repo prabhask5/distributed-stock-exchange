@@ -921,6 +921,8 @@ public:
 
                     m_tick_table = x.m_tick_table;
 
+                    m_volatility = x.m_volatility;
+
     }
 
     /*!
@@ -938,6 +940,7 @@ public:
         m_round_lot = x.m_round_lot;
         m_reference_price = x.m_reference_price;
         m_tick_table = std::move(x.m_tick_table);
+        m_volatility = x.m_volatility;
     }
 
     /*!
@@ -964,6 +967,8 @@ public:
 
                     m_tick_table = x.m_tick_table;
 
+                    m_volatility = x.m_volatility;
+
         return *this;
     }
 
@@ -983,6 +988,7 @@ public:
         m_round_lot = x.m_round_lot;
         m_reference_price = x.m_reference_price;
         m_tick_table = std::move(x.m_tick_table);
+        m_volatility = x.m_volatility;
         return *this;
     }
 
@@ -1000,7 +1006,8 @@ public:
            m_tier == x.m_tier &&
            m_round_lot == x.m_round_lot &&
            m_reference_price == x.m_reference_price &&
-           m_tick_table == x.m_tick_table);
+           m_tick_table == x.m_tick_table &&
+           m_volatility == x.m_volatility);
     }
 
     /*!
@@ -1285,6 +1292,35 @@ public:
     }
 
 
+    /*!
+     * @brief This function sets a value in member volatility
+     * @param _volatility New value for member volatility
+     */
+    eProsima_user_DllExport void volatility(
+            uint32_t _volatility)
+    {
+        m_volatility = _volatility;
+    }
+
+    /*!
+     * @brief This function returns the value of member volatility
+     * @return Value of member volatility
+     */
+    eProsima_user_DllExport uint32_t volatility() const
+    {
+        return m_volatility;
+    }
+
+    /*!
+     * @brief This function returns a reference to member volatility
+     * @return Reference to member volatility
+     */
+    eProsima_user_DllExport uint32_t& volatility()
+    {
+        return m_volatility;
+    }
+
+
 
 private:
 
@@ -1296,6 +1332,7 @@ private:
     uint32_t m_round_lot{0};
     int64_t m_reference_price{0};
     std::vector<TickRule> m_tick_table;
+    uint32_t m_volatility{0};
 
 };
 /*!

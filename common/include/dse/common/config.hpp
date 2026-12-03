@@ -100,6 +100,12 @@ struct Config {
   std::uint32_t guests_per_hour = 0;
   /// WebSocket connections one address may have.
   std::uint32_t ws_connections_per_address = 0;
+  /// The simulator (spec 10): on in exactly one gateway of a deployment.
+  bool sim = false;
+  /// Its seed; 0 for one from the clock at start.
+  std::uint64_t sim_seed = 0;
+  /// Order messages a second a symbol, on average, all bots together.
+  std::uint32_t sim_rate = 0;
   /// Requests to the API one address may send in a second.
   std::uint32_t api_requests_per_second = 0;
   /// Event loops of the HTTP listener, a thread each.

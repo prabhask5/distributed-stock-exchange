@@ -59,6 +59,9 @@ struct Instrument {
   uint32 round_lot;
   int64 reference_price;
   sequence<TickRule, 8> tick_table;
+  /// How much the simulator's fair value of the symbol moves in a year, in hundredths of a
+  /// percent (3000 is 30 %; spec 10). 0 from a data service that does not say.
+  uint32 volatility;
 };
 
 enum ReferenceKind {

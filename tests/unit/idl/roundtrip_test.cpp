@@ -514,6 +514,7 @@ TEST(WireReference, Instrument) {
   instrument.round_lot(100);
   instrument.reference_price(1'230'000);
   instrument.tick_table({sub_dollar, dollar});
+  instrument.volatility(3000);
   ReferenceBody body;
   body.instrument(instrument);
   ReferenceRecord record;

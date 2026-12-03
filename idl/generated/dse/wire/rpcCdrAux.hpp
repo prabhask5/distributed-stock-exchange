@@ -118,7 +118,7 @@ constexpr uint32_t dse_wire_CredentialCheckRequest_max_cdr_typesize {213UL};
 constexpr uint32_t dse_wire_CredentialCheckRequest_max_key_cdr_typesize {0UL};
 
 
-constexpr uint32_t dse_wire_AccountChangeRequest_max_cdr_typesize {92UL};
+constexpr uint32_t dse_wire_AccountChangeRequest_max_cdr_typesize {129UL};
 constexpr uint32_t dse_wire_AccountChangeRequest_max_key_cdr_typesize {0UL};
 
 constexpr uint32_t dse_wire_AccountChangeReply_max_cdr_typesize {17UL};

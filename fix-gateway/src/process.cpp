@@ -23,6 +23,7 @@
 #include "dse/gateway/fetch.hpp"
 #include "dse/gateway/fix_server.hpp"
 #include "dse/gateway/http.hpp"
+#include "dse/gateway/sim/bots.hpp"
 #include "dse/gateway/tcp.hpp"
 
 namespace dse::gateway {
@@ -82,6 +83,8 @@ class Gateway final : public RunningService,
     stream_.reset();
     web_.reset();
     sweep_.reset();
+    // The bots' sessions too: their orders are cancelled (they asked for that).
+    bots_.reset();
     // The FIX sessions end as if their clients had gone, while there is still somewhere to send
     // the cancels of those that asked for them.
     if (connection_) {
@@ -119,6 +122,17 @@ class Gateway final : public RunningService,
       return std::unexpected(std::move(announcer.error()));
     }
     announcer_ = std::make_unique<dds::NodeAnnouncer>(std::move(*announcer));
+    if (config_->sim) {
+      // Spec 10: the bots, in this gateway. A seed from the clock unless one was given.
+      const std::uint64_t seed =
+          config_->sim_seed != 0 ? config_->sim_seed : std::random_device{}() | 1U;
+      bots_ = std::make_unique<sim::Bots>(
+          connection_->sessions(),
+          [this](wire::ServiceRequest request) { return connection_->ask(std::move(request)); },
+          sim::Options{.seed = seed, .rate = static_cast<double>(config_->sim_rate)});
+      LOG_INFO(log::logger(), "simulator on: seed {}, {} messages a second a symbol at most", seed,
+               config_->sim_rate);
+    }
 
     auto tcp =
         TcpServer::listen(config_->fix_addr, {.tls_certificate = config_->fix_tls_cert.string(),
@@ -269,6 +283,10 @@ class Gateway final : public RunningService,
       now_ = unix_now();
       happened += connection_->poll(now_);
       happened += take_requests();
+      if (bots_) {
+        bots_->tick(now_, connection_->books(), connection_->instruments(),
+                    connection_->market_records());
+      }
       messages_ += happened;
       announcer_->tick(
           now_, health_->phase(),
@@ -392,6 +410,8 @@ class Gateway final : public RunningService,
     constexpr std::int64_t kSettle = 200'000'000;
     health_->set_degraded("draining");
     tcp_->stop_listening();
+    // The bots leave first, as clients do: their orders are cancelled and their leases go.
+    bots_.reset();
     now_ = unix_now();
     const std::int64_t began = now_;
     const std::size_t clients = fix_->connections();
@@ -478,6 +498,9 @@ class Gateway final : public RunningService,
 
   // Replies
   void on_reply(const wire::ServiceReply& reply, std::int64_t now) override {
+    if (bots_ && bots_->on_reply(reply, now)) {
+      return;
+    }
     if (!fix_->on_reply(reply, now) && web_ && !web_->on_reply(reply, now)) {
       [[maybe_unused]] const bool ours = stream_->on_reply(reply);
     }
@@ -547,6 +570,8 @@ class Gateway final : public RunningService,
   std::unique_ptr<api::WebSocketApi> stream_;
   /// Cancels an account's orders before a reset; outlives `web_`, which uses it.
   std::unique_ptr<api::SessionSweep> sweep_;
+  /// The simulator's bots, when this gateway runs them (`DSE_SIM`).
+  std::unique_ptr<sim::Bots> bots_;
   std::unique_ptr<api::WebApi> web_;
   std::unique_ptr<HttpServer> http_;
   /// What was last published of the reference data, and when it was last looked at.

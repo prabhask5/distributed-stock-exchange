@@ -27,10 +27,13 @@ enum class SessionKind : std::uint8_t {
   /// no session of now placed (their reports name no order of its own:
   /// `client_order_id` is 0 and `order_id` says which).
   fix,
-  /// A web connection or a simulated trader: told of all its account's orders.
+  /// A web connection: told of all its account's orders.
   web,
   /// A web connection of a guest account: the same, with a guest's rate.
   guest,
+  /// One of the simulator's bots (spec 10): told of all its account's orders, with the bots'
+  /// rate, which is higher than anyone's.
+  bot,
 };
 
 /// Why a session ended other than by its own doing.
@@ -108,6 +111,7 @@ struct SessionsOptions {
   RateLimit fix_rate = kFixRate;
   RateLimit web_rate = kWebRate;
   RateLimit guest_rate = kGuestRate;
+  RateLimit bot_rate = kBotRate;
   /// Orders open at a time, over all accounts; the memory is taken at start.
   std::size_t max_orders = 65'536;
   /// A request that has no report after this long is answered `exchange busy`.
