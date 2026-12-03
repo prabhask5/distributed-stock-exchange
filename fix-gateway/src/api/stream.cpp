@@ -902,6 +902,7 @@ struct WebSocketApi::State {
     body.quantity(asked.quantity);
     body.self_trade_prevention(to_wire(asked.self_trade.value_or(SelfTrade::account)));
     body.expire_time(expires.value_or(0));
+    body.all_or_none(asked.all_or_none.value_or(false));
     body.client_order_id(remember(connection, {.text = name,
                                                .kind = Named::Kind::order,
                                                .side = body.side(),

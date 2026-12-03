@@ -764,13 +764,14 @@ TEST(ApiStream, AnOrderGoesToTheEngineAndWhatBecomesOfItIsToldAsExec) {
   house.api.message(kOne, R"({"type":"subscribe","v":1,"id":"s1","channels":["account"]})");
   house.wire.take();
   house.api.message(
-      kOne,
-      R"({"type":"order.new","v":1,"id":"r1","client_id":"o1","symbol":"QUILO",)"
-      R"("side":"buy","order_type":"limit","time_in_force":"gtd","quantity":100,)"
-      R"("price":"50.25","expire_time":"2027-01-15T21:00:00Z","self_trade":"cancel_oldest"})");
+      kOne, R"({"type":"order.new","v":1,"id":"r1","client_id":"o1","symbol":"QUILO",)"
+            R"("side":"buy","order_type":"limit","time_in_force":"gtd","quantity":100,)"
+            R"("price":"50.25","expire_time":"2027-01-15T21:00:00Z","self_trade":"cancel_oldest",)"
+            R"("all_or_none":true})");
   EXPECT_THAT(house.wire.take(), ElementsAre(R"(send 11 {"type":"ack","v":1,"id":"r1"})"));
   const wire::OrderRequest sent = house.to_engine();
   const wire::OrderNew& order = sent.body().new_order();
+  EXPECT_TRUE(order.all_or_none());
   EXPECT_EQ(order.account_id(), kAccount);
   EXPECT_STREQ(order.symbol().c_str(), "QUILO");
   EXPECT_EQ(order.side(), wire::Side::BUY);

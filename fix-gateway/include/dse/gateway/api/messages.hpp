@@ -124,6 +124,8 @@ struct OrderNew {
   /// For `gtd`: when the order expires.
   std::optional<std::string> expire_time;
   std::optional<SelfTrade> self_trade;
+  /// All or none (spec 05): never filled in part. Left out, it is not.
+  std::optional<bool> all_or_none;
 };
 
 /// Cancels the order named by `order_id` (the exchange's) or `client_id`.

@@ -7,7 +7,7 @@ export const clientExamples = [
   {"type": "subscribe", "v": 1, "id": "s1", "channels": ["book:QUILO:20", "trades:QUILO", "account"]},
   {"type": "unsubscribe", "v": 1, "id": "u1", "channels": ["trades:QUILO"]},
   {"type": "order.new", "v": 1, "id": "o1", "client_id": "mine-7", "symbol": "QUILO", "side": "sell", "order_type": "limit", "time_in_force": "gtc", "quantity": 300, "price": "48.25"},
-  {"type": "order.new", "v": 1, "id": "o2", "symbol": "QUILO", "side": "buy", "order_type": "stop_limit", "time_in_force": "gtd", "quantity": 100, "price": "48.60", "stop_price": "48.50", "expire_time": "2026-12-03T21:00:00.000000Z", "self_trade": "cancel_both"},
+  {"type": "order.new", "v": 1, "id": "o2", "symbol": "QUILO", "side": "buy", "order_type": "stop_limit", "time_in_force": "gtd", "quantity": 100, "price": "48.60", "stop_price": "48.50", "expire_time": "2026-12-03T21:00:00.000000Z", "self_trade": "cancel_both", "all_or_none": true},
   {"type": "order.cancel", "v": 1, "id": "c1", "client_id": "mine-7"},
   {"type": "order.replace", "v": 1, "id": "r1", "client_id": "mine-7", "new_client_id": "mine-8", "quantity": 200, "price": "48.30"},
   {"type": "order.mass_cancel", "v": 1, "id": "m1", "symbol": "QUILO"},

@@ -7,6 +7,7 @@ import type {
   Candle,
   Error as ApiFault,
   Exec,
+  Imbalance,
   Instruments,
   Kick,
   Markets,
@@ -32,6 +33,8 @@ export const link = signal<Link>('connecting');
 export const books = signal<Readonly<Record<string, Book>>>({});
 export const tapes = signal<Readonly<Record<string, readonly Trade[]>>>({});
 export const stats = signal<Readonly<Record<string, Stats>>>({});
+/** What an auction would do now, by symbol (during a call). */
+export const imbalances = signal<Readonly<Record<string, Imbalance>>>({});
 /** A market's phase by its name, and a symbol's own (a pause, a halt) by `market/symbol`. */
 export const phases = signal<Readonly<Record<string, Phase>>>({});
 /** The candle being made, by `symbol:interval`. */
@@ -115,6 +118,12 @@ function apply(frame: Frame): void {
     stats.value = {
       ...stats.value,
       ...Object.fromEntries(frame.stats.map((one) => [one.symbol, one])),
+    };
+  }
+  if (frame.imbalances !== undefined) {
+    imbalances.value = {
+      ...imbalances.value,
+      ...Object.fromEntries(frame.imbalances.map((one) => [one.symbol, one])),
     };
   }
   if (frame.phases !== undefined) {

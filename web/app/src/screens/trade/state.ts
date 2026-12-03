@@ -32,15 +32,24 @@ export function remember(symbol: string): void {
   }
 }
 
-/** The phase the instrument is in: its own (a pause, a halt) before its market's. */
-export const phase = computed(() => {
+/** The phase the instrument is in, and until when: its own (a pause, a halt) before its market's. */
+export const session = computed(() => {
   const one = instrument.value;
   if (one === undefined) {
     return undefined;
   }
   const known = phases.value;
-  return known[`${one.market}/${one.symbol}`]?.phase ?? known[one.market]?.phase ?? one.phase;
+  const said = known[`${one.market}/${one.symbol}`] ?? known[one.market];
+  return said === undefined
+    ? { phase: one.phase, until: undefined }
+    : { phase: said.phase, until: said.until };
 });
+
+export const phase = computed(() => session.value?.phase);
+
+/** The time, to the second: what a countdown counts from. */
+export const nowMs = signal(Date.now());
+setInterval(() => (nowMs.value = Date.now()), 1000);
 
 /** A price picked on the book, for the ticket to take. */
 export const picked = signal<{ price: string; side: 'buy' | 'sell' } | undefined>(undefined);

@@ -48,4 +48,6 @@ export const api = {
   candles: (symbol: string, interval: number) =>
     ask<Candles>('GET', `/candles?symbol=${encodeURIComponent(symbol)}&interval=${interval}`),
   openOrders: () => ask<Orders>('GET', '/orders'),
+  /** Every order of the account, newest first: the first page, which is what a blotter shows. */
+  everyOrder: () => ask<Orders>('GET', '/orders?status=all'),
 };

@@ -58,8 +58,8 @@ const kListed = [
 ];
 
 const kMarkets = [
-  { name: 'main', phase: 'continuous' },
-  { name: 'growth', phase: 'continuous' },
+  { name: 'main', phase: 'continuous', until: '2026-12-02T21:00:00.000000Z' },
+  { name: 'growth', phase: 'continuous', until: '2026-12-02T21:00:00.000000Z' },
   { name: 'micro', phase: 'closed' },
 ];
 
@@ -224,6 +224,8 @@ export function start(directory, port = 0) {
   const heard = [];
   const connections = new Set();
   const open = new Map();
+  /** Every order there has been, by its id, as its last report left it. */
+  const every = new Map();
   let nextOrder = 7000;
   let account = {
     v: 1,
@@ -264,7 +266,8 @@ export function start(directory, port = 0) {
       return json(response, 200, {
         v: 1,
         markets: kMarkets.map((market) => ({
-          ...market,
+          name: market.name,
+          phase: market.phase,
           instruments: listed.filter((one) => one.market === market.name).length,
         })),
       });
@@ -287,12 +290,11 @@ export function start(directory, port = 0) {
         : json(response, 401, { v: 1, type: 'error', error: 'not signed in' });
     }
     if (path === '/orders') {
-      return signedIn(request)
-        ? json(response, 200, {
-            v: 1,
-            orders: [...open.values()].map(withoutType),
-          })
-        : json(response, 401, { v: 1, type: 'error', error: 'not signed in' });
+      if (!signedIn(request)) {
+        return json(response, 401, { v: 1, type: 'error', error: 'not signed in' });
+      }
+      const which = url.searchParams.get('status') === 'all' ? every : open;
+      return json(response, 200, { v: 1, orders: [...which.values()].reverse().map(withoutType) });
     }
     if (path === '/auth/guest' && request.method === 'POST') {
       if (!guests) {
@@ -416,7 +418,13 @@ export function start(directory, port = 0) {
       } else if (kind === 'market') {
         const market = kMarkets.find((one) => one.name === of);
         if (market !== undefined) {
-          send({ type: 'phase', v: 1, market: market.name, phase: market.phase });
+          send({
+            type: 'phase',
+            v: 1,
+            market: market.name,
+            phase: market.phase,
+            ...(market.until === undefined ? {} : { until: market.until }),
+          });
         }
       } else if (kind === 'account') {
         send(accountMessage());
@@ -436,6 +444,14 @@ export function start(directory, port = 0) {
         time: kNow,
       };
       if (message.quantity % 100 !== 0) {
+        every.set(`refused-${nextOrder + 1}`, {
+          ...base,
+          status: 'rejected',
+          exec_type: 'rejected',
+          exec_id: `E1-${nextOrder + 1}`,
+          leaves: 0,
+          filled: 0,
+        });
         return send({
           ...base,
           exec_type: 'rejected',
@@ -458,9 +474,26 @@ export function start(directory, port = 0) {
         filled: 0,
         ...(message.price === undefined ? {} : { price: message.price }),
       };
+      if (message.stop_price !== undefined) {
+        resting.stop_price = message.stop_price;
+      }
       open.set(id, resting);
+      every.set(id, resting);
       everyone(resting);
       everyone(accountMessage());
+    }
+
+    function cancelled(resting) {
+      const report = {
+        ...resting,
+        exec_type: 'canceled',
+        exec_id: `E1-${(nextOrder += 1)}`,
+        status: 'canceled',
+        leaves: 0,
+      };
+      open.delete(resting.order_id);
+      every.set(resting.order_id, report);
+      everyone(report);
     }
 
     socket.on(
@@ -500,16 +533,31 @@ export function start(directory, port = 0) {
           } else if (message.type === 'order.cancel') {
             const resting = open.get(message.order_id);
             if (resting !== undefined) {
-              open.delete(message.order_id);
-              everyone({
-                ...resting,
-                exec_type: 'canceled',
-                exec_id: `E1-${(nextOrder += 1)}`,
-                status: 'canceled',
-                leaves: 0,
-              });
+              cancelled(resting);
               everyone(accountMessage());
             }
+          } else if (message.type === 'order.replace') {
+            const resting = open.get(message.order_id);
+            if (resting !== undefined) {
+              const replaced = {
+                ...resting,
+                exec_type: 'replaced',
+                exec_id: `E1-${(nextOrder += 1)}`,
+                quantity: message.quantity,
+                leaves: message.quantity,
+                ...(message.price === undefined ? {} : { price: message.price }),
+              };
+              open.set(resting.order_id, replaced);
+              every.set(resting.order_id, replaced);
+              everyone(replaced);
+              everyone(accountMessage());
+            }
+          } else if (message.type === 'order.mass_cancel') {
+            const gone = [...open.values()].filter(
+              (order) => message.symbol === undefined || order.symbol === message.symbol,
+            );
+            gone.forEach(cancelled);
+            everyone(accountMessage());
           }
         },
         () => socket.end(),

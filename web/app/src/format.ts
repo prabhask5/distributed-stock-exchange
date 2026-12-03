@@ -59,6 +59,20 @@ export function clock(time: string): string {
   return `${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`;
 }
 
+/** How long from `nowMs` until an exchange's time: `6 h 30 min`, `4 min 12 s`, `9 s`, or `a moment`. */
+export function until(time: string, nowMs: number): string {
+  const seconds = Math.round((new Date(time).getTime() - nowMs) / 1000);
+  if (seconds <= 0) {
+    return 'a moment';
+  }
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (hours > 0) {
+    return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`;
+  }
+  return minutes > 0 ? `${minutes} min ${seconds % 60} s` : `${seconds} s`;
+}
+
 export type Ticks = readonly { from: string; tick: string }[];
 
 /** The tick a price moves by at `at`, from an instrument's table (`from` ascending). */

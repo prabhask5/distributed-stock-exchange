@@ -50,6 +50,7 @@ A new order. `client_id` is the client's own name for it, unique among its open 
 
 | Member | Type | |
 |---|---|---|
+| `all_or_none` | boolean | optional |
 | `client_id` | string | optional |
 | `expire_time` | string | optional |
 | `id` | string |  |
@@ -63,7 +64,7 @@ A new order. `client_id` is the client's own name for it, unique among its open 
 | `time_in_force` | one of `day`, `gtc`, `at_the_open`, `ioc`, `fok`, `gtd`, `at_the_close` |  |
 
 ```json
-{"type": "order.new", "v": 1, "id": "o2", "symbol": "QUILO", "side": "buy", "order_type": "stop_limit", "time_in_force": "gtd", "quantity": 100, "price": "48.60", "stop_price": "48.50", "expire_time": "2026-12-03T21:00:00.000000Z", "self_trade": "cancel_both"}
+{"type": "order.new", "v": 1, "id": "o2", "symbol": "QUILO", "side": "buy", "order_type": "stop_limit", "time_in_force": "gtd", "quantity": 100, "price": "48.60", "stop_price": "48.50", "expire_time": "2026-12-03T21:00:00.000000Z", "self_trade": "cancel_both", "all_or_none": true}
 ```
 
 ### `order.cancel`

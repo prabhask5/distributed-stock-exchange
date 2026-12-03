@@ -82,12 +82,20 @@ interface ChoiceProps<T extends string> {
   options: readonly { id: T; name: string; tone?: 'up' | 'down' }[];
   chosen: T;
   onChoose: (id: T) => void;
+  /** Two to a row, for more than fit side by side. */
+  wrap?: boolean;
 }
 
 /** One of a few, all of them in sight. */
-export function Choice<T extends string>({ label, options, chosen, onChoose }: ChoiceProps<T>) {
+export function Choice<T extends string>({
+  label,
+  options,
+  chosen,
+  onChoose,
+  wrap = false,
+}: ChoiceProps<T>) {
   return (
-    <div class={css.choice} role="radiogroup" aria-label={label}>
+    <div class={classes(css.choice, wrap && css.wrap)} role="radiogroup" aria-label={label}>
       {options.map((option) => (
         <button
           key={option.id}
@@ -173,6 +181,37 @@ export function Field({
           </>
         )}
       </span>
+    </div>
+  );
+}
+
+interface SelectProps<T extends string> {
+  label: string;
+  options: readonly { id: T; name: string; disabled?: boolean }[];
+  chosen: T;
+  onChoose: (id: T) => void;
+}
+
+/** One of several, of which one is in sight: the browser's own list, which every hand knows. */
+export function Select<T extends string>({ label, options, chosen, onChoose }: SelectProps<T>) {
+  const id = useId();
+  return (
+    <div class={css.field}>
+      <span class={css.label}>
+        <label for={id}>{label}</label>
+      </span>
+      <select
+        id={id}
+        class={css.select}
+        value={chosen}
+        onChange={(event) => onChoose(event.currentTarget.value as T)}
+      >
+        {options.map((option) => (
+          <option key={option.id} value={option.id} disabled={option.disabled === true}>
+            {option.name}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

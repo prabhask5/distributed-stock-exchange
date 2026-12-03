@@ -1,42 +1,75 @@
-// The ticket (spec 09): buy or sell, at a price or at the market, so many shares. It says
-// what the order would cost against what the account can pay before it is sent, and what
-// the exchange said if it refused.
+// The ticket (spec 09): buy or sell, one of the four kinds of order, how long it stands, so
+// many shares. It says what the order would cost against what the account can pay before it
+// is sent, why a choice is not to be had now, and what the exchange said if it refused.
 
+import type { OrderNew } from '@dse/api';
 import { useSignalEffect } from '@preact/signals';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { balances, books, me, refusal, request } from '../../data/store';
 import { money, quantity as shares, stepPrice } from '../../format';
-import { Button, Choice, Field } from '../../ui';
+import { Button, Choice, Field, Select } from '../../ui';
+import { whyNot, type Kind, type Stands } from './rules';
 import { instrument, phase, picked } from './state';
 import css from './trade.module.css';
 
-type Side = 'buy' | 'sell';
-type Kind = 'limit' | 'market';
+type Side = OrderNew['side'];
+type Meets = NonNullable<OrderNew['self_trade']>;
 
 const kLots = [1, 5, 10];
+
+const kKinds = [
+  { id: 'limit', name: 'Limit' },
+  { id: 'market', name: 'Market' },
+  { id: 'stop', name: 'Stop' },
+  { id: 'stop_limit', name: 'Stop limit' },
+] as const;
+
+const kStands: readonly { id: Stands; name: string }[] = [
+  { id: 'day', name: 'Day' },
+  { id: 'gtc', name: 'Until cancelled' },
+  { id: 'ioc', name: 'Immediate or cancel' },
+  { id: 'fok', name: 'Fill or kill' },
+  { id: 'at_the_open', name: 'At the open' },
+  { id: 'at_the_close', name: 'At the close' },
+];
+
+const kMeets: readonly { id: Meets; name: string }[] = [
+  { id: 'account', name: 'As the account is set' },
+  { id: 'cancel_newest', name: 'Cancel the new order' },
+  { id: 'cancel_oldest', name: 'Cancel the resting order' },
+  { id: 'cancel_both', name: 'Cancel both' },
+  { id: 'decrement_and_cancel', name: 'Reduce both' },
+];
 
 export function Ticket() {
   const one = instrument.value;
   const [side, setSide] = useState<Side>('buy');
   const [kind, setKind] = useState<Kind>('limit');
+  const [stands, setStands] = useState<Stands>('day');
+  const [meets, setMeets] = useState<Meets>('account');
+  const [whole, setWhole] = useState(false);
   // What was typed, picked or stepped to. Until then the ticket proposes the price that
   // would trade now and one round lot, so that a first order is one press away.
   const [typed, setLimit] = useState<string>();
+  const [stop, setStop] = useState('');
   const [lots, setSize] = useState<string>();
   const [sending, setSending] = useState(false);
   const [fault, setFault] = useState<string>();
+  const form = useRef<HTMLFormElement>(null);
 
-  // Another symbol is another ticket.
-  useEffect(() => {
+  const clear = () => {
     setLimit(undefined);
+    setStop('');
     setSize(undefined);
     setFault(undefined);
-  }, [one?.symbol]);
+  };
+  // Another symbol is another ticket.
+  useEffect(clear, [one?.symbol]);
   // A price clicked on the book: the ticket takes it, and the side that would trade with it.
   useSignalEffect(() => {
     const pick = picked.value;
     if (pick !== undefined) {
-      setKind('limit');
+      setKind((was) => (was === 'stop_limit' ? was : 'limit'));
       setLimit(pick.price);
       setSide(pick.side);
       setFault(undefined);
@@ -50,27 +83,74 @@ export function Ticket() {
       setFault(refused.text ?? refused.reason ?? 'The exchange refused the order.');
     }
   });
+  // B and S choose the side from anywhere that is not a field; Escape clears the ticket.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing = target !== null && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName);
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      if (event.key === 'Escape' && (!typing || form.current?.contains(target) === true)) {
+        clear();
+        return;
+      }
+      if (typing) {
+        return;
+      }
+      const chosen =
+        event.key === 'b' || event.key === 'B'
+          ? 'buy'
+          : event.key === 's' || event.key === 'S'
+            ? 'sell'
+            : undefined;
+      if (chosen !== undefined) {
+        event.preventDefault();
+        setSide(chosen);
+        form.current?.querySelector<HTMLInputElement>('input[type="text"]')?.focus();
+      }
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, []);
 
   if (one === undefined) {
     return <section class={css.ticket} aria-label="Order ticket" aria-busy="true" />;
   }
+  const now = phase.value;
+  const priced = kind === 'limit' || kind === 'stop_limit';
+  const stopped = kind === 'stop' || kind === 'stop_limit';
   const book = books.value[one.symbol];
   const touch = side === 'buy' ? book?.asks[0]?.price : book?.bids[0]?.price;
   const limit = typed ?? touch ?? one.last ?? '';
   const size = lots ?? String(one.round_lot);
   const count = Number(size);
-  const at = kind === 'limit' ? Number(limit) : Number(touch ?? one.last ?? 0);
+  // What a share costs at most: the limit, or for an order without one the price it would
+  // meet now.
+  const at = priced
+    ? Number(limit)
+    : Number(stopped && stop !== '' ? stop : (touch ?? one.last ?? 0));
   const notional = at * count;
   const account = balances.value;
   const held = account?.positions.find((position) => position.symbol === one.symbol);
   const free = held === undefined ? 0 : held.quantity - held.reserved;
   const power = Number(account?.buying_power ?? me.value?.cash ?? 0);
+  const last = Number(one.last ?? touch ?? 0);
 
   let blocked: string | undefined;
+  const unfit = whyNot(stands, kind, now);
   if (!Number.isInteger(count) || count <= 0) {
     blocked = 'Enter a whole number of shares.';
-  } else if (kind === 'limit' && !(Number(limit) > 0)) {
+  } else if (priced && !(Number(limit) > 0)) {
     blocked = 'Enter a limit price.';
+  } else if (stopped && !(Number(stop) > 0)) {
+    blocked = 'Enter the price at which the stop becomes an order.';
+  } else if (stopped && last > 0 && side === 'buy' && Number(stop) <= last) {
+    blocked = 'A buy stop waits above the last price. Below it, use a limit order.';
+  } else if (stopped && last > 0 && side === 'sell' && Number(stop) >= last) {
+    blocked = 'A sell stop waits below the last price. Above it, use a limit order.';
+  } else if (unfit !== undefined) {
+    blocked = `${kStands.find((each) => each.id === stands)?.name ?? 'That'}: ${unfit}.`;
   } else if (side === 'buy' && notional > power) {
     blocked = `That is ${money(notional)}; you have ${money(power)} to buy with.`;
   } else if (side === 'sell' && count > free) {
@@ -78,8 +158,8 @@ export function Ticket() {
       free === 0
         ? `You have no ${one.symbol} to sell.`
         : `You have ${shares(free)} ${one.symbol} free to sell.`;
-  } else if (kind === 'market' && phase.value !== 'continuous') {
-    blocked = 'A market order needs the market to be open. Use a limit order until then.';
+  } else if (kind === 'market' && now === 'halted') {
+    blocked = 'Trading in this symbol is halted. A market order is refused until it resumes.';
   }
 
   const send = (event: Event) => {
@@ -95,9 +175,12 @@ export function Ticket() {
       symbol: one.symbol,
       side,
       order_type: kind,
-      time_in_force: 'day',
+      time_in_force: stands,
       quantity: count,
-      ...(kind === 'limit' ? { price: limit } : {}),
+      ...(priced ? { price: limit } : {}),
+      ...(stopped ? { stop_price: stop } : {}),
+      ...(meets === 'account' ? {} : { self_trade: meets }),
+      ...(whole ? { all_or_none: true } : {}),
     })
       .catch((error: unknown) =>
         setFault(error instanceof Error ? error.message : 'The order was not sent.'),
@@ -107,7 +190,7 @@ export function Ticket() {
 
   return (
     <section class={css.ticket} aria-label="Order ticket">
-      <form class={css.form} onSubmit={send}>
+      <form class={css.form} ref={form} onSubmit={send}>
         <Choice
           label="Side"
           chosen={side}
@@ -117,16 +200,19 @@ export function Ticket() {
             { id: 'sell', name: 'Sell', tone: 'down' },
           ]}
         />
-        <Choice
-          label="Order type"
-          chosen={kind}
-          onChoose={setKind}
-          options={[
-            { id: 'limit', name: 'Limit' },
-            { id: 'market', name: 'Market' },
-          ]}
-        />
-        {kind === 'limit' && (
+        <Choice label="Order type" chosen={kind} onChoose={setKind} options={kKinds} wrap />
+        {stopped && (
+          <Field
+            label="Stop price"
+            hint={last > 0 ? `last ${one.last ?? touch ?? ''}` : undefined}
+            value={stop}
+            onInput={setStop}
+            onStep={(steps) =>
+              setStop(stepPrice(stop === '' ? (one.last ?? limit) : stop, steps, one.ticks))
+            }
+          />
+        )}
+        {priced && (
           <Field
             label="Limit price"
             value={limit}
@@ -139,21 +225,51 @@ export function Ticket() {
           hint={side === 'sell' ? `${shares(free)} free` : undefined}
           value={size}
           inputMode="numeric"
-          onInput={(typed) => setSize(typed.replace(/[^0-9]/g, ''))}
+          onInput={(text) => setSize(text.replace(/[^0-9]/g, ''))}
           onStep={(steps) =>
             setSize(String(Math.max(one.round_lot, count + steps * one.round_lot)))
           }
         />
         <div class={css.lots}>
-          {kLots.map((lots) => (
-            <Button key={lots} kind="quiet" onClick={() => setSize(String(lots * one.round_lot))}>
-              {shares(lots * one.round_lot)}
+          {kLots.map((each) => (
+            <Button key={each} kind="quiet" onClick={() => setSize(String(each * one.round_lot))}>
+              {shares(each * one.round_lot)}
             </Button>
           ))}
         </div>
+        <Select
+          label="Stands"
+          chosen={stands}
+          onChoose={setStands}
+          options={kStands.map((each) => {
+            const why = whyNot(each.id, kind, now);
+            return {
+              id: each.id,
+              name: why === undefined ? each.name : `${each.name} (${why})`,
+              disabled: why !== undefined,
+            };
+          })}
+        />
+        <details class={css.more}>
+          <summary>More</summary>
+          <label class={css.check}>
+            <input
+              type="checkbox"
+              checked={whole}
+              onChange={(event) => setWhole(event.currentTarget.checked)}
+            />
+            All or none: never filled in part
+          </label>
+          <Select
+            label="If it meets your own order"
+            chosen={meets}
+            onChoose={setMeets}
+            options={kMeets}
+          />
+        </details>
         <dl class={css.sums}>
           <div>
-            <dt>{kind === 'limit' ? 'Order value' : 'About'}</dt>
+            <dt>{priced ? 'Order value' : 'About'}</dt>
             <dd>{notional > 0 ? money(notional) : '–'}</dd>
           </div>
           <div>
@@ -167,6 +283,9 @@ export function Ticket() {
         </Button>
         <p class={css.ticketSays} role="status">
           {fault !== undefined ? <span class={css.refused}>{fault}</span> : blocked}
+        </p>
+        <p class={css.keys} aria-hidden="true">
+          <kbd>B</kbd> buy <kbd>S</kbd> sell <kbd>Enter</kbd> send <kbd>Esc</kbd> clear
         </p>
       </form>
     </section>

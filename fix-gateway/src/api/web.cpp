@@ -878,13 +878,15 @@ struct WebApi::State {
       const auto parsed = std::from_chars(text->data(), end, interval);
       readable = readable && parsed.ec == std::errc{} && parsed.ptr == end;
     }
-    constexpr std::array<std::uint32_t, 4> kIntervals{1, 60, 300, 3600};
+    // A day's candle is the day's figures (spec 06, "day statistics"), not a row of candles.
+    constexpr std::uint32_t kDay = 86'400;
+    constexpr std::array<std::uint32_t, 5> kIntervals{1, 60, 300, 3600, kDay};
     if (!readable || std::ranges::find(kIntervals, interval) == kIntervals.end()) {
       respond(error("400 Bad Request", "bad request"));
       return;
     }
     wire::HistoryRequest history;
-    history.kind(wire::HistoryKind::CANDLES);
+    history.kind(interval == kDay ? wire::HistoryKind::DAY_STATS : wire::HistoryKind::CANDLES);
     history.symbol(symbol->c_str());
     history.interval_seconds(interval);
     history.from_time(*from);

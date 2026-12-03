@@ -3,19 +3,31 @@
 
 import { useSignalEffect } from '@preact/signals';
 import { token } from '@dse/tokens';
+import type { Trade } from '@dse/api';
 import type { CandlestickData, HistogramData, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api } from '../../data/http';
-import { candles } from '../../data/store';
+import { candles, stats, tapes } from '../../data/store';
 import { Choice } from '../../ui';
 import { instrument } from './state';
 import css from './trade.module.css';
 
 const kIntervals = [
+  { id: '1', name: '1s' },
   { id: '60', name: '1m' },
   { id: '300', name: '5m' },
   { id: '3600', name: '1h' },
+  { id: '86400', name: '1D' },
 ] as const;
+
+/** A day's candle has no channel of its own: it is the day's figures. */
+const kDay: Interval = '86400';
+
+const kCrosses: Record<string, string> = {
+  opening_cross: 'Open',
+  closing_cross: 'Close',
+  reopening_cross: 'Reopen',
+};
 
 export type Interval = (typeof kIntervals)[number]['id'];
 
@@ -55,7 +67,35 @@ interface Drawn {
   volume: ISeriesApi<'Histogram'>;
   /** The time of the newest bar drawn: an older one is history, not an update. */
   newest: number;
+  /** Marks the auctions among these prints on the candles they fell in. */
+  mark: (prints: readonly Trade[]) => void;
   remove: () => void;
+}
+
+/** The candle that is being made: the channel's, or for a day the day's figures. */
+function making(symbol: string, interval: Interval): Bar | undefined {
+  if (interval !== kDay) {
+    return candles.value[`${symbol}:${interval}`];
+  }
+  const day = stats.value[symbol];
+  if (
+    day?.open === undefined ||
+    day.high === undefined ||
+    day.low === undefined ||
+    day.last === undefined
+  ) {
+    return undefined;
+  }
+  // A day starts at midnight on the chart's scale, whenever its first print was.
+  const midnight = new Date(new Date().setUTCHours(0, 0, 0, 0)).toISOString();
+  return {
+    time: midnight,
+    open: day.open,
+    high: day.high,
+    low: day.low,
+    close: day.last,
+    volume: day.volume,
+  };
 }
 
 export function Chart({
@@ -98,7 +138,11 @@ export function Chart({
           },
           grid: { vertLines: { color: token('rule') }, horzLines: { color: token('rule') } },
           rightPriceScale: { borderColor: token('rule') },
-          timeScale: { borderColor: token('rule'), timeVisible: true, secondsVisible: false },
+          timeScale: {
+            borderColor: token('rule'),
+            timeVisible: interval !== kDay,
+            secondsVisible: interval === '1',
+          },
           crosshair: {
             vertLine: { color: token('chalk-faint') },
             horzLine: { color: token('chalk-faint') },
@@ -121,6 +165,7 @@ export function Chart({
           priceLineVisible: false,
         });
         sizes.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+        const marks = charts.createSeriesMarkers(price, []);
         // The exchange answers newest first; the chart wants oldest first.
         const bars = [...history.candles].reverse();
         price.setData(bars.map(candle));
@@ -129,8 +174,25 @@ export function Chart({
           price,
           volume: sizes,
           newest: bars.length === 0 ? 0 : seconds(bars[bars.length - 1]?.time ?? ''),
+          mark: (prints) => {
+            const length = Number(interval);
+            const brass = token('brass');
+            marks.setMarkers(
+              prints
+                .filter((print) => kCrosses[print.condition] !== undefined)
+                .map((print) => ({
+                  time: (Math.floor(seconds(print.time) / length) * length) as UTCTimestamp,
+                  position: 'belowBar' as const,
+                  shape: 'circle' as const,
+                  color: brass,
+                  text: kCrosses[print.condition] ?? '',
+                }))
+                .sort((a, b) => a.time - b.time),
+            );
+          },
           remove: () => chart.remove(),
         };
+        drawn.current.mark(tapes.peek()[symbol] ?? []);
         setState(bars.length === 0 ? 'empty' : 'ready');
       })
       .catch(() => {
@@ -147,7 +209,7 @@ export function Chart({
 
   // The candle being made.
   useSignalEffect(() => {
-    const live = symbol === undefined ? undefined : candles.value[`${symbol}:${interval}`];
+    const live = symbol === undefined ? undefined : making(symbol, interval);
     const chart = drawn.current;
     if (live === undefined || chart === undefined || seconds(live.time) < chart.newest) {
       return;
@@ -156,6 +218,11 @@ export function Chart({
     chart.price.update(candle(live));
     chart.volume.update(volume(live, `${token('up')}66`, `${token('down')}66`));
     setState('ready');
+  });
+  // The auctions among the prints the page has.
+  useSignalEffect(() => {
+    const prints = symbol === undefined ? [] : (tapes.value[symbol] ?? []);
+    drawn.current?.mark(prints);
   });
 
   return (

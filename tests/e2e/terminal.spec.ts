@@ -103,7 +103,7 @@ test.describe('the trade screen', () => {
     await expect(ticket.getByRole('button', { name: 'Buy 500 QUILO' })).toBeEnabled();
     await pane('Orders');
     const blotter = page.getByRole('region', { name: 'Your orders and positions' });
-    await expect(blotter.getByRole('row', { name: /QUILO Buy 48\.56 500 0/ })).toBeVisible();
+    await expect(blotter.getByRole('row', { name: /QUILO Buy Limit 48\.56 500 0/ })).toBeVisible();
     const sent = (await exchange.heard()).find((message) => message.type === 'order.new');
     expect(sent).toMatchObject({
       symbol: 'QUILO',
@@ -284,7 +284,8 @@ test.describe('the trade screen', () => {
   test('changes symbol from the header and remembers the last one', async ({ page, visit }) => {
     await visit('/s/QUILO');
     await settled(page);
-    await page.getByLabel('Symbol').selectOption('NIMBQ');
+    await page.getByRole('button', { name: 'Symbol: QUILO. Change symbol' }).click();
+    await page.getByRole('option', { name: /NIMBQ/ }).click();
     await expect(page).toHaveURL(/\/s\/NIMBQ$/);
     await expect(page.getByTestId('last')).toHaveText('24.02');
     await page.goto('/');
@@ -292,6 +293,354 @@ test.describe('the trade screen', () => {
     await page.goBack();
     await page.goBack();
     await expect(page.getByTestId('last')).toHaveText('48.62');
+  });
+});
+
+test.describe('the header', () => {
+  test('finds a symbol by its ticker or its company, with the keyboard alone', async ({
+    page,
+    visit,
+  }, info) => {
+    await visit('/s/QUILO');
+    await settled(page);
+    if (desk(info.project.name)) {
+      await page.keyboard.press('/');
+    } else {
+      await page.getByRole('button', { name: 'Symbol: QUILO. Change symbol' }).click();
+    }
+    const search = page.getByRole('combobox', { name: 'Search symbols' });
+    const found = page.getByRole('listbox', { name: 'Symbols' });
+    await expect(search).toBeFocused();
+    await expect(found.getByRole('option')).toHaveCount(8);
+    await search.fill('cloud');
+    await expect(found.getByRole('option')).toHaveCount(1);
+    await expect(found.getByRole('option', { name: /NIMBQ Nimbiq Cloud 24\.02/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await search.fill('zz');
+    await expect(page.getByText('No symbol or company matches “zz”.')).toBeVisible();
+    await search.fill('w');
+    // Four have a w in ticker or company; the second of them.
+    await expect(found.getByRole('option')).toHaveCount(4);
+    await search.press('ArrowDown');
+    await expect(found.getByRole('option', { name: /WYNDL/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await search.press('Enter');
+    await expect(page).toHaveURL(/\/s\/WYNDL$/);
+    await expect(page.getByTestId('last')).toHaveText('9.31');
+    await expect(search).toHaveCount(0);
+    // Escape closes it and changes nothing.
+    await page.getByRole('button', { name: 'Symbol: WYNDL. Change symbol' }).click();
+    await page.getByRole('combobox', { name: 'Search symbols' }).press('Escape');
+    await expect(page.getByRole('combobox', { name: 'Search symbols' })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/s\/WYNDL$/);
+  });
+
+  test('says what phase the market is in and when the next begins', async ({
+    page,
+    visit,
+  }, info) => {
+    test.skip(!desk(info.project.name), 'reason: a phone shows the phase and not the clock');
+    await visit('/s/QUILO');
+    await settled(page);
+    // The fake market stands at 14:30 and closes at 21:00.
+    await expect(page.getByText('Closing auction at 21:00, in 6 h 30 min')).toBeVisible();
+  });
+
+  test('says that a symbol is paused and for how long, and that it is halted', async ({
+    page,
+    visit,
+    exchange,
+  }) => {
+    await visit('/s/QUILO');
+    await settled(page);
+    await exchange.say({
+      type: 'phase',
+      v: 1,
+      market: 'main',
+      symbol: 'QUILO',
+      phase: 'paused',
+      until: '2026-12-02T14:34:12.000000Z',
+    });
+    await expect(page.getByRole('status').filter({ hasText: 'paused' })).toHaveText(
+      'Trading in QUILO is paused after its price reached a band. It reopens with an auction in 4 min 12 s.',
+    );
+    await expect(page.getByText('Paused', { exact: true })).toBeVisible();
+    await expect(page).toHaveScreenshot('trade-paused.png');
+    // Another symbol of the market trades on.
+    await exchange.say({ type: 'phase', v: 1, market: 'main', symbol: 'QUILO', phase: 'halted' });
+    await expect(page.getByRole('status').filter({ hasText: 'halted' })).toContainText(
+      'Trading in QUILO is halted.',
+    );
+    await page.goto('/s/MIRRW');
+    await settled(page);
+    await expect(page.getByRole('status').filter({ hasText: 'halted' })).toHaveCount(0);
+  });
+
+  test('says during an auction what it would do now', async ({ page, visit, exchange }) => {
+    await visit('/s/QUILO');
+    await settled(page);
+    await exchange.say({
+      type: 'phase',
+      v: 1,
+      market: 'main',
+      phase: 'closing_call',
+      until: '2026-12-02T14:35:00.000000Z',
+    });
+    const auction = page.getByRole('status').filter({ hasText: 'Closing auction.' });
+    await expect(auction).toHaveText('Closing auction. No price would match orders yet.');
+    await exchange.say({
+      type: 'imbalance',
+      v: 1,
+      symbol: 'QUILO',
+      price: '48.60',
+      matched: 12300,
+      imbalance: 2100,
+      side: 'buy',
+    });
+    await expect(auction).toHaveText(
+      'Closing auction. It would cross at 48.60 for 12,300 shares, with 2,100 more to buy than there is to meet them.',
+    );
+    await exchange.say({
+      type: 'imbalance',
+      v: 1,
+      symbol: 'QUILO',
+      price: '48.61',
+      matched: 14400,
+      imbalance: 0,
+    });
+    await expect(auction).toHaveText(
+      'Closing auction. It would cross at 48.61 for 14,400 shares, with nothing left over.',
+    );
+    await expect(page.getByText('Closing auction', { exact: true })).toBeVisible();
+  });
+});
+
+test.describe('the chart', () => {
+  test("is drawn in the length of candle that is chosen, a day's from the day's figures", async ({
+    page,
+    visit,
+    exchange,
+  }, info) => {
+    await visit('/s/QUILO');
+    await settled(page);
+    if (!desk(info.project.name)) {
+      await page
+        .getByRole('navigation', { name: 'Parts of the trade screen' })
+        .getByRole('button', { name: 'Chart' })
+        .click();
+    }
+    const lengths = page.getByRole('radiogroup', { name: 'Candle length' });
+    await expect(lengths.getByRole('radio')).toHaveText(['1s', '1m', '5m', '1h', '1D']);
+    for (const [name, interval] of [
+      ['1h', '3600'],
+      ['1s', '1'],
+      ['1D', '86400'],
+    ] as const) {
+      const asked = page.waitForRequest((request) =>
+        request.url().includes(`/api/v1/candles?symbol=QUILO&interval=${interval}`),
+      );
+      await lengths.getByRole('radio', { name }).click();
+      await asked;
+      await expect(page.getByText('Loading the chart…')).toHaveCount(0);
+    }
+    // A day's candle is not a channel: the page follows the day's figures for it.
+    const wanted = (await exchange.heard())
+      .filter((message) => message.type === 'subscribe')
+      .flatMap((message) => message.channels as string[]);
+    expect(wanted).toContain('candles:QUILO:1');
+    expect(wanted).not.toContain('candles:QUILO:86400');
+  });
+});
+
+test.describe('the ticket', () => {
+  test.beforeEach(async ({ page, visit }, info) => {
+    await visit('/s/QUILO');
+    await settled(page);
+    if (!desk(info.project.name)) {
+      await page
+        .getByRole('navigation', { name: 'Parts of the trade screen' })
+        .getByRole('button', { name: 'Trade' })
+        .click();
+    }
+  });
+
+  test("sends a stop limit order with how long it stands and what it does about the account's own", async ({
+    page,
+    exchange,
+  }) => {
+    const ticket = page.getByRole('region', { name: 'Order ticket' });
+    await ticket.getByRole('radio', { name: 'Stop limit' }).click();
+    // A buy stop waits above the last price.
+    await ticket.getByLabel('Stop price', { exact: true }).fill('48.00');
+    await expect(ticket.getByRole('status')).toHaveText(
+      'A buy stop waits above the last price. Below it, use a limit order.',
+    );
+    await ticket.getByLabel('Stop price', { exact: true }).fill('49.00');
+    await ticket.getByLabel('Limit price', { exact: true }).fill('49.10');
+    await ticket.getByLabel('Stands').selectOption('gtc');
+    await ticket.getByText('More').click();
+    await ticket.getByLabel('All or none: never filled in part').check();
+    await ticket.getByLabel('If it meets your own order').selectOption('cancel_both');
+    await ticket.getByRole('button', { name: 'Buy 100 QUILO' }).click();
+    await expect
+      .poll(async () => (await exchange.heard()).find((message) => message.type === 'order.new'))
+      .toMatchObject({
+        symbol: 'QUILO',
+        side: 'buy',
+        order_type: 'stop_limit',
+        time_in_force: 'gtc',
+        quantity: 100,
+        price: '49.10',
+        stop_price: '49.00',
+        self_trade: 'cancel_both',
+        all_or_none: true,
+      });
+  });
+
+  test('says which ways of standing are not to be had now, and why', async ({ page, exchange }) => {
+    const ticket = page.getByRole('region', { name: 'Order ticket' });
+    const stands = ticket.getByLabel('Stands');
+    // The market is open: an order for the opening auction has nothing to join.
+    await expect(
+      stands.getByRole('option', { name: 'At the open (only before an auction opens trading)' }),
+    ).toBeDisabled();
+    await expect(stands.getByRole('option', { name: 'Immediate or cancel' })).toBeEnabled();
+    // A stop waits; it cannot also be immediate.
+    await ticket.getByRole('radio', { name: 'Stop', exact: true }).click();
+    await expect(
+      stands.getByRole('option', { name: 'Fill or kill (not for a stop order)' }),
+    ).toBeDisabled();
+    await ticket.getByRole('radio', { name: 'Limit', exact: true }).click();
+
+    // The market goes into its pre-open: now the opening auction can be joined, and an
+    // immediate order cannot be.
+    await exchange.say({ type: 'phase', v: 1, market: 'main', phase: 'pre_open' });
+    await expect(stands.getByRole('option', { name: 'At the open', exact: true })).toBeEnabled();
+    await expect(
+      stands.getByRole('option', { name: 'Immediate or cancel (only while the market is open)' }),
+    ).toBeDisabled();
+    // And a symbol that is halted takes no market order.
+    await exchange.say({ type: 'phase', v: 1, market: 'main', symbol: 'QUILO', phase: 'halted' });
+    await ticket.getByRole('radio', { name: 'Market' }).click();
+    await expect(ticket.getByRole('status')).toHaveText(
+      'Trading in this symbol is halted. A market order is refused until it resumes.',
+    );
+    await expect(ticket.getByRole('button', { name: 'Buy 100 QUILO' })).toBeDisabled();
+  });
+
+  test('is worked from the keyboard: B and S for the side, Enter to send, Escape to clear', async ({
+    page,
+    exchange,
+  }, info) => {
+    test.skip(!desk(info.project.name), 'reason: a phone has no keyboard');
+    const ticket = page.getByRole('region', { name: 'Order ticket' });
+    await page.keyboard.press('s');
+    await expect(ticket.getByRole('radio', { name: 'Sell' })).toBeChecked();
+    await expect(ticket.getByLabel('Limit price', { exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(ticket.getByLabel('Limit price', { exact: true })).toHaveValue('48.62');
+    // A letter typed into a field is a letter, not a shortcut.
+    await page.keyboard.type('b');
+    await expect(ticket.getByRole('radio', { name: 'Sell' })).toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(ticket.getByLabel('Limit price', { exact: true })).toHaveValue('48.61');
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(async () => (await exchange.heard()).find((message) => message.type === 'order.new'))
+      .toMatchObject({ side: 'sell', price: '48.61', quantity: 100 });
+  });
+});
+
+test.describe('the blotter', () => {
+  // On a phone the blotter is one of the panes, which the phone's own test goes through.
+  test.skip(({ viewport }) => (viewport?.width ?? 0) < 900, 'reason: the desk layout');
+
+  const place = async (
+    page: import('@playwright/test').Page,
+    side: 'Buy' | 'Sell',
+    price: string,
+  ) => {
+    const ticket = page.getByRole('region', { name: 'Order ticket' });
+    await ticket.getByRole('radio', { name: side }).click();
+    await ticket.getByLabel('Limit price', { exact: true }).fill(price);
+    await ticket.getByRole('button', { name: `${side} 100 QUILO` }).click();
+  };
+
+  test('changes an order in place and says what the change does to its place in the queue', async ({
+    page,
+    visit,
+    exchange,
+  }) => {
+    await visit('/s/QUILO');
+    await settled(page);
+    await place(page, 'Buy', '48.50');
+    const blotter = page.getByRole('region', { name: 'Your orders and positions' });
+    await blotter.getByRole('button', { name: 'Change buy 100 QUILO at 48.50' }).click();
+    const change = blotter.getByRole('form', { name: 'Change buy QUILO' });
+    await expect(change.getByRole('status')).toHaveText(
+      'A lower size at the same price keeps its place in the queue.',
+    );
+    await expect(change.getByRole('button', { name: 'Change order' })).toBeDisabled();
+    await change.getByLabel('Shares', { exact: true }).fill('300');
+    await expect(change.getByRole('status')).toHaveText(
+      'Goes to the back of the queue at its price.',
+    );
+    await change.getByLabel('Shares', { exact: true }).fill('100');
+    await change.getByLabel('Price', { exact: true }).fill('48.52');
+    await expect(change.getByRole('status')).toHaveText(
+      'Goes to the back of the queue at its price.',
+    );
+    await change.getByRole('button', { name: 'Change order' }).click();
+    await expect(blotter.getByRole('row', { name: /QUILO Buy Limit 48\.52 100 0/ })).toBeVisible();
+    const sent = (await exchange.heard()).find((message) => message.type === 'order.replace');
+    expect(sent).toMatchObject({ quantity: 100, price: '48.52' });
+    expect(typeof sent?.order_id).toBe('string');
+
+    // A smaller size at the same price keeps its place; and a change can be let be.
+    await blotter.getByRole('button', { name: 'Change buy 100 QUILO at 48.52' }).click();
+    await blotter.getByLabel('Shares', { exact: true }).fill('50');
+    await expect(blotter.getByRole('status')).toHaveText('Keeps its place in the queue.');
+    await blotter.getByRole('button', { name: 'Keep as it is' }).click();
+    await expect(blotter.getByRole('row', { name: /QUILO Buy Limit 48\.52 100 0/ })).toBeVisible();
+  });
+
+  test('cancels a side, a symbol or everything, and keeps the history of all of it', async ({
+    page,
+    visit,
+    exchange,
+  }) => {
+    await visit('/s/QUILO');
+    await settled(page);
+    await place(page, 'Buy', '48.40');
+    await place(page, 'Buy', '48.41');
+    await place(page, 'Sell', '48.90');
+    const blotter = page.getByRole('region', { name: 'Your orders and positions' });
+    await expect(blotter.getByRole('tab', { name: /^Open orders\s*3$/ })).toBeVisible();
+    await expect(page).toHaveScreenshot('trade-with-three-orders.png');
+
+    await blotter.getByRole('button', { name: 'Cancel QUILO buys' }).click();
+    await expect(blotter.getByRole('tab', { name: /^Open orders\s*1$/ })).toBeVisible();
+    await expect(blotter.getByRole('row', { name: /QUILO Sell Limit 48\.90/ })).toBeVisible();
+    // A side is cancelled order by order; a symbol and everything are one request each.
+    const cancels = (await exchange.heard()).filter((message) => message.type === 'order.cancel');
+    expect(cancels).toHaveLength(2);
+
+    await place(page, 'Buy', '48.42');
+    await blotter.getByRole('button', { name: 'Cancel all QUILO' }).click();
+    await expect(blotter).toContainText('No open orders.');
+    expect(
+      (await exchange.heard()).find((message) => message.type === 'order.mass_cancel'),
+    ).toMatchObject({
+      symbol: 'QUILO',
+    });
+
+    await blotter.getByRole('tab', { name: 'History' }).click();
+    await expect(blotter.getByRole('row', { name: /Cancelled/ })).toHaveCount(4);
+    await expect(blotter.getByRole('row').nth(1)).toContainText('48.42');
   });
 });
 

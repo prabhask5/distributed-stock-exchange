@@ -539,6 +539,33 @@ TEST(ApiWeb, AQueryThatCannotBeReadIsABadRequestAndTheDataServiceIsNotAsked) {
   EXPECT_EQ(desk.got().status, "400 Bad Request");
 }
 
+// Spec 08: a day's candles are asked of the data service as its day statistics.
+TEST(ApiWeb, ADaysCandlesAreTheDaysFigures) {
+  Desk desk;
+  desk.send(get("/api/v1/candles", "symbol=QUILO&interval=86400"));
+  ASSERT_EQ(desk.asked.size(), 1U);
+  EXPECT_EQ(desk.asked[0].body().history().kind(), wire::HistoryKind::DAY_STATS);
+  desk.reply(wire::RpcStatus::RPC_OK, [](wire::RpcReplyBody& body) {
+    wire::Candle day;
+    day.start_time(kHalfPast - (1800 * kSecond));
+    day.open(480'000);
+    day.high(491'000);
+    day.low(479'000);
+    day.close(486'200);
+    day.volume(166'000);
+    wire::HistoryPage page;
+    page.rows().candles({day});
+    body.history(page);
+  });
+  EXPECT_EQ(desk.got().status, "200 OK");
+  EXPECT_EQ(desk.got().body,
+            R"({"v":1,"symbol":"QUILO","interval":86400,"candles":[{"time":)"
+            R"("2026-12-02T14:00:00.000000Z","open":"48.00","high":"49.10","low":"47.90",)"
+            R"("close":"48.62","volume":166000}]})");
+  desk.send(get("/api/v1/candles", "symbol=QUILO&interval=7200"));
+  EXPECT_EQ(desk.got().status, "400 Bad Request");
+}
+
 TEST(ApiWeb, TradesAreThePrintsNewestFirst) {
   Desk desk;
   desk.send(get("/api/v1/trades", "symbol=QUILO&before=9002"));

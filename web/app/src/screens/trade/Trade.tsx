@@ -39,7 +39,8 @@ export function Trade() {
       `book:${one.symbol}:20`,
       `trades:${one.symbol}`,
       `stats:${one.symbol}`,
-      `candles:${one.symbol}:${interval}`,
+      // A day's candle is made of the day's figures, which `stats` brings.
+      ...(interval === '86400' ? [] : [`candles:${one.symbol}:${interval}`]),
       `market:${one.market}`,
       ...(signedIn ? ['account'] : []),
     ]);

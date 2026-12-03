@@ -50,7 +50,7 @@ What everyone is told the same (the markets, the instruments) the gateway's one 
 
 **Requests that need the core** (anything about an account) are handed from the listener's thread to the gateway's one thread and answered when that thread, and the data service it asks, have the answer (`ApiHandler`, `api::WebApi`). The listener reads the body first (64 KB at most, `413` beyond), and drops the answer to a client that has gone. A question the data service does not answer in 5 s is `503` with `exchange busy`. Built so: `POST /auth/guest`, `GET /account`, `POST /auth/logout`, the history endpoints, and reset and the credentials below. One address may send 20 such requests a second, 40 at once (spec 13); one more is `429` with `Retry-After: 1`. An endpoint asked with another method is `405` with `Allow`.
 
-**History** (`api/history.hpp`; [docs/http-api.md](../http-api.md)): each is one page of what the data service keeps (spec 06, "History"), newest first, 64 rows at most; a page with more after it has `next`, which is given back as `before`. A query that cannot be read (no `symbol`, one of more than eight characters, an `interval` that is not 1, 60, 300 or 3600, a time that is not one, a `before` that is not a number), and what the data service itself calls invalid, is `400` with `bad request`.
+**History** (`api/history.hpp`; [docs/http-api.md](../http-api.md)): each is one page of what the data service keeps (spec 06, "History"), newest first, 64 rows at most; a page with more after it has `next`, which is given back as `before`. A query that cannot be read (no `symbol`, one of more than eight characters, an `interval` that is not 1, 60, 300, 3600 or 86400, a time that is not one, a `before` that is not a number), and what the data service itself calls invalid, is `400` with `bad request`.
 
 **What changes the account** (`POST /account/reset`, `POST` and `DELETE` of `/credentials/fix` and `/credentials/tokens`) is asked by the account's owner: a session cookie from the exchange's own pages (the CSRF rule above, for `DELETE` too), or a token of scope `trade`, which shows no `Origin`. A token of scope `read` is `403` with `the token may read, not trade`. Reading (`GET`) takes either scope.
 
@@ -61,12 +61,14 @@ What everyone is told the same (the markets, the instruments) the gateway's one 
 - `PATCH /account/settings` with `{"self_trade": "cancel_newest" | "cancel_oldest" | "cancel_both" | "decrement_and_cancel"}`: what an order of the account does about meeting the account's own when it does not say (spec 05). `account` is not a setting (`400`). Answered with the account, which says its `self_trade`: `cancel_newest` until its owner chooses, which is also what the engine does for an order that reaches it without a mode. The gateway that holds the account is told of the change and puts the setting into every order that names none, FIX orders too.
 - `GET /account` also says, for a GitHub account, `account.avatar`: the user's picture at GitHub, by their id (`https://avatars.githubusercontent.com/u/<id>?v=4`, which the pages' policy lets in as an image). Nothing of it is kept.
 
-- `GET /candles?symbol&interval&from&to&before`: `interval` is 60 when left out; `from` and `to` are times as everywhere, and keep it to candles that start in [`from`, `to`).
+- `GET /candles?symbol&interval&from&to&before`: `interval` is 60 when left out, and 86400 is a candle a trading day, from the data service's day statistics (its time is when the day's first print was); `from` and `to` are times as everywhere, and keep it to candles that start in [`from`, `to`).
 - `GET /trades?symbol&before`.
 - `GET /leaderboard?period=day|all` (`day` when left out): anyone may read it; a request that shows a session or a token is told its own row (`own`) when the account is on the board, and one whose credential is nobody's is answered as anyone is.
 - `GET /orders?status=open|all&symbol&before` (`open` when left out) and `GET /executions?before`: the account's own, `401` without a session or a token; a token of scope `read` is enough. Each row is an execution report with the members of the WebSocket's `exec`, without `client_id` (a connection's own name for an order never leaves the gateway). `symbol` is applied by the gateway to the page the data service gave, so such a page may have fewer rows than 64 and still have a `next`.
 
 ## WebSocket (`/api/v1/ws`)
+
+`order.new` may say `"all_or_none": true` (spec 05); left out, it is not.
 
 Client → server: `subscribe` / `unsubscribe` (`book:SYM[:depth]`, `trades:SYM`, `stats:SYM`, `candles:SYM:interval`, `market:NAME`, `account`), `order.new`, `order.cancel`, `order.replace`, `order.mass_cancel`, `ping`.
 
