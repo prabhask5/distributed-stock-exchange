@@ -113,20 +113,20 @@ class Exchange:
                     )
             else:
                 for number, port in enumerate(self.fix_ports):
-                    self.start(
-                        "fix-gateway/dse-fix-gateway",
-                        f"gateway-{number}",
-                        DSE_FIX_ADDR=f"127.0.0.1:{port}",
-                        DSE_HTTP_ADDR=f"127.0.0.1:{self.http_ports[number]}",
-                        DSE_SESSION_SECRET="FAKE-session-secret-of-the-fix-suite-0123",
-                        DSE_ALLOWED_ORIGINS=ORIGIN,
+                    settings = {
+                        "DSE_FIX_ADDR": f"127.0.0.1:{port}",
+                        "DSE_HTTP_ADDR": f"127.0.0.1:{self.http_ports[number]}",
+                        "DSE_SESSION_SECRET": "FAKE-session-secret-of-the-fix-suite-0123",
+                        "DSE_ALLOWED_ORIGINS": ORIGIN,
                         # Every test asks from the same address.
-                        DSE_GUESTS_PER_HOUR="100000",
-                        DSE_API_REQUESTS_PER_SECOND="100000",
+                        "DSE_GUESTS_PER_HOUR": "100000",
+                        "DSE_API_REQUESTS_PER_SECOND": "100000",
                         # Every test logs on from the same address.
-                        DSE_FIX_LOGONS_PER_MINUTE="100000",
+                        "DSE_FIX_LOGONS_PER_MINUTE": "100000",
+                        # What a test sets is what holds.
                         **(gateway_settings or {}),
-                    )
+                    }
+                    self.start("fix-gateway/dse-fix-gateway", f"gateway-{number}", **settings)
             if len(order) > 1 and component != order[-1]:
                 # Long enough for the one before to be up, and waiting for the others.
                 time.sleep(1.5)

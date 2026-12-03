@@ -12,7 +12,7 @@ The original project had no tests. Every behaviour in this specification has one
 | Replay and recovery | `tests/engine/replay/`, `tests/recovery/` | GoogleTest + process harness | Byte-identical replay; kill -9 loops for the engine and data service |
 | Integration | `tests/integration/` | GoogleTest + a process harness that starts real binaries on real FastDDS (loopback) | Topologies, discovery orders, gaps, leases, compatibility |
 | FIX | `tests/fix/` | Python (`simplefix`, `pytest`) and QuickFIX/J | Session and application conformance, golden messages |
-| Web API | `tests/api/` | Vitest over a running gateway | HTTP and WebSocket contracts, auth with the fake GitHub, authorization |
+| Web API | `tests/fix/` (with FIX), `tests/contract/`, `tests/web/` | The same Python harness that starts the three binaries, with a small WebSocket client; the examples of the contract read by GoogleTest and by Vitest | HTTP and WebSocket contracts, auth with the fake GitHub (`tests/fakes/github`), authorization. One harness that starts an exchange is enough: a browser-side runner comes with the terminal's end-to-end tests |
 | End to end | `tests/e2e/` | Playwright (Chromium, Firefox, WebKit) against `deploy/compose.yml` | Every UI feature, visual baselines, accessibility, performance traces |
 | Fuzz | `tests/fuzz/` | libFuzzer | FIX decoding, JSON messages, WebSocket frames, journal records, IDL decoding (`wire_decode`), the health listener's HTTP parser (`http_request`), the configuration file (`config_toml`); corpora committed (minimized) |
 | Benchmarks | `tests/bench/` | Google Benchmark, `dse-loadgen` | Spec 11 |
@@ -37,8 +37,7 @@ CI is the owner's shared pipeline ([prabhask5/standards](https://github.com/prab
 | `fuzz` | each fuzz target for 60 s from the committed corpus; new crashes uploaded |
 | `integration` | real FastDDS topologies, recovery loops |
 | `compat` | N-1 ↔ N |
-| `fix` | FIX conformance against the built gateway |
-| `api` | web API tests |
+| `fix` | FIX conformance against the built gateway, and the web API against the same three binaries |
 | `e2e` | Playwright against docker compose |
 | `images` | discovery on a Docker bridge and a Swarm overlay network (`tests/deploy/discovery-test.sh`); builds the three images and holds them to spec 12 and their size budgets (`scripts/check-image.sh`, which also runs the gateway's image as the whole exchange); `deploy/compose.yml` brought up (`tests/deploy/compose-test.sh`); three Swarm services with a failed update rolled back and the gateway replaced under load (`tests/deploy/swarm-test.sh`); FIX over TLS through Traefik (`tests/deploy/traefik-test.sh`) |
 | `budgets` | benchmarks against `budgets.toml` |

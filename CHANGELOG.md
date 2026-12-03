@@ -6,6 +6,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- With no `DSE_ALLOWED_ORIGINS` the gateway takes a browser's requests from its own address (the `Origin` of the `Host` the request was sent to) instead of refusing them all: an exchange started with no configuration can make guests. With origins named, nothing changes.
 - An engine's memory follows the most orders it has held open, not its limit (`DSE_MAX_ORDERS`): an idle engine of three markets holds 57 MB where it held 495 MB with room for a million orders each.
 
 ### Fixed

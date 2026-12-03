@@ -49,6 +49,10 @@ Any one of the three can be deployed or rolled back without the others: the mess
 
 The gateway's defaults suit a few hundred people at once. For thousands: `DSE_HTTP_THREADS`, one for every 2,500 WebSocket clients or so (a book's change reaches the clients of one event loop one after another; 10,000 clients on four loops have it within 10 ms as a rule and about 20 ms at worst, and take about 100 MB). Behind Traefik, also set `DSE_TRUSTED_PROXIES` to Traefik's address on the internal network: without it every visitor has the proxy's address, and the limits of an address (20 WebSocket connections, 5 guest accounts an hour, 20 API requests a second) are shared by everyone.
 
+## Web sessions
+
+On the gateway application, as a secret: `DSE_SESSION_SECRET` (any 32 characters or more of your own making, kept: changing it signs everyone out). Without it a gateway makes one each time it starts, so every deploy signs everyone out, and two gateways do not take each other's sessions. `DSE_ALLOWED_ORIGINS=https://exchange.example.com` names the pages whose requests may change things; without it the gateway takes the origin of the address a request was sent to, which is right as long as Traefik passes the `Host` on (it does unless told otherwise). On the data service, `DSE_GUEST_IDLE_DAYS` (30) and `DSE_RETENTION_DAYS` (365) say how long an idle guest and the history of prints and candles are kept.
+
 ## Sign-in with GitHub
 
 Optional; without it the exchange has guest accounts only.

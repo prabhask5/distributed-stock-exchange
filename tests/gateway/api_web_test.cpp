@@ -27,10 +27,10 @@ constexpr std::uint64_t kCredential = 31;
 
 struct Desk : fix::Asker {
   Desk()
-      : api({.session_secret = std::string{kSecret},
-             .allowed_origins = {std::string{kOrigin}},
-             .trusted_proxies = {"10.0.0.2"}},
-            *this) {}
+      : Desk(WebOptions{.session_secret = std::string{kSecret},
+                        .allowed_origins = {std::string{kOrigin}},
+                        .trusted_proxies = {"10.0.0.2"}}) {}
+  explicit Desk(WebOptions options) : api(std::move(options), *this) {}
 
   std::uint64_t ask(wire::ServiceRequest request) override {
     asked.push_back(std::move(request));
@@ -213,6 +213,47 @@ TEST(ApiWeb, ARequestThatChangesSomethingFromAnotherOriginOrNotAsJsonIsRefused) 
     EXPECT_EQ(desk.got().status, "415 Unsupported Media Type") << path;
   }
   EXPECT_THAT(desk.asked, IsEmpty());
+}
+
+// Spec 08: which origins are the exchange's own pages. Named, those and no other; not
+// named, the origin of the address the request was sent to, so that an exchange started
+// with no configuration can be used from the pages it serves and from no other site's.
+TEST(ApiWeb, WithNoOriginsNamedTheGatewaysOwnAddressIsTheOneThatIsAllowed) {
+  const std::vector<std::string> named{"https://exchange.example.com"};
+  EXPECT_TRUE(origin_allowed(named, "https://exchange.example.com", "internal:8080"));
+  EXPECT_FALSE(origin_allowed(named, "http://internal:8080", "internal:8080"));
+  EXPECT_FALSE(origin_allowed(named, "", "exchange.example.com"));
+  const std::vector<std::string> none;
+  EXPECT_TRUE(origin_allowed(none, "http://localhost:8080", "localhost:8080"));
+  EXPECT_TRUE(origin_allowed(none, "https://Exchange.Example.com", "exchange.example.com"));
+  for (const auto& [origin, host] : std::initializer_list<std::pair<const char*, const char*>>{
+           {"https://evil.example.com", "exchange.example.com"},
+           {"http://localhost:8081", "localhost:8080"},
+           {"http://localhost", "localhost:8080"},
+           {"https://exchange.example.com.evil.example.com", "exchange.example.com"},
+           {"https://exchange.example.com", ""},
+           {"", ""},
+           {"", "localhost:8080"},
+           {"null", "null"},
+           {"localhost:8080", "localhost:8080"},
+           {"ftp://localhost:8080", "localhost:8080"}}) {
+    EXPECT_FALSE(origin_allowed(none, origin, host)) << origin << " to " << host;
+  }
+
+  // Through the API: a gateway told of no origin makes a guest for its own page only.
+  WebOptions options;
+  options.session_secret = std::string{kSecret};
+  Desk desk(options);
+  ApiRequest request = Desk::request("POST", "/api/v1/auth/guest");
+  request.origin = "http://localhost:8080";
+  request.host = "exchange.example.com";
+  desk.send(request);
+  ASSERT_TRUE(desk.answer.has_value());
+  EXPECT_EQ(desk.got().status, "403 Forbidden");
+  EXPECT_THAT(desk.asked, IsEmpty());
+  request.host = "localhost:8080";
+  desk.send(request);
+  EXPECT_EQ(desk.asked.size(), 1U) << "the data service is asked for an account";
 }
 
 TEST(ApiWeb, AnAccountIsToldToWhoeverShowsItsSessionOrAToken) {

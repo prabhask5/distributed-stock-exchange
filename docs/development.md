@@ -18,7 +18,7 @@ The image `scripts/ci.sh` uses is a local `dse-toolchain:<hash>` if you built on
 | Command                                     | What it does                                                                                   |
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `scripts/ci.sh`                             | Every stage CI runs, in the toolchain image                                                    |
-| `scripts/ci.sh <stage>…`                    | Some stages: `static build unit sanitizers fuzz integration compat fix api budgets e2e images` |
+| `scripts/ci.sh <stage>…`                    | Some stages: `static build unit sanitizers fuzz integration compat fix budgets e2e images` |
 | `scripts/build-toolchain.sh`                | Build the toolchain image for the current inputs (`--print-hash`, `--check-ref`)               |
 | `scripts/bench.sh`                          | The benchmarks, compared with `budgets.toml`                                                   |
 | `scripts/gen.sh`                            | Regenerate what is committed after changing `idl/` (and the configuration doc)                 |

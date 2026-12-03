@@ -1,5 +1,5 @@
-"""Spec 08: the gateway's HTTP listener, as far as it is built: the public status, and no
-terminal where none is installed."""
+"""Spec 08: the gateway's HTTP listener: the public status, the published documents, the
+security headers, and no terminal where none is installed."""
 
 import json
 import time
@@ -119,5 +119,42 @@ def test_a_page_of_the_terminal_and_every_answer_carry_the_security_headers(tmp_
                 assert headers["Cache-Control"] == cache, path
         # A page of the terminal is the terminal, whatever its path.
         assert "FAKE terminal" in get(exchange, "/markets/QUILO")[2]
+    finally:
+        exchange.stop()
+
+
+def test_an_exchange_told_of_no_origin_is_used_from_its_own_pages_and_no_other_sites():
+    """Spec 08: with no `DSE_ALLOWED_ORIGINS` the gateway's own address is the origin that
+    is its pages': what `docker run` gives can be used at once, and still not from elsewhere."""
+    from conftest import Exchange
+    from wsclient import WebSocket
+
+    exchange = Exchange(gateway_settings={"DSE_ALLOWED_ORIGINS": ""})
+    try:
+        port = exchange.http_ports[0]
+        own = f"http://127.0.0.1:{port}"
+
+        def guest(origin):
+            request = urllib.request.Request(
+                f"{own}/api/v1/auth/guest",
+                data=b"{}",
+                headers={"Content-Type": "application/json", **({"Origin": origin} if origin else {})},
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(request, timeout=10) as answer:
+                    return answer.status, answer.headers["Set-Cookie"].split(";")[0]
+            except urllib.error.HTTPError as error:
+                return error.code, None
+
+        for origin in ("https://evil.example.com", f"http://localhost:{port}", f"http://127.0.0.1:{port + 1}", None):
+            assert guest(origin)[0] == 403, origin
+        status, cookie = guest(own)
+        assert status == 200
+        for origin, expected in ((own, "ack"), ("https://evil.example.com", "error")):
+            web = WebSocket(port, {"Cookie": cookie, "Origin": origin})
+            web.send({"type": "subscribe", "v": 1, "id": "s1", "channels": ["account"]})
+            assert web.receive()["type"] == expected, origin
+            web.close()
     finally:
         exchange.stop()

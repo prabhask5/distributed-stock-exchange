@@ -19,7 +19,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-toolchain_stages=(static build unit sanitizers fuzz integration compat fix api budgets)
+toolchain_stages=(static build unit sanitizers fuzz integration compat fix budgets)
 # Run in the toolchain image as part of a host stage, not by name.
 helper_stages=(probe)
 host_stages=(e2e images)
@@ -168,16 +168,11 @@ stage_fix() {
     -p no:cacheprovider -q
 }
 
-# TODO(M7): web API tests against a running gateway.
-stage_api() {
-  echo "api: the gateway has no web API yet"
-}
-
 stage_budgets() {
   scripts/bench.sh
 }
 
-# TODO(M5): Playwright against deploy/compose.yml.
+# TODO(M9): Playwright against deploy/compose.yml, with the terminal.
 stage_e2e() {
   echo "e2e: no end-to-end scenarios yet"
 }
