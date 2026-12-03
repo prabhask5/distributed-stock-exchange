@@ -2,7 +2,17 @@
 
 Three ways, from the least to the most to set up. All of them build the images from this repository; nothing is pulled but the toolchain image the build happens in and Debian.
 
-What works today is FIX 4.4 on port 9878, and the beginning of the web API on port 8080 (`/api/v1/status`, for a monitor). The web terminal is not built yet, and neither is the simulator, so a new exchange is empty and silent until FIX clients trade on it.
+What works today is FIX 4.4 on port 9878 and the web API on port 8080: HTTP ([http-api.md](http-api.md)) and a WebSocket ([websocket-api.md](websocket-api.md)). The web terminal is not built yet, and neither is the simulator, so a new exchange is empty and silent until its clients trade on it.
+
+**Accounts from a browser or a script.** A guest is made with `POST /api/v1/auth/guest` and from then on is its session cookie; a FIX credential or an API token is made by that session (the README has the three `curl` lines). Nothing needs to be set for this on one gateway reached at its own address. Set these on the gateway when it applies:
+
+| When | Set |
+|---|---|
+| The exchange is reached under a name its gateway is not sent (`Host` rewritten by a proxy), or pages on another origin are to use it | `DSE_ALLOWED_ORIGINS=https://exchange.example.com` (then only the origins named are taken) |
+| More than one gateway, or sessions that outlive a restart | `DSE_SESSION_SECRET`, 32 characters or more, the same on each (without it a gateway makes one at start, and its sessions end with it) |
+| Behind a reverse proxy | `DSE_TRUSTED_PROXIES`, the proxy's address: otherwise every visitor shares the limits of one address |
+
+The session cookie is `Secure`: a browser sends it over HTTPS, and over plain HTTP to `localhost` only.
 
 ## One container: the whole exchange
 

@@ -280,6 +280,7 @@ struct HttpServer::State {
     behavior.upgrade = [](Response* response, Request* request, us_socket_context_t* context) {
       PerSocket data;
       data.opened.origin = request->getHeader("origin");
+      data.opened.host = request->getHeader("host");
       data.opened.cookie = request->getHeader("cookie");
       data.opened.authorization = request->getHeader("authorization");
       data.opened.forwarded_for = request->getHeader("x-forwarded-for");
@@ -370,6 +371,7 @@ struct HttpServer::State {
     asked.query = request->getQuery();
     asked.content_type = request->getHeader("content-type");
     asked.origin = request->getHeader("origin");
+    asked.host = request->getHeader("host");
     asked.cookie = request->getHeader("cookie");
     asked.authorization = request->getHeader("authorization");
     asked.forwarded_for = request->getHeader("x-forwarded-for");

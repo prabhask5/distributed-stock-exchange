@@ -6,8 +6,6 @@ The exchange's HTTP endpoints are under `/api/v1`. Bodies are JSON with `"v": 1`
 
 `GET /api/v1/status` is not JSON: `200` with `ok`, or `503` with the reason, for a monitor.
 
-More endpoints come as they are built; this page lists those that are there.
-
 ## `GET /api/v1/markets`
 
 The markets, by name, each with the phase of the trading day it is in and how many instruments it lists. A symbol may be in another phase than its market (`paused`, `halted`): see the instruments.

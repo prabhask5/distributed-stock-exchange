@@ -2,16 +2,16 @@
 
 A FIX 4.4 stock exchange built as three independently deployable C++ services that talk over FastDDS, with a public web trading terminal: a matching engine, a data service and a FIX gateway, in any topology.
 
-**The exchange is being rebuilt from a written specification, and the part people use does not exist yet:** the engine and the data service run, and the gateway, which is the way in over FIX and the web, is next. This page describes what is in the repository today; [docs/spec/](docs/spec/README.md) describes what it is becoming.
+**The exchange is being rebuilt from a written specification. The three services run and can be traded on over FIX and over the web API; the web terminal and the simulated market makers do not exist yet.** This page describes what is in the repository today; [docs/spec/](docs/spec/README.md) describes what it is becoming.
 
 ## What exists
 
 - **The matching engine** ([matching-engine/](matching-engine/README.md), `dse-matching-engine`): price-time priority books with limit, market, stop and stop-limit orders, time in force, all-or-none, cancel/replace and self-trade prevention; a trading day with opening and closing crosses; price bands, pauses and halts ([the rules](docs/spec/05-market-rules.md)). Every order is journaled before it is acknowledged, and a restarted engine replays to the same state. It is checked against a reference model on over a million random inputs and held to performance budgets. It takes orders and publishes execution reports and market data over DDS.
 - **The data service** ([data-service/](data-service/README.md), `dse-data-service`): the system of record, on SQLite. Markets and instruments (24 invented companies in three markets), every execution, order and trade with the balances and positions that follow, candles and day statistics, guest and GitHub accounts with reset and merge, FIX credentials and API tokens, the lease that gives an account to one gateway at a time, and a leaderboard.
-- **The FIX gateway** ([fix-gateway/](fix-gateway/README.md), `dse-fix-gateway`) takes FIX 4.4 clients on `DSE_FIX_ADDR`: they log on with a credential of their account, and their orders are checked against the account's cash and shares and matched by the engine. The web API and the terminal are not built yet, and with them the way to make an account and its FIX credential from outside; FIX clients can also ask for the security list and for market data.
+- **The FIX gateway** ([fix-gateway/](fix-gateway/README.md), `dse-fix-gateway`) is the way in. It takes FIX 4.4 clients on `DSE_FIX_ADDR`: they log on with a credential of their account, and their orders are checked against the account's cash and shares and matched by the engine; they can ask for the security list and for market data. On `DSE_HTTP_ADDR` it serves the web API: guest accounts with play money, sign-in with GitHub, FIX credentials and API tokens, the markets, candles, prints, an account's orders and executions, a leaderboard ([docs/http-api.md](docs/http-api.md)), and a WebSocket with the books, the tape and the account as they change, over which orders are placed, replaced and cancelled ([docs/websocket-api.md](docs/websocket-api.md)).
 - The messages between the services ([idl/](idl/)) and the messaging layer under them: Fast DDS with a Discovery Server instead of multicast, so it works on Docker bridge and Swarm overlay networks, with every topic's quality of service set in code.
 - A pinned toolchain image and one command that runs everything CI runs.
-- The skeleton of the web terminal under [web/](web/).
+- The skeleton of the web terminal under [web/](web/), and the TypeScript types of the web API, generated from the gateway's own.
 
 ## Build and run
 
@@ -19,6 +19,15 @@ To run the exchange itself, in one container or one for each component, see [doc
 
 ```bash
 docker build -f fix-gateway/Dockerfile -t dse-fix-gateway . && docker run --rm -p 8080:8080 -p 9878:9878 dse-fix-gateway
+```
+
+Then, with no terminal yet, by hand: make a guest, and from it a FIX credential (the secret is shown once).
+
+```bash
+json=(-H 'Origin: http://localhost:8080' -H 'Content-Type: application/json')
+session=$(curl -si -X POST "${json[@]}" -d '{}' http://localhost:8080/api/v1/auth/guest | sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\).*/\1/p')
+curl -s -X POST "${json[@]}" -H "Cookie: $session" -d '{"label":"my bot"}' http://localhost:8080/api/v1/credentials/fix
+curl -s http://localhost:8080/api/v1/instruments
 ```
 
 To work on it:
@@ -65,7 +74,7 @@ fix-gateway/  matching-engine/  data-service/   the three services
 common/       code they share: configuration, logging, metrics, the health listener, the trading schedule, DDS messaging
 idl/          the messages between the services, and the C++ generated from them
 web/          the web terminal (pnpm workspace)
-deploy/       the toolchain image and the seed data
+deploy/       the toolchain image, the all-in-one entrypoint, compose and Traefik examples, the seed data
 tests/        every test, benchmark and fuzz target
 scripts/      ci.sh and its checks
 docs/         the specification and guides

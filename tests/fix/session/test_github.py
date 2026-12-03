@@ -162,7 +162,7 @@ def test_a_guest_that_signs_in_to_an_account_that_was_there_chooses_what_becomes
 
 
 def test_a_callback_that_is_not_this_browsers_or_is_used_twice_signs_nobody_in(exchange, github):
-    github.user = {"id": 1004, "login": "defunkt"}
+    github.user = {"id": 1004, "login": "fake-visitor"}
     browser = Browser(exchange)
     where, callback = browser.sign_in(github)
     assert where == "/?auth=github"

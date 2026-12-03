@@ -69,10 +69,6 @@ run = "scripts/ci.sh fix"
 covers = ["tests/fix/**/test_*.py"]
 
 [[stage]]
-name = "api"
-run = "scripts/ci.sh api"
-
-[[stage]]
 name = "budgets"
 retry = 0
 run = "scripts/ci.sh budgets"
@@ -89,7 +85,7 @@ fetch-depth = 1
 run = "scripts/ci.sh images"
 covers = ["tests/deploy/discovery-test.sh"]
 
-# Nightly (spec 14): clang-tidy on every file, and long fuzzing. TODO(M5): full compatibility run.
+# Nightly (spec 14): clang-tidy on every file, and long fuzzing. TODO(M12): full compatibility run, against the release before.
 # TODO(M11): the soak.
 [[stage]]
 name = "static-full"

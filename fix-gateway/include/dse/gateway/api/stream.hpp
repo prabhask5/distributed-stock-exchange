@@ -78,8 +78,6 @@ struct WsAccounts {
 
 /// Subscriptions a connection may have at a time (spec 08).
 inline constexpr std::size_t kMaxSubscriptions = 64;
-/// Connections one address may have (spec 13).
-inline constexpr std::size_t kMaxConnectionsPerAddress = 20;
 /// Connections one account may have (spec 13).
 inline constexpr std::size_t kMaxConnectionsPerAccount = 5;
 /// Messages about the account that wait while the connection's account is

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -30,12 +31,38 @@ struct ApiRequest {
   /// The headers the API reads, each empty when the request has none.
   std::string content_type;
   std::string origin;
+  /// The `Host` the request was sent to (`exchange.example.com`, `localhost:8080`).
+  std::string host;
   std::string cookie;
   std::string authorization;
   std::string forwarded_for;
   /// Where the connection comes from, as text (`203.0.113.7`, `2001:db8::1`).
   std::string address;
 };
+
+/// Spec 08: whether a browser's request from `origin` is one of the exchange's own pages.
+/// With origins named (`DSE_ALLOWED_ORIGINS`), one of them. With none named, the origin of
+/// the very address the request was sent to: a page served from `host` itself, whatever
+/// the scheme (a proxy that ends TLS passes the `Host` on). Another site's page has another
+/// origin, and a request without an `Origin` is no page's.
+[[nodiscard]] inline bool origin_allowed(const std::vector<std::string>& allowed,
+                                         std::string_view origin, std::string_view host) {
+  if (!allowed.empty()) {
+    return std::ranges::find(allowed, origin) != allowed.end();
+  }
+  for (const std::string_view scheme : {"https://", "http://"}) {
+    if (origin.starts_with(scheme)) {
+      origin.remove_prefix(scheme.size());
+      return !host.empty() && std::ranges::equal(origin, host, [](char a, char b) {
+        const auto lower = [](char c) {
+          return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
+        };
+        return lower(a) == lower(b);
+      });
+    }
+  }
+  return false;
+}
 
 struct ApiResponse {
   /// `200 OK`, `404 Not Found`, …
@@ -61,6 +88,7 @@ using WsId = std::uint64_t;
 struct WsOpened {
   WsId id = 0;
   std::string origin;
+  std::string host;
   std::string cookie;
   std::string authorization;
   std::string forwarded_for;

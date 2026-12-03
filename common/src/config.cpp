@@ -802,7 +802,8 @@ constexpr std::array<Option, 47> kOptions{{
     {.variable = "DSE_ALLOWED_ORIGINS",
      .meaning = "The origins a browser's requests that change something may come from "
                 "(`https://exchange.example.com`, comma-separated); from any other they are "
-                "refused",
+                "refused. With none named, the origin of the address the request itself was "
+                "sent to (its `Host`): the pages this gateway serves, and no other site's",
      .default_for = [](Component) -> std::string_view { return ""; },
      .computed_default = "none",
      .apply = apply_allowed_origins,
