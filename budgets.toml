@@ -125,3 +125,34 @@ name = "deployment.sim.memory"
 unit = "MB"
 max = 1024
 what = "The same exchange's resident memory, its three services together"
+
+[[budget]]
+name = "e2e.session.p50"
+unit = "us"
+max = 300
+what = "Order to acknowledgement, session API -> engine -> session over shared memory, journal none, 10,000 orders a second, the first second a warm-up: median"
+
+[[budget]]
+name = "e2e.session.p99"
+unit = "us"
+max = 5000
+what = "The same: 99th percentile"
+
+[[budget]]
+name = "e2e.session.refused"
+unit = "orders"
+max = 0
+what = "Orders of that run refused by the gateway: a run that refused some measured a stall, not the exchange"
+
+[[budget]]
+name = "e2e.fix.p50"
+unit = "us"
+max = 500
+what = "FIX D to 8, loopback, journal none, 40 a second: median"
+
+[[budget]]
+name = "e2e.fix.p99"
+unit = "us"
+max = 2000
+what = "The same: 99th percentile"
+

@@ -95,10 +95,26 @@ class Times {
   Times& operator=(Times&&) = delete;
   ~Times() { hdr_close(histogram_); }
 
-  void took(Clock::duration time) {
+  /// The first `count` orders are not timed: the warm-up.
+  void skip(std::size_t count) { skipped_ = count; }
+
+  /// Order `index` took `time`.
+  void took(std::size_t index, Clock::duration time) {
+    if (index < skipped_) {
+      ++warmed_;
+      return;
+    }
     hdr_record_value(histogram_, std::max<std::int64_t>(1, nanoseconds(time)));
+    if (index == 0) {
+      first_ = time;
+    }
+    if (time > worst_) {
+      worst_ = time;
+      worst_at_ = index;
+    }
   }
-  [[nodiscard]] std::int64_t count() const { return histogram_->total_count; }
+  /// Orders answered, timed or not.
+  [[nodiscard]] std::int64_t count() const { return histogram_->total_count + warmed_; }
 
   void print(std::string_view name, const Plan& plan, Clock::duration elapsed) const {
     const auto microseconds = [this](double percentile) {
@@ -110,21 +126,36 @@ class Times {
     std::println("{}.rate {} orders/s", name,
                  count() * 1'000'000'000 / std::max<std::int64_t>(1, nanoseconds(elapsed)));
     std::println("{}.asked {} orders/s", name, plan.rate);
+    // Where the slowest came: a stall at the start is a different thing from one now and then.
+    std::println("{}.first {} us", name, nanoseconds(first_) / 1000);
+    std::println("{}.worst_at {} s", name,
+                 static_cast<std::int64_t>(worst_at_) / std::max<std::int64_t>(1, plan.rate));
   }
 
  private:
   hdr_histogram* histogram_ = nullptr;
+  std::size_t skipped_ = 0;
+  std::int64_t warmed_ = 0;
+  Clock::duration first_{};
+  Clock::duration worst_{};
+  std::size_t worst_at_ = 0;
 };
 
 /// What the load generator's one session is told.
 struct Told : gateway::SessionSink {
   void ready() override { is_ready = true; }
   void report(const wire::ExecutionReport& report) override {
+    if (warming) {
+      // The warm-up order's answer: anything about it will do.
+      warming = report.exec_type() != wire::ExecType::ORDER_ACCEPTED &&
+                report.exec_type() != wire::ExecType::REJECTED;
+      return;
+    }
     if (report.exec_type() == wire::ExecType::ORDER_ACCEPTED ||
         report.exec_type() == wire::ExecType::REJECTED) {
       const std::size_t index = report.client_order_id() - 1;
       if (index < due_at->size()) {
-        times->took(Clock::now() - (*due_at)[index]);
+        times->took(index, Clock::now() - (*due_at)[index]);
       }
       if (report.exec_type() == wire::ExecType::REJECTED) {
         ++refused;
@@ -136,6 +167,8 @@ struct Told : gateway::SessionSink {
 
   bool is_ready = false;
   bool is_over = false;
+  /// The warm-up order is on its way.
+  bool warming = false;
   std::uint64_t refused = 0;
   wire::RejectReason why = wire::RejectReason::NONE;
   Times* times = nullptr;
@@ -188,6 +221,9 @@ int run_session(gateway::Connection& connection, Answers& answers, const Plan& p
     return fail("no account was made");
   }
   Times times;
+  // The first second of the run is a warm-up too: timed, it would measure this process's
+  // start, not the exchange.
+  times.skip(static_cast<std::size_t>(plan.rate));
   std::vector<Clock::time_point> due_at(plan.orders());
   Told told;
   told.times = &times;
@@ -202,6 +238,27 @@ int run_session(gateway::Connection& connection, Answers& answers, const Plan& p
     return fail("the account did not load");
   }
   wire::OrderNew order;
+  // A warm-up order, untimed: this process is a new participant, and its first order waits for
+  // discovery with the engine, which a client of a gateway that is running never does. What it
+  // took is said apart (`e2e.<mode>.warmup`).
+  {
+    wire::OrderNew first;
+    first.symbol(plan.symbol.c_str());
+    first.side(wire::Side::BUY);
+    first.type(wire::OrderType::LIMIT);
+    first.time_in_force(wire::TimeInForce::IMMEDIATE_OR_CANCEL);
+    first.price(plan.price);
+    first.quantity(1);
+    first.client_order_id(plan.orders() * 3 + 1);
+    const Clock::time_point sent = Clock::now();
+    told.warming = true;
+    connection.sessions().submit(session, first, unix_now());
+    while (told.warming && Clock::now() < deadline) {
+      connection.poll(unix_now());
+    }
+    std::println("{}.warmup {} us", plan.resting ? "e2e.book" : "e2e.session",
+                 nanoseconds(Clock::now() - sent) / 1000);
+  }
   order.symbol(plan.symbol.c_str());
   order.side(wire::Side::BUY);
   order.type(wire::OrderType::LIMIT);
@@ -389,7 +446,7 @@ int run_fix(gateway::Connection& connection, Answers& answers, const SocketAddre
                                         "11=");
       std::from_chars(id.data(), id.data() + id.size(), index);
       if (index >= 1 && index <= due_at.size()) {
-        times.took(Clock::now() - due_at[index - 1]);
+        times.took(index - 1, Clock::now() - due_at[index - 1]);
       }
       refused += kind == "8" ? 1 : 0;
     }
