@@ -61,6 +61,16 @@ struct Instruments {
   std::vector<InstrumentInfo> instruments;
 };
 
+/// The body of `GET /api/v1/config`: what a terminal needs to know of the
+/// exchange before anyone is signed in.
+struct SiteConfig {
+  int v = kVersion;
+  /// Whether people can sign in with GitHub (`GET /api/v1/auth/github`).
+  bool github = false;
+  /// With one, `POST /api/v1/auth/guest` wants a Turnstile token of this widget.
+  std::optional<std::string> turnstile_site_key;
+};
+
 /// A price as the API writes it: dollars with two to four decimals.
 [[nodiscard]] std::string price_text(std::int64_t price);
 [[nodiscard]] Phase phase_of(wire::Phase phase) noexcept;
@@ -73,5 +83,6 @@ struct Instruments {
                                       const Books& books);
 [[nodiscard]] std::string write(const Markets& body);
 [[nodiscard]] std::string write(const Instruments& body);
+[[nodiscard]] std::string write(const SiteConfig& body);
 
 }  // namespace dse::gateway::api

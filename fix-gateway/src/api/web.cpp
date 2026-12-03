@@ -29,6 +29,10 @@ struct GithubUser {
   std::uint64_t id = 0;
   std::string login;
 };
+/// What Turnstile says of a token.
+struct TurnstileAnswer {
+  bool success = false;
+};
 }  // namespace detail
 
 namespace {
@@ -356,6 +360,51 @@ struct WebApi::State {
       respond(std::move(refused));
       return;
     }
+    if (options.turnstile_secret.empty()) {
+      make_guest(address, network, respond);
+      return;
+    }
+    // Spec 13: only for a visitor Turnstile's widget has passed. The token is the widget's
+    // word for that, and Cloudflare says whether it is one it gave, once.
+    GuestRequest asked;
+    constexpr glz::opts kRead{.error_on_unknown_keys = false};
+    constexpr std::size_t kLongestToken = 2048;
+    if (fetch == nullptr || request.body.empty() || glz::read<kRead>(asked, request.body) ||
+        !asked.turnstile || asked.turnstile->empty() || asked.turnstile->size() > kLongestToken) {
+      respond(error("403 Forbidden", "verification needed"));
+      return;
+    }
+    FetchRequest verify;
+    verify.method = "POST";
+    verify.url = options.turnstile_url + "/turnstile/v0/siteverify";
+    verify.headers = {{"Content-Type", "application/x-www-form-urlencoded"}};
+    verify.body = "secret=" + url_encoded(options.turnstile_secret) +
+                  "&response=" + url_encoded(*asked.turnstile) +
+                  "&remoteip=" + url_encoded(address);
+    fetch->fetch(std::move(verify), [this, address, network, respond](
+                                        const std::expected<FetchResult, std::string>& answer) {
+      detail::TurnstileAnswer said;
+      constexpr glz::opts kLoose{.error_on_unknown_keys = false};
+      constexpr int kOk = 200;
+      if (!answer || answer->status != kOk || glz::read<kLoose>(said, answer->body)) {
+        // Cloudflare cannot be asked: nobody is let in on that account.
+        respond(error("503 Service Unavailable", "verification unavailable"));
+      } else if (!said.success) {
+        respond(error("403 Forbidden", "verification failed"));
+      } else if (!may_make(by_address, address, options.guests_per_address) ||
+                 !may_make(by_network, network, options.guests_per_network)) {
+        // Others from the address were let in while Cloudflare was asked.
+        ApiResponse refused = error("429 Too Many Requests", "too many guest accounts from here");
+        refused.headers.emplace_back("Retry-After", "3600");
+        respond(std::move(refused));
+      } else {
+        make_guest(address, network, respond);
+      }
+    });
+  }
+
+  void make_guest(const std::string& address, const std::string& network,
+                  const ApiRespond& respond) {
     by_address[address].push_back(now);
     by_network[network].push_back(now);
 

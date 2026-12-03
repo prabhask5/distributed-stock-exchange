@@ -79,6 +79,9 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_GITHUB_CLIENT_SECRET` | The OAuth app's client secret (keep it secret) | none |
 | `DSE_GITHUB_URL` | Where GitHub's sign-in pages are; another only for a test | `https://github.com` |
 | `DSE_GITHUB_API_URL` | Where GitHub's API is; another only for a test | `https://api.github.com` |
+| `DSE_TURNSTILE_SECRET` | The secret key of a Cloudflare Turnstile widget: with it, a guest account is made only for a visitor the widget has passed. Needs `DSE_TURNSTILE_SITE_KEY` | none |
+| `DSE_TURNSTILE_SITE_KEY` | The widget's site key, which the terminal shows it with | none |
+| `DSE_TURNSTILE_URL` | Where Turnstile's verification is; another only for a test | `https://challenges.cloudflare.com` |
 | `DSE_ALLOWED_ORIGINS` | The origins a browser's requests that change something may come from (`https://exchange.example.com`, comma-separated); from any other they are refused | none |
 | `DSE_TRUSTED_PROXIES` | Addresses of the reverse proxies whose `X-Forwarded-For` says where a request comes from (comma-separated); from anyone else the header is ignored | none |
 | `DSE_GUESTS_PER_HOUR` | Guest accounts one address may make in an hour; its /24 may make ten times as many | `5` |

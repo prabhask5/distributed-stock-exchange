@@ -733,5 +733,16 @@ TEST(Http, AnAddressInUseIsAnErrorAndAStoppedServerAnswersNoMore) {
   EXPECT_EQ(get(port, "/"), "");
 }
 
+// Spec 13: the terminal's pages let in nothing but their own, and Turnstile's widget where
+// the exchange uses it.
+TEST(Http, ThePolicyOfThePagesLetsTurnstileInOnlyWhereItIsUsed) {
+  EXPECT_EQ(content_security_policy(false), kContentSecurityPolicy);
+  const std::string with = content_security_policy(true);
+  EXPECT_THAT(with, HasSubstr("script-src 'self' https://challenges.cloudflare.com;"));
+  EXPECT_THAT(with, ::testing::EndsWith("; frame-src https://challenges.cloudflare.com"));
+  EXPECT_THAT(with, HasSubstr("default-src 'self';"));
+  EXPECT_THAT(with, HasSubstr("frame-ancestors 'none'"));
+}
+
 }  // namespace
 }  // namespace dse::gateway

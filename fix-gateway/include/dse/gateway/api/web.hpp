@@ -24,6 +24,12 @@ inline constexpr std::string_view kOauthCookie = "dse_oauth";
 /// that existed already, until it is said what becomes of the guest
 /// (`POST /api/v1/auth/merge`).
 inline constexpr std::string_view kGuestCookie = "dse_guest";
+/// The body of `POST /api/v1/auth/guest`, which may be empty.
+struct GuestRequest {
+  /// The token Turnstile's widget gave the page, where the exchange asks for one.
+  std::optional<std::string> turnstile;
+};
+
 /// The body of `POST /api/v1/auth/merge`.
 struct MergeRequest {
   /// `guest`: the GitHub account takes over what the guest has, in place of
@@ -123,6 +129,10 @@ struct WebOptions {
   /// Where GitHub's sign-in pages and its API are.
   std::string github_url = "https://github.com";
   std::string github_api_url = "https://api.github.com";
+  /// Cloudflare Turnstile's secret key: with one, a guest is made only for
+  /// a visitor whose token Turnstile says is good. Needs a `Fetch`.
+  std::string turnstile_secret;
+  std::string turnstile_url = "https://challenges.cloudflare.com";
   /// Proxies whose `X-Forwarded-For` is believed, as addresses.
   std::vector<std::string> trusted_proxies;
   /// Guests one address, and one /24, may make in an hour (spec 13).

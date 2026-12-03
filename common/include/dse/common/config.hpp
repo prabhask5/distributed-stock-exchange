@@ -81,6 +81,10 @@ struct Config {
   /// Where GitHub's sign-in pages and its API are.
   std::string github_url;
   std::string github_api_url;
+  /// Cloudflare Turnstile on guest creation (spec 13); none without a secret.
+  std::string turnstile_secret;
+  std::string turnstile_site_key;
+  std::string turnstile_url;
   /// The origins a browser's state-changing request may come from.
   std::vector<std::string> allowed_origins;
   /// Proxies whose `X-Forwarded-For` is believed.

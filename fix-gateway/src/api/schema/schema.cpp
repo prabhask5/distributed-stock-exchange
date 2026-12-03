@@ -38,6 +38,8 @@ std::string schema() {
   document += glz::write_json_schema<Credentials>().value_or("{}");
   document += R"(,"NewCredential":)";
   document += glz::write_json_schema<NewCredential>().value_or("{}");
+  document += R"(,"SiteConfig":)";
+  document += glz::write_json_schema<SiteConfig>().value_or("{}");
   document += "}}";
   return document;
 }

@@ -102,6 +102,7 @@ describe('the HTTP contract', () => {
       'Executions',
       'Credentials',
       'NewCredential',
+      'SiteConfig',
     ] as const) {
       expect(httpExamples[name]).toEqual(httpContract[name].body);
       expect(conformsTo(name, httpExamples[name])).toBe(true);
