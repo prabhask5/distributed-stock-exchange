@@ -34,6 +34,10 @@ std::string schema() {
   document += glz::write_json_schema<Orders>().value_or("{}");
   document += R"(,"Executions":)";
   document += glz::write_json_schema<Executions>().value_or("{}");
+  document += R"(,"Credentials":)";
+  document += glz::write_json_schema<Credentials>().value_or("{}");
+  document += R"(,"NewCredential":)";
+  document += glz::write_json_schema<NewCredential>().value_or("{}");
   document += "}}";
   return document;
 }

@@ -158,3 +158,30 @@ export interface Executions {
   }[];
   next?: string;
 }
+
+export interface Credentials {
+  v: number;
+  credentials: {
+    cancel_on_disconnect?: boolean;
+    created: string;
+    id: string;
+    label: string;
+    last_used?: string;
+    name: string;
+    scope?: string;
+  }[];
+}
+
+export interface NewCredential {
+  v: number;
+  credential: {
+    cancel_on_disconnect?: boolean;
+    created: string;
+    id: string;
+    label: string;
+    last_used?: string;
+    name: string;
+    scope?: string;
+  };
+  secret: string;
+}

@@ -2143,6 +2143,118 @@
         }
       },
       "title": "dse::gateway::api::Executions"
+    },
+    "Credentials": {
+      "type": "object",
+      "properties": {
+        "credentials": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "cancel_on_disconnect": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "created": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "last_used": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "scope": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "v": {
+          "$ref": "#/$defs/int32_t"
+        }
+      },
+      "additionalProperties": false,
+      "$defs": {
+        "int32_t": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        }
+      },
+      "title": "dse::gateway::api::Credentials"
+    },
+    "NewCredential": {
+      "type": "object",
+      "properties": {
+        "credential": {
+          "type": "object",
+          "properties": {
+            "cancel_on_disconnect": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "created": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "last_used": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "scope": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "secret": {
+          "type": "string"
+        },
+        "v": {
+          "$ref": "#/$defs/int32_t"
+        }
+      },
+      "additionalProperties": false,
+      "$defs": {
+        "int32_t": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        }
+      },
+      "title": "dse::gateway::api::NewCredential"
     }
   }
 }

@@ -77,6 +77,8 @@ struct Desk : fix::Asker {
       checked.valid(valid);
       checked.account_id(kAccount);
       checked.credential_id(kCredential);
+      // A session's token trades.
+      checked.scope(wire::TokenScope::SCOPE_TRADE);
       body.credential_check(checked);
     });
   }
@@ -657,6 +659,238 @@ TEST(ApiWeb, AQuerysValuesAreDecoded) {
   EXPECT_EQ(query_value("ab=1", "a"), std::nullopt);
   EXPECT_EQ(query_value("a=%zz%4", "a"), "%zz%4");
   EXPECT_EQ(query_value("a=1&c=", "c"), "");
+}
+
+// --- reset, and the Developers page's credentials (spec 08) ---------------------------
+
+constexpr const char* kBearer = "Bearer dse_FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAK";
+
+/// The data service's answer about a credential: valid, of `kAccount`, with `scope`.
+void whose(Desk& desk, wire::TokenScope scope) {
+  desk.reply(wire::RpcStatus::RPC_OK, [scope](wire::RpcReplyBody& body) {
+    wire::CredentialCheckReply checked;
+    checked.valid(true);
+    checked.account_id(kAccount);
+    checked.credential_id(kCredential);
+    checked.scope(scope);
+    body.credential_check(checked);
+  });
+}
+
+wire::CredentialInfo credential_info(std::uint64_t id, wire::CredentialKind kind, const char* name,
+                                     const char* label) {
+  wire::CredentialInfo info;
+  info.credential_id(id);
+  info.kind(kind);
+  info.identity(name);
+  info.label(label);
+  info.scope(wire::TokenScope::SCOPE_READ);
+  info.cancel_on_disconnect(true);
+  info.created_at(kHalfPast);
+  return info;
+}
+
+TEST(ApiWeb, AResetIsAskedOfTheDataServiceAndAnsweredWithTheAccount) {
+  Desk desk;
+  const std::string cookie = desk.guest();
+  desk.asked.clear();
+  ApiRequest request = Desk::request("POST", "/api/v1/account/reset");
+  request.cookie = cookie;
+  desk.send(request);
+  desk.credential_is(true);
+  ASSERT_EQ(desk.asked.size(), 2U);
+  const wire::AccountChangeRequest& change = desk.asked[1].body().account_change();
+  EXPECT_EQ(change.action(), wire::AccountAction::RESET);
+  EXPECT_EQ(change.account_id(), kAccount);
+  EXPECT_NE(change.request_key(), 0U);
+  desk.account_made();
+  desk.account_loaded();
+  EXPECT_EQ(desk.got().status, "200 OK");
+  EXPECT_THAT(desk.got().body, HasSubstr(R"("cash":"100000.00")"));
+}
+
+TEST(ApiWeb, WhatChangesTheAccountNeedsItsOwnPagesSessionOrATokenThatMayTrade) {
+  Desk desk;
+  const std::string cookie = desk.guest();
+  desk.asked.clear();
+  for (const auto& [method, path] :
+       std::vector<std::pair<std::string, std::string>>{{"POST", "/api/v1/account/reset"},
+                                                        {"POST", "/api/v1/credentials/fix"},
+                                                        {"POST", "/api/v1/credentials/tokens"},
+                                                        {"DELETE", "/api/v1/credentials/fix"},
+                                                        {"DELETE", "/api/v1/credentials/tokens"}}) {
+    const auto request = [&] {
+      ApiRequest made = Desk::request(method, path);
+      made.query = "id=41";
+      return made;
+    };
+    // No one.
+    desk.send(request());
+    EXPECT_EQ(desk.got().status, "401 Unauthorized") << method << path;
+    // The cookie, from another site's page, and not as JSON.
+    ApiRequest forged = request();
+    forged.cookie = cookie;
+    forged.origin = "https://evil.example.com";
+    desk.send(forged);
+    EXPECT_EQ(desk.got().status, "403 Forbidden") << method << path;
+    forged.origin = kOrigin;
+    forged.content_type = "text/plain";
+    desk.send(forged);
+    EXPECT_EQ(desk.got().status, "415 Unsupported Media Type") << method << path;
+    EXPECT_THAT(desk.asked, IsEmpty());
+    // A token that only reads; a token has no origin to show.
+    ApiRequest token = request();
+    token.origin.clear();
+    token.authorization = kBearer;
+    desk.send(token);
+    whose(desk, wire::TokenScope::SCOPE_READ);
+    EXPECT_EQ(desk.got().status, "403 Forbidden") << method << path;
+    EXPECT_EQ(desk.got().body, R"({"v":1,"type":"error","error":"the token may read, not trade"})");
+    EXPECT_EQ(desk.asked.size(), 1U) << "nothing was changed";
+    // One that trades goes on to the change.
+    desk.send(token);
+    whose(desk, wire::TokenScope::SCOPE_TRADE);
+    EXPECT_EQ(desk.asked.size(), 3U) << method << path;
+    EXPECT_FALSE(desk.answer.has_value());
+    desk.asked.clear();
+  }
+}
+
+TEST(ApiWeb, ACredentialIsMadeWithASecretThatIsShownOnceAndKeptNowhere) {
+  Desk desk;
+  const std::string cookie = desk.guest();
+  desk.asked.clear();
+  ApiRequest request = Desk::request("POST", "/api/v1/credentials/fix");
+  request.cookie = cookie;
+  request.body = R"({"label":"my bot","cancel_on_disconnect":false})";
+  desk.send(request);
+  desk.credential_is(true);
+  ASSERT_EQ(desk.asked.size(), 2U);
+  const wire::CredentialChangeRequest made = desk.asked[1].body().credential_change();
+  EXPECT_EQ(made.action(), wire::CredentialAction::CREATE_FIX_CREDENTIAL);
+  EXPECT_EQ(made.account_id(), kAccount);
+  EXPECT_STREQ(made.label().c_str(), "my bot");
+  EXPECT_FALSE(made.cancel_on_disconnect());
+  const std::string password = made.secret().c_str();
+  EXPECT_EQ(password.size(), 43U) << "32 random bytes";
+  desk.reply(wire::RpcStatus::RPC_OK, [](wire::RpcReplyBody& body) {
+    wire::CredentialPage page;
+    page.credentials(
+        {credential_info(41, wire::CredentialKind::FIX_LOGON, "DSE-K7Q2M9XA4T", "my bot")});
+    body.credentials(page);
+  });
+  EXPECT_EQ(desk.got().status, "201 Created");
+  EXPECT_EQ(desk.got().body,
+            R"({"v":1,"credential":{"id":"41","name":"DSE-K7Q2M9XA4T","label":"my bot",)"
+            R"("cancel_on_disconnect":true,"created":"2026-12-02T14:30:00.000000Z"},"secret":")" +
+                password + "\"}");
+
+  // A token: `trade` unless it says `read`; another secret each time.
+  request.path = "/api/v1/credentials/tokens";
+  request.body = R"({"scope":"read"})";
+  desk.send(request);
+  desk.credential_is(true);
+  const wire::CredentialChangeRequest token = desk.asked.back().body().credential_change();
+  EXPECT_EQ(token.action(), wire::CredentialAction::CREATE_API_TOKEN);
+  EXPECT_EQ(token.scope(), wire::TokenScope::SCOPE_READ);
+  EXPECT_THAT(std::string{token.secret().c_str()}, StartsWith("dse_"));
+  request.body.clear();
+  desk.send(request);
+  desk.credential_is(true);
+  EXPECT_EQ(desk.asked.back().body().credential_change().scope(), wire::TokenScope::SCOPE_TRADE);
+  EXPECT_STRNE(desk.asked.back().body().credential_change().secret().c_str(),
+               token.secret().c_str());
+  // The twenty-first.
+  desk.reply(wire::RpcStatus::RPC_INVALID, [](wire::RpcReplyBody& body) { body.credentials({}); });
+  EXPECT_EQ(desk.got().status, "409 Conflict");
+
+  // What cannot be a credential is not asked for.
+  desk.asked.clear();
+  for (const std::string& body :
+       {std::string{"not json"}, std::string{R"({"scope":"admin"})"},
+        std::string{R"({"label":"session"})"}, std::string{R"({"label":"tab\there"})"},
+        R"({"label":")" + std::string(65, 'x') + "\"}"}) {
+    request.body = body;
+    desk.send(request);
+    EXPECT_EQ(desk.got().status, "400 Bad Request") << body;
+  }
+  EXPECT_THAT(desk.asked, IsEmpty());
+}
+
+TEST(ApiWeb, CredentialsAreListedByKindWithoutTheRevokedAndTheSessionsAndRevokedById) {
+  Desk desk;
+  const std::string cookie = desk.guest();
+  desk.asked.clear();
+  ApiRequest request = get("/api/v1/credentials/tokens", "", cookie);
+  desk.send(request);
+  desk.credential_is(true);
+  ASSERT_EQ(desk.asked.size(), 2U);
+  EXPECT_EQ(desk.asked[1].body().credential_change().action(),
+            wire::CredentialAction::LIST_CREDENTIALS);
+  EXPECT_EQ(desk.asked[1].body().credential_change().credential_id(), 0U);
+  // The first page: a session, a FIX credential, a token; more follow.
+  desk.reply(wire::RpcStatus::RPC_OK, [](wire::RpcReplyBody& body) {
+    wire::CredentialPage page;
+    page.credentials(
+        {credential_info(31, wire::CredentialKind::API_TOKEN, "dse_Aa1b", "session"),
+         credential_info(41, wire::CredentialKind::FIX_LOGON, "DSE-K7Q2M9XA4T", "my bot"),
+         credential_info(42, wire::CredentialKind::API_TOKEN, "dse_Zk3v", "notebook")});
+    body.credentials(page);
+  });
+  EXPECT_FALSE(desk.answer.has_value());
+  ASSERT_EQ(desk.asked.size(), 3U);
+  EXPECT_EQ(desk.asked[2].body().credential_change().credential_id(), 42U);
+  desk.reply(wire::RpcStatus::RPC_OK, [](wire::RpcReplyBody& body) {
+    wire::CredentialInfo revoked =
+        credential_info(43, wire::CredentialKind::API_TOKEN, "dse_Qq9x", "old");
+    revoked.revoked(true);
+    wire::CredentialInfo used =
+        credential_info(44, wire::CredentialKind::API_TOKEN, "dse_Mm2c", "");
+    used.scope(wire::TokenScope::SCOPE_TRADE);
+    used.last_used_at(kHalfPast + kSecond);
+    wire::CredentialPage page;
+    page.credentials({revoked, used});
+    page.last_page(true);
+    body.credentials(page);
+  });
+  EXPECT_EQ(desk.got().status, "200 OK");
+  EXPECT_EQ(desk.got().body,
+            R"({"v":1,"credentials":[{"id":"42","name":"dse_Zk3v","label":"notebook",)"
+            R"("scope":"read","created":"2026-12-02T14:30:00.000000Z"},{"id":"44",)"
+            R"("name":"dse_Mm2c","label":"","scope":"trade",)"
+            R"("created":"2026-12-02T14:30:00.000000Z",)"
+            R"("last_used":"2026-12-02T14:30:01.000000Z"}]})");
+  desk.send(get("/api/v1/credentials/fix", ""));
+  EXPECT_EQ(desk.got().status, "401 Unauthorized");
+
+  // Revoked by its id; one that is not the account's is not found.
+  desk.asked.clear();
+  ApiRequest revoke = Desk::request("DELETE", "/api/v1/credentials/tokens");
+  revoke.cookie = cookie;
+  revoke.query = "id=42";
+  desk.send(revoke);
+  desk.credential_is(true);
+  ASSERT_EQ(desk.asked.size(), 2U);
+  EXPECT_EQ(desk.asked[1].body().credential_change().action(),
+            wire::CredentialAction::REVOKE_CREDENTIAL);
+  EXPECT_EQ(desk.asked[1].body().credential_change().credential_id(), 42U);
+  EXPECT_EQ(desk.asked[1].body().credential_change().account_id(), kAccount);
+  desk.reply(wire::RpcStatus::RPC_OK, [](wire::RpcReplyBody& body) { body.credentials({}); });
+  EXPECT_EQ(desk.got().body, R"({"v":1})");
+  desk.send(revoke);
+  desk.credential_is(true);
+  desk.reply(wire::RpcStatus::RPC_NOT_FOUND,
+             [](wire::RpcReplyBody& body) { body.credentials({}); });
+  EXPECT_EQ(desk.got().status, "404 Not Found");
+  for (const char* query : {"", "id=", "id=0", "id=forty"}) {
+    revoke.query = query;
+    desk.send(revoke);
+    EXPECT_EQ(desk.got().status, "400 Bad Request") << query;
+  }
+  // And the methods a path has are said.
+  desk.send(Desk::request("PUT", "/api/v1/credentials/fix"));
+  EXPECT_EQ(desk.got().status, "405 Method Not Allowed");
+  EXPECT_EQ(desk.got().headers.front().second, "GET, POST, DELETE");
 }
 
 }  // namespace

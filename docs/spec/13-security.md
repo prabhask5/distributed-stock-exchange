@@ -22,7 +22,7 @@ The public instance invites anonymous, possibly hostile visitors. There is no re
 | Messages per session | FIX 50/s (burst 100); web 20/s (burst 40); guests 10/s (burst 20). Beyond it a message is refused; a session that keeps at it is logged out (spec 07) |
 | Open orders per account | 500 |
 | WebSocket connections | 5 per account, 20 per source address |
-| HTTP API requests | 20 per second per source address (burst 40), of those the gateway's core answers (accounts, history); then `429` with `Retry-After`. The documents every client is told the same (markets, instruments, status) and the terminal's files are served from memory and are not counted |
+| HTTP API requests | 20 per second per source address (burst 40; `DSE_API_REQUESTS_PER_SECOND`, the burst twice it), of those the gateway's core answers (accounts, history); then `429` with `Retry-After`. The documents every client is told the same (markets, instruments, status) and the terminal's files are served from memory and are not counted |
 | Message size | FIX 4 KB, WebSocket 16 KB, HTTP body 64 KB |
 | Idle WebSocket | closed after 2 minutes without a ping |
 
