@@ -119,7 +119,7 @@ fix_port=$((web_port + 1))
 # it ends, an update that fails rolled back.
 common=(--detach --network "$network" --env "DSE_DISCOVERY=$prefix-data:11811"
   --restart-condition any --update-failure-action rollback --update-monitor 10s
-  --no-resolve-image --read-only --mount type=tmpfs,destination=/tmp --cap-drop ALL)
+  --no-resolve-image --read-only --mount "type=tmpfs,destination=/tmp" --cap-drop ALL)
 
 log "the three services"
 docker service create --name "$prefix-data" "${common[@]}" \

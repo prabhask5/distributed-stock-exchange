@@ -26,6 +26,7 @@ rm -rf "$out"
 mkdir -p "$out"
 work=$(mktemp -d)
 pids=()
+# shellcheck disable=SC2317 # called by the trap
 cleanup() {
   for pid in "${pids[@]}"; do
     kill "$pid" 2>/dev/null || true
