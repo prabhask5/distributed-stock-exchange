@@ -249,7 +249,7 @@ int run_session(gateway::Connection& connection, Answers& answers, const Plan& p
     first.time_in_force(wire::TimeInForce::IMMEDIATE_OR_CANCEL);
     first.price(plan.price);
     first.quantity(1);
-    first.client_order_id(plan.orders() * 3 + 1);
+    first.client_order_id((plan.orders() * 3) + 1);
     const Clock::time_point sent = Clock::now();
     told.warming = true;
     connection.sessions().submit(session, first, unix_now());
