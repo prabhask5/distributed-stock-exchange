@@ -650,6 +650,56 @@ TEST(HttpWebSocket, AMessageLargerThanTheLimitEndsTheConnection) {
   EXPECT_EQ(seen.messages.size(), 1U);
 }
 
+// Spec 13: a WebSocket that says nothing for its time is closed (two minutes as the gateway
+// runs; eight seconds here, the least uWebSockets takes). What the server sends it does
+// not count: the client says it is there with its own messages.
+TEST(HttpWebSocket, AConnectionThatSaysNothingForItsTimeIsClosedAndOneThatSpeaksIsKept) {
+  EXPECT_EQ(HttpOptions{}.ws_idle_seconds, 120);
+  WsSeen seen;
+  const HealthState health;
+  auto started = HttpServer::start({.address = {.host = "127.0.0.1", .port = 0},
+                                    .threads = 1,
+                                    .web_dir = {},
+                                    .documents = {},
+                                    .api = {},
+                                    .ws = seen.handlers(),
+                                    .ws_idle_seconds = 8},
+                                   health);
+  ASSERT_TRUE(started.has_value()) << started.error();
+  const auto& server = *started;
+  test::WsClient quiet(server->port());
+  ASSERT_TRUE(quiet.open());
+  const std::vector<WsId> first = seen.ids(1);
+  ASSERT_EQ(first.size(), 1U);
+  test::WsClient lively(server->port());
+  ASSERT_TRUE(lively.open());
+  const std::vector<WsId> both = seen.ids(2);
+  ASSERT_EQ(both.size(), 2U);
+  const WsId lively_id = both[0] == first[0] ? both[1] : both[0];
+  const auto began = std::chrono::steady_clock::now();
+  // Twenty seconds: the quiet one is sent things and says nothing, the other speaks.
+  while (std::chrono::steady_clock::now() - began < std::chrono::seconds(20)) {
+    lively.say(R"({"type":"ping","v":1,"id":"p"})");
+    server->send(first[0], "still there?");
+    std::this_thread::sleep_for(std::chrono::seconds(2));
+    const std::scoped_lock lock(seen.mutex);
+    if (!seen.gone.empty()) {
+      break;
+    }
+  }
+  const auto after = std::chrono::steady_clock::now() - began;
+  ASSERT_TRUE(seen.eventually([&] { return seen.gone.size() == 1; }));
+  {
+    const std::scoped_lock lock(seen.mutex);
+    EXPECT_EQ(seen.gone.front(), first[0]);
+  }
+  EXPECT_GE(after, std::chrono::seconds(6));
+  EXPECT_LT(after, std::chrono::seconds(18));
+  // The one that spoke is still heard and answered.
+  server->send(lively_id, "you are");
+  EXPECT_EQ(lively.hear(), "you are");
+}
+
 // Spec 07 and 08: a client that does not read is not sent what it has no room for, and is
 // known to have caught up when it has taken what was waiting.
 TEST(HttpWebSocket, AClientThatDoesNotReadIsNotSentMoreAndIsToldOfWhenItHasCaughtUp) {

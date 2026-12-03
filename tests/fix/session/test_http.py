@@ -77,3 +77,47 @@ def test_the_topology_says_who_is_running_and_which_gateway_answers(exchange):
     assert gateway["self"] is True and gateway["fix_sessions"] >= 0 and gateway["web_connections"] >= 0
     assert "markets" not in gateway and "self" not in data and "fix_sessions" not in engine
     assert all(isinstance(node["messages_per_second"], int) and node["name"] for node in body["nodes"])
+
+
+def test_a_page_of_the_terminal_and_every_answer_carry_the_security_headers(tmp_path):
+    """Spec 13, through the gateway as it runs: a terminal's page has the content security
+    policy, and it and the API's answers the headers every response has."""
+    from conftest import Exchange
+
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<!doctype html><title>FAKE terminal</title>")
+    (tmp_path / "assets" / "app-FAKE1234.js").write_text("export {};")
+    exchange = Exchange(gateway_settings={"DSE_WEB_DIR": str(tmp_path)})
+    try:
+        everywhere = {
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+        }
+        policy = (
+            "default-src 'self'; script-src 'self'; style-src 'self'; "
+            "img-src 'self' data: https://avatars.githubusercontent.com; connect-src 'self'; "
+            "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        )
+        for path, status, cache in (
+            ("/", 200, "no-cache"),
+            ("/markets/QUILO", 200, "no-cache"),
+            ("/assets/app-FAKE1234.js", 200, "public, max-age=31536000, immutable"),
+            ("/api/v1/status", 200, "no-store"),
+            ("/api/v1/markets", 200, None),
+            ("/api/v1/account", 401, None),
+            ("/api/v1/nothing", 404, None),
+        ):
+            got, headers, body = get(exchange, path)
+            assert got == status, path
+            for name, value in everywhere.items():
+                assert headers.get(name) == value, (path, name)
+            if not path.startswith("/api/"):
+                assert headers["Content-Security-Policy"] == policy, path
+                assert "unsafe" not in headers["Content-Security-Policy"]
+            if cache:
+                assert headers["Cache-Control"] == cache, path
+        # A page of the terminal is the terminal, whatever its path.
+        assert "FAKE terminal" in get(exchange, "/markets/QUILO")[2]
+    finally:
+        exchange.stop()
