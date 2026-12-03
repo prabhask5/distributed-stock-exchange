@@ -92,6 +92,7 @@ int run_publish(dds::Participant& participant) {
   auto retransmit_requests = participant.writer(dds::kRetransmitRequests, market).value();
   auto retransmit_replies = participant.writer(dds::kRetransmitReplies, market).value();
   auto engine_status = participant.writer(dds::kEngineStatus).value();
+  auto node_status = participant.writer(dds::kNodeStatus).value();
   auto reference = participant.writer(dds::kReference).value();
   auto rpc_requests = participant.writer(dds::kRpcRequests, shard).value();
   auto rpc_replies = participant.writer(dds::kRpcReplies, shard).value();
@@ -140,6 +141,15 @@ int run_publish(dds::Participant& participant) {
     status.node_name("probe");
     status.health(wire::EngineHealth::ENGINE_READY);
     written = engine_status.write(status) && written;
+
+    wire::NodeStatus node;
+    node.node_id(1);
+    node.protocol_version(wire::PROTOCOL_VERSION);
+    node.kind(wire::NodeKind::NODE_GATEWAY);
+    node.node_name("probe");
+    node.health(wire::NodeHealth::NODE_READY);
+    node.messages(count);
+    written = node_status.write(node) && written;
 
     wire::Instrument instrument;
     instrument.symbol("ACME");
@@ -199,6 +209,7 @@ int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout) {
   auto retransmit_requests = participant.reader(dds::kRetransmitRequests, market).value();
   auto retransmit_replies = participant.reader(dds::kRetransmitReplies, market).value();
   auto engine_status = participant.reader(dds::kEngineStatus).value();
+  auto node_status = participant.reader(dds::kNodeStatus).value();
   auto reference = participant.reader(dds::kReference).value();
   auto rpc_requests = participant.reader(dds::kRpcRequests, shard).value();
   auto rpc_replies = participant.reader(dds::kRpcReplies, shard).value();
@@ -246,20 +257,23 @@ int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout) {
       check(6, version(s.protocol_version()) && s.node_name() == "probe",
             "unexpected engine status");
     });
+    node_status.take([&](const wire::NodeStatus& s) {
+      check(7, version(s.protocol_version()) && s.node_name() == "probe", "unexpected node status");
+    });
     reference.take([&](const wire::ReferenceRecord& s) {
-      check(7, s.body()._d() == wire::ReferenceKind::INSTRUMENT_RECORD, "unexpected reference");
+      check(8, s.body()._d() == wire::ReferenceKind::INSTRUMENT_RECORD, "unexpected reference");
     });
     rpc_requests.take([&](const wire::ServiceRequest& s) {
-      check(8, version(s.protocol_version()), "unexpected service request");
+      check(9, version(s.protocol_version()), "unexpected service request");
     });
     rpc_replies.take([&](const wire::ServiceReply& s) {
-      check(9,
+      check(10,
             s.body()._d() == wire::RpcKind::ORDER_STATUS &&
                 s.body().order_status().orders().size() == wire::RPC_PAGE_ROWS,
             "incomplete service reply");
     });
     account_events.take([&](const wire::AccountEvent& s) {
-      check(10, s.kind() == wire::AccountEventKind::ACCOUNT_CREDITED, "unexpected account event");
+      check(11, s.kind() == wire::AccountEventKind::ACCOUNT_CREDITED, "unexpected account event");
     });
 
     bool done = true;
