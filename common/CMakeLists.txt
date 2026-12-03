@@ -24,7 +24,7 @@ add_library(dse_schedule STATIC src/schedule.cpp)
 target_include_directories(dse_schedule PUBLIC include)
 target_link_libraries(dse_schedule PRIVATE dse_warnings)
 
-add_library(dse_dds STATIC src/dds/participant.cpp)
+add_library(dse_dds STATIC src/dds/node.cpp src/dds/participant.cpp)
 target_link_libraries(
   dse_dds
   PUBLIC dse_common dse_idl

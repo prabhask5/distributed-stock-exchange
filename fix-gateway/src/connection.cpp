@@ -1,6 +1,10 @@
 #include "dse/gateway/connection.hpp"
 
+#include <algorithm>
 #include <format>
+#include <map>
+#include <string>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -215,6 +219,36 @@ struct Connection::State final : Ports {
   Sessions sessions;
   dds::Reader<wire::ReferenceRecord> reference;
   dds::Reader<wire::EngineStatus> engines;
+  dds::Reader<wire::NodeStatus> node_statuses;
+  /// The nodes heard of, by kind and id: what each last said, when, and how much it had
+  /// done the time before.
+  struct Heard {
+    Node node;
+    std::uint64_t messages = 0;
+    std::int64_t at = 0;
+  };
+  std::map<std::pair<Node::Kind, std::uint64_t>, Heard> heard;
+
+  /// A node has said how much it has done by now: its rate since it last did.
+  void hear(Node node, std::uint64_t messages, std::int64_t now) {
+    Heard& entry = heard[{node.kind, node.id}];
+    constexpr std::int64_t kSecond = 1'000'000'000;
+    if (entry.at != 0 && now > entry.at && messages >= entry.messages) {
+      // To the nearest message a second.
+      const std::int64_t elapsed = now - entry.at;
+      node.rate = static_cast<std::uint64_t>(
+          ((static_cast<std::int64_t>(messages - entry.messages) * kSecond) + (elapsed / 2)) /
+          elapsed);
+    } else {
+      node.rate = entry.node.rate;
+    }
+    if (entry.at != 0 && now == entry.at) {
+      return;  // heard twice in one turn: nothing to tell a rate by
+    }
+    entry.node = std::move(node);
+    entry.messages = messages;
+    entry.at = now;
+  }
   dds::Writer<wire::ServiceRequest> requests;
   dds::Reader<wire::ServiceReply> replies;
   dds::Reader<wire::AccountEvent> events;
@@ -252,19 +286,21 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
   const std::vector<std::string> shard{dds::shard_partition(options.shard)};
   auto reference = participant.reader(dds::kReference);
   auto engines = participant.reader(dds::kEngineStatus);
+  auto node_statuses = participant.reader(dds::kNodeStatus);
   auto requests = participant.writer(dds::kRpcRequests, shard.front());
   auto replies = participant.reader(dds::kRpcReplies, shard);
   auto events = participant.reader(dds::kAccountEvents, shard);
   for (const std::string* error :
        {reference ? nullptr : &reference.error(), engines ? nullptr : &engines.error(),
         requests ? nullptr : &requests.error(), replies ? nullptr : &replies.error(),
-        events ? nullptr : &events.error()}) {
+        events ? nullptr : &events.error(), node_statuses ? nullptr : &node_statuses.error()}) {
     if (error != nullptr) {
       return std::unexpected(*error);
     }
   }
   state->reference = std::move(*reference);
   state->engines = std::move(*engines);
+  state->node_statuses = std::move(*node_statuses);
   state->requests = *requests;
   state->replies = std::move(*replies);
   state->events = std::move(*events);
@@ -276,6 +312,7 @@ void Connection::wake(dds::Waker& waker) {
   state.waker = &waker;
   state.participant->wake_on_data(state.reference, waker);
   state.participant->wake_on_data(state.engines, waker);
+  state.participant->wake_on_data(state.node_statuses, waker);
   state.participant->wake_on_data(state.replies, waker);
   state.participant->wake_on_data(state.events, waker);
   for (const MarketLink& link : state.links) {
@@ -314,7 +351,40 @@ std::size_t Connection::poll(std::int64_t now) {
     }
     state.known[key] = instrument.market_id();
   });
+  taken += state.node_statuses.take([&](const wire::NodeStatus& status) {
+    state.hear(
+        {.kind = status.kind() == wire::NodeKind::NODE_GATEWAY ? Node::Kind::gateway
+                                                               : Node::Kind::data_service,
+         .id = status.node_id(),
+         .name = status.node_name().c_str(),
+         .health = status.health() == wire::NodeHealth::NODE_READY      ? Node::Health::ready
+                   : status.health() == wire::NodeHealth::NODE_DEGRADED ? Node::Health::degraded
+                                                                        : Node::Health::starting,
+         .rate = 0,
+         .markets = {},
+         .fix_sessions = status.fix_sessions(),
+         .web_connections = status.web_connections()},
+        status.messages(), now);
+  });
   taken += state.engines.take([&](const wire::EngineStatus& status) {
+    // What an engine has done is what its markets have put out.
+    Node engine{.kind = Node::Kind::engine,
+                .id = status.engine_id(),
+                .name = status.node_name().c_str(),
+                .health = status.health() == wire::EngineHealth::ENGINE_READY ? Node::Health::ready
+                          : status.health() == wire::EngineHealth::ENGINE_DEGRADED
+                              ? Node::Health::degraded
+                              : Node::Health::starting,
+                .rate = 0,
+                .markets = {},
+                .fix_sessions = 0,
+                .web_connections = 0};
+    std::uint64_t put_out = 0;
+    for (const wire::MarketStatus& market : status.markets()) {
+      engine.markets.push_back(market.market_id());
+      put_out += market.market_seq();
+    }
+    state.hear(std::move(engine), put_out, now);
     for (const wire::MarketStatus& market : status.markets()) {
       for (MarketLink& link : state.links) {
         if (link.market_id == market.market_id()) {
@@ -390,5 +460,22 @@ const std::vector<wire::Market>& Connection::market_records() const noexcept {
   return state_->market_records;
 }
 std::uint64_t Connection::refused_orders() const noexcept { return state_->refused; }
+
+std::vector<Connection::Node> Connection::nodes(std::int64_t now) const {
+  constexpr std::int64_t kHeardWithin = 5'000'000'000;
+  std::vector<Node> nodes;
+  for (const auto& [key, entry] : state_->heard) {
+    if (now - entry.at <= kHeardWithin) {
+      nodes.push_back(entry.node);
+    }
+  }
+  const auto order = [](Node::Kind kind) {
+    return kind == Node::Kind::engine ? 0 : kind == Node::Kind::gateway ? 1 : 2;
+  };
+  std::ranges::sort(nodes, [&](const Node& a, const Node& b) {
+    return std::tuple{order(a.kind), a.name, a.id} < std::tuple{order(b.kind), b.name, b.id};
+  });
+  return nodes;
+}
 
 }  // namespace dse::gateway

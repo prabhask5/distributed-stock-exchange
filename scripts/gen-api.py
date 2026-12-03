@@ -187,6 +187,12 @@ HTTP_NOTES = {
     " revoking, like `POST /api/v1/account/reset` (cash back to the starting balance, no positions;"
     " answered with the account), need the session of the exchange's own pages or a token of scope"
     " `trade` (`403` for one that only reads).",
+    "Topology": "The programs of the exchange that are running, as the gateway that answers hears"
+    " of them: engines (with the markets each owns), then gateways (with their FIX sessions and"
+    " WebSocket connections; `self` marks the one that answers), then data services, each kind by"
+    " name. `messages_per_second` is what the program handled between the last two times it"
+    " said how it is, about a second apart. One that has not been heard for five seconds is not"
+    " listed. For the terminal's *How it works* page.",
     "SiteConfig": "What a terminal needs to know of the exchange before anyone is signed in: whether"
     " there is sign-in with GitHub, and, where guest accounts are behind Cloudflare Turnstile, the"
     " widget's site key. `POST /api/v1/auth/guest` then wants `{\"turnstile\": \"<the widget's"

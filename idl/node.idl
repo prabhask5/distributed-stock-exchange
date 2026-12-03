@@ -1,0 +1,44 @@
+// dse.node.v1: gateway and data service → all, no partition; transient-local,
+// the last one per node. What an engine says of itself is dse.engine.v1.
+
+#ifndef DSE_IDL_NODE_IDL
+#define DSE_IDL_NODE_IDL
+
+#include "common.idl"
+
+module dse {
+module wire {
+
+enum NodeKind {
+  NODE_GATEWAY,
+  NODE_DATA_SERVICE
+};
+
+enum NodeHealth {
+  NODE_STARTING,
+  NODE_READY,
+  NODE_DEGRADED
+};
+
+/// What a gateway or a data service says of itself, about once a second:
+/// that it is there, how it is, and how much it has done (spec 02).
+@appendable
+struct NodeStatus {
+  /// The instance: random at each start.
+  @key uint64 node_id;
+  uint32 protocol_version;
+  NodeKind kind;
+  string<63> node_name;
+  NodeHealth health;
+  /// Messages it has taken and sent since it started: who hears two of these
+  /// knows its rate.
+  uint64 messages;
+  /// Of a gateway: FIX sessions logged on, and WebSocket connections.
+  uint32 fix_sessions;
+  uint32 web_connections;
+};
+
+};
+};
+
+#endif

@@ -1,6 +1,8 @@
 """Spec 08: the gateway's HTTP listener, as far as it is built: the public status, and no
 terminal where none is installed."""
 
+import json
+import time
 import urllib.error
 import urllib.request
 
@@ -56,3 +58,22 @@ def test_the_markets_and_instruments_are_listed_with_their_phase_and_bands(excha
     status, _, body = get(exchange, "/api/v1/markets")
     assert status == 200
     assert json.loads(body) == {"v": 1, "markets": [{"name": "main", "phase": "continuous", "instruments": 2}]}
+
+
+def test_the_topology_says_who_is_running_and_which_gateway_answers(exchange):
+    """Spec 08: `GET /api/v1/topology`, from what the engine, the data service and the gateway
+    say of themselves on DDS."""
+    deadline = time.monotonic() + 20
+    while True:
+        with urllib.request.urlopen(f"http://127.0.0.1:{exchange.http_ports[0]}/api/v1/topology", timeout=10) as answer:
+            body = json.loads(answer.read())
+        kinds = [node["kind"] for node in body["nodes"]]
+        if kinds == ["engine", "gateway", "data-service"] and all(node["health"] == "ready" for node in body["nodes"]):
+            break
+        assert time.monotonic() < deadline, body
+        time.sleep(0.3)
+    engine, gateway, data = body["nodes"]
+    assert engine["markets"] == ["main"]
+    assert gateway["self"] is True and gateway["fix_sessions"] >= 0 and gateway["web_connections"] >= 0
+    assert "markets" not in gateway and "self" not in data and "fix_sessions" not in engine
+    assert all(isinstance(node["messages_per_second"], int) and node["name"] for node in body["nodes"])

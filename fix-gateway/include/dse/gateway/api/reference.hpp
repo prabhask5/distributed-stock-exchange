@@ -71,6 +71,32 @@ struct SiteConfig {
   std::optional<std::string> turnstile_site_key;
 };
 
+/// A program of the exchange that is running, as the gateway that answers hears of it.
+struct TopologyNode {
+  /// `gateway`, `engine` or `data-service`.
+  std::string kind;
+  /// Its node name (`DSE_NODE_NAME`).
+  std::string name;
+  /// `starting`, `ready` or `degraded`.
+  std::string health;
+  /// Messages a second, lately.
+  std::uint64_t messages_per_second = 0;
+  /// Of an engine: the markets it owns, by name.
+  std::optional<std::vector<std::string>> markets;
+  /// Of a gateway: FIX sessions logged on, and WebSocket connections.
+  std::optional<std::uint32_t> fix_sessions;
+  std::optional<std::uint32_t> web_connections;
+  /// True of the gateway that answers.
+  std::optional<bool> self;
+};
+
+/// The body of `GET /api/v1/topology`: engines, then gateways, then data
+/// services, each kind by name.
+struct Topology {
+  int v = kVersion;
+  std::vector<TopologyNode> nodes;
+};
+
 /// A price as the API writes it: dollars with two to four decimals.
 [[nodiscard]] std::string price_text(std::int64_t price);
 [[nodiscard]] Phase phase_of(wire::Phase phase) noexcept;
@@ -84,5 +110,6 @@ struct SiteConfig {
 [[nodiscard]] std::string write(const Markets& body);
 [[nodiscard]] std::string write(const Instruments& body);
 [[nodiscard]] std::string write(const SiteConfig& body);
+[[nodiscard]] std::string write(const Topology& body);
 
 }  // namespace dse::gateway::api

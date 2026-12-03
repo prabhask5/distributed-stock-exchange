@@ -16,6 +16,7 @@
 #include "dse/wire/enginePubSubTypes.hpp"
 #include "dse/wire/execPubSubTypes.hpp"
 #include "dse/wire/mdPubSubTypes.hpp"
+#include "dse/wire/nodePubSubTypes.hpp"
 #include "dse/wire/ordersPubSubTypes.hpp"
 #include "dse/wire/refPubSubTypes.hpp"
 #include "dse/wire/retransmitPubSubTypes.hpp"
@@ -454,6 +455,21 @@ TEST(WireEngine, EngineStatus) {
   status.health(EngineHealth::ENGINE_READY);
   status.markets({market});
   check<EngineStatusPubSubType>("engine_status", status);
+}
+
+// --- dse.node.v1 ---------------------------------------------------------------
+
+TEST(WireNode, NodeStatus) {
+  NodeStatus status;
+  status.node_id(0x0807060504030201ULL);
+  status.protocol_version(PROTOCOL_VERSION);
+  status.kind(NodeKind::NODE_GATEWAY);
+  status.node_name("gateway-a");
+  status.health(NodeHealth::NODE_DEGRADED);
+  status.messages(123'456'789);
+  status.fix_sessions(3);
+  status.web_connections(41);
+  check<NodeStatusPubSubType>("node_status", status);
 }
 
 // --- dse.ref.v1 ----------------------------------------------------------------

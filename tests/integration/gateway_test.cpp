@@ -15,6 +15,7 @@
 #include "dds_loopback.hpp"
 #include "dse/common/http.hpp"
 #include "dse/data/database.hpp"
+#include "dse/dds/node.hpp"
 #include "dse/dds/topics.hpp"
 #include "dse/gateway/connection.hpp"
 #include "dse/gateway/fix_messages.hpp"
@@ -543,6 +544,66 @@ class FixClient {
   int sequence_ = 0;
   std::string buffer_;
 };
+
+// Specs 03 and 08: who is running is known from what each says of itself, and how fast each
+// is from two things it said.
+TEST(Gateway, HearsWhoIsRunningAndWorksOutHowFastEachIs) {
+  const DdsLoopback domain;
+  const auto mine = domain.join("gateway");
+  const auto connection =
+      std::move(Connection::create(*mine, {.sessions = {.gateway_id = 1}}).value());
+  const auto other = domain.join("others");
+  auto data = std::move(
+      dds::NodeAnnouncer::create(*other, wire::NodeKind::NODE_DATA_SERVICE, "data-1").value());
+  auto engines = other->writer(dds::kEngineStatus).value();
+  constexpr std::int64_t kSecond = 1'000'000'000;
+  std::int64_t now = 100 * kSecond;
+  const auto engine_says = [&](std::uint64_t put_out) {
+    wire::MarketStatus market;
+    market.market_id(1);
+    market.market_seq(put_out);
+    wire::EngineStatus status;
+    status.engine_id(77);
+    status.protocol_version(wire::PROTOCOL_VERSION);
+    status.node_name("engine-a");
+    status.health(wire::EngineHealth::ENGINE_READY);
+    status.markets({market});
+    EXPECT_TRUE(engines.write(status));
+  };
+  const auto heard = [&](const std::function<bool(const std::vector<Connection::Node>&)>& what) {
+    return eventually([&] {
+      connection->poll(now);
+      return what(connection->nodes(now));
+    });
+  };
+  data.tick(now, HealthState::Phase::ready, {.messages = 1'000});
+  engine_says(5'000);
+  ASSERT_TRUE(heard([](const auto& nodes) { return nodes.size() == 2; }));
+  auto nodes = connection->nodes(now);
+  // Engines first; nothing is known of a rate from one saying.
+  EXPECT_EQ(nodes[0].kind, Connection::Node::Kind::engine);
+  EXPECT_EQ(nodes[0].name, "engine-a");
+  EXPECT_THAT(nodes[0].markets, ElementsAre(1));
+  EXPECT_EQ(nodes[0].rate, 0U);
+  EXPECT_EQ(nodes[1].kind, Connection::Node::Kind::data_service);
+  EXPECT_EQ(nodes[1].name, "data-1");
+  EXPECT_EQ(nodes[1].health, Connection::Node::Health::ready);
+
+  // Two seconds later each says how much it has done by now.
+  now += 2 * kSecond;
+  data.tick(now, HealthState::Phase::degraded, {.messages = 2'000});
+  engine_says(5'400);
+  ASSERT_TRUE(heard(
+      [](const auto& all) { return all.size() == 2 && all[0].rate != 0 && all[1].rate != 0; }));
+  nodes = connection->nodes(now);
+  EXPECT_EQ(nodes[0].rate, 200U);
+  EXPECT_EQ(nodes[1].rate, 500U);
+  EXPECT_EQ(nodes[1].health, Connection::Node::Health::degraded);
+
+  // One that says nothing for five seconds is not there any more.
+  EXPECT_EQ(connection->nodes(now + (5 * kSecond)).size(), 2U);
+  EXPECT_THAT(connection->nodes(now + (5 * kSecond) + 1), IsEmpty());
+}
 
 TEST(Gateway, FixClientsTradeThroughTheGatewayProcess) {
   const Exchange exchange;

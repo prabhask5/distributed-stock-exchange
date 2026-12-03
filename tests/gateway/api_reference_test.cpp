@@ -149,6 +149,10 @@ TEST(ApiReference, TheExamplesOfTheContractAreReadAndWrittenBackTheSame) {
       Credentials read;
       ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
       EXPECT_EQ(write(read), json);
+    } else if (line.find("\"Topology\"") != std::string::npos) {
+      Topology read;
+      ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
+      EXPECT_EQ(write(read), json);
     } else if (line.find("\"SiteConfig\"") != std::string::npos) {
       SiteConfig read;
       ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
@@ -165,7 +169,7 @@ TEST(ApiReference, TheExamplesOfTheContractAreReadAndWrittenBackTheSame) {
     }
     ++seen;
   }
-  EXPECT_EQ(seen, 11);
+  EXPECT_EQ(seen, 12);
 }
 
 TEST(ApiReference, BeforeAnythingIsKnownTheListsAreEmpty) {

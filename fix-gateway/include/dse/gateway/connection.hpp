@@ -109,6 +109,28 @@ class Connection {
   /// Orders that could not be written to an engine, and samples of a market it cannot read.
   [[nodiscard]] std::uint64_t refused_orders() const noexcept;
 
+  /// A node of the exchange as this gateway hears of it (spec 08, the
+  /// topology): an engine by what it says on `dse.engine.v1`, a gateway or a
+  /// data service by `dse.node.v1`.
+  struct Node {
+    enum class Kind : std::uint8_t { gateway, engine, data_service };
+    enum class Health : std::uint8_t { starting, ready, degraded };
+    Kind kind = Kind::gateway;
+    std::uint64_t id = 0;
+    std::string name;
+    Health health = Health::starting;
+    /// Messages a second, between the last two times it was heard; 0 until the second.
+    std::uint64_t rate = 0;
+    /// Of an engine: the markets it owns.
+    std::vector<std::uint16_t> markets;
+    /// Of a gateway.
+    std::uint32_t fix_sessions = 0;
+    std::uint32_t web_connections = 0;
+  };
+  /// Those heard within the last five seconds before `now`, engines first,
+  /// then gateways, then data services, each kind by name.
+  [[nodiscard]] std::vector<Node> nodes(std::int64_t now) const;
+
  private:
   struct State;
   explicit Connection(std::unique_ptr<State> state);
