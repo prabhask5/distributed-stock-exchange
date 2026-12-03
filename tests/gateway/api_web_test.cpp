@@ -182,7 +182,7 @@ TEST(ApiWeb, AGuestIsMadeGivenASessionAndToldWhoItIs) {
   EXPECT_EQ(desk.got().body,
             R"({"v":1,"account":{"id":"1000007","name":"swift-otter-4821","kind":"guest"},)"
             R"("cash":"100000.00","positions":[{"symbol":"QUILO","quantity":300,"reserved":0,)"
-            R"("average_cost":"48.10"}]})");
+            R"("average_cost":"48.10"}],"self_trade":"cancel_newest"})");
   ASSERT_EQ(desk.got().headers.size(), 1U);
   EXPECT_EQ(desk.got().headers[0].first, "Set-Cookie");
   // The cookie: the token signed, for scripts not to read, over TLS only, for ninety days.
@@ -1352,6 +1352,115 @@ TEST(ApiWeb, WithTurnstileAGuestIsMadeOnlyForAVisitorCloudflareSaysItPassed) {
   gate.cloudflare.answer(200, R"({"success":true,"hostname":"exchange.example.com"})");
   ASSERT_EQ(gate.desk.asked.size(), 1U);
   EXPECT_EQ(gate.desk.asked[0].body().account_change().action(), wire::AccountAction::CREATE_GUEST);
+}
+
+// --- the account's settings, and what a reset does first (specs 05 and 06) -------------
+
+TEST(ApiWeb, TheAccountsSelfTradeSettingIsChangedByItsOwnerAndSaidWithTheAccount) {
+  Desk desk;
+  const std::string cookie = desk.guest();
+  desk.asked.clear();
+  ApiRequest request = Desk::request("PATCH", "/api/v1/account/settings");
+  request.cookie = cookie;
+  request.body = R"({"self_trade":"decrement_and_cancel"})";
+  desk.send(request);
+  desk.credential_is(true);
+  ASSERT_EQ(desk.asked.size(), 2U);
+  const wire::AccountChangeRequest& change = desk.asked[1].body().account_change();
+  EXPECT_EQ(change.action(), wire::AccountAction::SET_SELF_TRADE_PREVENTION);
+  EXPECT_EQ(change.account_id(), kAccount);
+  EXPECT_EQ(change.self_trade_prevention(), wire::SelfTradePrevention::DECREMENT_AND_CANCEL);
+  desk.account_made();
+  // The account as it is now, a GitHub user's here: with the setting, and their picture.
+  desk.reply(wire::RpcStatus::RPC_OK, [](wire::RpcReplyBody& body) {
+    wire::AccountPage page;
+    page.account_id(kAccount);
+    page.kind(wire::AccountKind::GITHUB);
+    page.display_name("octocat");
+    page.github_id(583231);
+    page.self_trade_prevention(wire::SelfTradePrevention::DECREMENT_AND_CANCEL);
+    page.cash(1'000'000'000);
+    page.last_page(true);
+    body.account(page);
+  });
+  EXPECT_EQ(desk.got().status, "200 OK");
+  EXPECT_EQ(desk.got().body,
+            R"({"v":1,"account":{"id":"1000007","name":"octocat","kind":"github",)"
+            R"("avatar":"https://avatars.githubusercontent.com/u/583231?v=4"},)"
+            R"("cash":"100000.00","positions":[],"self_trade":"decrement_and_cancel"})");
+
+  // "The account's own" is no setting; nor is a mode there is not, or nothing.
+  desk.asked.clear();
+  for (const char* body : {R"({"self_trade":"account"})", R"({"self_trade":"sometimes"})", "{}", "",
+                           R"({"self_trade":2})"}) {
+    request.body = body;
+    desk.send(request);
+    EXPECT_EQ(desk.got().status, "400 Bad Request") << body;
+  }
+  EXPECT_THAT(desk.asked, IsEmpty());
+  // And it is the owner's to change: not another site's page, not a token that reads.
+  request.body = R"({"self_trade":"cancel_both"})";
+  request.origin = "https://evil.example.com";
+  desk.send(request);
+  EXPECT_EQ(desk.got().status, "403 Forbidden");
+  request.cookie.clear();
+  request.origin.clear();
+  request.authorization = kBearer;
+  desk.send(request);
+  whose(desk, wire::TokenScope::SCOPE_READ);
+  EXPECT_EQ(desk.got().status, "403 Forbidden");
+}
+
+/// Stands in for the gateway's sessions: the accounts it was asked to sweep, each answered
+/// when the test says.
+struct Sweeps : OrderSweep {
+  void cancel_all(std::uint64_t account_id, std::function<void(bool)> done) override {
+    accounts.push_back(account_id);
+    waiting.push_back(std::move(done));
+  }
+  std::vector<std::uint64_t> accounts;
+  std::vector<std::function<void(bool)>> waiting;
+};
+
+TEST(ApiWeb, AResetCancelsTheAccountsOpenOrdersBeforeItAsksForTheReset) {
+  SignIn::Asked desk;
+  Sweeps sweeps;
+  WebApi api({.session_secret = std::string{kSecret}, .allowed_origins = {std::string{kOrigin}}},
+             desk, nullptr, &sweeps);
+  const std::int64_t now = 1'800'000'000 * kSecond;
+  std::optional<ApiResponse> answer;
+  const auto reset = [&] {
+    ApiRequest request = Desk::request("POST", "/api/v1/account/reset");
+    request.origin.clear();
+    request.authorization = kBearer;
+    answer.reset();
+    api.handle(request, [&](ApiResponse response) { answer = std::move(response); }, now);
+    // Whose the token is.
+    wire::ServiceReply reply;
+    reply.correlation_id(desk.last);
+    wire::CredentialCheckReply checked;
+    checked.valid(true);
+    checked.account_id(kAccount);
+    checked.scope(wire::TokenScope::SCOPE_TRADE);
+    reply.body().credential_check(checked);
+    EXPECT_TRUE(api.on_reply(reply, now));
+  };
+  reset();
+  // The orders first: the data service is not asked for the reset until they are gone.
+  ASSERT_EQ(sweeps.accounts, std::vector<std::uint64_t>{kAccount});
+  ASSERT_EQ(desk.asked.size(), 1U);
+  EXPECT_FALSE(answer.has_value());
+  sweeps.waiting[0](true);
+  ASSERT_EQ(desk.asked.size(), 2U);
+  EXPECT_EQ(desk.asked[1].body().account_change().action(), wire::AccountAction::RESET);
+  EXPECT_EQ(desk.asked[1].body().account_change().account_id(), kAccount);
+
+  // Orders that could not be cancelled: no reset, and the owner is told to try again.
+  reset();
+  sweeps.waiting[1](false);
+  ASSERT_TRUE(answer.has_value());
+  EXPECT_EQ(answer.value_or(ApiResponse{}).status, "503 Service Unavailable");
+  EXPECT_EQ(desk.asked.size(), 3U) << "only whose the token is was asked";
 }
 
 }  // namespace

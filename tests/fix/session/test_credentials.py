@@ -3,6 +3,7 @@ exchange: a FIX credential made over the web API logs on over FIX, a token is wh
 and neither is good for anything once revoked."""
 
 import json
+import time
 import urllib.error
 import urllib.request
 
@@ -130,3 +131,46 @@ def test_changing_an_account_from_another_sites_page_is_refused(exchange):
         except urllib.error.HTTPError as error:
             assert error.code == 403
     assert call(exchange, "GET", "/api/v1/credentials/fix", cookie)[1]["credentials"] == []
+
+
+def test_a_reset_cancels_the_accounts_open_orders_first_and_a_setting_is_kept(exchange):
+    cookie = guest(exchange)
+    web = WebSocket(exchange.http_ports[0], {"Cookie": cookie, "Origin": ORIGIN})
+    web.send({"type": "subscribe", "v": 1, "id": "s1", "channels": ["account"]})
+    assert web.receive()["type"] == "ack"
+    assert web.receive()["buying_power"] == "100000.00"
+    web.send(
+        {
+            "type": "order.new",
+            "v": 1,
+            "id": "o1",
+            "symbol": "TESTA",
+            "side": "buy",
+            "order_type": "limit",
+            "time_in_force": "day",
+            "quantity": 10,
+            "price": "90.00",
+        }
+    )
+    assert web.until(lambda message: message["type"] == "exec")["exec_type"] == "accepted"
+    assert web.until(lambda message: message["type"] == "account")["buying_power"] == "99100.00"
+
+    status, body = call(exchange, "POST", "/api/v1/account/reset", cookie)
+    assert status == 200 and body["cash"] == "100000.00"
+    # The order is gone, and the connection was told so by the exchange itself.
+    canceled = web.until(lambda message: message["type"] == "exec", timeout=10)
+    assert canceled is not None and canceled["exec_type"] == "canceled", canceled
+    # The data service writes what it is told in batches: a moment later it says so too.
+    deadline = time.monotonic() + 10
+    while call(exchange, "GET", "/api/v1/orders", cookie)[1]["orders"] and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert call(exchange, "GET", "/api/v1/orders", cookie)[1]["orders"] == []
+    assert web.until(lambda message: message["type"] == "account", timeout=10)["buying_power"] == "100000.00"
+    web.close()
+
+    # What its orders do when they meet its own: the owner's to choose, and kept.
+    assert body["self_trade"] == "cancel_newest"
+    status, body = call(exchange, "PATCH", "/api/v1/account/settings", cookie, body={"self_trade": "cancel_oldest"})
+    assert status == 200 and body["self_trade"] == "cancel_oldest"
+    assert call(exchange, "GET", "/api/v1/account", cookie)[1]["self_trade"] == "cancel_oldest"
+    assert call(exchange, "PATCH", "/api/v1/account/settings", cookie, body={"self_trade": "account"})[0] == 400

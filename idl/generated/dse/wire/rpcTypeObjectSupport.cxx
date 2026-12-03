@@ -2283,6 +2283,36 @@ void register_AccountPage_type_identifier(
             CompleteStructMember member_last_page = TypeObjectUtils::build_complete_struct_member(common_last_page, detail_last_page);
             TypeObjectUtils::add_complete_struct_member(member_seq_AccountPage, member_last_page);
         }
+        {
+            TypeIdentifierPair type_ids_github_id;
+            ReturnCode_t return_code_github_id {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_github_id =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint64_t", type_ids_github_id);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_github_id)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "github_id Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_github_id = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_github_id = 0x00000007;
+            bool common_github_id_ec {false};
+            CommonStructMember common_github_id {TypeObjectUtils::build_common_struct_member(member_id_github_id, member_flags_github_id, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_github_id, common_github_id_ec))};
+            if (!common_github_id_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure github_id member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_github_id = "github_id";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_github_id;
+            ann_custom_AccountPage.reset();
+            CompleteMemberDetail detail_github_id = TypeObjectUtils::build_complete_member_detail(name_github_id, member_ann_builtin_github_id, ann_custom_AccountPage);
+            CompleteStructMember member_github_id = TypeObjectUtils::build_complete_struct_member(common_github_id, detail_github_id);
+            TypeObjectUtils::add_complete_struct_member(member_seq_AccountPage, member_github_id);
+        }
         CompleteStructType struct_type_AccountPage = TypeObjectUtils::build_complete_struct_type(struct_flags_AccountPage, header_AccountPage, member_seq_AccountPage);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
                 TypeObjectUtils::build_and_register_struct_type_object(struct_type_AccountPage, type_name_AccountPage.to_string(), type_ids_AccountPage))
@@ -2348,6 +2378,16 @@ void register_AccountPage_type_identifier(
             CompleteMemberDetail detail_MERGE = TypeObjectUtils::build_complete_member_detail(name_MERGE, member_ann_builtin_MERGE, ann_custom_AccountAction);
             CompleteEnumeratedLiteral literal_MERGE = TypeObjectUtils::build_complete_enumerated_literal(common_MERGE, detail_MERGE);
             TypeObjectUtils::add_complete_enumerated_literal(literal_seq_AccountAction, literal_MERGE);
+        }
+        {
+            EnumeratedLiteralFlag flags_SET_SELF_TRADE_PREVENTION = TypeObjectUtils::build_enumerated_literal_flag(false);
+            CommonEnumeratedLiteral common_SET_SELF_TRADE_PREVENTION = TypeObjectUtils::build_common_enumerated_literal(4, flags_SET_SELF_TRADE_PREVENTION);
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_SET_SELF_TRADE_PREVENTION;
+            ann_custom_AccountAction.reset();
+            MemberName name_SET_SELF_TRADE_PREVENTION = "SET_SELF_TRADE_PREVENTION";
+            CompleteMemberDetail detail_SET_SELF_TRADE_PREVENTION = TypeObjectUtils::build_complete_member_detail(name_SET_SELF_TRADE_PREVENTION, member_ann_builtin_SET_SELF_TRADE_PREVENTION, ann_custom_AccountAction);
+            CompleteEnumeratedLiteral literal_SET_SELF_TRADE_PREVENTION = TypeObjectUtils::build_complete_enumerated_literal(common_SET_SELF_TRADE_PREVENTION, detail_SET_SELF_TRADE_PREVENTION);
+            TypeObjectUtils::add_complete_enumerated_literal(literal_seq_AccountAction, literal_SET_SELF_TRADE_PREVENTION);
         }
         CompleteEnumeratedType enumerated_type_AccountAction = TypeObjectUtils::build_complete_enumerated_type(enum_flags_AccountAction, header_AccountAction,
                 literal_seq_AccountAction);
@@ -2655,6 +2695,34 @@ void register_AccountChangeRequest_type_identifier(
             CompleteMemberDetail detail_keep = TypeObjectUtils::build_complete_member_detail(name_keep, member_ann_builtin_keep, ann_custom_AccountChangeRequest);
             CompleteStructMember member_keep = TypeObjectUtils::build_complete_struct_member(common_keep, detail_keep);
             TypeObjectUtils::add_complete_struct_member(member_seq_AccountChangeRequest, member_keep);
+        }
+        {
+            TypeIdentifierPair type_ids_self_trade_prevention;
+            ReturnCode_t return_code_self_trade_prevention {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_self_trade_prevention =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::SelfTradePrevention", type_ids_self_trade_prevention);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_self_trade_prevention)
+            {
+                ::dse::wire::register_SelfTradePrevention_type_identifier(type_ids_self_trade_prevention);
+            }
+            StructMemberFlag member_flags_self_trade_prevention = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_self_trade_prevention = 0x00000007;
+            bool common_self_trade_prevention_ec {false};
+            CommonStructMember common_self_trade_prevention {TypeObjectUtils::build_common_struct_member(member_id_self_trade_prevention, member_flags_self_trade_prevention, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_self_trade_prevention, common_self_trade_prevention_ec))};
+            if (!common_self_trade_prevention_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure self_trade_prevention member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_self_trade_prevention = "self_trade_prevention";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_self_trade_prevention;
+            ann_custom_AccountChangeRequest.reset();
+            CompleteMemberDetail detail_self_trade_prevention = TypeObjectUtils::build_complete_member_detail(name_self_trade_prevention, member_ann_builtin_self_trade_prevention, ann_custom_AccountChangeRequest);
+            CompleteStructMember member_self_trade_prevention = TypeObjectUtils::build_complete_struct_member(common_self_trade_prevention, detail_self_trade_prevention);
+            TypeObjectUtils::add_complete_struct_member(member_seq_AccountChangeRequest, member_self_trade_prevention);
         }
         CompleteStructType struct_type_AccountChangeRequest = TypeObjectUtils::build_complete_struct_type(struct_flags_AccountChangeRequest, header_AccountChangeRequest, member_seq_AccountChangeRequest);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==

@@ -121,7 +121,12 @@ def test_a_guest_that_signs_in_keeps_its_account_as_theirs(exchange, github):
     where, _ = browser.sign_in(github)
     assert where == "/?auth=github"
     account = browser.account()[2]["account"]
-    assert account == {"id": guest["id"], "name": "mona-lisa", "kind": "github"}
+    assert account == {
+        "id": guest["id"],
+        "name": "mona-lisa",
+        "kind": "github",
+        "avatar": "https://avatars.githubusercontent.com/u/1002?v=4",
+    }
 
 
 def test_a_guest_that_signs_in_to_an_account_that_was_there_chooses_what_becomes_of_it(exchange, github):

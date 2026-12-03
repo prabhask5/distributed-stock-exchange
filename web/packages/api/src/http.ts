@@ -34,6 +34,7 @@ export interface Instruments {
 export interface AccountView {
   v: number;
   account: {
+    avatar?: string;
     id: string;
     kind: string;
     name: string;
@@ -45,6 +46,7 @@ export interface AccountView {
     reserved: number;
     symbol: string;
   }[];
+  self_trade: 'account' | 'cancel_newest' | 'cancel_oldest' | 'cancel_both' | 'decrement_and_cancel';
 }
 
 export interface Candles {

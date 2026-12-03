@@ -561,6 +561,7 @@ TEST(WireRpcRequest, AccountChange) {
   change.github_id(583231);
   change.github_login("octocat");
   change.keep(MergeKeep::KEEP_BOTH);
+  change.self_trade_prevention(SelfTradePrevention::CANCEL_BOTH);
   RpcRequestBody body;
   body.account_change(change);
   check<ServiceRequestPubSubType>("rpc_request.account_change", rpc_request_with(body));
@@ -701,6 +702,7 @@ TEST(WireRpcReply, Account) {
   account.cash(1'000'000'0000);
   account.positions({position});
   account.last_page(true);
+  account.github_id(583231);
   RpcReplyBody body;
   body.account(account);
   check<ServiceReplyPubSubType>("rpc_reply.account", rpc_reply_with(RpcStatus::RPC_OK, body));

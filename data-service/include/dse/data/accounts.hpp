@@ -17,7 +17,13 @@ inline constexpr std::int64_t kStartingBalance = 100'000 * 10'000LL;
 /// The first id given to an account made here; the ids below are for bots and seeds.
 inline constexpr std::int64_t kFirstAccountId = 1'000'000;
 
-enum class AccountAction : std::uint8_t { create_guest, sign_in_github, reset, merge };
+enum class AccountAction : std::uint8_t {
+  create_guest,
+  sign_in_github,
+  reset,
+  merge,
+  set_self_trade_prevention,
+};
 enum class MergeKeep : std::uint8_t { guest, github, both };
 
 struct AccountChange {
@@ -29,6 +35,8 @@ struct AccountChange {
   std::int64_t github_id = 0;
   std::string github_login;
   MergeKeep keep = MergeKeep::guest;
+  /// For `set_self_trade_prevention`: 1 to 4, the modes of spec 05.
+  std::int64_t self_trade_prevention = 0;
 };
 
 enum class ChangeStatus : std::uint8_t {

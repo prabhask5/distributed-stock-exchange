@@ -36,8 +36,15 @@ target_link_libraries(
 # The public API's messages (spec 08): glaze structs, and nothing else of glaze's leaves them.
 find_package(glaze CONFIG REQUIRED)
 find_package(unofficial-sodium CONFIG REQUIRED)
-add_library(dse_gateway_api STATIC src/api/history.cpp src/api/messages.cpp src/api/reference.cpp
-                                   src/api/stream.cpp src/api/web.cpp src/api/schema/schema.cpp)
+add_library(
+  dse_gateway_api STATIC
+  src/api/history.cpp
+  src/api/messages.cpp
+  src/api/reference.cpp
+  src/api/stream.cpp
+  src/api/sweep.cpp
+  src/api/web.cpp
+  src/api/schema/schema.cpp)
 target_include_directories(dse_gateway_api PUBLIC include)
 target_link_libraries(
   dse_gateway_api

@@ -10,6 +10,8 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- `PATCH /api/v1/account/settings`: the account's own self-trade prevention, for orders that name none. `GET /api/v1/account` says it, and a GitHub account's picture.
+- A reset cancels the account's open orders before it takes its cash and shares back.
 - What a position cost: `average_cost` in the WebSocket's `account` and in `GET /api/v1/account`, kept by the data service with every trade.
 - Cloudflare Turnstile on guest accounts (`DSE_TURNSTILE_SECRET`, `DSE_TURNSTILE_SITE_KEY`), and `GET /api/v1/config`, which tells a terminal whether there is GitHub sign-in and which Turnstile widget to show.
 - Sign-in with GitHub (`DSE_GITHUB_CLIENT_ID`, `DSE_GITHUB_CLIENT_SECRET`): `GET /api/v1/auth/github`, its callback, and `POST /api/v1/auth/merge` for a guest account that meets a GitHub account that was there already.

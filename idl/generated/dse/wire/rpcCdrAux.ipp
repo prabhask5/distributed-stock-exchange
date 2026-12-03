@@ -1460,6 +1460,9 @@ eProsima_user_DllExport size_t calculate_serialized_size(
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(6),
                 data.last_page(), current_alignment);
 
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(7),
+                data.github_id(), current_alignment);
+
 
     calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
 
@@ -1487,6 +1490,7 @@ eProsima_user_DllExport void serialize(
         << eprosima::fastcdr::MemberId(4) << data.cash()
         << eprosima::fastcdr::MemberId(5) << data.positions()
         << eprosima::fastcdr::MemberId(6) << data.last_page()
+        << eprosima::fastcdr::MemberId(7) << data.github_id()
 ;
     scdr.end_serialize_type(current_state);
 }
@@ -1534,6 +1538,10 @@ eProsima_user_DllExport void deserialize(
                                                 dcdr >> data.last_page();
                                             break;
 
+                                        case 7:
+                                                dcdr >> data.github_id();
+                                            break;
+
                     default:
                         ret_value = false;
                         break;
@@ -1563,6 +1571,8 @@ void serialize_key(
                         scdr << data.positions();
 
                         scdr << data.last_page();
+
+                        scdr << data.github_id();
 
 }
 
@@ -1606,6 +1616,9 @@ eProsima_user_DllExport size_t calculate_serialized_size(
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(6),
                 data.keep(), current_alignment);
 
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(7),
+                data.self_trade_prevention(), current_alignment);
+
 
     calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
 
@@ -1633,6 +1646,7 @@ eProsima_user_DllExport void serialize(
         << eprosima::fastcdr::MemberId(4) << data.github_id()
         << eprosima::fastcdr::MemberId(5) << data.github_login()
         << eprosima::fastcdr::MemberId(6) << data.keep()
+        << eprosima::fastcdr::MemberId(7) << data.self_trade_prevention()
 ;
     scdr.end_serialize_type(current_state);
 }
@@ -1680,6 +1694,10 @@ eProsima_user_DllExport void deserialize(
                                                 dcdr >> data.keep();
                                             break;
 
+                                        case 7:
+                                                dcdr >> data.self_trade_prevention();
+                                            break;
+
                     default:
                         ret_value = false;
                         break;
@@ -1709,6 +1727,8 @@ void serialize_key(
                         scdr << data.github_login();
 
                         scdr << data.keep();
+
+                        scdr << data.self_trade_prevention();
 
 }
 

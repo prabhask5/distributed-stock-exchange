@@ -16,6 +16,7 @@
 #include "dse/dds/participant.hpp"
 #include "dse/gateway/api/reference.hpp"
 #include "dse/gateway/api/stream.hpp"
+#include "dse/gateway/api/sweep.hpp"
 #include "dse/gateway/api/web.hpp"
 #include "dse/gateway/connection.hpp"
 #include "dse/gateway/fetch.hpp"
@@ -77,6 +78,8 @@ class Gateway final : public RunningService,
     fetcher_.reset();
     // The web's sessions end like the FIX ones, while there is still somewhere to say so.
     stream_.reset();
+    web_.reset();
+    sweep_.reset();
     // The FIX sessions end as if their clients had gone, while there is still somewhere to send
     // the cancels of those that asked for them.
     if (connection_) {
@@ -181,7 +184,8 @@ class Gateway final : public RunningService,
           .turnstile_site_key = config_->turnstile_site_key.empty()
                                     ? std::nullopt
                                     : std::optional{config_->turnstile_site_key}};
-      web_ = std::make_unique<api::WebApi>(std::move(web), data_service, github);
+      sweep_ = std::make_unique<api::SessionSweep>(connection_->sessions());
+      web_ = std::make_unique<api::WebApi>(std::move(web), data_service, github, sweep_.get());
       ws_out_.http = &http_;
       const api::WsMarket& ws_market = *this;
       stream_ = std::make_unique<api::WebSocketApi>(ws_out_, ws_market, std::move(ws_accounts));
@@ -276,6 +280,7 @@ class Gateway final : public RunningService,
       return 0;
     }
     stream_->tick(now_);
+    sweep_->tick(now_);
     std::vector<std::function<void()>> tasks;
     {
       const std::scoped_lock lock(inbox_mutex_);
@@ -472,6 +477,8 @@ class Gateway final : public RunningService,
   CoreFetch core_fetch_{*this};
   std::unique_ptr<Fetcher> fetcher_;
   std::unique_ptr<api::WebSocketApi> stream_;
+  /// Cancels an account's orders before a reset; outlives `web_`, which uses it.
+  std::unique_ptr<api::SessionSweep> sweep_;
   std::unique_ptr<api::WebApi> web_;
   std::unique_ptr<HttpServer> http_;
   /// What was last published of the reference data, and when it was last looked at.

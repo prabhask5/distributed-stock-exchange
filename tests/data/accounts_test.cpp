@@ -461,5 +461,36 @@ TEST(Accounts, RandomTradingResetsAndMergesKeepTheBooksConsistent) {
   EXPECT_TRUE(books.consistent());
 }
 
+// Spec 05: what an order of the account does about meeting the account's own, when it does
+// not say.
+TEST(Accounts, AnAccountsSelfTradeSettingIsOneOfTheFourModesAndItsGatewayIsToldOfIt) {
+  Books books;
+  const std::int64_t guest = books.guest();
+  EXPECT_EQ(books.account(guest).self_trade_prevention, 1) << "cancel the newer one, until chosen";
+  const auto set = [&](std::int64_t account, std::int64_t mode) {
+    return books
+        .change({.action = AccountAction::set_self_trade_prevention,
+                 .account_id = account,
+                 .self_trade_prevention = mode})
+        .status;
+  };
+  EXPECT_EQ(set(guest, 3), ChangeStatus::done);
+  EXPECT_EQ(books.account(guest).self_trade_prevention, 3);
+  // "The account's own" is no setting, and neither is a mode there is not.
+  EXPECT_EQ(set(guest, 0), ChangeStatus::invalid);
+  EXPECT_EQ(set(guest, 5), ChangeStatus::invalid);
+  EXPECT_EQ(set(guest, -1), ChangeStatus::invalid);
+  EXPECT_EQ(set(guest + 100, 2), ChangeStatus::not_found);
+  EXPECT_EQ(books.account(guest).self_trade_prevention, 3);
+  // The gateway that holds the account is told, once for the one change that was made.
+  const auto events = unpublished_events(books.database).value();
+  ASSERT_EQ(events.size(), 1U);
+  EXPECT_EQ(events[0].account_id, guest);
+  EXPECT_EQ(events[0].kind, event_kind::kChanged);
+  // Its cash and positions are what they were.
+  EXPECT_EQ(books.cash(guest), 100'000 * kDollar);
+  EXPECT_TRUE(books.consistent());
+}
+
 }  // namespace
 }  // namespace dse::data

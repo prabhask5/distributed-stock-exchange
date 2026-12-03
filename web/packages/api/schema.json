@@ -1295,6 +1295,12 @@
         "account": {
           "type": "object",
           "properties": {
+            "avatar": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "id": {
               "type": "string"
             },
@@ -1333,6 +1339,31 @@
             },
             "additionalProperties": false
           }
+        },
+        "self_trade": {
+          "type": "string",
+          "oneOf": [
+            {
+              "title": "account",
+              "const": "account"
+            },
+            {
+              "title": "cancel_newest",
+              "const": "cancel_newest"
+            },
+            {
+              "title": "cancel_oldest",
+              "const": "cancel_oldest"
+            },
+            {
+              "title": "cancel_both",
+              "const": "cancel_both"
+            },
+            {
+              "title": "decrement_and_cancel",
+              "const": "decrement_and_cancel"
+            }
+          ]
         },
         "v": {
           "$ref": "#/$defs/int32_t"

@@ -445,7 +445,8 @@ wire::RpcStatus account_page(Store& store, const wire::AccountLoadRequest& reque
   return store.read([&](Database& database) {
     const auto id = static_cast<std::int64_t>(request.account_id());
     auto account = database.prepare(
-        "SELECT a.kind, a.display_name, a.self_trade_prevention, COALESCE(b.cash, 0)"
+        "SELECT a.kind, a.display_name, a.self_trade_prevention, COALESCE(b.cash, 0),"
+        " COALESCE(a.github_id, 0)"
         " FROM accounts a LEFT JOIN balances b ON b.account_id = a.account_id"
         " WHERE a.account_id = ? AND a.merged_into IS NULL AND a.closed_at IS NULL");
     auto positions = database.prepare(
@@ -468,6 +469,7 @@ wire::RpcStatus account_page(Store& store, const wire::AccountLoadRequest& reque
               : kind == "bot"  ? wire::AccountKind::BOT
                                : wire::AccountKind::GUEST);
     page.display_name(account->text(1));
+    page.github_id(static_cast<std::uint64_t>(account->integer(4)));
     page.self_trade_prevention(
         static_cast<wire::SelfTradePrevention>(static_cast<std::uint32_t>(account->integer(2))));
     page.cash(account->integer(3));
@@ -513,6 +515,9 @@ wire::RpcStatus account_change(Store& store, const wire::AccountChangeRequest& r
     case wire::AccountAction::MERGE:
       change.action = AccountAction::merge;
       break;
+    case wire::AccountAction::SET_SELF_TRADE_PREVENTION:
+      change.action = AccountAction::set_self_trade_prevention;
+      break;
     default:
       // An action of a later version of the contract.
       return wire::RpcStatus::RPC_INVALID;
@@ -535,6 +540,8 @@ wire::RpcStatus account_change(Store& store, const wire::AccountChangeRequest& r
   change.other_account_id = static_cast<std::int64_t>(request.other_account_id());
   change.github_id = static_cast<std::int64_t>(request.github_id());
   change.github_login = request.github_login().c_str();
+  change.self_trade_prevention =
+      static_cast<std::int64_t>(static_cast<std::uint32_t>(request.self_trade_prevention()));
 
   AccountChanged changed;
   const auto written = store.write_now([&](Database& database) {
