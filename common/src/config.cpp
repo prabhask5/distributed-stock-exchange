@@ -421,6 +421,35 @@ Error apply_session_secret(Config& config, std::string_view text) {
   return std::nullopt;
 }
 
+Error apply_github_client_id(Config& config, std::string_view text) {
+  config.github_client_id = text;
+  return std::nullopt;
+}
+
+Error apply_github_client_secret(Config& config, std::string_view text) {
+  config.github_client_secret = text;
+  return std::nullopt;
+}
+
+/// `http://host` or `https://host`, without a path.
+Error apply_base_url(std::string& field, std::string_view text) {
+  const bool http = text.starts_with("http://") || text.starts_with("https://");
+  if (!http || text.ends_with('/') ||
+      text.find('/', text.find("//") + 2) != std::string_view::npos) {
+    return std::format("'{}' is not a server's address (https://host, without a path)", text);
+  }
+  field = text;
+  return std::nullopt;
+}
+
+Error apply_github_url(Config& config, std::string_view text) {
+  return apply_base_url(config.github_url, text);
+}
+
+Error apply_github_api_url(Config& config, std::string_view text) {
+  return apply_base_url(config.github_api_url, text);
+}
+
 Error apply_allowed_origins(Config& config, std::string_view text) {
   return apply_words(config.allowed_origins, text, "an origin");
 }
@@ -468,7 +497,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 37> kOptions{{
+constexpr std::array<Option, 41> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -677,6 +706,33 @@ constexpr std::array<Option, 37> kOptions{{
      .default_for = [](Component) -> std::string_view { return ""; },
      .computed_default = "made at start",
      .apply = apply_session_secret,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_GITHUB_CLIENT_ID",
+     .meaning = "The client id of the GitHub OAuth app that people sign in with. Its callback "
+                "is `/api/v1/auth/github/callback` at the first of `DSE_ALLOWED_ORIGINS`. "
+                "Without it there is no GitHub sign-in; with it, `DSE_GITHUB_CLIENT_SECRET`, "
+                "`DSE_SESSION_SECRET` and `DSE_ALLOWED_ORIGINS` must be set",
+     .default_for = [](Component) -> std::string_view { return ""; },
+     .computed_default = "none",
+     .apply = apply_github_client_id,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_GITHUB_CLIENT_SECRET",
+     .meaning = "The OAuth app's client secret (keep it secret)",
+     .default_for = [](Component) -> std::string_view { return ""; },
+     .computed_default = "none",
+     .apply = apply_github_client_secret,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_GITHUB_URL",
+     .meaning = "Where GitHub's sign-in pages are; another only for a test",
+     .default_for = [](Component) -> std::string_view { return "https://github.com"; },
+     .computed_default = {},
+     .apply = apply_github_url,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_GITHUB_API_URL",
+     .meaning = "Where GitHub's API is; another only for a test",
+     .default_for = [](Component) -> std::string_view { return "https://api.github.com"; },
+     .computed_default = {},
+     .apply = apply_github_api_url,
      .only = Component::fix_gateway},
     {.variable = "DSE_ALLOWED_ORIGINS",
      .meaning = "The origins a browser's requests that change something may come from "

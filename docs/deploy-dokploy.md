@@ -45,6 +45,18 @@ So that a push to `main` rebuilds only what it changed:
 
 Any one of the three can be deployed or rolled back without the others: the messages between them are compatible across releases, and the database and the journal stay readable by the release before.
 
+## Sign-in with GitHub
+
+Optional; without it the exchange has guest accounts only.
+
+1. On GitHub: Settings → Developer settings → OAuth Apps → New OAuth App. Homepage URL: the exchange's address (`https://exchange.example.com`). Authorization callback URL: the same with `/api/v1/auth/github/callback`.
+2. On the gateway application, as secrets: `DSE_GITHUB_CLIENT_ID` and `DSE_GITHUB_CLIENT_SECRET` from that app; `DSE_SESSION_SECRET` (any 32 characters or more of your own making, the same on every gateway, and kept: changing it signs everyone out); `DSE_ALLOWED_ORIGINS=https://exchange.example.com` (the first origin is where GitHub sends people back to). The gateway does not start with a client id and without the other three.
+3. The gateway must be able to reach `github.com` and `api.github.com` on port 443.
+
+A GitHub OAuth app has one callback address, so previews offer guest accounts only: leave these unset in the preview environment.
+
+**Not run against GitHub itself yet.** The tests use a stand-in that checks what GitHub's documentation says GitHub checks (the client's secret, the code once, the redirect address, the PKCE verifier). The first sign-in on a real deployment is the check: if it ends at `/?auth=failed`, the gateway's log says which step did.
+
 ## FIX over TLS
 
 FIX is raw TCP, so it goes through Traefik as a TCP router, not through the web domain. Put [`deploy/traefik/dse-fix.yml`](../deploy/traefik/dse-fix.yml) into Traefik's dynamic configuration (Dokploy → Traefik → File System) and change three things in it: the FIX host name, the name of your certificate resolver, and the gateway's service name. It shares port 443 with the web: Traefik tells the two apart by the name the client sends in its TLS handshake (SNI), so **a FIX client must send it**. QuickFIX/J does with `SocketUseSSL=Y`; a client that cannot can go through `stunnel`.

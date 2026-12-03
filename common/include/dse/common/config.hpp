@@ -75,6 +75,12 @@ struct Config {
   std::filesystem::path web_dir;
   /// What session cookies are signed with; empty for one made at start.
   std::string session_secret;
+  /// The GitHub OAuth app people sign in with (spec 08); none without a client id.
+  std::string github_client_id;
+  std::string github_client_secret;
+  /// Where GitHub's sign-in pages and its API are.
+  std::string github_url;
+  std::string github_api_url;
   /// The origins a browser's state-changing request may come from.
   std::vector<std::string> allowed_origins;
   /// Proxies whose `X-Forwarded-For` is believed.

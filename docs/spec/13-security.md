@@ -11,7 +11,7 @@ The public instance invites anonymous, possibly hostile visitors. There is no re
 
 - Session cookies and API tokens as in spec 08; FIX credentials as in spec 07. Every secret is stored only as a hash (argon2id for passwords and FIX credentials, SHA-256 for high-entropy tokens) and shown once; the parameters and lengths are in spec 06, "Credentials".
 - GitHub OAuth with state and PKCE, no scopes, nothing stored beyond id, login and avatar URL.
-- `DSE_SESSION_SECRET` is required in production mode (startup fails without it); previews and all-in-one generate an ephemeral one.
+- `DSE_SESSION_SECRET` is required where losing it matters: a gateway with GitHub sign-in (`DSE_GITHUB_CLIENT_ID`) does not start without it. Without sign-in (previews, the all-in-one image, a local exchange) the gateway makes an ephemeral one and says so in its log: guest sessions then end with the gateway.
 
 ## Abuse limits (defaults, all configurable)
 

@@ -57,6 +57,17 @@ pid_t spawn(const std::filesystem::path& binary, const std::vector<std::string>&
 
   std::vector<std::string> environment_storage;
   environment_storage.reserve(environment.size());
+  // What the sanitizers of this run were told goes with the child, which is built with them
+  // too: without the suppressions a Fast DDS race the tests list (tests/tsan.supp) fails a
+  // service that a test started, as it did `EngineProcess.OfTwoThatStartTogether…` now and
+  // then, where the test itself would have passed.
+  for (const char* const name : {"TSAN_OPTIONS", "ASAN_OPTIONS", "UBSAN_OPTIONS", "LSAN_OPTIONS"}) {
+    // NOLINTNEXTLINE(concurrency-mt-unsafe): read before the child exists
+    if (const char* const value = std::getenv(name);
+        value != nullptr && !environment.contains(name)) {
+      environment_storage.push_back(std::format("{}={}", name, value));
+    }
+  }
   for (const auto& [name, value] : environment) {
     environment_storage.push_back(std::format("{}={}", name, value));
   }

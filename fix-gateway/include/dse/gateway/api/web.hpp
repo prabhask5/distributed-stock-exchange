@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "dse/gateway/api/messages.hpp"
+#include "dse/gateway/fetch.hpp"
 #include "dse/gateway/fix_server.hpp"
 #include "dse/gateway/http.hpp"
 #include "dse/wire/rpc.hpp"
@@ -15,6 +16,21 @@
 /// The accounts of the web API (spec 08, "Accounts and authentication"):
 /// who a request is from, and the endpoints that make and end that.
 namespace dse::gateway::api {
+
+/// What a sign-in with GitHub keeps in the browser between the redirect to
+/// GitHub and the callback: the `state` and the PKCE verifier, signed.
+inline constexpr std::string_view kOauthCookie = "dse_oauth";
+/// The guest session a browser had when it signed in to a GitHub account
+/// that existed already, until it is said what becomes of the guest
+/// (`POST /api/v1/auth/merge`).
+inline constexpr std::string_view kGuestCookie = "dse_guest";
+/// The body of `POST /api/v1/auth/merge`.
+struct MergeRequest {
+  /// `guest`: the GitHub account takes over what the guest has, in place of
+  /// its own. `github`: the guest is closed and nothing of it kept. `both`:
+  /// the GitHub account has what both had.
+  std::string keep;
+};
 
 /// The session cookie's name.
 inline constexpr std::string_view kSessionCookie = "dse_session";
@@ -101,6 +117,12 @@ struct WebOptions {
   /// The origins a browser's state-changing request may come from
   /// (`https://exchange.example.com`).
   std::vector<std::string> allowed_origins;
+  /// The GitHub OAuth app people sign in with; no sign-in without a client id.
+  std::string github_client_id;
+  std::string github_client_secret;
+  /// Where GitHub's sign-in pages and its API are.
+  std::string github_url = "https://github.com";
+  std::string github_api_url = "https://api.github.com";
   /// Proxies whose `X-Forwarded-For` is believed, as addresses.
   std::vector<std::string> trusted_proxies;
   /// Guests one address, and one /24, may make in an hour (spec 13).
@@ -117,7 +139,9 @@ struct WebOptions {
 /// one thread, with `now` in Unix nanoseconds.
 class WebApi {
  public:
-  WebApi(WebOptions options, fix::Asker& asker);
+  /// `fetch` is how GitHub is asked (spec 08); its answers must come on the
+  /// thread of the other calls. Without one there is no GitHub sign-in.
+  WebApi(WebOptions options, fix::Asker& asker, Fetch* fetch = nullptr);
   WebApi(const WebApi&) = delete;
   WebApi& operator=(const WebApi&) = delete;
   WebApi(WebApi&&) = delete;
