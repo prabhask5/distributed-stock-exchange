@@ -242,6 +242,9 @@ if(NOT DSE_SANITIZER)
   add_executable(dse-loadgen bench/loadgen.cpp)
   target_link_libraries(dse-loadgen PRIVATE dse_gateway_fix dse_gateway_io dse_warnings
                                             hdr_histogram::hdr_histogram_static)
+  # Many WebSocket clients of one gateway (spec 11): tests/bench/ws_fanout.sh.
+  add_executable(dse-ws-fanout bench/ws_fanout.cpp)
+  target_link_libraries(dse-ws-fanout PRIVATE dse_warnings)
   add_executable(dse-bench-bitmap bench/bitmap_bench.cpp)
   target_link_libraries(dse-bench-bitmap PRIVATE dse_engine dse_warnings benchmark::benchmark)
 endif()

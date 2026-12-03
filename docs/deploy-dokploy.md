@@ -45,6 +45,10 @@ So that a push to `main` rebuilds only what it changed:
 
 Any one of the three can be deployed or rolled back without the others: the messages between them are compatible across releases, and the database and the journal stay readable by the release before.
 
+## Many clients
+
+The gateway's defaults suit a few hundred people at once. For thousands: `DSE_HTTP_THREADS`, one for every 2,500 WebSocket clients or so (a book's change reaches the clients of one event loop one after another; 10,000 clients on four loops have it within 10 ms as a rule and about 20 ms at worst, and take about 100 MB). Behind Traefik, also set `DSE_TRUSTED_PROXIES` to Traefik's address on the internal network: without it every visitor has the proxy's address, and the limits of an address (20 WebSocket connections, 5 guest accounts an hour, 20 API requests a second) are shared by everyone.
+
 ## Sign-in with GitHub
 
 Optional; without it the exchange has guest accounts only.

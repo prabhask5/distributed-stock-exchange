@@ -176,7 +176,10 @@ class Gateway final : public RunningService,
       api::WsAccounts ws_accounts{.sessions = &connection_->sessions(),
                                   .asker = &data_service,
                                   .session_secret = web.session_secret,
-                                  .allowed_origins = web.allowed_origins};
+                                  .allowed_origins = web.allowed_origins,
+                                  .patience = 5'000'000'000,
+                                  .connections_per_address = config_->ws_connections_per_address,
+                                  .trusted_proxies = web.trusted_proxies};
       // GitHub and Turnstile are asked from a thread of their own.
       Fetch* github = nullptr;
       if (!web.github_client_id.empty() || !web.turnstile_secret.empty()) {
