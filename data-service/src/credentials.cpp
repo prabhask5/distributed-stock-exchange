@@ -322,7 +322,7 @@ std::expected<CredentialChecker::Checked, std::string> CredentialChecker::fix_lo
 }
 
 std::expected<CredentialChecker::Checked, std::string> CredentialChecker::api_token(
-    Database& database, std::string_view token) {
+    Database& database, std::string_view token, std::int64_t now) {
   if (token.size() < kMinToken || !is_secret(token) || !ready()) {
     return Checked{};
   }
@@ -333,6 +333,12 @@ std::expected<CredentialChecker::Checked, std::string> CredentialChecker::api_to
   }
   const std::optional<Credential>& credential = *row;
   if (!credential.has_value()) {
+    return Checked{};
+  }
+  // A session slides: every use gives it ninety days more, and one left alone that long
+  // is over (spec 08). A token its owner made on the Developers page does not run out.
+  if (credential->label == kSessionLabel &&
+      now - std::max(credential->created_at, credential->last_used_at) > kSessionIdle) {
     return Checked{};
   }
   const auto live = account_is_live(database, credential->account_id);

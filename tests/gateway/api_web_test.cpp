@@ -233,7 +233,11 @@ TEST(ApiWeb, AnAccountIsToldToWhoeverShowsItsSessionOrAToken) {
   ASSERT_TRUE(desk.answer.has_value());
   EXPECT_EQ(desk.got().status, "200 OK");
   EXPECT_THAT(desk.got().body, HasSubstr(R"("name":"swift-otter-4821")"));
-  EXPECT_THAT(desk.got().headers, IsEmpty());
+  // The session slides: its cookie comes back with its ninety days again.
+  ASSERT_EQ(desk.got().headers.size(), 1U);
+  EXPECT_EQ(desk.got().headers[0].first, "Set-Cookie");
+  EXPECT_EQ(desk.got().headers[0].second,
+            cookie_pair + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=7776000");
 
   // An API token (the Developers page) says the same without a cookie.
   desk.asked.clear();

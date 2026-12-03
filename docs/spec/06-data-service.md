@@ -48,6 +48,14 @@ On `SIGTERM` it stops answering, leaves DDS, commits what is queued and closes t
 
 Retention: executions and orders of guest accounts idle for 30 days are deleted with the account; trades and candles are kept (bounded by `DSE_RETENTION_DAYS`, default 365 trading days).
 
+As built (`retention.hpp`, one pass a minute after the start and then every hour, in the writer's turn):
+
+- **A guest is idle** when nothing of it is newer than `DSE_GUEST_IDLE_DAYS` (30): when it was last seen, when any of its credentials was made or last used (a web session is used whenever the gateway asks whose it is), its last execution. It is deleted with its executions, orders, adjustments, credentials, events, balance and positions. One that **still has an order open, or that a gateway holds, is left** until it has not: the order is the engine's to end, and a guest's day orders end with the day. A guest that was **merged into a GitHub account stays for good**: its trades are that account's. At most 200 are deleted in a pass.
+- **A GitHub account is never deleted**, and neither are the orders and executions of any account that is there: balances are what the executions add up to.
+- **Sessions** (API tokens labelled `session`) not used for 90 days are revoked; the credential check refuses them from that moment, pass or no pass.
+- **Market history**: prints, candles and day statistics older than `DSE_RETENTION_DAYS` (365) are deleted, and candles of one second after two days. The days are days of 24 hours, not trading days: a compressed schedule has several trading days in one, and the point is how much is kept.
+- What is left always passes the ledger's consistency check (tested).
+
 ## Services
 
 All over `dse.rpc.v1` (spec 03), idempotent by correlation id:

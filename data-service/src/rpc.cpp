@@ -359,7 +359,7 @@ wire::RpcStatus credential_check(Store& store, CredentialChecker& checker,
     return request.kind() == wire::CredentialKind::FIX_LOGON
                ? checker.fix_logon(database, request.identity().c_str(), request.secret().c_str(),
                                    now)
-               : CredentialChecker::api_token(database, request.secret().c_str());
+               : CredentialChecker::api_token(database, request.secret().c_str(), now);
   });
   if (!checked) {
     return wire::RpcStatus::RPC_BUSY;

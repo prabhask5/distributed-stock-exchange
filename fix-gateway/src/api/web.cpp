@@ -763,9 +763,17 @@ struct WebApi::State {
       respond(error("401 Unauthorized", "not signed in"));
       return;
     }
+    // A browser's session slides (spec 08): each time it says who it is, its cookie is
+    // given its ninety days again, as the data service gives the session its own.
+    std::vector<std::pair<std::string, std::string>> headers;
+    if (const auto value = cookie(request.cookie, kSessionCookie);
+        value && !request.authorization.starts_with("Bearer ")) {
+      headers.emplace_back("Set-Cookie", set_cookie(*value, kSessionSeconds));
+    }
     identify(*secret, respond,
-             [this, respond](std::uint64_t account_id, std::uint64_t /*credential*/) {
-               answer_with_account(account_id, respond, {});
+             [this, respond, headers = std::move(headers)](std::uint64_t account_id,
+                                                           std::uint64_t /*credential*/) {
+               answer_with_account(account_id, respond, headers);
              });
   }
 

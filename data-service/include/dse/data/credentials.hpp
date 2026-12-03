@@ -23,6 +23,10 @@ inline constexpr std::size_t kMinToken = 40;
 inline constexpr std::size_t kTokenPrefix = 12;
 /// How long a password that was verified is taken as verified again.
 inline constexpr std::int64_t kVerifiedFor = 60'000'000'000;
+/// The label of the API token that a web session is (spec 08), and how long
+/// such a token is good for after it was last used: ninety days.
+inline constexpr std::string_view kSessionLabel = "session";
+inline constexpr std::int64_t kSessionIdle = 90LL * 86'400'000'000'000;
 
 enum class CredentialAction : std::uint8_t { create_fix, create_token, revoke };
 namespace scope {
@@ -89,9 +93,11 @@ class CredentialChecker {
                                                               std::string_view sender_comp_id,
                                                               std::string_view password,
                                                               std::int64_t now);
-  /// An API token, whole.
+  /// An API token, whole. A session's token that was not used for
+  /// `kSessionIdle` is not valid any more.
   [[nodiscard]] static std::expected<Checked, std::string> api_token(Database& database,
-                                                                     std::string_view token);
+                                                                     std::string_view token,
+                                                                     std::int64_t now);
 
   /// How many passwords were verified the long way; for tests and metrics.
   [[nodiscard]] std::uint64_t verifications() const noexcept { return verifications_; }

@@ -11,6 +11,7 @@
 #include "dse/data/ledger.hpp"
 #include "dse/data/recorder.hpp"
 #include "dse/data/reference.hpp"
+#include "dse/data/retention.hpp"
 #include "dse/data/rpc.hpp"
 #include "dse/data/seed.hpp"
 #include "dse/data/store.hpp"
@@ -124,6 +125,8 @@ class DataService final : public RunningService {
     }
     recorder_ = std::move(*recorder);
 
+    retention_.guest_idle = context.config.guest_idle_days * kDay;
+    retention_.history = context.config.retention_days * kDay;
     auto announcer = dds::NodeAnnouncer::create(*participant_, wire::NodeKind::NODE_DATA_SERVICE,
                                                 context.config.node_name);
     if (!announcer) {
@@ -137,6 +140,7 @@ class DataService final : public RunningService {
       rpc_->publish_events();
       std::uint64_t changes = 0;
       std::int64_t board_due = 0;
+      std::int64_t prune_due = 0;
       while (!stopping_) {
         // The leaderboard, with the next batch of writes: at the start and every 10 s.
         if (const std::int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -145,6 +149,25 @@ class DataService final : public RunningService {
             now >= board_due) {
           board_due = now + kLeaderboardEvery;
           store_->write([now](Database& database) { return refresh_leaderboard(database, now); });
+          // What is let go of (spec 06, retention): a minute after the start, then hourly.
+          if (prune_due == 0) {
+            prune_due = now + kFirstPruneAfter;
+          } else if (now >= prune_due) {
+            prune_due = now + kPruneEvery;
+            store_->write([now, options = retention_](
+                              Database& database) -> std::expected<void, std::string> {
+              const auto pruned = prune(database, now, options);
+              if (!pruned) {
+                return std::unexpected(pruned.error());
+              }
+              if (*pruned != Pruned{}) {
+                LOG_INFO(log::logger(),
+                         "let go of {} idle guests, {} sessions, {} prints and {} candles",
+                         pruned->guests, pruned->sessions, pruned->prints, pruned->candles);
+              }
+              return {};
+            });
+          }
         }
         if (rpc_->wait(std::chrono::milliseconds(5))) {
           rpc_->poll();
@@ -201,6 +224,7 @@ class DataService final : public RunningService {
   std::unique_ptr<RpcServer> rpc_;
   std::unique_ptr<Recorder> recorder_;
   std::unique_ptr<dds::NodeAnnouncer> announcer_;
+  RetentionOptions retention_;
   std::thread rpc_thread_;
   std::atomic<bool> stopping_{false};
 };

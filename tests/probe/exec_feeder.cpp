@@ -41,7 +41,11 @@ int fail(std::string_view text) {
   return 1;
 }
 
-std::array<engine::OutputRecord, 4> a_trade(std::uint64_t number) {
+/// The trade of that number, a nanosecond after the one before it, from `began` on: the
+/// time of day, as an engine's sequencer stamps it. (They were stamped 1, 2, 3: January
+/// 1970, and the data service's hourly pass let go of them and of the two accounts as
+/// history older than it keeps, in the lives of the kill test that lasted a minute.)
+std::array<engine::OutputRecord, 4> a_trade(std::uint64_t number, std::int64_t began) {
   engine::Report buy;
   buy.gateway_id = 7;
   buy.account_id = 1;
@@ -65,7 +69,7 @@ std::array<engine::OutputRecord, 4> a_trade(std::uint64_t number) {
   statistics.symbol = engine::Symbol("QUILO");
   statistics.last = kPrice;
   statistics.previous_close = kPrice;
-  const auto time = static_cast<std::int64_t>(number);
+  const auto time = began + static_cast<std::int64_t>(number);
   return {{{.timestamp = time, .market_id = kMarket, .body = buy},
            {.timestamp = time, .market_id = kMarket, .body = sell},
            {.timestamp = time,
@@ -109,6 +113,9 @@ int run(int argc, char** argv) {
   std::signal(SIGTERM, on_signal);
   std::signal(SIGINT, on_signal);
   const auto started = std::chrono::steady_clock::now();
+  const std::int64_t began = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                 std::chrono::system_clock::now().time_since_epoch())
+                                 .count();
   std::uint64_t published = 0;
   bool said_done = false;
   std::int64_t reported = -1;
@@ -122,7 +129,7 @@ int run(int argc, char** argv) {
     // thread takes what the matching threads put out and answers requests in
     // between: a feeder that is behind its rate must still answer.
     for (int burst = 0; burst < 16 && published < due; ++burst, ++published) {
-      for (const engine::OutputRecord& output : a_trade(published + 1)) {
+      for (const engine::OutputRecord& output : a_trade(published + 1, began)) {
         while (!outputs.try_push(output)) {
           (*publisher)->poll();
         }

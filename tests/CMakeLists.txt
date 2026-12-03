@@ -180,6 +180,7 @@ add_executable(
   data/leases_test.cpp
   data/ledger_test.cpp
   data/migrations_test.cpp
+  data/retention_test.cpp
   data/seed_test.cpp
   data/store_test.cpp)
 target_compile_definitions(dse_data_tests PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
