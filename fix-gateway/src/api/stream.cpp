@@ -390,8 +390,7 @@ struct WebSocketApi::State {
       return opened.authorization.substr(kBearer.size());
     }
     const auto value = cookie(opened.cookie, kSessionCookie);
-    if (!value || std::ranges::find(accounts.allowed_origins, opened.origin) ==
-                      accounts.allowed_origins.end()) {
+    if (!value || !origin_allowed(accounts.allowed_origins, opened.origin, opened.host)) {
       return std::nullopt;
     }
     return verify_session(*value, accounts.session_secret);

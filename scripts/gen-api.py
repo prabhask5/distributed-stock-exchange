@@ -215,8 +215,7 @@ def http_docs(schema, document):
         " member marked optional is left out when it has no value. An endpoint that does not exist"
         ' is `404` with `{"v":1,"type":"error","error":"not found"}`; one whose answer the gateway'
         " does not have yet, just after it starts, is `503` in the same shape.\n\n"
-        "`GET /api/v1/status` is not JSON: `200` with `ok`, or `503` with the reason, for a monitor.\n\n"
-        "More endpoints come as they are built; this page lists those that are there.\n"
+        "`GET /api/v1/status` is not JSON: `200` with `ok`, or `503` with the reason, for a monitor.\n"
     )
     for name, body in schema["http"].items():
         example = document[name]

@@ -280,8 +280,7 @@ struct WebApi::State {
     if (!request.content_type.starts_with("application/json")) {
       return error("415 Unsupported Media Type", "the body must be application/json");
     }
-    if (std::ranges::find(options.allowed_origins, request.origin) ==
-        options.allowed_origins.end()) {
+    if (!origin_allowed(options.allowed_origins, request.origin, request.host)) {
       return error("403 Forbidden", "origin not allowed");
     }
     return std::nullopt;
