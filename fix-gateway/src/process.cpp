@@ -15,6 +15,7 @@
 #include "dse/common/log.hpp"
 #include "dse/dds/participant.hpp"
 #include "dse/gateway/api/reference.hpp"
+#include "dse/gateway/api/stream.hpp"
 #include "dse/gateway/api/web.hpp"
 #include "dse/gateway/connection.hpp"
 #include "dse/gateway/fix_server.hpp"
@@ -49,6 +50,7 @@ class Gateway final : public RunningService,
                       private fix::Transport,
                       private fix::Asker,
                       private fix::MarketView,
+                      private api::WsMarket,
                       private dds::Waker,
                       private Replies {
  public:
@@ -116,7 +118,8 @@ class Gateway final : public RunningService,
     const fix::MarketView& market = *this;
     fix_ = std::make_unique<fix::Server>(fix_options, connection_->sessions(), asker, transport,
                                          &market);
-    connection_->book_events(&fix_->book_events());
+    book_fanout_.listeners.push_back(&fix_->book_events());
+    connection_->book_events(&book_fanout_);
     LOG_INFO(log::logger(), "gateway {}: FIX 4.4 as {} on {}{}", id, config_->fix_comp_id,
              to_string(config_->fix_addr), tcp_->tls() ? " over TLS" : "");
 
@@ -134,6 +137,10 @@ class Gateway final : public RunningService,
       }
       fix::Asker& data_service = *this;
       web_ = std::make_unique<api::WebApi>(std::move(web), data_service);
+      ws_out_.http = &http_;
+      const api::WsMarket& ws_market = *this;
+      stream_ = std::make_unique<api::WebSocketApi>(ws_out_, ws_market);
+      book_fanout_.listeners.push_back(stream_.get());
       auto http = HttpServer::start(
           {.address = *config_->http_addr,
            .threads = config_->http_threads,
@@ -143,12 +150,22 @@ class Gateway final : public RunningService,
            // which is woken for it.
            .api =
                [this](ApiRequest request, ApiRespond respond) {
-                 {
-                   const std::scoped_lock lock(inbox_mutex_);
-                   inbox_.emplace_back(std::move(request), std::move(respond));
-                 }
-                 tcp_->wake();
-               }},
+                 hand_over([this, request = std::move(request), respond = std::move(respond)] {
+                   web_->handle(request, respond, now_);
+                 });
+               },
+           .ws = {.opened =
+                      [this](WsOpened opened) {
+                        hand_over([this, opened = std::move(opened)] { stream_->opened(opened); });
+                      },
+                  .message =
+                      [this](WsId id, std::string text) {
+                        hand_over(
+                            [this, id, text = std::move(text)] { stream_->message(id, text); });
+                      },
+                  .closed = [this](WsId id) { hand_over([this, id] { stream_->closed(id); }); },
+                  .caught_up =
+                      [this](WsId id) { hand_over([this, id] { stream_->caught_up(id); }); }}},
           *health_);
       if (!http) {
         return std::unexpected(std::format("HTTP: {}", http.error()));
@@ -194,21 +211,32 @@ class Gateway final : public RunningService,
     drain();
   }
 
-  /// The requests to the web API that the listener's threads have handed over.
+  /// From a thread of the listener: `task` is for the gateway's own thread, which is woken
+  /// for it.
+  void hand_over(std::function<void()> task) {
+    {
+      const std::scoped_lock lock(inbox_mutex_);
+      inbox_.push_back(std::move(task));
+    }
+    tcp_->wake();
+  }
+
+  /// What the listener's threads have handed over: requests to the web API, and what
+  /// happened on the WebSocket.
   std::size_t take_requests() {
     if (!web_) {
       return 0;
     }
-    std::vector<std::pair<ApiRequest, ApiRespond>> requests;
+    std::vector<std::function<void()>> tasks;
     {
       const std::scoped_lock lock(inbox_mutex_);
-      requests.swap(inbox_);
+      tasks.swap(inbox_);
     }
-    for (auto& [request, respond] : requests) {
-      web_->handle(request, respond, now_);
+    for (const std::function<void()>& task : tasks) {
+      task();
     }
     web_->tick(now_);
-    return requests.size();
+    return tasks.size();
   }
 
   /// The markets and the instruments, with their phases and bands, for the HTTP listener to
@@ -290,6 +318,21 @@ class Gateway final : public RunningService,
   [[nodiscard]] const Book* book(std::string_view symbol) const override {
     return connection_->books().find(symbol_key(symbol));
   }
+  // api::WsMarket (`listed` and `book` are the same question as the FIX server's)
+  [[nodiscard]] std::string market_name(std::uint16_t market_id) const override {
+    for (const wire::Market& market : connection_->market_records()) {
+      if (market.market_id() == market_id) {
+        return market.name().c_str();
+      }
+    }
+    return {};
+  }
+  [[nodiscard]] bool has_market(std::string_view name) const override {
+    return std::ranges::any_of(connection_->market_records(), [&](const wire::Market& market) {
+      return name == market.name().c_str();
+    });
+  }
+
   void securities(std::vector<fix::Security>& out) const override {
     for (const wire::Instrument& instrument : connection_->instruments()) {
       out.push_back({.symbol = instrument.symbol().c_str(),
@@ -322,7 +365,45 @@ class Gateway final : public RunningService,
   std::unique_ptr<fix::Server> fix_;
   /// What the listener's threads have handed over and the gateway's thread has yet to take.
   std::mutex inbox_mutex_;
-  std::vector<std::pair<ApiRequest, ApiRespond>> inbox_;
+  std::vector<std::function<void()>> inbox_;
+  /// The books tell the FIX server and the WebSocket alike.
+  struct BookFanout final : BookEvents {
+    void updated(const Book& book, const wire::MarketDataUpdate& update) override {
+      for (BookEvents* const listener : listeners) {
+        listener->updated(book, update);
+      }
+    }
+    void replaced(const Book& book) override {
+      for (BookEvents* const listener : listeners) {
+        listener->replaced(book);
+      }
+    }
+    std::vector<BookEvents*> listeners;
+  };
+  BookFanout book_fanout_;
+  /// The WebSocket's way out: the listener, once there is one.
+  struct WsOut final : api::WsSender {
+    void send(WsId connection, std::string text) override {
+      (*http)->send(connection, std::move(text));
+    }
+    void close(WsId connection, std::string text) override {
+      (*http)->close(connection, std::move(text));
+    }
+    void subscribe(WsId connection, std::string topic) override {
+      (*http)->subscribe(connection, std::move(topic));
+    }
+    void unsubscribe(WsId connection, std::string topic) override {
+      (*http)->unsubscribe(connection, std::move(topic));
+    }
+    void broadcast(std::string topic, std::string text) override {
+      if (*http) {
+        (*http)->broadcast(std::move(topic), std::move(text));
+      }
+    }
+    std::unique_ptr<HttpServer>* http = nullptr;
+  };
+  WsOut ws_out_;
+  std::unique_ptr<api::WebSocketApi> stream_;
   std::unique_ptr<api::WebApi> web_;
   std::unique_ptr<HttpServer> http_;
   /// What was last published of the reference data, and when it was last looked at.

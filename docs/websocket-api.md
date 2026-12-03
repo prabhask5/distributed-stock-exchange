@@ -20,7 +20,7 @@ The machine-readable form of this page is `web/packages/api/schema.json` (JSON S
 
 ### `subscribe`
 
-Asks for channels: `book:SYM` or `book:SYM:DEPTH` (depth 1 to 50, default 10), `trades:SYM`, `stats:SYM`, `candles:SYM:INTERVAL` (seconds: 1, 60, 300 or 3600), `market:NAME`, `account`. At most 64 at a time on a connection.
+Asks for channels: `book:SYM` or `book:SYM:DEPTH` (depth 1 to 50, default 10), `trades:SYM`, `stats:SYM`, `candles:SYM:INTERVAL` (seconds: 1, 60, 300 or 3600), `market:NAME`, `account`. At most 64 at a time on a connection; a request is taken whole or not at all. `book` brings `book.snapshot` and `book.update`; `trades` brings `trade`; `stats` brings `stats` (at once, and when a figure changes) and `imbalance`; `market` brings `phase`. The depth is that of the first snapshot: updates carry every level that changed.
 
 | Member | Type | |
 |---|---|---|
@@ -139,7 +139,7 @@ The request `id` was taken.
 
 ### `error`
 
-The request `id` was refused, or (without an `id`) a message could not be read at all. `code` is fixed and meant for programs: `bad_message`, `unknown_type`, `unsupported_version`, `too_large`, `unknown_channel`, `too_many_subscriptions`, `not_signed_in`, `read_only`, `rate_limit`. `text` is for people. An order the exchange refuses is told with `exec`, not with this.
+The request `id` was refused, or (without an `id`) a message could not be read at all. `code` is fixed and meant for programs: `bad_message`, `unknown_type`, `unsupported_version`, `too_large`, `unknown_channel`, `too_many_subscriptions`, `too_many_connections`, `not_signed_in`, `read_only`, `rate_limit`. `text` is for people. An order the exchange refuses is told with `exec`, not with this.
 
 | Member | Type | |
 |---|---|---|
@@ -165,7 +165,7 @@ The answer to `ping`.
 
 ### `book.snapshot`
 
-The book of a symbol to the depth subscribed to, best price first on each side. Sent when a subscription starts, and again whenever the updates cannot go on from the last.
+The book of a symbol, best price first on each side: to the depth subscribed to when a subscription starts, and to 50 levels when it is sent again to everyone because the updates cannot go on from the last. Its `seq` is that of the last update it includes.
 
 | Member | Type | |
 |---|---|---|

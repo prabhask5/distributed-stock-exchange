@@ -1,0 +1,7 @@
+# uWebSockets 20.80.0's TopicTree.h, which App.h brings in for any WebSocket route, casts
+# integers to its own enumeration IteratorFlags that are not among its enumerators
+# (TopicTree.h:127), and clang's analyzer reports it in every file that instantiates a route.
+# The report is of uWebSockets' header, so no comment in our code can answer it; the one file
+# that includes uWebSockets is alone in this directory with that one check off.
+InheritParentConfig: true
+Checks: '-clang-analyzer-optin.core.EnumCastOutOfRange'

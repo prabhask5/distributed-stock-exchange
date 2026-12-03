@@ -54,6 +54,39 @@ using ApiRespond = std::function<void(ApiResponse)>;
 /// on, with `respond`.
 using ApiHandler = std::function<void(ApiRequest, ApiRespond)>;
 
+/// A WebSocket connection, for as long as it is open.
+using WsId = std::uint64_t;
+
+/// A client has connected to `/api/v1/ws`: what its upgrade request said of who it is.
+struct WsOpened {
+  WsId id = 0;
+  std::string origin;
+  std::string cookie;
+  std::string authorization;
+  std::string forwarded_for;
+  std::string address;
+};
+
+/// What happens on the WebSocket. Each is called on a thread of the
+/// listener and must not wait: what takes time is handed on.
+struct WsHandlers {
+  std::function<void(WsOpened)> opened;
+  /// A text message, whole, of at most `kMaxWsMessageBytes`.
+  std::function<void(WsId, std::string)> message;
+  /// The connection is gone, by the client's doing or by `close`.
+  std::function<void(WsId)> closed;
+  /// A client that was sent more than it took, and so was not sent some
+  /// messages, has taken what was waiting: it can be told where things are.
+  std::function<void(WsId)> caught_up;
+};
+
+/// The largest message a WebSocket client may send (spec 13); a larger one closes the connection.
+inline constexpr std::size_t kMaxWsMessageBytes = 16'384;
+/// What may wait for a WebSocket client that does not read; more is not sent to it.
+inline constexpr std::size_t kMaxWsBacklogBytes = 262'144;
+/// A WebSocket client that sends nothing for this long is closed (spec 13).
+inline constexpr int kWsIdleSeconds = 120;
+
 /// The largest body a request may have (spec 13).
 inline constexpr std::size_t kMaxBodyBytes = 65'536;
 
@@ -72,6 +105,8 @@ struct HttpOptions {
   std::vector<std::string> documents;
   /// Who answers the rest of the API; without one it is `404`.
   ApiHandler api;
+  /// Who is told of the WebSocket; without `opened` there is none.
+  WsHandlers ws;
 };
 
 /// The headers every response has (spec 13), and what else the terminal's pages have.
@@ -99,6 +134,18 @@ class HttpServer {
   /// the options' `documents`. From any thread. Until the first, the path
   /// is answered `503`.
   void publish(std::string_view path, std::string body);
+
+  /// The WebSocket, from any thread. Each does nothing for a connection that is gone.
+  /// Messages to one connection arrive in the order of the calls, and so do
+  /// `subscribe`, `send` and `broadcast` as far as that connection sees them.
+  void send(WsId connection, std::string text);
+  /// Closes the connection, after `text` if there is one.
+  void close(WsId connection, std::string text = {});
+  void subscribe(WsId connection, std::string topic);
+  void unsubscribe(WsId connection, std::string topic);
+  /// Sends `text` to every connection subscribed to `topic`. It is written
+  /// once and shared by them all (spec 11).
+  void broadcast(std::string topic, std::string text);
 
   [[nodiscard]] std::uint16_t port() const noexcept;
   /// How many files of the terminal are served.

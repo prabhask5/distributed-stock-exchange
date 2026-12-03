@@ -356,6 +356,7 @@ inline constexpr std::string_view kTooManySubscriptions = "too_many_subscription
 inline constexpr std::string_view kNotSignedIn = "not_signed_in";
 inline constexpr std::string_view kReadOnly = "read_only";
 inline constexpr std::string_view kRateLimit = "rate_limit";
+inline constexpr std::string_view kTooManyConnections = "too_many_connections";
 }  // namespace code
 
 /// The largest message a client may send (spec 13).
