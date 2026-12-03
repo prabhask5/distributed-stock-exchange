@@ -4,7 +4,7 @@
 #
 # The toolchain is the image deploy/toolchain.ref pins; scripts/pin-images.sh keeps the line
 # below the same as that file, and the static stage fails when they differ.
-ARG TOOLCHAIN=ghcr.io/prabhask5/dse-toolchain:e8c172f6537c0e98@sha256:0000000000000000000000000000000000000000000000000000000000000000
+ARG TOOLCHAIN=ghcr.io/prabhask5/dse-toolchain:e8c172f6537c0e98@sha256:560dee056432e8f8ec0684b5303acd901849c46695bddba8ffa09d8f903f1cbf
 FROM ${TOOLCHAIN} AS build
 WORKDIR /src
 COPY . .
