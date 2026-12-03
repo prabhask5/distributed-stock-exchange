@@ -85,8 +85,8 @@ fetch-depth = 1
 run = "scripts/ci.sh images"
 covers = ["tests/deploy/discovery-test.sh"]
 
-# Nightly (spec 14): clang-tidy on every file, and long fuzzing. TODO(M12): full compatibility run, against the release before.
-# TODO(M11): the soak.
+# Nightly (spec 14): clang-tidy on every file, long fuzzing, and the soak (spec 11).
+# TODO(M12): full compatibility run, against the release before.
 [[stage]]
 name = "static-full"
 on = ["nightly"]
@@ -104,3 +104,19 @@ timeout = 120
 env = { DSE_FUZZ_BUDGET = "6000" }
 run = "scripts/ci.sh fuzz"
 upload = { name = "fuzz-long-artifacts", path = "build/fuzz/artifacts", when = "failure" }
+
+[[stage]]
+name = "soak"
+on = ["nightly"]
+retry = 0
+# Five hours of trading and the build before them, within a hosted runner's six.
+timeout = 340
+upload = { name = "soak", path = "build/soak", when = "always" }
+run = "scripts/ci.sh soak"
+
+[[stage]]
+name = "audit"
+on = ["nightly"]
+retry = 0
+timeout = 15
+run = "scripts/ci.sh audit"

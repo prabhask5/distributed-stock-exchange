@@ -689,8 +689,8 @@ constexpr std::array<Option, 52> kOptions{{
      .only = Component::matching_engine},
     {.variable = "DSE_RETRANSMIT_WINDOW",
      .meaning = "Execution reports, and market-data updates, a market keeps for consumers "
-                "that missed some",
-     .default_for = [](Component) -> std::string_view { return "1000000"; },
+                "that missed some: 192 bytes each, twice, once the market has made that many",
+     .default_for = [](Component) -> std::string_view { return "262144"; },
      .computed_default = {},
      .apply = apply_retransmit_window,
      .only = Component::matching_engine},

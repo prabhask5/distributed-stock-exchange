@@ -22,6 +22,8 @@ cd "$(dirname "$0")/.."
 toolchain_stages=(static build unit sanitizers fuzz integration compat fix budgets e2e)
 # Run in the toolchain image as part of a host stage, not by name.
 helper_stages=(probe)
+# Run by name only, at night: the soak (spec 11, five hours) and the dependency audit (spec 13).
+nightly_stages=(soak audit)
 host_stages=(images)
 all_stages=("${toolchain_stages[@]}" "${host_stages[@]}")
 
@@ -177,6 +179,21 @@ stage_e2e() {
   scripts/e2e.sh
 }
 
+# Known vulnerabilities in what the terminal ships (spec 13): new advisories appear without a
+# change here, so it runs at night and not on pull requests.
+stage_audit() {
+  web_install
+  pnpm -C web audit --prod --audit-level high
+}
+
+# Five hours of trading days of 30 minutes (spec 11): DSE_SOAK_SECONDS shortens it.
+stage_soak() {
+  cmake --preset release >/dev/null
+  cmake --build --preset release --target dse-data-service dse-matching-engine dse-fix-gateway \
+    dse-loadgen
+  tests/soak/soak.sh build/release
+}
+
 # The probe that stands in for the services in the Docker network tests.
 stage_probe() {
   cmake --preset dev >/dev/null
@@ -237,6 +254,7 @@ run_in_toolchain() {
     --user "$(id -u):$(id -g)" \
     --env HOME=/tmp \
     --env DSE_TIDY --env DSE_FUZZ_SECONDS --env DSE_FUZZ_BUDGET \
+    --env DSE_SOAK_SECONDS --env DSE_SOAK_DAY --env DSE_SOAK_RATE \
     "$image" scripts/ci.sh "$1"
 }
 
@@ -253,7 +271,7 @@ fi
 for stage in "${requested[@]}"; do
   if [[ -n "${DSE_TOOLCHAIN:-}" && " ${helper_stages[*]} " == *" $stage "* ]]; then
     "stage_$stage"
-  elif [[ " ${toolchain_stages[*]} " == *" $stage "* ]]; then
+  elif [[ " ${toolchain_stages[*]} ${nightly_stages[*]} " == *" $stage "* ]]; then
     log "stage: $stage"
     run_in_toolchain "$stage"
   elif [[ " ${host_stages[*]} " == *" $stage "* ]]; then

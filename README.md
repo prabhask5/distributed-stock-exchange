@@ -16,7 +16,7 @@ A FIX 4.4 stock exchange built as three independently deployable C++ services th
 
 ## Build and run
 
-To run the exchange itself, in one container or one for each component, see [docs/deploy-docker.md](docs/deploy-docker.md):
+To run the exchange itself, in one container or one for each component, see [docs/deploy-docker.md](docs/deploy-docker.md), and [docs/security.md](docs/security.md) before it faces the internet:
 
 ```bash
 docker build -f fix-gateway/Dockerfile -t dse-fix-gateway . && docker run --rm -p 8080:8080 -p 9878:9878 dse-fix-gateway
@@ -84,7 +84,7 @@ reference/    the previous implementation, kept while it is ported
 
 ## Development
 
-[docs/development.md](docs/development.md) has every command; [ARCHITECTURE.md](ARCHITECTURE.md) explains how what is built works; [CLAUDE.md](CLAUDE.md) holds the rules; [docs/spec/](docs/spec/README.md) is the required behaviour, and [docs/milestones.md](docs/milestones.md) the order of work. Every change comes with its tests, and `scripts/ci.sh` is green before it is pushed.
+[docs/development.md](docs/development.md) has every command; [docs/performance.md](docs/performance.md) what the exchange measures and how to measure it; [ARCHITECTURE.md](ARCHITECTURE.md) explains how what is built works; [CLAUDE.md](CLAUDE.md) holds the rules; [docs/spec/](docs/spec/README.md) is the required behaviour, and [docs/milestones.md](docs/milestones.md) the order of work. Every change comes with its tests, and `scripts/ci.sh` is green before it is pushed.
 
 Vulnerabilities: see [SECURITY.md](SECURITY.md).
 

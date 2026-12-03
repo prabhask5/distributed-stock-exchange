@@ -34,6 +34,10 @@ Checked on the tracked files of every commit, each violation printed as `<rule>:
 
 Squash merge only, delete branches on merge, a ruleset on `main` requiring the `required` check and linear history, private vulnerability reporting, the `preview` label, topics and description.
 
+## Before each release
+
+The vcpkg baseline is moved forward to the newest that passes `scripts/ci.sh` (vcpkg has no advisory database, spec 13), and the toolchain image rebuilt with it.
+
 ## Acceptance criteria
 
 - [ ] `check-hygiene.sh --release` implements every rule above and is tested against a fixture repository that breaks each rule once; it passes on the release commit.

@@ -19,6 +19,12 @@ services:
       DSE_DISCOVERY: data-service:11811
     volumes:
       - database:/var/lib/dse
+    # Hardened as spec 13 asks: nothing written outside the volume and /tmp, no capabilities,
+    # no way to gain privileges.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
   matching-engine:
@@ -32,6 +38,12 @@ services:
       DSE_DISCOVERY: data-service:11811
     volumes:
       - journal:/var/lib/dse
+    # Hardened as spec 13 asks: nothing written outside the volume and /tmp, no capabilities,
+    # no way to gain privileges.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
   fix-gateway:
@@ -50,6 +62,12 @@ services:
     ports:
       - "8080:8080"
       - "9878:9878"
+    # Hardened as spec 13 asks: nothing written outside the volume and /tmp, no capabilities,
+    # no way to gain privileges.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
 volumes:

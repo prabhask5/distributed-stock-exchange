@@ -73,7 +73,7 @@ TEST(Config, TheMatchingEngineHasOptionsOfItsOwn) {
   EXPECT_TRUE(defaults->config.journal_sync);
   EXPECT_EQ(defaults->config.journal_segment_records, 2'097'152U);
   EXPECT_EQ(defaults->config.max_orders, 4'000'000U);
-  EXPECT_EQ(defaults->config.retransmit_window, 1'000'000U);
+  EXPECT_EQ(defaults->config.retransmit_window, 262'144U);
   EXPECT_EQ(defaults->config.snapshot_records, 5'000'000U);
   EXPECT_EQ(defaults->config.snapshot_interval_ms, 1000U);
 

@@ -1,0 +1,188 @@
+#!/usr/bin/env bash
+# The soak (spec 11): the three services for hours, the trading day shortened so that the run
+# covers ten of them, the simulator making the market and a load generator standing in for
+# people. It passes when every service is still ready at the end, none logged an error, the
+# memory of each is flat once the first days are over, and the data service has recorded the
+# day's trades.
+#
+#   tests/soak/soak.sh <build directory>
+#
+# Environment:
+#   DSE_SOAK_SECONDS   how long (default 18000: five hours, within a hosted runner's six)
+#   DSE_SOAK_DAY       the length of a trading day in seconds (default 1800)
+#   DSE_SOAK_RATE      the load generator's orders a second (default 20)
+#
+# Prints `soak.*` lines; the memory of each service, sampled every minute, is left in
+# build/soak/memory.csv and the logs in build/soak/.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+build=$1
+seconds=${DSE_SOAK_SECONDS:-18000}
+day=${DSE_SOAK_DAY:-1800}
+rate=${DSE_SOAK_RATE:-20}
+out=build/soak
+rm -rf "$out"
+mkdir -p "$out"
+work=$(mktemp -d)
+pids=()
+cleanup() {
+  for pid in "${pids[@]}"; do
+    kill "$pid" 2>/dev/null || true
+  done
+  wait 2>/dev/null || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+# Two markets, each day `day` seconds long: closed, pre-open, open, closing call.
+continuous=$((day - 60 - 120 - 120))
+mkdir "$work/seed"
+cat >"$work/seed/exchange.toml" <<SEED
+[[market]]
+id = 1
+name = "main"
+closed_seconds = 60
+pre_open_seconds = 120
+continuous_seconds = $continuous
+closing_call_seconds = 120
+closing_cutoff_seconds = 0
+
+[[market]]
+id = 2
+name = "growth"
+closed_seconds = 60
+pre_open_seconds = 120
+continuous_seconds = $continuous
+closing_call_seconds = 120
+closing_cutoff_seconds = 0
+
+[[instrument]]
+symbol = "SOAKA"
+market = 1
+name = "Example Alpha"
+sector = "Technology"
+reference_price = "100.00"
+volatility = 2000
+
+[[instrument]]
+symbol = "SOAKB"
+market = 1
+name = "Example Beta"
+sector = "Energy"
+reference_price = "42.50"
+volatility = 3000
+
+[[instrument]]
+symbol = "SOAKC"
+market = 2
+name = "Example Gamma"
+sector = "Technology"
+reference_price = "8.20"
+volatility = 5000
+SEED
+
+export DSE_DISCOVERY=127.0.0.1:28931 DSE_DOMAIN_ID=131 DSE_LOG_LEVEL=info
+ready() {
+  DSE_HEALTH_ADDR=127.0.0.1:$1 "$build/data-service/dse-data-service" healthcheck >/dev/null 2>&1
+}
+DSE_DATA_DIR="$work/data" DSE_SEED_DIR="$work/seed" DSE_DISCOVERY_SERVER=127.0.0.1:28931 \
+  DSE_HEALTH_ADDR=127.0.0.1:28932 "$build/data-service/dse-data-service" >"$out/data.log" 2>&1 &
+pids+=($!)
+data_pid=$!
+DSE_DATA_DIR="$work/engine" DSE_HEALTH_ADDR=127.0.0.1:28933 DSE_MAX_ORDERS=100000 \
+  "$build/matching-engine/dse-matching-engine" >"$out/engine.log" 2>&1 &
+pids+=($!)
+engine_pid=$!
+DSE_HEALTH_ADDR=127.0.0.1:28934 DSE_FIX_ADDR=127.0.0.1:28935 DSE_HTTP_ADDR=127.0.0.1:28936 \
+  DSE_SIM=on DSE_SIM_SEED=7 "$build/fix-gateway/dse-fix-gateway" >"$out/gateway.log" 2>&1 &
+pids+=($!)
+gateway_pid=$!
+for _ in $(seq 1 240); do
+  if ready 28932 && ready 28933 && ready 28934; then
+    break
+  fi
+  sleep 0.5
+done
+if ! (ready 28932 && ready 28933 && ready 28934); then
+  echo "soak: the services did not become ready" >&2
+  tail -20 "$out"/*.log >&2
+  exit 1
+fi
+
+# People: immediate-or-cancel orders below the market, all the time, whatever the phase.
+DSE_LOG_LEVEL=warn "$build/tests/dse-loadgen" session SOAKA 90 "$rate" "$seconds" \
+  >"$out/loadgen.out" 2>"$out/loadgen.log" &
+pids+=($!)
+loadgen_pid=$!
+
+rss() { awk '/^VmRSS/ { print int($2 / 1024) }' "/proc/$1/status" 2>/dev/null || echo 0; }
+echo "seconds,data,engine,gateway" >"$out/memory.csv"
+began=$(date +%s)
+while (($(date +%s) - began < seconds)); do
+  for pid in $data_pid $engine_pid $gateway_pid; do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo "soak: a service ended after $(($(date +%s) - began)) s" >&2
+      tail -30 "$out"/*.log >&2
+      exit 1
+    fi
+  done
+  echo "$(($(date +%s) - began)),$(rss $data_pid),$(rss $engine_pid),$(rss $gateway_pid)" \
+    >>"$out/memory.csv"
+  sleep 60
+done
+wait "$loadgen_pid" || true
+
+status=0
+for port in 28932 28933 28934; do
+  ready "$port" || {
+    echo "soak: the service with health on $port is not ready at the end" >&2
+    status=1
+  }
+done
+grep -q '^e2e.session.rate ' "$out/loadgen.out" || {
+  echo "soak: the load generator did not finish" >&2
+  status=1
+}
+sed 's/^e2e\.session\./soak.people./' "$out/loadgen.out"
+python3 - "$out" "$work/data/dse.db" <<'PYTHON' || status=1
+import csv, re, sqlite3, sys, pathlib
+out, database = pathlib.Path(sys.argv[1]), sys.argv[2]
+failed = False
+
+# Memory: after the first fifth of the run (the books filled, the first days over), the most
+# any service holds in the last fifth is no more than a tenth above the most it held in the
+# second fifth, and 16 MB.
+rows = list(csv.DictReader(open(out / "memory.csv")))
+for service in ("data", "engine", "gateway"):
+    values = [int(row[service]) for row in rows]
+    fifth = max(1, len(values) // 5)
+    early = max(values[fifth:2 * fifth] or values)
+    late = max(values[-fifth:])
+    print(f"soak.{service}.memory.early {early} MB")
+    print(f"soak.{service}.memory.late {late} MB")
+    if late > early * 1.1 + 16:
+        print(f"soak: {service} grew from {early} MB to {late} MB", file=sys.stderr)
+        failed = True
+
+# Errors: none, in any service's log.
+for log in ("data.log", "engine.log", "gateway.log"):
+    errors = [line for line in open(out / log, errors="replace")
+              if re.search(r" (ERROR|CRITICAL) ", line)]
+    print(f"soak.{log.removesuffix('.log')}.errors {len(errors)} lines")
+    for line in errors[:10]:
+        print(f"soak: {log}: {line.rstrip()}", file=sys.stderr)
+    failed |= bool(errors)
+
+# What the data service recorded: the simulator traded.
+with sqlite3.connect(f"file:{database}?mode=ro", uri=True, timeout=30) as connection:
+    count, = connection.execute("SELECT count(*) FROM executions").fetchone()
+    trades, = connection.execute("SELECT count(*) FROM trades").fetchone()
+print(f"soak.executions {count} reports")
+print(f"soak.trades {trades} trades")
+if trades == 0:
+    print("soak: nothing traded: the simulator did not make a market", file=sys.stderr)
+    failed = True
+sys.exit(1 if failed else 0)
+PYTHON
+exit "$status"
