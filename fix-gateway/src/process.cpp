@@ -14,6 +14,7 @@
 
 #include "dse/common/log.hpp"
 #include "dse/dds/participant.hpp"
+#include "dse/gateway/api/reference.hpp"
 #include "dse/gateway/connection.hpp"
 #include "dse/gateway/fix_server.hpp"
 #include "dse/gateway/http.hpp"
@@ -38,6 +39,9 @@ namespace {
     }
   }
 }
+
+constexpr std::string_view kMarketsPath = "/api/v1/markets";
+constexpr std::string_view kInstrumentsPath = "/api/v1/instruments";
 
 class Gateway final : public RunningService,
                       private TcpEvents,
@@ -114,10 +118,12 @@ class Gateway final : public RunningService,
              to_string(config_->fix_addr), tcp_->tls() ? " over TLS" : "");
 
     if (config_->http_addr) {
-      auto http = HttpServer::start({.address = *config_->http_addr,
-                                     .threads = config_->http_threads,
-                                     .web_dir = config_->web_dir},
-                                    *health_);
+      auto http = HttpServer::start(
+          {.address = *config_->http_addr,
+           .threads = config_->http_threads,
+           .web_dir = config_->web_dir,
+           .documents = {std::string{kMarketsPath}, std::string{kInstrumentsPath}}},
+          *health_);
       if (!http) {
         return std::unexpected(std::format("HTTP: {}", http.error()));
       }
@@ -151,6 +157,7 @@ class Gateway final : public RunningService,
       happened = tcp_->poll(*this, happened != 0 ? 0 : kLongestSleepMs);
       now_ = unix_now();
       happened += connection_->poll(now_);
+      publish_reference();
       if (!ready && connection_->markets() > 0) {
         ready = true;
         health_->set_ready();
@@ -158,6 +165,28 @@ class Gateway final : public RunningService,
       }
     }
     drain();
+  }
+
+  /// The markets and the instruments, with their phases and bands, for the HTTP listener to
+  /// answer with (spec 08): made anew twice a second, and published when they have changed.
+  void publish_reference() {
+    constexpr std::int64_t kEvery = 500'000'000;
+    if (!http_ || now_ - published_at_ < kEvery) {
+      return;
+    }
+    published_at_ = now_;
+    const auto& markets = connection_->market_records();
+    const auto& instruments = connection_->instruments();
+    std::string body = api::write(api::markets(markets, instruments, connection_->books()));
+    if (body != markets_json_) {
+      markets_json_ = body;
+      http_->publish(kMarketsPath, std::move(body));
+    }
+    body = api::write(api::instruments(markets, instruments, connection_->books()));
+    if (body != instruments_json_) {
+      instruments_json_ = body;
+      http_->publish(kInstrumentsPath, std::move(body));
+    }
   }
 
   /// Spec 12: told to stop, the gateway takes no more clients, logs out those it has with
@@ -246,6 +275,10 @@ class Gateway final : public RunningService,
   std::unique_ptr<TcpServer> tcp_;
   std::unique_ptr<fix::Server> fix_;
   std::unique_ptr<HttpServer> http_;
+  /// What was last published of the reference data, and when it was last looked at.
+  std::string markets_json_;
+  std::string instruments_json_;
+  std::int64_t published_at_ = 0;
   std::thread thread_;
   std::atomic<bool> stopping_{false};
   std::int64_t now_ = 0;

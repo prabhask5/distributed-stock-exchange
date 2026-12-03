@@ -84,6 +84,10 @@ scripts/gen-api.py schema "$api_schema" | emit web/packages/api/schema.json
 scripts/gen-api.py types "$api_schema" | emit web/packages/api/src/messages.ts
 scripts/gen-api.py examples tests/contract/ws-examples.json | emit web/packages/api/src/examples.ts
 scripts/gen-api.py docs "$api_schema" tests/contract/ws-examples.json | emit docs/websocket-api.md
+scripts/gen-api.py http-types "$api_schema" | emit web/packages/api/src/http.ts
+scripts/gen-api.py http-examples tests/contract/http-examples.json |
+  emit web/packages/api/src/http-examples.ts
+scripts/gen-api.py http-docs "$api_schema" tests/contract/http-examples.json | emit docs/http-api.md
 rm -f "$api_schema"
 
 exit "$status"

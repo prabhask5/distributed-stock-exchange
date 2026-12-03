@@ -3,6 +3,7 @@
 #include <string>
 
 #include "dse/gateway/api/messages.hpp"
+#include "dse/gateway/api/reference.hpp"
 
 // By itself, in a directory of its own, because of what clang's analyzer says of glaze's
 // schema.hpp when it is instantiated for a tagged variant (see the .clang-tidy beside this).
@@ -14,7 +15,12 @@ std::string schema() {
   document += glz::write_json_schema<ClientMessage>().value_or("{}");
   document += R"(,"server":)";
   document += glz::write_json_schema<ServerMessage>().value_or("{}");
-  document += "}";
+  // The bodies of the HTTP endpoints, by the name the generated types have for them.
+  document += R"(,"http":{"Markets":)";
+  document += glz::write_json_schema<Markets>().value_or("{}");
+  document += R"(,"Instruments":)";
+  document += glz::write_json_schema<Instruments>().value_or("{}");
+  document += "}}";
   return document;
 }
 

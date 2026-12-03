@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "dse/common/health.hpp"
 #include "dse/common/net.hpp"
@@ -24,6 +25,10 @@ struct HttpOptions {
   /// variants (`<file>.br`, `<file>.gz`); a directory that is not there
   /// means no terminal is served, only the API.
   std::filesystem::path web_dir;
+  /// The API's paths that are answered with a document the gateway
+  /// publishes (`publish`): what everyone is told the same, such as the
+  /// markets and the instruments.
+  std::vector<std::string> documents;
 };
 
 /// The headers every response has (spec 13), and what else the terminal's pages have.
@@ -46,6 +51,11 @@ class HttpServer {
   HttpServer& operator=(HttpServer&&) = delete;
   /// Stops listening, closes every connection, and ends the threads.
   ~HttpServer();
+
+  /// What `GET path` is answered with from now on, as JSON; `path` is one of
+  /// the options' `documents`. From any thread. Until the first, the path
+  /// is answered `503`.
+  void publish(std::string_view path, std::string body);
 
   [[nodiscard]] std::uint16_t port() const noexcept;
   /// How many files of the terminal are served.

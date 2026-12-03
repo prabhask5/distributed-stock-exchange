@@ -190,6 +190,7 @@ find_package(OpenSSL REQUIRED)
 add_executable(
   dse_gateway_tests
   gateway/api_messages_test.cpp
+  gateway/api_reference_test.cpp
   gateway/books_test.cpp
   gateway/fix_market_data_test.cpp
   gateway/fix_messages_test.cpp

@@ -371,7 +371,8 @@ inline constexpr std::size_t kMaxMessageBytes = 16'384;
 [[nodiscard]] std::string write(const ClientMessage& message);
 [[nodiscard]] std::expected<ServerMessage, std::string> read_server(std::string_view json);
 
-/// The JSON Schema of the two unions, as one document.
+/// The JSON Schema of the two unions (`client`, `server`) and of the HTTP
+/// endpoints' bodies (`http`, by name), as one document.
 [[nodiscard]] std::string schema();
 
 }  // namespace dse::gateway::api

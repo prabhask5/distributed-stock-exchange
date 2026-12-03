@@ -1059,7 +1059,9 @@ TEST(DataServiceProcess, KilledWithTheDiscoveryServerItHostsItIsDroppedByThoseIt
   EXPECT_NE(service.process->wait_for_exit(std::chrono::seconds(20)), 0);
   ASSERT_TRUE(eventually([&] { return requests.matched() == 0 && replies.matched() == 0; }))
       << "the gateway still writes to a data service that is gone";
-  EXPECT_EQ(service.gateway->discovery_servers(), 0U);
+  // The server is counted from what discovery says of participants, the matches from what
+  // it says of their readers and writers: the one may be told a moment after the other.
+  EXPECT_TRUE(eventually([&] { return service.gateway->discovery_servers() == 0; }));
 
   // The one that takes its place is the only one the gateway writes to, and it answers.
   std::map<std::string, std::string> again = settings;

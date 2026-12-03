@@ -217,6 +217,38 @@ TEST(Http, EveryAnswerCarriesTheSecurityHeadersAndAPageItsContentPolicy) {
   EXPECT_THAT(page, Not(HasSubstr("unsafe-inline")));
 }
 
+TEST(Http, ADocumentTheGatewayPublishesIsWhatItsPathIsAnsweredWith) {
+  HealthState health;
+  auto started = HttpServer::start({.address = {.host = "127.0.0.1", .port = 0},
+                                    .threads = 2,
+                                    .web_dir = {},
+                                    .documents = {"/api/v1/markets"}},
+                                   health);
+  ASSERT_TRUE(started.has_value()) << started.error();
+  HttpServer& server = **started;
+  // Nothing yet: the gateway has not heard of its markets.
+  std::string answer = get(server.port(), "/api/v1/markets");
+  EXPECT_THAT(answer, StartsWith("HTTP/1.1 503 "));
+  EXPECT_EQ(body_of(answer), R"({"v":1,"type":"error","error":"starting"})");
+
+  server.publish("/api/v1/markets", R"({"v":1,"markets":[]})");
+  answer = get(server.port(), "/api/v1/markets?x=1");
+  EXPECT_THAT(answer, StartsWith("HTTP/1.1 200 "));
+  EXPECT_THAT(answer, HasSubstr("Content-Type: application/json\r\n"));
+  EXPECT_THAT(answer, HasSubstr("Cache-Control: no-store\r\n"));
+  EXPECT_THAT(answer, HasSubstr("X-Content-Type-Options: nosniff\r\n"));
+  EXPECT_EQ(body_of(answer), R"({"v":1,"markets":[]})");
+  server.publish("/api/v1/markets", R"({"v":1,"markets":[{"name":"main"}]})");
+  EXPECT_EQ(body_of(get(server.port(), "/api/v1/markets")),
+            R"({"v":1,"markets":[{"name":"main"}]})");
+
+  // It is read, not written; and a path that was not named at the start is not one.
+  EXPECT_THAT(get(server.port(), "/api/v1/markets", "Content-Length: 0\r\n", "POST"),
+              StartsWith("HTTP/1.1 404 "));
+  server.publish("/api/v1/other", "{}");
+  EXPECT_THAT(get(server.port(), "/api/v1/other"), StartsWith("HTTP/1.1 404 "));
+}
+
 TEST(Http, WithoutATerminalOnlyTheApiIsThere) {
   HealthState health;
   health.set_ready();

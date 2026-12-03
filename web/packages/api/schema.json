@@ -1098,5 +1098,193 @@
       }
     ],
     "title": "std::variant<dse::gateway::api::Ack, dse::gateway::api::Error, dse::gateway::api::Pong, dse::gateway::api::BookSnapshot, dse::gateway::api::BookUpdate, dse::gateway::api::Trade, dse::gateway::api::Stats, dse::gateway::api::Candle, dse::gateway::api::PhaseChange, dse::gateway::api::Imbalance, dse::gateway::api::Exec, dse::gateway::api::Account, dse::gateway::api::Kick>"
+  },
+  "http": {
+    "Markets": {
+      "type": "object",
+      "properties": {
+        "markets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "instruments": {
+                "$ref": "#/$defs/uint32_t"
+              },
+              "name": {
+                "type": "string"
+              },
+              "phase": {
+                "type": "string",
+                "oneOf": [
+                  {
+                    "title": "closed",
+                    "const": "closed"
+                  },
+                  {
+                    "title": "pre_open",
+                    "const": "pre_open"
+                  },
+                  {
+                    "title": "continuous",
+                    "const": "continuous"
+                  },
+                  {
+                    "title": "closing_call",
+                    "const": "closing_call"
+                  },
+                  {
+                    "title": "paused",
+                    "const": "paused"
+                  },
+                  {
+                    "title": "halted",
+                    "const": "halted"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "v": {
+          "$ref": "#/$defs/int32_t"
+        }
+      },
+      "additionalProperties": false,
+      "$defs": {
+        "int32_t": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "uint32_t": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "title": "dse::gateway::api::Markets"
+    },
+    "Instruments": {
+      "type": "object",
+      "properties": {
+        "instruments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "last": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lower_band": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "market": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "phase": {
+                "type": "string",
+                "oneOf": [
+                  {
+                    "title": "closed",
+                    "const": "closed"
+                  },
+                  {
+                    "title": "pre_open",
+                    "const": "pre_open"
+                  },
+                  {
+                    "title": "continuous",
+                    "const": "continuous"
+                  },
+                  {
+                    "title": "closing_call",
+                    "const": "closing_call"
+                  },
+                  {
+                    "title": "paused",
+                    "const": "paused"
+                  },
+                  {
+                    "title": "halted",
+                    "const": "halted"
+                  }
+                ]
+              },
+              "previous_close": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reference_price": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "round_lot": {
+                "$ref": "#/$defs/uint32_t"
+              },
+              "sector": {
+                "type": "string"
+              },
+              "symbol": {
+                "type": "string"
+              },
+              "ticks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string"
+                    },
+                    "tick": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "upper_band": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "v": {
+          "$ref": "#/$defs/int32_t"
+        }
+      },
+      "additionalProperties": false,
+      "$defs": {
+        "int32_t": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "uint32_t": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "title": "dse::gateway::api::Instruments"
+    }
   }
 }

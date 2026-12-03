@@ -13,6 +13,7 @@
 #include <fstream>
 #include <future>
 #include <iterator>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <thread>
@@ -175,8 +176,23 @@ struct HttpServer::State {
       const HttpResponse answer = health->response();
       plain(response, answer.status == 200 ? "200 OK" : "503 Service Unavailable", answer.body);
     });
-    app.any("/api/*", [](Response* response, Request* /*request*/) {
-      api_error(response, "404 Not Found", "not found");
+    app.any("/api/*", [this](Response* response, Request* request) {
+      const auto document = documents.find(request->getUrl());
+      if (document == documents.end() || request->getMethod() != "get") {
+        api_error(response, "404 Not Found", "not found");
+        return;
+      }
+      // The body is kept by the response until it is sent, whatever is published meanwhile.
+      const std::shared_ptr<const std::string> body = document->second.load();
+      if (!body) {
+        api_error(response, "503 Service Unavailable", "starting");
+        return;
+      }
+      response->writeStatus("200 OK");
+      common_headers(response);
+      response->writeHeader("Content-Type", "application/json")
+          ->writeHeader("Cache-Control", "no-store")
+          ->end(*body);
     });
     app.any("/*", [this](Response* response, Request* request) {
       const std::string_view method = request->getMethod();
@@ -272,6 +288,8 @@ struct HttpServer::State {
   }
 
   HttpOptions options;
+  /// By path; the set of paths is fixed at the start, what each holds is not.
+  std::unordered_map<std::string_view, std::atomic<std::shared_ptr<const std::string>>> documents;
   const HealthState* health = nullptr;
   Files files;
   std::uint16_t port = 0;
@@ -342,6 +360,9 @@ std::expected<std::unique_ptr<HttpServer>, std::string> HttpServer::start(
   // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)
 
   state->files = load(options.web_dir);
+  for (const std::string& path : state->options.documents) {
+    state->documents.try_emplace(path);
+  }
   State* const raw = state.get();
   for (unsigned i = 0; i < std::max(1U, options.threads); ++i) {
     auto worker = std::make_unique<State::Worker>();
@@ -353,6 +374,12 @@ std::expected<std::unique_ptr<HttpServer>, std::string> HttpServer::start(
   }
   state->acceptor = std::thread([raw] { raw->accept(); });
   return std::unique_ptr<HttpServer>(new HttpServer(std::move(state)));
+}
+
+void HttpServer::publish(std::string_view path, std::string body) {
+  if (const auto document = state_->documents.find(path); document != state_->documents.end()) {
+    document->second.store(std::make_shared<const std::string>(std::move(body)));
+  }
 }
 
 std::uint16_t HttpServer::port() const noexcept { return state_->port; }

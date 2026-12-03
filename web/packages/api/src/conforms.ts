@@ -105,3 +105,12 @@ export function conforms(direction: 'client' | 'server', value: unknown): boolea
   );
   return message !== undefined && members(message, value, root.$defs ?? {});
 }
+
+/**
+ * Whether `value` is the body the contract has under `name` for an HTTP endpoint
+ * (`'Markets'`, `'Instruments'`, …).
+ */
+export function conformsTo(name: keyof typeof schema.http, value: unknown): boolean {
+  const root = schema.http[name] as Node & { $defs?: Definitions };
+  return isObject(value) && members(root, value, root.$defs ?? {});
+}

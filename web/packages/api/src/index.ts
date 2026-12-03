@@ -3,4 +3,6 @@
 
 export type * from './messages';
 export { clientExamples, serverExamples } from './examples';
-export { conforms } from './conforms';
+export type * from './http';
+export { httpExamples } from './http-examples';
+export { conforms, conformsTo } from './conforms';
