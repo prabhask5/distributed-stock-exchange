@@ -1031,7 +1031,10 @@
               "type": "object",
               "properties": {
                 "average_cost": {
-                  "type": "string"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "quantity": {
                   "$ref": "#/$defs/int64_t"
@@ -1313,7 +1316,10 @@
             "type": "object",
             "properties": {
               "average_cost": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "quantity": {
                 "$ref": "#/$defs/int64_t"

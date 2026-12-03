@@ -43,5 +43,5 @@ Whose the session cookie or the `Authorization: Bearer dse_…` token is: the ac
 | `positions` | list of object: `average_cost` (string), `quantity` (integer), `reserved` (integer), `symbol` (string) |  |
 
 ```json
-{"v": 1, "account": {"id": "1000007", "name": "swift-otter-4821", "kind": "guest"}, "cash": "95180.00", "positions": [{"symbol": "QUILO", "quantity": 300, "reserved": 0, "average_cost": "0.00"}]}
+{"v": 1, "account": {"id": "1000007", "name": "swift-otter-4821", "kind": "guest"}, "cash": "95180.00", "positions": [{"symbol": "QUILO", "quantity": 300, "reserved": 0}]}
 ```

@@ -6,5 +6,5 @@ import type { Markets, Instruments, AccountView } from './http';
 export const httpExamples = {
   Markets: {"v": 1, "markets": [{"name": "growth", "phase": "closed", "instruments": 8}, {"name": "main", "phase": "continuous", "instruments": 8}]} satisfies Markets,
   Instruments: {"v": 1, "instruments": [{"symbol": "QUILO", "name": "Quilo Systems", "market": "main", "sector": "Technology", "round_lot": 100, "ticks": [{"from": "0.00", "tick": "0.0001"}, {"from": "1.00", "tick": "0.01"}], "phase": "continuous", "reference_price": "48.20", "lower_band": "43.38", "upper_band": "53.02", "previous_close": "48.20", "last": "48.25"}, {"symbol": "ZEPHA", "name": "Zephyr Air", "market": "main", "sector": "Industrials", "round_lot": 100, "ticks": [{"from": "0.00", "tick": "0.01"}], "phase": "halted"}]} satisfies Instruments,
-  AccountView: {"v": 1, "account": {"id": "1000007", "name": "swift-otter-4821", "kind": "guest"}, "cash": "95180.00", "positions": [{"symbol": "QUILO", "quantity": 300, "reserved": 0, "average_cost": "0.00"}]} satisfies AccountView,
+  AccountView: {"v": 1, "account": {"id": "1000007", "name": "swift-otter-4821", "kind": "guest"}, "cash": "95180.00", "positions": [{"symbol": "QUILO", "quantity": 300, "reserved": 0}]} satisfies AccountView,
 };

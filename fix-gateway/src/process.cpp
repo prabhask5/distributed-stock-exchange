@@ -71,6 +71,8 @@ class Gateway final : public RunningService,
     }
     // The listener's threads hand requests to this object: they end first.
     http_.reset();
+    // The web's sessions end like the FIX ones, while there is still somewhere to say so.
+    stream_.reset();
     // The FIX sessions end as if their clients had gone, while there is still somewhere to send
     // the cancels of those that asked for them.
     if (connection_) {
@@ -136,10 +138,14 @@ class Gateway final : public RunningService,
                     "another gateway's");
       }
       fix::Asker& data_service = *this;
+      api::WsAccounts ws_accounts{.sessions = &connection_->sessions(),
+                                  .asker = &data_service,
+                                  .session_secret = web.session_secret,
+                                  .allowed_origins = web.allowed_origins};
       web_ = std::make_unique<api::WebApi>(std::move(web), data_service);
       ws_out_.http = &http_;
       const api::WsMarket& ws_market = *this;
-      stream_ = std::make_unique<api::WebSocketApi>(ws_out_, ws_market);
+      stream_ = std::make_unique<api::WebSocketApi>(ws_out_, ws_market, std::move(ws_accounts));
       book_fanout_.listeners.push_back(stream_.get());
       auto http = HttpServer::start(
           {.address = *config_->http_addr,
@@ -227,6 +233,7 @@ class Gateway final : public RunningService,
     if (!web_) {
       return 0;
     }
+    stream_->tick(now_);
     std::vector<std::function<void()>> tasks;
     {
       const std::scoped_lock lock(inbox_mutex_);
@@ -274,12 +281,17 @@ class Gateway final : public RunningService,
     const std::int64_t began = now_;
     const std::size_t clients = fix_->connections();
     fix_->drain(now_);
+    if (stream_) {
+      stream_->tick(now_);
+      stream_->drain();
+    }
     std::int64_t done_at = 0;
     while (now_ - began < kLongest) {
       fix_->tick(now_);
       tcp_->poll(*this, 10);
       now_ = unix_now();
       connection_->poll(now_);
+      take_requests();
       if (!fix_->drained() || tcp_->connections() != 0) {
         continue;
       }
@@ -351,8 +363,8 @@ class Gateway final : public RunningService,
 
   // Replies
   void on_reply(const wire::ServiceReply& reply, std::int64_t now) override {
-    if (!fix_->on_reply(reply, now) && web_) {
-      [[maybe_unused]] const bool ours = web_->on_reply(reply, now);
+    if (!fix_->on_reply(reply, now) && web_ && !web_->on_reply(reply, now)) {
+      [[maybe_unused]] const bool ours = stream_->on_reply(reply);
     }
   }
 

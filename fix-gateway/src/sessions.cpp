@@ -30,8 +30,10 @@ struct Order {
   bool has_limit = true;
   /// The engine has not said anything of it yet.
   bool awaiting = true;
-  /// The replacement on its way, by the gateway's id and the session's number.
+  /// The replacement on its way, by the gateway's id, and who asked for it under which of
+  /// their numbers: the order is theirs once it is made.
   std::uint64_t replacement = 0;
+  SessionId replacement_session = 0;
   std::uint64_t replacement_session_order_id = 0;
   /// The exchange's id of it, once a report has said it.
   std::uint64_t exchange_id = 0;
@@ -246,9 +248,9 @@ struct Sessions::State {
     if (const Order* const order = orders.find(id)) {
       if (order->session != 0) {
         by_session.erase(key_of(order->session, order->session_order_id));
-        if (order->replacement != 0) {
-          by_session.erase(key_of(order->session, order->replacement_session_order_id));
-        }
+      }
+      if (order->replacement != 0 && order->replacement_session != 0) {
+        by_session.erase(key_of(order->replacement_session, order->replacement_session_order_id));
       }
       if (order->exchange_id != 0) {
         by_exchange.erase(order->exchange_id);
@@ -464,9 +466,9 @@ struct Sessions::State {
     orders.for_each([&](std::uint64_t, const Order& order) {
       if (order.session == id) {
         by_session.erase(key_of(id, order.session_order_id));
-        if (order.replacement != 0) {
-          by_session.erase(key_of(id, order.replacement_session_order_id));
-        }
+      }
+      if (order.replacement != 0 && order.replacement_session == id) {
+        by_session.erase(key_of(id, order.replacement_session_order_id));
       }
     });
     if (account.sessions.empty()) {
@@ -594,7 +596,8 @@ void Sessions::cancel(SessionId id, const wire::OrderCancel& cancel, std::int64_
   body.account_id(order->account_id);
   body.client_order_id(request_id);
   body.original_client_order_id(*ours);
-  body.symbol(symbol);
+  // A session that names the order by the exchange's id need not say what it is of.
+  body.symbol(symbol.empty() ? symbol_text(order->symbol) : symbol);
   wire::OrderRequest request;
   request.body().cancel(body);
   if (state.requests.insert(request_id, Request{.kind = Request::Kind::cancel,
@@ -626,9 +629,13 @@ void Sessions::replace(SessionId id, const wire::OrderReplace& replace, std::int
     state.refuse(*session, wire::ExecType::CANCEL_REJECTED, reason, theirs, their_order, symbol,
                  now);
   };
-  const std::uint64_t* const found = state.by_session.find(key_of(id, their_order));
+  // As a cancel names it: by the session's own number, or by the exchange's id for an order of
+  // the account that the session did not place, which is the session's once it is replaced.
+  const std::uint64_t* const found = their_order != 0
+                                         ? state.by_session.find(key_of(id, their_order))
+                                         : state.by_exchange.find(replace.order_id());
   Order* const order = found != nullptr ? state.orders.find(*found) : nullptr;
-  if (order == nullptr) {
+  if (order == nullptr || order->account_id != session->options.account_id) {
     refuse(wire::RejectReason::UNKNOWN_ORDER);
     return;
   }
@@ -655,6 +662,9 @@ void Sessions::replace(SessionId id, const wire::OrderReplace& replace, std::int
   body.client_order_id(replacement);
   body.original_client_order_id(ours);
   body.order_id(0);
+  if (symbol.empty()) {
+    body.symbol(symbol_text(order->symbol));
+  }
   wire::OrderRequest request;
   request.body().replace(body);
   if (state.requests.insert(replacement, Request{.kind = Request::Kind::replace,
@@ -673,6 +683,7 @@ void Sessions::replace(SessionId id, const wire::OrderReplace& replace, std::int
     return;
   }
   order->replacement = replacement;
+  order->replacement_session = id;
   order->replacement_session_order_id = theirs;
   state.waiting.push_back({.deadline = now + state.options.report_timeout, .id = replacement});
 }
@@ -839,6 +850,12 @@ void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
           account.risk->reset_to(account.cash, account.holdings);
           account.step = Step::active;
           account.asking = false;
+          for (const SessionId told : account.sessions) {
+            if (const auto session = state.sessions.find(told);
+                session != state.sessions.end() && session->second.ready) {
+              session->second.sink->changed();
+            }
+          }
           return;
         }
         account.step = Step::orders;
@@ -973,11 +990,20 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
       if (order != nullptr && order->replacement == report.client_order_id()) {
         risk.replaced(order_id);
         Order next = *order;
-        next.session_order_id = order->replacement_session_order_id;
+        // It is whose asked for the replacement, under the number they gave it; nobody's in
+        // particular when they have gone.
+        const bool asker_here = state.sessions.contains(order->replacement_session);
+        next.session = asker_here ? order->replacement_session : 0;
+        next.session_order_id = asker_here ? order->replacement_session_order_id : 0;
         next.replacement = 0;
+        next.replacement_session = 0;
         next.replacement_session_order_id = 0;
         if (order->session != 0) {
           state.by_session.erase(key_of(order->session, order->session_order_id));
+        }
+        if (order->replacement_session != 0) {
+          state.by_session.erase(
+              key_of(order->replacement_session, order->replacement_session_order_id));
         }
         if (next.exchange_id != 0) {
           state.by_exchange.erase(next.exchange_id);
@@ -1003,10 +1029,12 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
     case wire::ExecType::CANCEL_REJECTED:
       if (request != nullptr && request->kind == Request::Kind::replace && order != nullptr) {
         risk.replace_refused(order_id);
-        if (order->session != 0) {
-          state.by_session.erase(key_of(order->session, order->replacement_session_order_id));
+        if (order->replacement_session != 0) {
+          state.by_session.erase(
+              key_of(order->replacement_session, order->replacement_session_order_id));
         }
         order->replacement = 0;
+        order->replacement_session = 0;
         order->replacement_session_order_id = 0;
       }
       break;
@@ -1121,6 +1149,7 @@ void Sessions::tick(std::int64_t now) {
           }
           state.by_session.erase(key_of(gone.session, gone.session_request_id));
           order->replacement = 0;
+          order->replacement_session = 0;
           order->replacement_session_order_id = 0;
         }
       }
