@@ -74,4 +74,8 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_WEB_DIR` | The built web terminal's files, read once at start; without the directory only the API is served | `/usr/share/dse/web` |
 | `DSE_FIX_TLS_CERT` | A PEM file, the certificate first and then its chain: with it and `DSE_FIX_TLS_KEY`, FIX is taken over TLS (1.2 or later) and not in the clear. Without: plain TCP, for a reverse proxy to put TLS before | none |
 | `DSE_FIX_TLS_KEY` | The certificate's private key, a PEM file. Both are read once, at start | none |
+| `DSE_SESSION_SECRET` | What the web's session cookies are signed with (at least 32 characters; keep it secret, and the same on every gateway of an exchange). Without one the gateway makes one at start: its sessions then end with it, and are not another gateway's | made at start |
+| `DSE_ALLOWED_ORIGINS` | The origins a browser's requests that change something may come from (`https://exchange.example.com`, comma-separated); from any other they are refused | none |
+| `DSE_TRUSTED_PROXIES` | Addresses of the reverse proxies whose `X-Forwarded-For` says where a request comes from (comma-separated); from anyone else the header is ignored | none |
+| `DSE_GUESTS_PER_HOUR` | Guest accounts one address may make in an hour; its /24 may make ten times as many | `5` |
 | `DSE_FIX_LOGONS_PER_MINUTE` | FIX logons taken from one address in a minute; one more shuts the address out for 15 minutes | `10` |

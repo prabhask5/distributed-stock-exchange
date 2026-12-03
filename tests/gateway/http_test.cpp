@@ -7,10 +7,15 @@
 #include <sys/time.h>
 #include <unistd.h>
 
+#include <condition_variable>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
+#include <utility>
+#include <vector>
 
 // The gateway's public HTTP listener (spec 08, spec 13), against real sockets on loopback.
 
@@ -85,10 +90,10 @@ std::string converse(std::uint16_t port, const std::string& request) {
 }
 
 std::string get(std::uint16_t port, std::string_view path, std::string_view headers = "",
-                std::string_view method = "GET") {
+                std::string_view method = "GET", std::string_view body = "") {
   return converse(port, std::string{method} + " " + std::string{path} +
                             " HTTP/1.1\r\nHost: test\r\nConnection: close\r\n" +
-                            std::string{headers} + "\r\n");
+                            std::string{headers} + "\r\n" + std::string{body});
 }
 
 std::string_view body_of(std::string_view response) {
@@ -247,6 +252,184 @@ TEST(Http, ADocumentTheGatewayPublishesIsWhatItsPathIsAnsweredWith) {
               StartsWith("HTTP/1.1 404 "));
   server.publish("/api/v1/other", "{}");
   EXPECT_THAT(get(server.port(), "/api/v1/other"), StartsWith("HTTP/1.1 404 "));
+}
+
+/// An API whose answers come later, from a thread of its own, as the gateway's core's do.
+class LaterApi {
+ public:
+  LaterApi() : thread_([this] { run(); }) {}
+  LaterApi(const LaterApi&) = delete;
+  LaterApi& operator=(const LaterApi&) = delete;
+  LaterApi(LaterApi&&) = delete;
+  LaterApi& operator=(LaterApi&&) = delete;
+  ~LaterApi() {
+    {
+      const std::scoped_lock lock(mutex_);
+      stopping_ = true;
+    }
+    wake_.notify_all();
+    thread_.join();
+  }
+
+  [[nodiscard]] ApiHandler handler() {
+    return [this](ApiRequest request, ApiRespond respond) {
+      {
+        const std::scoped_lock lock(mutex_);
+        waiting_.emplace_back(std::move(request), std::move(respond));
+      }
+      wake_.notify_all();
+    };
+  }
+  [[nodiscard]] std::vector<ApiRequest> seen() {
+    const std::scoped_lock lock(mutex_);
+    return seen_;
+  }
+  /// Answers are held back until this is called: for a client that goes meanwhile.
+  void hold(bool held) {
+    {
+      const std::scoped_lock lock(mutex_);
+      held_ = held;
+    }
+    wake_.notify_all();
+  }
+  /// An answer that was never given, to give when its server is gone.
+  [[nodiscard]] ApiRespond keep_one() {
+    std::unique_lock lock(mutex_);
+    wake_.wait(lock, [this] { return !waiting_.empty(); });
+    ApiRespond kept = std::move(waiting_.front().second);
+    waiting_.erase(waiting_.begin());
+    return kept;
+  }
+
+ private:
+  void run() {
+    std::unique_lock lock(mutex_);
+    for (;;) {
+      wake_.wait(lock, [this] { return stopping_ || (!held_ && !waiting_.empty()); });
+      if (stopping_) {
+        return;
+      }
+      auto [request, respond] = std::move(waiting_.front());
+      waiting_.erase(waiting_.begin());
+      seen_.push_back(request);
+      lock.unlock();
+      ApiResponse answer;
+      if (request.path == "/api/v1/echo") {
+        answer.body = R"({"method":")" + request.method + R"(","body":)" +
+                      (request.body.empty() ? "null" : request.body) + "}";
+        answer.headers.emplace_back("Set-Cookie", "seen=1; HttpOnly");
+      } else {
+        answer.status = "404 Not Found";
+        answer.body = R"({"v":1,"type":"error","error":"not found"})";
+      }
+      respond(std::move(answer));
+      lock.lock();
+    }
+  }
+
+  std::mutex mutex_;
+  std::condition_variable wake_;
+  std::vector<std::pair<ApiRequest, ApiRespond>> waiting_;
+  std::vector<ApiRequest> seen_;
+  bool held_ = false;
+  bool stopping_ = false;
+  std::thread thread_;
+};
+
+TEST(Http, ARequestToTheApiIsHandedOnAndAnsweredLaterFromAnotherThread) {
+  LaterApi api;
+  HealthState health;
+  auto started = HttpServer::start({.address = {.host = "127.0.0.1", .port = 0},
+                                    .threads = 2,
+                                    .web_dir = {},
+                                    .documents = {},
+                                    .api = api.handler()},
+                                   health);
+  ASSERT_TRUE(started.has_value()) << started.error();
+  const std::uint16_t port = (*started)->port();
+
+  const std::string body = R"({"keep":"guest"})";
+  std::string answer =
+      get(port, "/api/v1/echo?a=1&b=2",
+          "Content-Type: application/json\r\nOrigin: https://exchange.example.com\r\n"
+          "Cookie: dse_session=abc\r\nAuthorization: Bearer dse_FAKE\r\n"
+          "X-Forwarded-For: 203.0.113.7\r\nContent-Length: " +
+              std::to_string(body.size()) + "\r\n",
+          "POST", body);
+  EXPECT_THAT(answer, StartsWith("HTTP/1.1 200 "));
+  EXPECT_THAT(answer, HasSubstr("Content-Type: application/json\r\n"));
+  EXPECT_THAT(answer, HasSubstr("Cache-Control: no-store\r\n"));
+  EXPECT_THAT(answer, HasSubstr("X-Content-Type-Options: nosniff\r\n"));
+  EXPECT_THAT(answer, HasSubstr("Set-Cookie: seen=1; HttpOnly\r\n"));
+  EXPECT_EQ(body_of(answer), R"({"method":"POST","body":{"keep":"guest"}})");
+  const std::vector<ApiRequest> seen = api.seen();
+  ASSERT_EQ(seen.size(), 1U);
+  EXPECT_EQ(seen[0].method, "POST");
+  EXPECT_EQ(seen[0].path, "/api/v1/echo");
+  EXPECT_EQ(seen[0].query, "a=1&b=2");
+  EXPECT_EQ(seen[0].body, body);
+  EXPECT_EQ(seen[0].content_type, "application/json");
+  EXPECT_EQ(seen[0].origin, "https://exchange.example.com");
+  EXPECT_EQ(seen[0].cookie, "dse_session=abc");
+  EXPECT_EQ(seen[0].authorization, "Bearer dse_FAKE");
+  EXPECT_EQ(seen[0].forwarded_for, "203.0.113.7");
+  EXPECT_EQ(seen[0].address, "127.0.0.1");
+
+  // A request without a body, and a path the API does not have.
+  EXPECT_EQ(body_of(get(port, "/api/v1/echo")), R"({"method":"GET","body":null})");
+  EXPECT_THAT(get(port, "/api/v1/nothing"), StartsWith("HTTP/1.1 404 "));
+}
+
+// Spec 13: an HTTP body may be 64 KB.
+TEST(Http, ABodyLargerThanTheLimitIsRefusedAndNeverReachesTheApi) {
+  LaterApi api;
+  HealthState health;
+  auto started = HttpServer::start({.address = {.host = "127.0.0.1", .port = 0},
+                                    .threads = 1,
+                                    .web_dir = {},
+                                    .documents = {},
+                                    .api = api.handler()},
+                                   health);
+  ASSERT_TRUE(started.has_value()) << started.error();
+  const std::uint16_t port = (*started)->port();
+  const std::string most(kMaxBodyBytes, 'x');
+  EXPECT_THAT(get(port, "/api/v1/other", "Content-Length: " + std::to_string(most.size()) + "\r\n",
+                  "POST", most),
+              StartsWith("HTTP/1.1 404 "))
+      << "the limit itself is taken";
+  const std::string more(kMaxBodyBytes + 1, 'x');
+  const std::string answer =
+      get(port, "/api/v1/other", "Content-Length: " + std::to_string(more.size()) + "\r\n", "POST",
+          more);
+  EXPECT_THAT(answer, StartsWith("HTTP/1.1 413 "));
+  EXPECT_EQ(api.seen().size(), 1U);
+}
+
+TEST(Http, AnAnswerToAClientThatHasGoneOrFromAServerThatHasStoppedGoesNowhere) {
+  LaterApi api;
+  HealthState health;
+  auto started = HttpServer::start({.address = {.host = "127.0.0.1", .port = 0},
+                                    .threads = 2,
+                                    .web_dir = {},
+                                    .documents = {},
+                                    .api = api.handler()},
+                                   health);
+  ASSERT_TRUE(started.has_value()) << started.error();
+  const std::uint16_t port = (*started)->port();
+  api.hold(true);
+  // The client asks and hangs up before the answer (its read gives up after two seconds).
+  EXPECT_EQ(get(port, "/api/v1/echo"), "");
+  // Another asks; its answer is kept until the server is gone.
+  std::thread asker([port] { EXPECT_EQ(get(port, "/api/v1/echo"), ""); });
+  ApiRespond first = api.keep_one();
+  ApiRespond second = api.keep_one();
+  first({.status = "200 OK", .body = "{}", .headers = {}});
+  // The server still answers others.
+  api.hold(false);
+  EXPECT_THAT(get(port, "/api/v1/echo"), StartsWith("HTTP/1.1 200 "));
+  started->reset();
+  asker.join();
+  second({.status = "200 OK", .body = "{}", .headers = {}});
 }
 
 TEST(Http, WithoutATerminalOnlyTheApiIsThere) {

@@ -30,3 +30,19 @@ export interface Instruments {
     upper_band?: string;
   }[];
 }
+
+export interface AccountView {
+  v: number;
+  account: {
+    id: string;
+    kind: string;
+    name: string;
+  };
+  cash: string;
+  positions: {
+    average_cost: string;
+    quantity: number;
+    reserved: number;
+    symbol: string;
+  }[];
+}

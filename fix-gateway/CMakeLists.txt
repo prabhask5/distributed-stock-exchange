@@ -34,13 +34,14 @@ target_link_libraries(
 
 # The public API's messages (spec 08): glaze structs, and nothing else of glaze's leaves them.
 find_package(glaze CONFIG REQUIRED)
-add_library(dse_gateway_api STATIC src/api/messages.cpp src/api/reference.cpp
+find_package(unofficial-sodium CONFIG REQUIRED)
+add_library(dse_gateway_api STATIC src/api/messages.cpp src/api/reference.cpp src/api/web.cpp
                                    src/api/schema/schema.cpp)
 target_include_directories(dse_gateway_api PUBLIC include)
 target_link_libraries(
   dse_gateway_api
-  PUBLIC glaze::glaze dse_gateway
-  PRIVATE dse_warnings)
+  PUBLIC glaze::glaze dse_gateway dse_common
+  PRIVATE dse_warnings unofficial-sodium::sodium)
 
 # The public HTTP listener (spec 08): uWebSockets, which stays inside this library.
 find_package(unofficial-uwebsockets CONFIG REQUIRED)

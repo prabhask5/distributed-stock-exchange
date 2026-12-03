@@ -139,6 +139,13 @@ HTTP_NOTES = {
     "Markets": "The markets, by name, each with the phase of the trading day it is in and how many"
     " instruments it lists. A symbol may be in another phase than its market (`paused`, `halted`):"
     " see the instruments.",
+    "AccountView": "Whose the session cookie or the `Authorization: Bearer dse_…` token is: the account,"
+    " its cash and its positions. `401` without either. `POST /api/v1/auth/guest` makes a guest"
+    " account with play money, sets the session cookie (`dse_session`: `HttpOnly`, `Secure`,"
+    " `SameSite=Lax`, ninety days) and answers with the same body; `POST /api/v1/auth/logout` ends"
+    " the session. A `POST` must be `Content-Type: application/json` from an origin the exchange"
+    " allows, or it is refused (`415`, `403`). A position's `reserved` and `average_cost` are not"
+    " worked out by this endpoint yet and are 0.",
     "Instruments": "Everything the exchange lists, by symbol. `ticks` says what prices an order may"
     " have: from each `from` upward a price is a multiple of `tick`. `reference_price` is what the"
     " bands are around, and `lower_band` and `upper_band` are the prices trading is held between;"

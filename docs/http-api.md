@@ -31,3 +31,17 @@ Everything the exchange lists, by symbol. `ticks` says what prices an order may 
 ```json
 {"v": 1, "instruments": [{"symbol": "QUILO", "name": "Quilo Systems", "market": "main", "sector": "Technology", "round_lot": 100, "ticks": [{"from": "0.00", "tick": "0.0001"}, {"from": "1.00", "tick": "0.01"}], "phase": "continuous", "reference_price": "48.20", "lower_band": "43.38", "upper_band": "53.02", "previous_close": "48.20", "last": "48.25"}, {"symbol": "ZEPHA", "name": "Zephyr Air", "market": "main", "sector": "Industrials", "round_lot": 100, "ticks": [{"from": "0.00", "tick": "0.01"}], "phase": "halted"}]}
 ```
+
+## `GET /api/v1/account`
+
+Whose the session cookie or the `Authorization: Bearer dse_…` token is: the account, its cash and its positions. `401` without either. `POST /api/v1/auth/guest` makes a guest account with play money, sets the session cookie (`dse_session`: `HttpOnly`, `Secure`, `SameSite=Lax`, ninety days) and answers with the same body; `POST /api/v1/auth/logout` ends the session. A `POST` must be `Content-Type: application/json` from an origin the exchange allows, or it is refused (`415`, `403`). A position's `reserved` and `average_cost` are not worked out by this endpoint yet and are 0.
+
+| Member | Type | |
+|---|---|---|
+| `account` | object: `id` (string), `kind` (string), `name` (string) |  |
+| `cash` | string |  |
+| `positions` | list of object: `average_cost` (string), `quantity` (integer), `reserved` (integer), `symbol` (string) |  |
+
+```json
+{"v": 1, "account": {"id": "1000007", "name": "swift-otter-4821", "kind": "guest"}, "cash": "95180.00", "positions": [{"symbol": "QUILO", "quantity": 300, "reserved": 0, "average_cost": "0.00"}]}
+```

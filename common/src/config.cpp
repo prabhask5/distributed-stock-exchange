@@ -392,6 +392,48 @@ Error apply_fix_tls_key(Config& config, std::string_view text) {
   return std::nullopt;
 }
 
+/// A comma-separated list of words without spaces; empty is no word.
+Error apply_words(std::vector<std::string>& field, std::string_view text, std::string_view what) {
+  std::vector<std::string> words;
+  while (!text.empty()) {
+    const auto comma = text.find(',');
+    const std::string_view word = trim(text.substr(0, comma));
+    if (word.empty() || word.size() > 255 ||
+        !std::ranges::all_of(word, [](char c) { return c > ' ' && c <= '~'; })) {
+      return std::format("'{}' is not {} (a comma-separated list)", word, what);
+    }
+    words.emplace_back(word);
+    if (comma == std::string_view::npos) {
+      break;
+    }
+    text.remove_prefix(comma + 1);
+  }
+  field = std::move(words);
+  return std::nullopt;
+}
+
+Error apply_session_secret(Config& config, std::string_view text) {
+  constexpr std::size_t kShortest = 32;
+  if (!text.empty() && text.size() < kShortest) {
+    return std::format("a session secret is at least {} characters", kShortest);
+  }
+  config.session_secret = text;
+  return std::nullopt;
+}
+
+Error apply_allowed_origins(Config& config, std::string_view text) {
+  return apply_words(config.allowed_origins, text, "an origin");
+}
+
+Error apply_trusted_proxies(Config& config, std::string_view text) {
+  return apply_words(config.trusted_proxies, text, "an address");
+}
+
+Error apply_guests_per_hour(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.guests_per_hour, text, 1, 1'000'000,
+                                     "a number of guest accounts");
+}
+
 Error apply_fix_logons(Config& config, std::string_view text) {
   constexpr std::uint32_t kMost = 1'000'000;
   std::uint32_t value = 0;
@@ -421,7 +463,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 32> kOptions{{
+constexpr std::array<Option, 36> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -621,6 +663,37 @@ constexpr std::array<Option, 32> kOptions{{
      .default_for = [](Component) -> std::string_view { return ""; },
      .computed_default = "none",
      .apply = apply_fix_tls_key,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_SESSION_SECRET",
+     .meaning = "What the web's session cookies are signed with (at least 32 characters; keep "
+                "it secret, and the same on every gateway of an exchange). Without one the "
+                "gateway makes one at start: its sessions then end with it, and are not "
+                "another gateway's",
+     .default_for = [](Component) -> std::string_view { return ""; },
+     .computed_default = "made at start",
+     .apply = apply_session_secret,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_ALLOWED_ORIGINS",
+     .meaning = "The origins a browser's requests that change something may come from "
+                "(`https://exchange.example.com`, comma-separated); from any other they are "
+                "refused",
+     .default_for = [](Component) -> std::string_view { return ""; },
+     .computed_default = "none",
+     .apply = apply_allowed_origins,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_TRUSTED_PROXIES",
+     .meaning = "Addresses of the reverse proxies whose `X-Forwarded-For` says where a request "
+                "comes from (comma-separated); from anyone else the header is ignored",
+     .default_for = [](Component) -> std::string_view { return ""; },
+     .computed_default = "none",
+     .apply = apply_trusted_proxies,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_GUESTS_PER_HOUR",
+     .meaning = "Guest accounts one address may make in an hour; its /24 may make ten times as "
+                "many",
+     .default_for = [](Component) -> std::string_view { return "5"; },
+     .computed_default = {},
+     .apply = apply_guests_per_hour,
      .only = Component::fix_gateway},
     {.variable = "DSE_FIX_LOGONS_PER_MINUTE",
      .meaning = "FIX logons taken from one address in a minute; one more shuts the address out "

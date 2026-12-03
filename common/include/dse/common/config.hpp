@@ -73,6 +73,14 @@ struct Config {
   std::optional<SocketAddress> http_addr;
   /// The built web terminal's files.
   std::filesystem::path web_dir;
+  /// What session cookies are signed with; empty for one made at start.
+  std::string session_secret;
+  /// The origins a browser's state-changing request may come from.
+  std::vector<std::string> allowed_origins;
+  /// Proxies whose `X-Forwarded-For` is believed.
+  std::vector<std::string> trusted_proxies;
+  /// Guest accounts one address may make in an hour.
+  std::uint32_t guests_per_hour = 0;
   /// Event loops of the HTTP listener, a thread each.
   std::uint32_t http_threads = 0;
   /// Orders open at a time through this gateway.
