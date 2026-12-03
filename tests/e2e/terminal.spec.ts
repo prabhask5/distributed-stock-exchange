@@ -300,7 +300,7 @@ test.describe('on a phone', () => {
     page,
     visit,
   }, info) => {
-    test.skip(desk(info.project.name), 'the desk has every part in sight');
+    test.skip(desk(info.project.name), 'reason: a desk shows every part at once');
     await visit('/s/QUILO');
     await settled(page);
     const parts = page.getByRole('navigation', { name: 'Parts of the trade screen' });
