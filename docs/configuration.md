@@ -29,7 +29,7 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_JOURNAL_SYNC` | `batch` makes every journal batch durable before its inputs are matched; `none` does not (benchmarks and previews: a crash can lose acknowledged orders) | `batch` |
 | `DSE_JOURNAL_SEGMENT_RECORDS` | Records in one journal segment file, 128 bytes each (the default is 256 MB files, taken whole when made). Smaller for a small disk; the same for the life of a data directory | `2097152` |
 | `DSE_MAX_ORDERS` | Open orders a market can hold. The room is address space; memory is taken as orders fill it (about 150 bytes each) and kept | `4000000` |
-| `DSE_RETRANSMIT_WINDOW` | Execution reports, and market-data updates, a market keeps for consumers that missed some | `1000000` |
+| `DSE_RETRANSMIT_WINDOW` | Execution reports, and market-data updates, a market keeps for consumers that missed some: 192 bytes each, twice, once the market has made that many | `262144` |
 | `DSE_SNAPSHOT_RECORDS` | A snapshot of the markets is written every this many journal records, and at every close of a trading day; a start replays only the journal after the newest | `5000000` |
 | `DSE_SNAPSHOT_INTERVAL` | Every symbol's book snapshot is published once in this many milliseconds; `0` publishes none | `1000` |
 
