@@ -124,6 +124,9 @@ enum AccountKind {
 struct Position {
   Symbol symbol;
   int64 quantity;
+  /// What the shares cost: the prices paid for those still held, summed. The
+  /// average cost of a share is this over the quantity.
+  int64 cost;
 };
 
 @appendable

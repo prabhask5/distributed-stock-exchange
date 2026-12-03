@@ -1,8 +1,12 @@
 #include "dse/data/ledger.hpp"
 
+#include "dse/common/cost.hpp"
 #include "dse/common/schedule.hpp"
 
 #include <array>
+#include <map>
+#include <string>
+#include <utility>
 
 namespace dse::data {
 
@@ -58,9 +62,15 @@ constexpr std::array<std::string_view, kStatements> kSql{
     "SELECT quantity FROM positions WHERE account_id = ? AND symbol = ?",
     // A position that would come to nothing is first written as the amount
     // moved, which is never 0, and then dropped by the next statement.
-    "INSERT INTO positions (account_id, symbol, quantity) VALUES (?1, ?2, ?3)"
+    // The cost as `cost_after` has it; both are worked out from the row as it was.
+    "INSERT INTO positions (account_id, symbol, quantity, cost)"
+    " VALUES (?1, ?2, ?3, MAX(?3, 0) * ?4)"
     " ON CONFLICT (account_id, symbol) DO UPDATE SET quantity ="
-    " CASE WHEN quantity + ?3 = 0 THEN ?3 ELSE quantity + ?3 END",
+    " CASE WHEN quantity + ?3 = 0 THEN ?3 ELSE quantity + ?3 END,"
+    " cost = CASE WHEN quantity + ?3 <= 0 THEN 0"
+    " WHEN ?3 > 0 THEN (CASE WHEN quantity > 0 THEN cost ELSE 0 END)"
+    "  + MIN(?3, quantity + ?3) * ?4"
+    " ELSE cost + (cost * ?3) / quantity END",
     "DELETE FROM positions WHERE account_id = ?1 AND symbol = ?2 AND quantity = ?3 AND ?4 = 0",
     "INSERT OR IGNORE INTO trades (market_id, trade_id, symbol, time, price, quantity, aggressor,"
     " condition) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -346,8 +356,12 @@ std::expected<bool, std::string> Ledger::apply(const Execution& e) {
     if (!held) {
       return std::unexpected(held.error());
     }
-    if (auto moved =
-            statements_[kMoveShares].bind(1, *owner).bind(2, e.symbol).bind(3, shares).run();
+    if (auto moved = statements_[kMoveShares]
+                         .bind(1, *owner)
+                         .bind(2, e.symbol)
+                         .bind(3, shares)
+                         .bind(4, e.last_price)
+                         .run();
         !moved) {
       return std::unexpected(std::move(moved.error()));
     }
@@ -461,7 +475,7 @@ std::expected<std::int64_t, std::string> cash_of(Database& database, std::int64_
 std::expected<std::vector<Position>, std::string> positions_of(Database& database,
                                                                std::int64_t account_id) {
   auto statement = database.prepare(
-      "SELECT symbol, quantity FROM positions WHERE account_id = ? ORDER BY symbol");
+      "SELECT symbol, quantity, cost FROM positions WHERE account_id = ? ORDER BY symbol");
   if (!statement) {
     return std::unexpected(std::move(statement.error()));
   }
@@ -475,7 +489,7 @@ std::expected<std::vector<Position>, std::string> positions_of(Database& databas
     if (!*row) {
       return positions;
     }
-    positions.push_back({statement->text(0), statement->integer(1)});
+    positions.push_back({statement->text(0), statement->integer(1), statement->integer(2)});
   }
 }
 
@@ -503,12 +517,80 @@ std::expected<bool, std::string> ledger_is_consistent(Database& database) {
 
 std::expected<void, std::string> rebuild(Database& database) {
   return database.transaction([&]() -> std::expected<void, std::string> {
-    return database.execute(std::string("DELETE FROM balances; DELETE FROM positions;"
-                                        " INSERT INTO balances (account_id, cash) ") +
-                            std::string(kExpectedBalances) +
-                            "; INSERT INTO positions (account_id, symbol, quantity) " +
-                            std::string(kExpectedPositions));
+    return database
+        .execute(std::string("DELETE FROM balances; DELETE FROM positions;"
+                             " INSERT INTO balances (account_id, cash) ") +
+                 std::string(kExpectedBalances) +
+                 "; INSERT INTO positions (account_id, symbol, quantity) " +
+                 std::string(kExpectedPositions))
+        .and_then([&] { return cost_positions(database); });
   });
+}
+
+std::expected<bool, std::string> positions_lack_costs(Database& database) {
+  auto statement = database.prepare(
+      "SELECT EXISTS (SELECT 1 FROM positions) AND NOT EXISTS (SELECT 1 FROM positions"
+      " WHERE cost != 0) AND EXISTS (SELECT 1 FROM executions WHERE exec_type = 1)");
+  if (!statement) {
+    return std::unexpected(std::move(statement.error()));
+  }
+  const auto lacking = one_number(*statement, 0);
+  if (!lacking) {
+    return std::unexpected(lacking.error());
+  }
+  return *lacking != 0;
+}
+
+std::expected<void, std::string> cost_positions(Database& database) {
+  // Every move of shares, each account's in the order they happened: a trade at its price
+  // (a broken one the other way), an adjustment at no price. Within one moment, a market's
+  // reports are in their own order, and an adjustment comes after them.
+  auto moves = database.prepare(
+      "SELECT owner, symbol, moved, price FROM ("
+      " SELECT COALESCE((SELECT merged_into FROM accounts a WHERE a.account_id = e.account_id),"
+      "  e.account_id) AS owner, symbol,"
+      "  (CASE WHEN side = 0 THEN 1 ELSE -1 END) * (CASE WHEN exec_type = 9 THEN -1 ELSE 1 END)"
+      "  * last_quantity AS moved, last_price AS price, time AS at, 0 AS kind,"
+      "  market_id AS tie, report_seq AS then_by"
+      " FROM executions e WHERE exec_type IN (1, 9) AND last_quantity != 0"
+      " UNION ALL"
+      " SELECT COALESCE((SELECT merged_into FROM accounts a WHERE a.account_id = j.account_id),"
+      "  j.account_id), j.symbol, j.quantity, 0, j.time, 1, j.adjustment_id, 0"
+      " FROM adjustments j WHERE j.symbol IS NOT NULL"
+      ") ORDER BY at, kind, tie, then_by");
+  auto set =
+      database.prepare("UPDATE positions SET cost = ?3 WHERE account_id = ?1 AND symbol = ?2");
+  if (!moves || !set) {
+    return std::unexpected(!moves ? moves.error() : set.error());
+  }
+  struct Held {
+    std::int64_t quantity = 0;
+    std::int64_t cost = 0;
+  };
+  std::map<std::pair<std::int64_t, std::string>, Held> held;
+  while (true) {
+    const auto row = moves->step();
+    if (!row) {
+      return std::unexpected(row.error());
+    }
+    if (!*row) {
+      break;
+    }
+    Held& position = held[{moves->integer(0), moves->text(1)}];
+    const std::int64_t moved = moves->integer(2);
+    position.cost = cost_after(position.quantity, position.cost, moved, moves->integer(3));
+    position.quantity += moved;
+  }
+  for (const auto& [key, position] : held) {
+    if (position.quantity <= 0) {
+      continue;
+    }
+    if (auto written = set->bind(1, key.first).bind(2, key.second).bind(3, position.cost).run();
+        !written) {
+      return written;
+    }
+  }
+  return {};
 }
 
 std::expected<std::optional<TradingDay>, std::string> trading_day_of(Database& database,

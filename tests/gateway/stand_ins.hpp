@@ -124,6 +124,8 @@ struct Gateway {
     wire::Position position;
     position.symbol("QUILO");
     position.quantity(500);
+    // Bought at $40.
+    position.cost(20'000 * kDollar);
     wire::AccountPage page;
     page.account_id(account_id);
     page.cash(dollars * kDollar);

@@ -393,5 +393,40 @@ TEST(Risk, RandomOrdersFillsAndCancelsNeverSetAsideMoreThanTheAccountHas) {
   }
 }
 
+// Spec 07: the gateway says what a position cost, and says what the data service will say.
+TEST(Risk, WhatAPositionCostFollowsItsFillsAsTheDataServiceKeepsIt) {
+  const Holding held{.symbol = kQuilo, .quantity = 100, .cost = 4'800 * kDollar};
+  AccountRisk risk(100'000 * kDollar, std::span{&held, 1}, {});
+  const auto cost_of = [&](SymbolKey symbol) {
+    for (const AccountRisk::Position& position : risk.positions()) {
+      if (position.symbol == symbol) {
+        return position.cost;
+      }
+    }
+    return Money{-1};
+  };
+  EXPECT_EQ(cost_of(kQuilo), 4'800 * kDollar);
+  // 50 more at $51, in two fills.
+  ASSERT_EQ(risk.place(buy(1, 50, 52)), RejectReason::NONE);
+  risk.filled(1, 20, 51 * kDollar);
+  risk.filled(1, 30, 51 * kDollar);
+  EXPECT_EQ(cost_of(kQuilo), 7'350 * kDollar);
+  // 30 sold: a fifth of the shares and of the cost.
+  ASSERT_EQ(risk.place(sell(2, 30, 60)), RejectReason::NONE);
+  risk.filled(2, 30, 60 * kDollar);
+  EXPECT_EQ(cost_of(kQuilo), 5'880 * kDollar);
+  EXPECT_EQ(risk.position(kQuilo), 120);
+  // A symbol it had none of.
+  ASSERT_EQ(risk.place(buy(3, 10, 35, kMirrw)), RejectReason::NONE);
+  risk.filled(3, 10, 35 * kDollar);
+  EXPECT_EQ(cost_of(kMirrw), 350 * kDollar);
+  // Changed from outside: what the data service says it has, and what that cost.
+  const Holding after{.symbol = kQuilo, .quantity = 10, .cost = 100 * kDollar};
+  risk.reset_to(100'000 * kDollar, std::span{&after, 1});
+  EXPECT_EQ(cost_of(kQuilo), 100 * kDollar);
+  EXPECT_EQ(cost_of(kMirrw), 0);
+  EXPECT_TRUE(risk.consistent());
+}
+
 }  // namespace
 }  // namespace dse::gateway

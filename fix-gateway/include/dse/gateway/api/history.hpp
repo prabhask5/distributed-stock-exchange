@@ -118,6 +118,9 @@ struct Leaderboard {
 [[nodiscard]] std::string write(const Executions& body);
 [[nodiscard]] std::string write(const Leaderboard& body);
 
+/// What a share of a position cost on average, to the nearest ten-thousandth
+/// of a dollar; none for a position of no shares.
+[[nodiscard]] std::optional<std::string> average_cost(std::int64_t quantity, std::int64_t cost);
 [[nodiscard]] Side side_of(wire::Side side) noexcept;
 [[nodiscard]] TradeCondition condition_of(wire::TradeCondition condition) noexcept;
 /// A time as the API writes it: RFC 3339 in UTC with microseconds.

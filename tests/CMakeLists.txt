@@ -9,8 +9,13 @@ include(GoogleTest)
 # Unit tests: one executable per component, label `unit`.
 add_executable(
   dse_unit_common
-  unit/common/config_doc_test.cpp unit/common/config_test.cpp unit/common/health_test.cpp
-  unit/common/http_test.cpp unit/common/metrics_test.cpp unit/common/net_test.cpp)
+  unit/common/config_doc_test.cpp
+  unit/common/config_test.cpp
+  unit/common/cost_test.cpp
+  unit/common/health_test.cpp
+  unit/common/http_test.cpp
+  unit/common/metrics_test.cpp
+  unit/common/net_test.cpp)
 target_compile_definitions(dse_unit_common PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(dse_unit_common PRIVATE dse_common dse_warnings GTest::gmock
                                               GTest::gtest_main)

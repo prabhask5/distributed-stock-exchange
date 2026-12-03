@@ -612,10 +612,11 @@ struct WebSocketApi::State {
                     .positions = {}};
     for (const AccountRisk::Position& position : risk->positions()) {
       if (position.quantity != 0 || position.reserved != 0) {
-        account.positions.push_back({.symbol = symbol_text(position.symbol),
-                                     .quantity = position.quantity,
-                                     .reserved = position.reserved,
-                                     .average_cost = std::nullopt});
+        account.positions.push_back(
+            {.symbol = symbol_text(position.symbol),
+             .quantity = position.quantity,
+             .reserved = position.reserved,
+             .average_cost = average_cost(position.quantity, position.cost)});
       }
     }
     std::ranges::sort(account.positions, {}, &Position::symbol);

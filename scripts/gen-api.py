@@ -149,7 +149,8 @@ HTTP_NOTES = {
     " `POST /api/v1/auth/merge` with `{\"keep\": \"guest\" | \"github\" | \"both\"}` says what becomes"
     " of the guest; it answers with this body. A `POST` must be `Content-Type: application/json`"
     " from an origin the exchange allows, or it is refused (`415`, `403`). A position's `reserved` is not worked out by this"
-    " endpoint (it is 0; the WebSocket's `account` has it), and `average_cost` is left out.",
+    " endpoint (it is 0; the WebSocket's `account` has it). `average_cost` is what a share of the"
+    " position cost: what was paid for the shares still held, over how many they are.",
     "Candles": "`GET /api/v1/candles?symbol=QUILO&interval=60`: the symbol's candles of `interval`"
     " seconds (1, 60, 300 or 3600; 60 when left out), newest first, 64 to a page. `from` and `to`"
     " (times, as everywhere) keep it to candles that start in [`from`, `to`). A second without a"

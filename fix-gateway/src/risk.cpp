@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "dse/common/cost.hpp"
+
 namespace dse::gateway {
 
 namespace {
@@ -16,7 +18,10 @@ AccountRisk::AccountRisk(Money cash, std::span<const Holding> holdings, const Ri
     : limits_(limits), cash_(cash), orders_(limits.max_open_orders) {
   positions_.reserve(std::max<std::size_t>(holdings.size() * 2, 64));
   for (const Holding& holding : holdings) {
-    positions_.push_back({.symbol = holding.symbol, .quantity = holding.quantity, .reserved = 0});
+    positions_.push_back({.symbol = holding.symbol,
+                          .quantity = holding.quantity,
+                          .reserved = 0,
+                          .cost = holding.cost});
   }
 }
 
@@ -150,9 +155,12 @@ void AccountRisk::reset_to(Money cash, std::span<const Holding> holdings) {
   cash_ = cash;
   for (Position& position : positions_) {
     position.quantity = 0;
+    position.cost = 0;
   }
   for (const Holding& holding : holdings) {
-    position_of(holding.symbol).quantity = holding.quantity;
+    Position& position = position_of(holding.symbol);
+    position.quantity = holding.quantity;
+    position.cost = holding.cost;
   }
 }
 
@@ -194,13 +202,10 @@ void AccountRisk::filled(std::uint64_t client_order_id, std::int64_t quantity, s
   account_for(*order, -1);
   order->filled += quantity;
   Position& position = position_of(order->symbol);
-  if (order->buy) {
-    cash_ -= price * quantity;
-    position.quantity += quantity;
-  } else {
-    cash_ += price * quantity;
-    position.quantity -= quantity;
-  }
+  const std::int64_t moved = order->buy ? quantity : -quantity;
+  cash_ -= price * moved;
+  position.cost = cost_after(position.quantity, position.cost, moved, price);
+  position.quantity += moved;
   // While a replacement is on its way the order stays, whatever is left of it:
   // the engine's answer says what it is then.
   if (leaves(order->quantity, order->filled) == 0 && !order->replacing) {

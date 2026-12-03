@@ -65,6 +65,8 @@ Every reply carries the request's requester and correlation ids and a body of th
 
 Balances and positions are derived state: `dse-data-service rebuild` recomputes them from executions and must match (tested).
 
+**What a position cost.** Each position has a `cost` beside its quantity: what was paid for the shares still held, in price units. Shares that come add their price each; shares that go take with them the same part of the cost as they are of the shares, rounded toward nothing, whatever they are sold at; a position that comes to nothing, or below it, costs nothing, and shares that bring it back above cost their price for as many as it is then above. So the average cost of a share (cost over quantity, which is what the API shows) changes when shares are bought and not when they are sold. Shares given other than by a trade (a credit) cost nothing; a merge brings the guest's cost with its shares; a reset leaves none. The rule is one function, `dse::cost_after` in `common/`, which the gateway uses too: an account's gateway works the same cost out from the same reports and says it at once, without asking. The cost is kept with the quantity, in the trade's own transaction. `rebuild`, and a database from before positions had a cost, work it out again from the executions and adjustments in the order they happened; the consistency check compares quantities and not costs, because for an account that was merged the order of two accounts' trades in time need not be the order they were applied in.
+
 ## Accounts
 
 `accounts.hpp`. A gateway loads an account with `ACCOUNT_LOAD` and changes one with `ACCOUNT_CHANGE`.

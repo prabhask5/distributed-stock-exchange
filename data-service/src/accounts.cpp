@@ -314,8 +314,9 @@ std::expected<AccountChanged, std::string> merge(Database& database, const Accou
       return Error(std::move(moved.error()));
     }
     auto add = database.prepare(
-        "INSERT INTO positions (account_id, symbol, quantity) VALUES (?1, ?2, ?3)"
-        " ON CONFLICT (account_id, symbol) DO UPDATE SET quantity = quantity + ?3");
+        "INSERT INTO positions (account_id, symbol, quantity, cost) VALUES (?1, ?2, ?3, ?4)"
+        " ON CONFLICT (account_id, symbol) DO UPDATE SET quantity = quantity + ?3,"
+        " cost = cost + ?4");
     auto drop = database.prepare("DELETE FROM positions WHERE account_id = ? AND symbol = ?");
     auto held =
         database.prepare("SELECT quantity FROM positions WHERE account_id = ? AND symbol = ?");
@@ -334,7 +335,8 @@ std::expected<AccountChanged, std::string> merge(Database& database, const Accou
       Statement& write = before + position.quantity == 0 ? *drop : *add;
       write.bind(1, github_id).bind(2, position.symbol);
       if (&write == &*add) {
-        write.bind(3, position.quantity);
+        // What the guest's shares cost comes with them.
+        write.bind(3, position.quantity).bind(4, position.cost);
       }
       if (auto written = write.run(); !written) {
         return Error(std::move(written.error()));

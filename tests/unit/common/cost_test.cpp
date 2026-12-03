@@ -1,0 +1,49 @@
+#include "dse/common/cost.hpp"
+
+#include <gtest/gtest.h>
+
+// What a position's shares cost (specs 06 and 07): one rule, used by the data service and by
+// the gateway, so that the two say the same of the same trades.
+
+namespace dse {
+namespace {
+
+constexpr std::int64_t kDollar = 10'000;
+
+TEST(Cost, SharesThatComeCostTheirPriceAndThoseThatGoTakeTheirPartOfTheCostWithThem) {
+  // 100 at $48, then 50 more at $51: $7,350 for 150, $49 a share.
+  std::int64_t cost = cost_after(0, 0, 100, 48 * kDollar);
+  EXPECT_EQ(cost, 4'800 * kDollar);
+  cost = cost_after(100, cost, 50, 51 * kDollar);
+  EXPECT_EQ(cost, 7'350 * kDollar);
+  // 30 are sold, at whatever price: a fifth of the shares, a fifth of the cost. The average
+  // of what is left is what it was.
+  cost = cost_after(150, cost, -30, 60 * kDollar);
+  EXPECT_EQ(cost, 5'880 * kDollar);
+  EXPECT_EQ(cost / 120, 49 * kDollar);
+  // All of them: nothing is left, and it costs nothing.
+  EXPECT_EQ(cost_after(120, cost, -120, 10 * kDollar), 0);
+}
+
+TEST(Cost, WhatDoesNotDivideIsRoundedTowardNothingAndNeverBelowIt) {
+  // Three shares for $1.00 in all; one goes: a third of 10,000 is 3,333 and a bit.
+  EXPECT_EQ(cost_after(3, 10'000, -1, 0), 6'667);
+  EXPECT_EQ(cost_after(2, 6'667, -1, 0), 3'334);
+  EXPECT_EQ(cost_after(1, 3'334, -1, 0), 0);
+  // Shares given for nothing cost nothing, and thin out what the others cost.
+  EXPECT_EQ(cost_after(10, 500 * kDollar, 10, 0), 500 * kDollar);
+}
+
+TEST(Cost, APositionThatIsNotAboveNothingCostsNothing) {
+  // Sold without having: the exchange does not let anyone, the ledger does not depend on it.
+  EXPECT_EQ(cost_after(0, 0, -5, 49 * kDollar), 0);
+  EXPECT_EQ(cost_after(-5, 0, -5, 49 * kDollar), 0);
+  EXPECT_EQ(cost_after(-5, 0, 5, 49 * kDollar), 0);
+  // Bought back and beyond: what is above nothing costs its price.
+  EXPECT_EQ(cost_after(-5, 0, 8, 50 * kDollar), 150 * kDollar);
+  // And sold through nothing from above.
+  EXPECT_EQ(cost_after(3, 150 * kDollar, -8, 50 * kDollar), 0);
+}
+
+}  // namespace
+}  // namespace dse

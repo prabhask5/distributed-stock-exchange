@@ -837,8 +837,9 @@ void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
         const wire::AccountPage& page = reply.body().account();
         account.cash = page.cash();
         for (const wire::Position& position : page.positions()) {
-          account.holdings.push_back(
-              {.symbol = symbol_key(position.symbol().c_str()), .quantity = position.quantity()});
+          account.holdings.push_back({.symbol = symbol_key(position.symbol().c_str()),
+                                      .quantity = position.quantity(),
+                                      .cost = position.cost()});
         }
         if (!page.last_page() && !page.positions().empty()) {
           state.ask_account(account, page.positions().back().symbol().c_str(), now);

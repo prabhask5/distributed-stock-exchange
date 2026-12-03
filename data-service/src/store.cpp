@@ -9,6 +9,7 @@
 #include <thread>
 #include <vector>
 
+#include "dse/data/ledger.hpp"
 #include "dse/data/migrations.hpp"
 
 namespace dse::data {
@@ -130,6 +131,16 @@ std::expected<std::unique_ptr<Store>, std::string> Store::open(const std::filesy
   }
   if (auto migrated = migrate(*writer, built_in_migrations(), options.now); !migrated) {
     return std::unexpected(std::format("{}: {}", file.string(), migrated.error()));
+  }
+  // A database from before positions had a cost: worked out once, from what was traded.
+  const auto lacking = positions_lack_costs(*writer);
+  if (!lacking) {
+    return std::unexpected(std::format("{}: {}", file.string(), lacking.error()));
+  }
+  if (*lacking) {
+    if (auto costed = writer->transaction([&] { return cost_positions(*writer); }); !costed) {
+      return std::unexpected(std::format("{}: {}", file.string(), costed.error()));
+    }
   }
   auto state = std::make_unique<State>(std::move(*writer));
   state->options = options;

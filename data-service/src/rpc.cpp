@@ -449,7 +449,7 @@ wire::RpcStatus account_page(Store& store, const wire::AccountLoadRequest& reque
         " FROM accounts a LEFT JOIN balances b ON b.account_id = a.account_id"
         " WHERE a.account_id = ? AND a.merged_into IS NULL AND a.closed_at IS NULL");
     auto positions = database.prepare(
-        "SELECT symbol, quantity FROM positions WHERE account_id = ? AND symbol > ?"
+        "SELECT symbol, quantity, cost FROM positions WHERE account_id = ? AND symbol > ?"
         " ORDER BY symbol LIMIT ?");
     if (!account || !positions) {
       return wire::RpcStatus::RPC_BUSY;
@@ -490,6 +490,7 @@ wire::RpcStatus account_page(Store& store, const wire::AccountLoadRequest& reque
       wire::Position position;
       position.symbol(positions->text(0));
       position.quantity(positions->integer(1));
+      position.cost(positions->integer(2));
       page.positions().push_back(position);
     }
   });

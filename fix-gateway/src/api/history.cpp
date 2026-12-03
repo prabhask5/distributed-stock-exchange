@@ -150,6 +150,11 @@ namespace {
 
 }  // namespace
 
+std::optional<std::string> average_cost(std::int64_t quantity, std::int64_t cost) {
+  return quantity > 0 ? std::optional{price_text((cost + (quantity / 2)) / quantity)}
+                      : std::nullopt;
+}
+
 Side side_of(wire::Side side) noexcept { return side == wire::Side::BUY ? Side::buy : Side::sell; }
 
 TradeCondition condition_of(wire::TradeCondition condition) noexcept {
