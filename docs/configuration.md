@@ -72,7 +72,7 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_FIX_COMP_ID` | The gateway's FIX CompID: what a client's `TargetCompID` must be | `DSE` |
 | `DSE_GATEWAY_MAX_ORDERS` | Orders open at a time through this gateway, over all its accounts; the memory (about a kilobyte an order) is taken at start | `65536` |
 | `DSE_HTTP_ADDR` | Where the web terminal and the public API are served (plain HTTP; TLS is the reverse proxy's); `off` for a gateway that takes FIX only | `0.0.0.0:8080` |
-| `DSE_HTTP_THREADS` | Event loops of the HTTP listener, a thread each | `2` |
+| `DSE_HTTP_THREADS` | Event loops of the HTTP listener, a thread each. A change of a book reaches a loop's WebSocket clients one after another: about one loop for every 2,500 clients keeps it to all of them within about 20 ms | `2` |
 | `DSE_WEB_DIR` | The built web terminal's files, read once at start; without the directory only the API is served | `/usr/share/dse/web` |
 | `DSE_FIX_TLS_CERT` | A PEM file, the certificate first and then its chain: with it and `DSE_FIX_TLS_KEY`, FIX is taken over TLS (1.2 or later) and not in the clear. Without: plain TCP, for a reverse proxy to put TLS before | none |
 | `DSE_FIX_TLS_KEY` | The certificate's private key, a PEM file. Both are read once, at start | none |
@@ -87,5 +87,6 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_ALLOWED_ORIGINS` | The origins a browser's requests that change something may come from (`https://exchange.example.com`, comma-separated); from any other they are refused | none |
 | `DSE_TRUSTED_PROXIES` | Addresses of the reverse proxies whose `X-Forwarded-For` says where a request comes from (comma-separated); from anyone else the header is ignored | none |
 | `DSE_GUESTS_PER_HOUR` | Guest accounts one address may make in an hour; its /24 may make ten times as many | `5` |
+| `DSE_WS_CONNECTIONS_PER_ADDRESS` | WebSocket connections one address may have at a time; one more is told `too_many_connections` and closed. Behind a proxy that is not in `DSE_TRUSTED_PROXIES`, every client has the proxy's address | `20` |
 | `DSE_API_REQUESTS_PER_SECOND` | Requests to the HTTP API (accounts, history) one address may send in a second, and twice as many at once; one more is answered `429` | `20` |
 | `DSE_FIX_LOGONS_PER_MINUTE` | FIX logons taken from one address in a minute; one more shuts the address out for 15 minutes | `10` |

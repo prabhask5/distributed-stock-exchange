@@ -407,6 +407,53 @@ TEST(ApiStream, AnAddressMayHaveTwentyConnections) {
   EXPECT_EQ(desk.api.connections(), 21U);
 }
 
+TEST(ApiStream, TheLimitOfAnAddressIsWhatTheGatewayIsToldItIs) {
+  Desk desk;
+  WebSocketApi two(desk.wire, desk, {.connections_per_address = 2});
+  for (WsId id = 1; id <= 3; ++id) {
+    WsOpened opened;
+    opened.id = id;
+    opened.address = "198.51.100.7";
+    two.opened(opened);
+  }
+  EXPECT_THAT(desk.wire.take(),
+              ElementsAre(R"(close 3 {"type":"error","v":1,"code":"too_many_connections",)"
+                          R"("text":"an address may have 2 connections"})"));
+  EXPECT_EQ(two.connections(), 2U);
+}
+
+// Spec 13: behind the reverse proxy every connection comes from the proxy. The address that
+// counts is the one the proxy says, and only a trusted proxy is believed.
+TEST(ApiStream, BehindATrustedProxyTheAddressThatCountsIsTheOneItSays) {
+  Desk desk;
+  WebSocketApi behind(desk.wire, desk,
+                      {.connections_per_address = 2, .trusted_proxies = {"10.0.0.2"}});
+  WsId next = 0;
+  const auto connect = [&](const char* from, const char* forwarded) {
+    WsOpened opened;
+    opened.id = ++next;
+    opened.address = from;
+    opened.forwarded_for = forwarded;
+    behind.opened(opened);
+    return desk.wire.take().empty();
+  };
+  // Five people through the proxy, two of them from one address: each is their own.
+  EXPECT_TRUE(connect("10.0.0.2", "198.51.100.1"));
+  EXPECT_TRUE(connect("10.0.0.2", "198.51.100.2"));
+  EXPECT_TRUE(connect("10.0.0.2", "198.51.100.3"));
+  EXPECT_TRUE(connect("10.0.0.2", "203.0.113.50, 198.51.100.1"));
+  EXPECT_FALSE(connect("10.0.0.2", "198.51.100.1")) << "the third from 198.51.100.1";
+  // What a client writes into the header itself is not what the proxy saw.
+  EXPECT_TRUE(connect("10.0.0.2", "198.51.100.1, 198.51.100.9"));
+  // Someone who is not the proxy is not believed: they are their connection's address.
+  EXPECT_TRUE(connect("203.0.113.7", "198.51.100.1"));
+  EXPECT_TRUE(connect("203.0.113.7", "198.51.100.2"));
+  EXPECT_FALSE(connect("203.0.113.7", "192.0.2.1"));
+  // And when one goes, its address has room again.
+  behind.closed(1);
+  EXPECT_TRUE(connect("10.0.0.2", "198.51.100.1"));
+}
+
 // Spec 08: updates are batched per turn of the gateway's thread.
 TEST(ApiStream, WhatABookDidInOneTurnIsOneUpdateWithEachPriceAsItIsAtTheEnd) {
   Desk desk;

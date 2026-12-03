@@ -73,6 +73,24 @@ max = 150
 what = "The gateway with no client and its default room for 65,536 open orders: resident memory"
 
 [[budget]]
+name = "gateway.ws.clients"
+unit = "clients"
+min = 10000
+what = "WebSocket clients of one gateway, each following a book, that the measurements below are of"
+
+[[budget]]
+name = "gateway.ws.memory"
+unit = "MB"
+max = 400
+what = "The gateway's resident memory with those clients connected and the book changing forty times a second"
+
+[[budget]]
+name = "gateway.ws.fanout.p99"
+unit = "ms"
+max = 30
+what = "A book update to all of them: from the first of the timed clients having it to the last, 99th percentile over 30 s, four event loops, the engine, the load and the 10,000 clients on the same host"
+
+[[budget]]
 name = "data.behind"
 unit = "reports"
 max = 2000

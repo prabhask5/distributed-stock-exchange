@@ -943,8 +943,18 @@ struct WebApi::State {
       board(0);
       return;
     }
+    // A credential that is nobody's reads the board as anyone does. But when the data
+    // service did not say whose it is, it is not asked a second thing: the answer is that it
+    // is busy, now, and not after waiting for it twice.
     identify(
-        *secret, [board](const ApiResponse& /*nobody*/) { board(0); },
+        *secret,
+        [board, respond](const ApiResponse& refused) {
+          if (refused.status.starts_with("503")) {
+            respond(refused);
+          } else {
+            board(0);
+          }
+        },
         [board](std::uint64_t account_id, std::uint64_t /*credential*/) { board(account_id); });
   }
 

@@ -17,7 +17,7 @@ runs=${DSE_BENCH_RUNS:-5}
 
 cmake --preset release >/dev/null
 cmake --build --preset release --target dse-bench-engine dse-bench-bitmap dse-bench-record dse-matching-engine \
-  dse-data-service dse-fix-gateway dse-loadgen
+  dse-data-service dse-fix-gateway dse-loadgen dse-ws-fanout
 
 results=build/release/bench-results.txt
 : >"$results"
@@ -48,6 +48,12 @@ done
 for run in 1 2 3; do
   echo "FIX round trip, run $run of 3" >&2
   tests/bench/e2e_latency.sh build/release fix >>"$results" || true
+done
+
+# The gateway with 10,000 WebSocket clients on one book (spec 11).
+for run in 1 2 3; do
+  echo "10,000 WebSocket clients on a book, run $run of 3" >&2
+  tests/bench/ws_fanout.sh build/release >>"$results" || true
 done
 
 echo

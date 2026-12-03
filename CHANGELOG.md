@@ -10,10 +10,12 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
+- The WebSocket counted an address's connections by the connection's own address: behind a reverse proxy, every visitor's. It now takes the address a trusted proxy says (`DSE_TRUSTED_PROXIES`), as the HTTP API does.
 - The WebSocket's `error` for a message it could not read quoted a piece of the message, which need not be text; a message that is not UTF-8, or that names something with a control character, is now refused in fixed words. Found by fuzzing, with a read past the end of a message cut short and an overflow on a time far in the future.
 
 ### Added
 
+- `DSE_WS_CONNECTIONS_PER_ADDRESS`, and a measurement of the gateway with 10,000 WebSocket clients on a book (`tests/bench/ws_fanout.sh`, three new budgets).
 - The data service lets go of guest accounts not used for 30 days (`DSE_GUEST_IDLE_DAYS`), of prints and candles older than `DSE_RETENTION_DAYS`, and of web sessions not used for 90 days; a session's cookie is renewed whenever it is used.
 - `GET /api/v1/topology`: the engines, gateways and data services that are running, with their health and message rates. Gateways and data services say how they are on a new topic, `dse.node.v1`.
 - The WebSocket's `candles:SYM:INTERVAL` channel, and book updates batched into one message for each turn of the gateway.

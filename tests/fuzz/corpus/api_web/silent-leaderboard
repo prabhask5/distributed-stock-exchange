@@ -1,0 +1,5 @@
+GET
+/api/v1/leaderboard
+period
+
+Bearer dse_F

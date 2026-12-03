@@ -571,6 +571,20 @@ TEST(ApiWeb, TheLeaderboardIsAnyonesToReadAndTellsWhoIsSignedInTheirOwnPlace) {
   desk.credential_is(false);
   ASSERT_EQ(desk.asked.size(), 2U);
   EXPECT_EQ(desk.asked[1].body().leaderboard().account_id(), 0U);
+  desk.reply(wire::RpcStatus::RPC_OK, [](wire::RpcReplyBody& body) { body.leaderboard({}); });
+
+  // Found by the `api_web` fuzz target: with a credential and a data service that says
+  // nothing, the request waited to be told whose the credential is and then asked for the
+  // board, to wait as long again. It is told `busy` when the first wait is over.
+  desk.asked.clear();
+  desk.answer.reset();
+  desk.send(get("/api/v1/leaderboard", "", cookie));
+  ASSERT_EQ(desk.asked.size(), 1U);
+  desk.now += 6 * kSecond;
+  desk.api.tick(desk.now);
+  EXPECT_EQ(desk.got().status, "503 Service Unavailable");
+  EXPECT_EQ(desk.asked.size(), 1U) << "nothing more is asked";
+  EXPECT_EQ(desk.api.waiting(), 0U);
 }
 
 TEST(ApiWeb, AnAccountsOrdersAndExecutionsAreItsOwnToRead) {

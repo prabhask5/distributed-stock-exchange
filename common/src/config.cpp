@@ -485,6 +485,11 @@ Error apply_guests_per_hour(Config& config, std::string_view text) {
                                      "a number of guest accounts");
 }
 
+Error apply_ws_connections(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.ws_connections_per_address, text, 1, 1'000'000,
+                                     "a number of connections");
+}
+
 Error apply_api_requests(Config& config, std::string_view text) {
   return apply_number<std::uint32_t>(config.api_requests_per_second, text, 1, 1'000'000,
                                      "a number of requests");
@@ -519,7 +524,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 46> kOptions{{
+constexpr std::array<Option, 47> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -709,7 +714,9 @@ constexpr std::array<Option, 46> kOptions{{
      .apply = apply_http_addr,
      .only = Component::fix_gateway},
     {.variable = "DSE_HTTP_THREADS",
-     .meaning = "Event loops of the HTTP listener, a thread each",
+     .meaning = "Event loops of the HTTP listener, a thread each. A change of a book reaches a "
+                "loop's WebSocket clients one after another: about one loop for every 2,500 "
+                "clients keeps it to all of them within about 20 ms",
      .default_for = [](Component) -> std::string_view { return "2"; },
      .computed_default = {},
      .apply = apply_http_threads,
@@ -813,6 +820,14 @@ constexpr std::array<Option, 46> kOptions{{
      .default_for = [](Component) -> std::string_view { return "5"; },
      .computed_default = {},
      .apply = apply_guests_per_hour,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_WS_CONNECTIONS_PER_ADDRESS",
+     .meaning = "WebSocket connections one address may have at a time; one more is told "
+                "`too_many_connections` and closed. Behind a proxy that is not in "
+                "`DSE_TRUSTED_PROXIES`, every client has the proxy's address",
+     .default_for = [](Component) -> std::string_view { return "20"; },
+     .computed_default = {},
+     .apply = apply_ws_connections,
      .only = Component::fix_gateway},
     {.variable = "DSE_API_REQUESTS_PER_SECOND",
      .meaning = "Requests to the HTTP API (accounts, history) one address may send in a second, "
