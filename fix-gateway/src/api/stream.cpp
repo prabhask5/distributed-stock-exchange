@@ -1,6 +1,7 @@
 #include "dse/gateway/api/stream.hpp"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <chrono>
 #include <functional>
@@ -22,6 +23,9 @@
 namespace dse::gateway::api {
 namespace {
 
+/// The candles there are, in seconds: the data service's (spec 06).
+constexpr std::array<std::uint32_t, 4> kCandleIntervals{1, 60, 300, 3600};
+
 /// A channel a client names, taken apart.
 struct Channel {
   enum class Kind : std::uint8_t { book, trades, stats, market, account, candles };
@@ -29,6 +33,8 @@ struct Channel {
   /// The symbol, or the market's name.
   std::string name;
   std::size_t depth = kDefaultDepth;
+  /// Of a candles channel: seconds.
+  std::uint32_t interval = 0;
   /// What it is to the sender: without the depth, which is the subscriber's own.
   std::string topic;
 };
@@ -69,7 +75,24 @@ struct Channel {
   } else {
     return std::nullopt;
   }
-  if (rest.find(':') != std::string_view::npos && channel.kind != Channel::Kind::candles) {
+  if (channel.kind == Channel::Kind::candles) {
+    // `SYM:INTERVAL`, the interval one of those there are candles of.
+    const auto second = rest.find(':');
+    if (second == std::string_view::npos) {
+      return std::nullopt;
+    }
+    const std::string_view interval = rest.substr(second + 1);
+    const auto parsed =
+        std::from_chars(interval.data(), interval.data() + interval.size(), channel.interval);
+    if (parsed.ec != std::errc{} || parsed.ptr != interval.data() + interval.size() ||
+        std::ranges::find(kCandleIntervals, channel.interval) == kCandleIntervals.end()) {
+      return std::nullopt;
+    }
+    channel.name = rest.substr(0, second);
+    channel.topic = "candles:" + channel.name + ":" + std::to_string(channel.interval);
+    return channel;
+  }
+  if (rest.find(':') != std::string_view::npos) {
     return std::nullopt;
   }
   channel.name = rest;
@@ -636,6 +659,19 @@ struct WebSocketApi::State {
       tell_account(id, connection, true);
       return;
     }
+    if (channel.kind == Channel::Kind::candles) {
+      // The candle that is being made, if a print has begun one.
+      const auto making = candles.find(channel.name);
+      if (making == candles.end()) {
+        return;
+      }
+      for (std::size_t i = 0; i < kCandleIntervals.size(); ++i) {
+        if (kCandleIntervals.at(i) == channel.interval && making->second.at(i).any) {
+          sender->send(id, candle_text(channel.name, channel.interval, making->second.at(i)));
+        }
+      }
+      return;
+    }
     if (channel.kind != Channel::Kind::book && channel.kind != Channel::Kind::stats) {
       return;
     }
@@ -666,7 +702,6 @@ struct WebSocketApi::State {
             known = connection.who == Who::ready;
             break;
           case Channel::Kind::candles:
-            break;
           case Channel::Kind::book:
           case Channel::Kind::trades:
           case Channel::Kind::stats:
@@ -696,6 +731,9 @@ struct WebSocketApi::State {
     for (Channel& channel : channels) {
       const std::string topic = channel.topic;
       const bool broadcast = channel.kind != Channel::Kind::account;
+      if (channel.kind == Channel::Kind::candles && !connection.subscriptions.contains(topic)) {
+        ++followers[topic];
+      }
       const Channel& kept =
           connection.subscriptions
               .insert_or_assign(topic, Subscription{.channel = std::move(channel)})
@@ -710,12 +748,15 @@ struct WebSocketApi::State {
     }
   }
 
-  void unsubscribe(WsId id, Connection& connection, const Unsubscribe& request) const {
+  void unsubscribe(WsId id, Connection& connection, const Unsubscribe& request) {
     for (const std::string& text : request.channels) {
       const auto channel = parse(text);
       if (channel && connection.subscriptions.erase(channel->topic) != 0 &&
           channel->kind != Channel::Kind::account) {
         sender->unsubscribe(id, channel->topic);
+        if (channel->kind == Channel::Kind::candles) {
+          unfollow(channel->topic);
+        }
       }
     }
     sender->send(id, write(ServerMessage{Ack{.v = kVersion, .id = request.id}}));
@@ -963,6 +1004,72 @@ struct WebSocketApi::State {
   std::unordered_map<std::uint64_t, Question> questions;
   /// The number of the last message about each symbol's book.
   std::unordered_map<std::string, std::uint64_t> seqs;
+  /// What each book did in this turn, not sent yet: the prices that changed, each as it is
+  /// now, in the order they first changed.
+  struct Changes {
+    std::vector<Level> bids;
+    std::vector<Level> asks;
+  };
+  std::map<std::string, Changes, std::less<>> pending;
+  /// The candle of each interval that a symbol's prints are making.
+  struct Making {
+    std::int64_t start = 0;
+    std::int64_t open = 0;
+    std::int64_t high = 0;
+    std::int64_t low = 0;
+    std::int64_t close = 0;
+    std::int64_t volume = 0;
+    bool any = false;
+    /// A print changed it in this turn.
+    bool changed = false;
+  };
+  std::map<std::string, std::array<Making, kCandleIntervals.size()>, std::less<>> candles;
+  /// How many connections follow each candles channel: one nobody follows is not written.
+  std::unordered_map<std::string, std::size_t> followers;
+
+  [[nodiscard]] static std::string candle_text(const std::string& symbol, std::uint32_t interval,
+                                               const Making& candle) {
+    return write(ServerMessage{Candle{.v = kVersion,
+                                      .symbol = symbol,
+                                      .interval = interval,
+                                      .time = time_text(candle.start),
+                                      .open = price_text(candle.open),
+                                      .high = price_text(candle.high),
+                                      .low = price_text(candle.low),
+                                      .close = price_text(candle.close),
+                                      .volume = candle.volume}});
+  }
+
+  /// A print of `quantity` at `price` and `time`: into the candle of every interval.
+  void print(const std::string& symbol, std::int64_t time, std::int64_t price,
+             std::int64_t quantity) {
+    auto& making = candles[symbol];
+    for (std::size_t i = 0; i < kCandleIntervals.size(); ++i) {
+      constexpr std::int64_t kSecond = 1'000'000'000;
+      const std::int64_t length = kCandleIntervals.at(i) * kSecond;
+      const std::int64_t start = time - (time % length);
+      Making& candle = making.at(i);
+      if (!candle.any || candle.start != start) {
+        candle = {.start = start, .open = price, .high = price, .low = price};
+      }
+      candle.any = true;
+      candle.changed = true;
+      candle.high = std::max(candle.high, price);
+      candle.low = std::min(candle.low, price);
+      candle.close = price;
+      candle.volume += quantity;
+    }
+  }
+
+  void unfollow(const std::string& topic) {
+    if (const auto found = followers.find(topic); found != followers.end()) {
+      if (found->second <= 1) {
+        followers.erase(found);
+      } else {
+        --found->second;
+      }
+    }
+  }
 };
 
 WebSocketApi::WebSocketApi(WsSender& sender, const WsMarket& market, WsAccounts accounts)
@@ -1053,6 +1160,11 @@ void WebSocketApi::closed(WsId connection) {
       state.by_address.erase(from);
     }
   }
+  for (const auto& [topic, subscription] : found->second.subscriptions) {
+    if (subscription.channel.kind == Channel::Kind::candles) {
+      state.unfollow(topic);
+    }
+  }
   state.let_go(found->second);
   state.forget_account(found->second);
   state.connections.erase(found);
@@ -1115,18 +1227,25 @@ void WebSocketApi::updated(const Book& book, const wire::MarketDataUpdate& updat
   const std::string symbol = book.symbol.c_str();
   switch (update.body()._d()) {
     case wire::MarketDataKind::LEVEL: {
+      // Kept until the end of the turn: a price that changes again before then is sent as
+      // it is at the end, once.
       const wire::LevelChange& change = update.body().level();
-      BookUpdate message{
-          .v = kVersion, .symbol = symbol, .seq = state.next_seq(symbol), .bids = {}, .asks = {}};
-      (change.side() == wire::Side::BUY ? message.bids : message.asks)
-          .push_back({.price = price_text(change.price()),
-                      .quantity = change.quantity(),
-                      .orders = change.order_count()});
-      state.sender->broadcast("book:" + symbol, write(ServerMessage{std::move(message)}));
+      State::Changes& changes = state.pending[symbol];
+      std::vector<Level>& side = change.side() == wire::Side::BUY ? changes.bids : changes.asks;
+      Level level{.price = price_text(change.price()),
+                  .quantity = change.quantity(),
+                  .orders = change.order_count()};
+      const auto same = std::ranges::find(side, level.price, &Level::price);
+      if (same == side.end()) {
+        side.push_back(std::move(level));
+      } else {
+        *same = std::move(level);
+      }
       break;
     }
     case wire::MarketDataKind::TRADE_PRINT: {
       const wire::TradePrint& print = update.body().trade();
+      state.print(symbol, update.timestamp(), print.price(), print.quantity());
       state.sender->broadcast(
           "trades:" + symbol,
           write(ServerMessage{Trade{.v = kVersion,
@@ -1178,9 +1297,37 @@ void WebSocketApi::updated(const Book& book, const wire::MarketDataUpdate& updat
   }
 }
 
+void WebSocketApi::flush() {
+  State& state = *state_;
+  for (auto& [symbol, changes] : state.pending) {
+    state.sender->broadcast("book:" + symbol,
+                            write(ServerMessage{BookUpdate{.v = kVersion,
+                                                           .symbol = symbol,
+                                                           .seq = state.next_seq(symbol),
+                                                           .bids = std::move(changes.bids),
+                                                           .asks = std::move(changes.asks)}}));
+  }
+  state.pending.clear();
+  for (auto& [symbol, making] : state.candles) {
+    for (std::size_t i = 0; i < kCandleIntervals.size(); ++i) {
+      State::Making& candle = making.at(i);
+      if (!std::exchange(candle.changed, false)) {
+        continue;
+      }
+      std::string topic = "candles:" + symbol + ":" + std::to_string(kCandleIntervals.at(i));
+      if (state.followers.contains(topic)) {
+        std::string text = State::candle_text(symbol, kCandleIntervals.at(i), candle);
+        state.sender->broadcast(std::move(topic), std::move(text));
+      }
+    }
+  }
+}
+
 void WebSocketApi::replaced(const Book& book) {
   State& state = *state_;
   const std::string symbol = book.symbol.c_str();
+  // The snapshot has what the turn's changes came to: they are not sent after it.
+  state.pending.erase(symbol);
   // To everyone, as deep as anyone may have asked: each keeps the levels it wants.
   state.sender->broadcast(
       "book:" + symbol,

@@ -109,9 +109,26 @@ struct Desk : WsMarket {
     ++next_;
     update.symbol("QUILO");
     // 2026-12-02T14:30:00.123456Z
-    update.timestamp(1'796'221'800'123'456'000);
+    update.timestamp(stamp);
     fill(update.body());
     books.update(update);
+    if (!held) {
+      // A turn of the gateway's thread ends: what the books did in it goes out.
+      api.flush();
+    }
+  }
+  /// Several updates in one turn: `flush` when it is over.
+  bool held = false;
+  /// When the next update happened: 2026-12-02T14:30:00.123456Z until a test says otherwise.
+  std::int64_t stamp = 1'796'221'800'123'456'000;
+  void trade(std::uint64_t id, std::int64_t price, std::int64_t quantity) {
+    update([&](wire::MarketDataBody& body) {
+      wire::TradePrint print;
+      print.trade_id(id);
+      print.price(price);
+      print.quantity(quantity);
+      body.trade(print);
+    });
   }
   void level(wire::Side side, std::int64_t price, std::int64_t quantity, std::uint32_t orders) {
     update([&](wire::MarketDataBody& body) {
@@ -283,7 +300,8 @@ TEST(ApiStream, AChannelThereIsNotOrThatNeedsAnAccountIsRefusedAndNothingOfTheRe
   desk.connect(kOne);
   for (const char* channel :
        {"book:NOSUCH", "book:QUILO:0", "book:QUILO:51", "book:QUILO:ten", "book",
-        "book:", "depth:QUILO", "market:other", "trades:QUILO:5", "candles:QUILO:60"}) {
+        "book:", "depth:QUILO", "market:other", "trades:QUILO:5", "candles:QUILO",
+        "candles:QUILO:7", "candles:QUILO:sixty", "candles:NOSUCH:60", "candles:QUILO:60:1"}) {
     desk.api.message(
         kOne, std::string{R"({"type":"subscribe","v":1,"id":"s1","channels":["trades:QUILO",")"} +
                   channel + "\"]}");
@@ -387,6 +405,115 @@ TEST(ApiStream, AnAddressMayHaveTwentyConnections) {
   desk.connect(23);
   EXPECT_THAT(desk.wire.take(), IsEmpty());
   EXPECT_EQ(desk.api.connections(), 21U);
+}
+
+// Spec 08: updates are batched per turn of the gateway's thread.
+TEST(ApiStream, WhatABookDidInOneTurnIsOneUpdateWithEachPriceAsItIsAtTheEnd) {
+  Desk desk;
+  desk.snapshot({{.price = 482'000, .quantity = 300, .orders = 2}}, {});
+  desk.connect(kOne);
+  desk.api.message(kOne, R"({"type":"subscribe","v":1,"id":"s1","channels":["book:QUILO"]})");
+  desk.wire.take();
+  // A burst: the bid changes three times, an ask comes and another comes and goes.
+  desk.held = true;
+  desk.level(wire::Side::BUY, 482'000, 200, 2);
+  desk.level(wire::Side::SELL, 482'500, 100, 1);
+  desk.level(wire::Side::BUY, 482'000, 150, 1);
+  desk.level(wire::Side::SELL, 482'600, 50, 1);
+  desk.level(wire::Side::BUY, 481'900, 40, 1);
+  desk.level(wire::Side::SELL, 482'600, 0, 0);
+  desk.level(wire::Side::BUY, 482'000, 100, 1);
+  EXPECT_THAT(desk.wire.take(), IsEmpty()) << "nothing before the turn is over";
+  desk.api.flush();
+  EXPECT_THAT(
+      desk.wire.take(),
+      ElementsAre(R"(broadcast book:QUILO {"type":"book.update","v":1,"symbol":"QUILO","seq":2,)"
+                  R"("bids":[{"price":"48.20","quantity":100,"orders":1},)"
+                  R"({"price":"48.19","quantity":40,"orders":1}],)"
+                  R"("asks":[{"price":"48.25","quantity":100,"orders":1},)"
+                  R"({"price":"48.26","quantity":0,"orders":0}]})"));
+  // A turn in which nothing happened sends nothing, and the next update is the next number.
+  desk.api.flush();
+  EXPECT_THAT(desk.wire.take(), IsEmpty());
+  desk.held = false;
+  desk.level(wire::Side::BUY, 482'000, 90, 1);
+  EXPECT_THAT(
+      desk.wire.take(),
+      ElementsAre(::testing::HasSubstr(R"("seq":3,"bids":[{"price":"48.20","quantity":90,)")));
+  // A book made anew in a turn is sent whole, and what changed before it in that turn is
+  // not sent after it.
+  desk.held = true;
+  desk.level(wire::Side::BUY, 482'000, 80, 1);
+  desk.api.replaced(*desk.books.find(symbol_key("QUILO")));
+  desk.api.flush();
+  const auto sent = desk.wire.take();
+  ASSERT_EQ(sent.size(), 2U);
+  EXPECT_THAT(sent[0],
+              ::testing::HasSubstr(R"("type":"book.snapshot","v":1,"symbol":"QUILO","seq":4,)"));
+  EXPECT_THAT(sent[1], ::testing::StartsWith("broadcast stats:QUILO "));
+}
+
+TEST(ApiStream, ACandlesChannelIsTheCandleBeingMadeSentWhenAPrintChangesIt) {
+  Desk desk;
+  desk.snapshot({}, {});
+  desk.wire.take();
+  // Nobody follows: prints are told on `trades`, and no candle is written.
+  desk.trade(1, 482'000, 10);
+  EXPECT_THAT(desk.wire.take(), ElementsAre(::testing::StartsWith("broadcast trades:QUILO ")));
+
+  // A subscriber is told the candle as it stands, then subscribed.
+  desk.connect(kOne);
+  desk.api.message(kOne, R"({"type":"subscribe","v":1,"id":"s1","channels":["candles:QUILO:60"]})");
+  const std::string first =
+      R"({"type":"candle","v":1,"symbol":"QUILO","interval":60,)"
+      R"("time":"2026-12-02T14:30:00.000000Z","open":"48.20","high":"48.20","low":"48.20",)"
+      R"("close":"48.20","volume":10})";
+  EXPECT_THAT(desk.wire.take(), ElementsAre(R"(send 11 {"type":"ack","v":1,"id":"s1"})",
+                                            "send 11 " + first, "subscribe 11 candles:QUILO:60"));
+
+  // Two prints in one turn: the candle once, as it is after both.
+  desk.held = true;
+  desk.trade(2, 483'100, 5);
+  desk.trade(3, 481'800, 20);
+  desk.wire.take();
+  desk.api.flush();
+  EXPECT_THAT(desk.wire.take(),
+              ElementsAre(R"(broadcast candles:QUILO:60 {"type":"candle","v":1,"symbol":"QUILO",)"
+                          R"("interval":60,"time":"2026-12-02T14:30:00.000000Z","open":"48.20",)"
+                          R"("high":"48.31","low":"48.18","close":"48.18","volume":35})"));
+  desk.held = false;
+
+  // The next minute begins with its first print; the hour's candle, which another
+  // connection follows, goes on.
+  desk.connect(kTwo);
+  desk.api.message(kTwo,
+                   R"({"type":"subscribe","v":1,"id":"s2","channels":["candles:QUILO:3600"]})");
+  EXPECT_THAT(
+      desk.wire.take(),
+      ElementsAre(R"(send 12 {"type":"ack","v":1,"id":"s2"})",
+                  ::testing::HasSubstr(R"("interval":3600,"time":"2026-12-02T14:00:00.000000Z",)"
+                                       R"("open":"48.20","high":"48.31","low":"48.18",)"
+                                       R"("close":"48.18","volume":35})"),
+                  "subscribe 12 candles:QUILO:3600"));
+  desk.stamp += 60'000'000'000;
+  desk.trade(4, 482'500, 7);
+  const auto sent = desk.wire.take();
+  ASSERT_EQ(sent.size(), 3U);
+  EXPECT_EQ(sent[1],
+            R"(broadcast candles:QUILO:60 {"type":"candle","v":1,"symbol":"QUILO","interval":60,)"
+            R"("time":"2026-12-02T14:31:00.000000Z","open":"48.25","high":"48.25","low":"48.25",)"
+            R"("close":"48.25","volume":7})");
+  EXPECT_THAT(sent[2],
+              ::testing::HasSubstr(R"("interval":3600,"time":"2026-12-02T14:00:00.000000Z",)"));
+  EXPECT_THAT(sent[2], ::testing::HasSubstr(R"("close":"48.25","volume":42})"));
+
+  // When its followers have gone, a candle is not written any more.
+  desk.api.message(kOne,
+                   R"({"type":"unsubscribe","v":1,"id":"u1","channels":["candles:QUILO:60"]})");
+  desk.api.closed(kTwo);
+  desk.wire.take();
+  desk.trade(5, 482'500, 1);
+  EXPECT_THAT(desk.wire.take(), ElementsAre(::testing::StartsWith("broadcast trades:QUILO ")));
 }
 
 // --- a connection that is a session of an account -----------------------------------------
