@@ -184,3 +184,58 @@ def test_a_callback_that_is_not_this_browsers_or_is_used_twice_signs_nobody_in(e
     assert (status, headers["Location"]) == (302, "/?auth=failed")
     assert "dse_session" not in victim.cookies
     assert len(github.exchanges) == exchanges, "the code was not even sent to GitHub"
+
+
+def test_a_code_is_no_use_without_the_verifier_of_the_browser_that_asked(exchange, github):
+    """PKCE: someone who sees the callback's address (a log, a referrer) has the code and
+    not the verifier, which never left the gateway."""
+    github.user = {"id": 1005, "login": "pkce-holder"}
+    browser = Browser(exchange)
+    _, headers, _ = browser.request("GET", "/api/v1/auth/github")
+    to_github = urllib.parse.urlsplit(headers["Location"])
+    challenge = dict(urllib.parse.parse_qsl(to_github.query))["code_challenge"]
+    assert len(challenge) == 43
+    _, headers, _ = browser.request("GET", f"{to_github.path}?{to_github.query}", port=to_github.port)
+    back = urllib.parse.urlsplit(headers["Location"])
+    code = dict(urllib.parse.parse_qsl(back.query))["code"]
+    # The thief, with everything but the verifier (the challenge is not it).
+    for verifier in ("", challenge, "A" * 43):
+        form = urllib.parse.urlencode(
+            {
+                "client_id": CLIENT_ID,
+                "client_secret": CLIENT_SECRET,
+                "code": code,
+                "redirect_uri": f"{ORIGIN}/api/v1/auth/github/callback",
+                "code_verifier": verifier,
+            }
+        )
+        connection = http.client.HTTPConnection("127.0.0.1", to_github.port, timeout=10)
+        connection.request("POST", "/login/oauth/access_token", body=form)
+        assert json.loads(connection.getresponse().read()) == {"error": "bad_verification_code"}
+        connection.close()
+    assert github.tokens == {} or all(user["login"] != "pkce-holder" for user in github.tokens.values())
+
+
+def test_a_guest_that_keeps_the_guest_account_and_a_logout_of_a_person(exchange, github):
+    github.user = {"id": 1006, "login": "keeper"}
+    first = Browser(exchange)
+    first.sign_in(github)
+    theirs = first.account()[2]["account"]
+
+    browser = Browser(exchange)
+    guest = browser.guest()
+    assert browser.sign_in(github)[0] == "/?auth=merge"
+    status, _, kept = browser.request("POST", "/api/v1/auth/merge", {"keep": "guest"})
+    assert status == 200, kept
+    # The person's account, with what the guest had and not what it had itself.
+    assert kept["account"]["id"] == theirs["id"] and kept["account"]["name"] == "keeper"
+    assert kept["cash"] == "100000.00"
+    assert guest["id"] != theirs["id"]
+    assert set(browser.cookies) == {"dse_session"}
+
+    # Logging out ends this device's session and not the other's.
+    status, _, _ = browser.request("POST", "/api/v1/auth/logout", {})
+    assert status == 200
+    assert "dse_session" not in browser.cookies
+    assert browser.account()[0] == 401
+    assert first.account()[0] == 200

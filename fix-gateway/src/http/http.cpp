@@ -272,7 +272,7 @@ struct HttpServer::State {
   void websocket(uWS::App& app) const {
     uWS::App::WebSocketBehavior<PerSocket> behavior;
     behavior.maxPayloadLength = kMaxWsMessageBytes;
-    behavior.idleTimeout = kWsIdleSeconds;
+    behavior.idleTimeout = static_cast<unsigned short>(options.ws_idle_seconds);
     behavior.maxBackpressure = kMaxWsBacklogBytes;
     behavior.closeOnBackpressureLimit = false;
     // A client says it is there with its own messages (`ping`); the server does not ask.

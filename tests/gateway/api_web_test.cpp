@@ -886,22 +886,57 @@ TEST(ApiWeb, CredentialsAreListedByKindWithoutTheRevokedAndTheSessionsAndRevoked
   desk.send(get("/api/v1/credentials/fix", ""));
   EXPECT_EQ(desk.got().status, "401 Unauthorized");
 
-  // Revoked by its id; one that is not the account's is not found.
-  desk.asked.clear();
+  // Revoked by its id, if it is one the path lists: the account's credentials are asked
+  // for first, and what is not among them (another account's, the session the request
+  // came with, a FIX credential under the tokens' path) is not found and nothing is revoked.
+  const auto the_accounts = [&] {
+    desk.reply(wire::RpcStatus::RPC_OK, [](wire::RpcReplyBody& body) {
+      wire::CredentialPage page;
+      page.credentials(
+          {credential_info(31, wire::CredentialKind::API_TOKEN, "dse_Aa1b", "session"),
+           credential_info(41, wire::CredentialKind::FIX_LOGON, "DSE-K7Q2M9XA4T", "my bot"),
+           credential_info(42, wire::CredentialKind::API_TOKEN, "dse_Zk3v", "notebook")});
+      page.last_page(true);
+      body.credentials(page);
+    });
+  };
   ApiRequest revoke = Desk::request("DELETE", "/api/v1/credentials/tokens");
   revoke.cookie = cookie;
   revoke.query = "id=42";
+  desk.asked.clear();
   desk.send(revoke);
   desk.credential_is(true);
   ASSERT_EQ(desk.asked.size(), 2U);
   EXPECT_EQ(desk.asked[1].body().credential_change().action(),
+            wire::CredentialAction::LIST_CREDENTIALS);
+  the_accounts();
+  ASSERT_EQ(desk.asked.size(), 3U);
+  EXPECT_EQ(desk.asked[2].body().credential_change().action(),
             wire::CredentialAction::REVOKE_CREDENTIAL);
-  EXPECT_EQ(desk.asked[1].body().credential_change().credential_id(), 42U);
-  EXPECT_EQ(desk.asked[1].body().credential_change().account_id(), kAccount);
+  EXPECT_EQ(desk.asked[2].body().credential_change().credential_id(), 42U);
+  EXPECT_EQ(desk.asked[2].body().credential_change().account_id(), kAccount);
   desk.reply(wire::RpcStatus::RPC_OK, [](wire::RpcReplyBody& body) { body.credentials({}); });
   EXPECT_EQ(desk.got().body, R"({"v":1})");
+  for (const auto& [path, id] : std::initializer_list<std::pair<const char*, const char*>>{
+           {"/api/v1/credentials/tokens", "id=31"},
+           {"/api/v1/credentials/tokens", "id=41"},
+           {"/api/v1/credentials/tokens", "id=77"},
+           {"/api/v1/credentials/fix", "id=42"},
+           {"/api/v1/credentials/fix", "id=31"}}) {
+    ApiRequest other = Desk::request("DELETE", path);
+    other.cookie = cookie;
+    other.query = id;
+    desk.asked.clear();
+    desk.send(other);
+    desk.credential_is(true);
+    the_accounts();
+    EXPECT_EQ(desk.got().status, "404 Not Found") << path << "?" << id;
+    EXPECT_EQ(desk.asked.size(), 2U) << "nothing was asked to be revoked: " << path << "?" << id;
+  }
+  // The data service has the last word (it was revoked meanwhile).
   desk.send(revoke);
   desk.credential_is(true);
+  the_accounts();
   desk.reply(wire::RpcStatus::RPC_NOT_FOUND,
              [](wire::RpcReplyBody& body) { body.credentials({}); });
   EXPECT_EQ(desk.got().status, "404 Not Found");

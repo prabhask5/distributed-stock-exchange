@@ -109,6 +109,9 @@ struct HttpOptions {
   ApiHandler api;
   /// Who is told of the WebSocket; without `opened` there is none.
   WsHandlers ws;
+  /// A WebSocket that says nothing for so long is closed (spec 13: two minutes). uWebSockets
+  /// takes 8 s at the least, in steps of 4 s.
+  int ws_idle_seconds = kWsIdleSeconds;
 };
 
 /// The headers every response has (spec 13), and what else the terminal's pages have.
