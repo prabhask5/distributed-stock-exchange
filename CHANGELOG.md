@@ -10,6 +10,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- The data service lets go of guest accounts not used for 30 days (`DSE_GUEST_IDLE_DAYS`), of prints and candles older than `DSE_RETENTION_DAYS`, and of web sessions not used for 90 days; a session's cookie is renewed whenever it is used.
 - `GET /api/v1/topology`: the engines, gateways and data services that are running, with their health and message rates. Gateways and data services say how they are on a new topic, `dse.node.v1`.
 - The WebSocket's `candles:SYM:INTERVAL` channel, and book updates batched into one message for each turn of the gateway.
 - `PATCH /api/v1/account/settings`: the account's own self-trade prevention, for orders that name none. `GET /api/v1/account` says it, and a GitHub account's picture.

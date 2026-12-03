@@ -140,14 +140,14 @@ TEST(Credentials, ATokenIsKnownByItsHashAndShownByItsFirstCharacters) {
   EXPECT_EQ(made.scope, scope::kRead);
   EXPECT_EQ(books.text("SELECT secret_hash FROM credentials"), sha256_hex(kToken));
 
-  const auto checked = CredentialChecker::api_token(books.database, kToken);
+  const auto checked = CredentialChecker::api_token(books.database, kToken, kNow);
   ASSERT_TRUE(checked.has_value());
   EXPECT_TRUE(checked->valid);
   EXPECT_EQ(checked->credential, made);
   std::string other = kToken;
   other.back() = 'X';
-  EXPECT_FALSE(CredentialChecker::api_token(books.database, other).value().valid);
-  EXPECT_FALSE(CredentialChecker::api_token(books.database, "").value().valid);
+  EXPECT_FALSE(CredentialChecker::api_token(books.database, other, kNow).value().valid);
+  EXPECT_FALSE(CredentialChecker::api_token(books.database, "", kNow).value().valid);
   // A token is not a FIX password, nor the other way round.
   EXPECT_FALSE(books.logs_on(made.identity, kToken));
   // The same token cannot be made twice.
@@ -230,7 +230,7 @@ TEST(Credentials, ARevokedCredentialIsGoodForNothingAtOnce) {
                          .credential_id = token.credential_id})
                 .status,
             ChangeStatus::not_found);
-  EXPECT_TRUE(CredentialChecker::api_token(books.database, kToken).value().valid);
+  EXPECT_TRUE(CredentialChecker::api_token(books.database, kToken, kNow).value().valid);
   EXPECT_EQ(books.change({.action = CredentialAction::revoke, .credential_id = 999}).status,
             ChangeStatus::not_found);
 }
@@ -319,7 +319,7 @@ TEST(Credentials, AMergedGuestsCredentialsStopWorkingAndUseIsRecorded) {
                 .status,
             ChangeStatus::done);
   EXPECT_FALSE(books.logs_on(made.identity, kPassword));
-  EXPECT_FALSE(CredentialChecker::api_token(books.database, kToken).value().valid);
+  EXPECT_FALSE(CredentialChecker::api_token(books.database, kToken, kNow).value().valid);
   EXPECT_EQ(books.change({.action = CredentialAction::create_fix, .secret = kPassword}).status,
             ChangeStatus::not_found);
 }

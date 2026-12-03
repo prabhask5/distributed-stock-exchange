@@ -50,6 +50,8 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_SEED` | `auto` loads the seed into a database that has no reference data; `reset` empties the database first, at every start (previews) | `auto` |
 | `DSE_SEED_DIR` | The directory of seed files (`*.toml`: markets and instruments) | `/usr/share/dse/seed` |
 | `DSE_SHARD` | Which shard of the data services this one is; gateways and engines reach it in the DDS partition `s<shard>` | `0` |
+| `DSE_GUEST_IDLE_DAYS` | Days a guest account may go unused before it is deleted, with its orders, executions and credentials. One with an order still open is left | `30` |
+| `DSE_RETENTION_DAYS` | Days of prints, candles and day statistics that are kept; candles of one second are kept two days. Orders and executions of accounts that are there are always kept | `365` |
 
 ## dse-fix-gateway
 

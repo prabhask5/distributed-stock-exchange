@@ -472,6 +472,14 @@ Error apply_trusted_proxies(Config& config, std::string_view text) {
   return apply_words(config.trusted_proxies, text, "an address");
 }
 
+Error apply_guest_idle_days(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.guest_idle_days, text, 1, 36'500, "a number of days");
+}
+
+Error apply_retention_days(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.retention_days, text, 2, 36'500, "a number of days");
+}
+
 Error apply_guests_per_hour(Config& config, std::string_view text) {
   return apply_number<std::uint32_t>(config.guests_per_hour, text, 1, 1'000'000,
                                      "a number of guest accounts");
@@ -511,7 +519,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 44> kOptions{{
+constexpr std::array<Option, 46> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -657,6 +665,21 @@ constexpr std::array<Option, 44> kOptions{{
      .default_for = [](Component) -> std::string_view { return "0"; },
      .computed_default = {},
      .apply = apply_shard,
+     .only = Component::data_service},
+    {.variable = "DSE_GUEST_IDLE_DAYS",
+     .meaning = "Days a guest account may go unused before it is deleted, with its orders, "
+                "executions and credentials. One with an order still open is left",
+     .default_for = [](Component) -> std::string_view { return "30"; },
+     .computed_default = {},
+     .apply = apply_guest_idle_days,
+     .only = Component::data_service},
+    {.variable = "DSE_RETENTION_DAYS",
+     .meaning = "Days of prints, candles and day statistics that are kept; candles of one "
+                "second are kept two days. Orders and executions of accounts that are there "
+                "are always kept",
+     .default_for = [](Component) -> std::string_view { return "365"; },
+     .computed_default = {},
+     .apply = apply_retention_days,
      .only = Component::data_service},
     {.variable = "DSE_FIX_ADDR",
      .meaning = "Where FIX 4.4 clients connect: plain TCP, or TLS when `DSE_FIX_TLS_CERT` and "

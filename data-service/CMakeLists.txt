@@ -24,6 +24,7 @@ add_library(
   src/leases.cpp
   src/ledger.cpp
   src/migrations.cpp
+  src/retention.cpp
   src/seed.cpp
   src/store.cpp
   "${migrations_source}")
