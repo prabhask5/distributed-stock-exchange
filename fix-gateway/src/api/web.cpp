@@ -4,13 +4,16 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <deque>
 #include <functional>
 #include <map>
 #include <unordered_map>
 #include <utility>
 
+#include "dse/gateway/api/history.hpp"
 #include "dse/gateway/api/reference.hpp"
+#include "dse/gateway/rate_limit.hpp"
 
 namespace dse::gateway::api {
 namespace {
@@ -345,6 +348,215 @@ struct WebApi::State {
         });
   }
 
+  // --- history (spec 08): each a page of what the data service keeps -----------------
+
+  /// Asks one question and answers with the body `make` writes from its
+  /// answer. What the data service calls invalid is the request's fault.
+  void page(wire::ServiceRequest request, const ApiRespond& respond, wire::RpcKind kind,
+            std::function<std::string(const wire::RpcReplyBody&)> make) {
+    ask(std::move(request),
+        [respond, kind, make = std::move(make)](const wire::ServiceReply* reply) {
+          const bool answered = reply != nullptr && reply->status() == wire::RpcStatus::RPC_OK &&
+                                reply->body()._d() == kind;
+          if (reply != nullptr && reply->status() == wire::RpcStatus::RPC_INVALID) {
+            respond(error("400 Bad Request", "bad request"));
+          } else if (!answered) {
+            respond(error("503 Service Unavailable", "exchange busy"));
+          } else {
+            respond({.status = "200 OK", .body = make(reply->body()), .headers = {}});
+          }
+        });
+  }
+
+  /// The symbol a request is about; none when it has none that could be one.
+  [[nodiscard]] static std::optional<std::string> symbol_of(const ApiRequest& request,
+                                                            bool needed) {
+    auto symbol = query_value(request.query, "symbol");
+    if (!symbol) {
+      return needed ? std::nullopt : std::optional{std::string{}};
+    }
+    constexpr std::size_t kLongest = 8;
+    if (symbol->empty() || symbol->size() > kLongest) {
+      return std::nullopt;
+    }
+    return symbol;
+  }
+
+  /// `before`: the `next` of the page before, which is a number; 0 without one.
+  [[nodiscard]] static std::optional<std::uint64_t> cursor_of(const ApiRequest& request) {
+    const auto text = query_value(request.query, "before");
+    if (!text) {
+      return 0;
+    }
+    std::uint64_t cursor = 0;
+    const char* const end = text->data() + text->size();
+    const auto parsed = std::from_chars(text->data(), end, cursor);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || cursor == 0) {
+      return std::nullopt;
+    }
+    return cursor;
+  }
+
+  /// A time of the query, in Unix nanoseconds; 0 without one, none when it is no time.
+  [[nodiscard]] static std::optional<std::int64_t> time_of(const ApiRequest& request,
+                                                           std::string_view name) {
+    const auto text = query_value(request.query, name);
+    return text ? read_time(*text) : std::optional<std::int64_t>{0};
+  }
+
+  void candles(const ApiRequest& request, const ApiRespond& respond) {
+    const auto symbol = symbol_of(request, true);
+    const auto cursor = cursor_of(request);
+    const auto from = time_of(request, "from");
+    const auto to = time_of(request, "to");
+    std::uint32_t interval = 60;
+    bool readable = symbol && cursor && from && to;
+    if (const auto text = query_value(request.query, "interval")) {
+      const char* const end = text->data() + text->size();
+      const auto parsed = std::from_chars(text->data(), end, interval);
+      readable = readable && parsed.ec == std::errc{} && parsed.ptr == end;
+    }
+    constexpr std::array<std::uint32_t, 4> kIntervals{1, 60, 300, 3600};
+    if (!readable || std::ranges::find(kIntervals, interval) == kIntervals.end()) {
+      respond(error("400 Bad Request", "bad request"));
+      return;
+    }
+    wire::HistoryRequest history;
+    history.kind(wire::HistoryKind::CANDLES);
+    history.symbol(symbol->c_str());
+    history.interval_seconds(interval);
+    history.from_time(*from);
+    history.to_time(*to);
+    history.cursor(*cursor);
+    wire::ServiceRequest asked;
+    asked.body().history(history);
+    page(std::move(asked), respond, wire::RpcKind::HISTORY,
+         [symbol = *symbol, interval](const wire::RpcReplyBody& body) {
+           return write(candles_of(symbol, interval, body.history()));
+         });
+  }
+
+  void trades(const ApiRequest& request, const ApiRespond& respond) {
+    const auto symbol = symbol_of(request, true);
+    const auto cursor = cursor_of(request);
+    if (!symbol || !cursor) {
+      respond(error("400 Bad Request", "bad request"));
+      return;
+    }
+    wire::HistoryRequest history;
+    history.kind(wire::HistoryKind::TRADES);
+    history.symbol(symbol->c_str());
+    history.cursor(*cursor);
+    wire::ServiceRequest asked;
+    asked.body().history(history);
+    page(std::move(asked), respond, wire::RpcKind::HISTORY,
+         [symbol = *symbol](const wire::RpcReplyBody& body) {
+           return write(trades_of(symbol, body.history()));
+         });
+  }
+
+  void leaderboard(const ApiRequest& request, const ApiRespond& respond) {
+    const std::string period = query_value(request.query, "period").value_or("day");
+    if (period != "day" && period != "all") {
+      respond(error("400 Bad Request", "bad request"));
+      return;
+    }
+    const wire::LeaderboardPeriod which =
+        period == "day" ? wire::LeaderboardPeriod::PERIOD_DAY : wire::LeaderboardPeriod::PERIOD_ALL;
+    const auto board = [this, respond, which](std::uint64_t account_id) {
+      wire::LeaderboardRequest leaderboard;
+      leaderboard.period(which);
+      leaderboard.account_id(account_id);
+      wire::ServiceRequest asked;
+      asked.body().leaderboard(leaderboard);
+      page(std::move(asked), respond, wire::RpcKind::LEADERBOARD,
+           [which](const wire::RpcReplyBody& body) {
+             return write(leaderboard_of(which, body.leaderboard()));
+           });
+    };
+    // Anyone may read it; who is signed in is told their own place besides.
+    const auto secret = credential(request);
+    if (!secret) {
+      board(0);
+      return;
+    }
+    identify(
+        *secret, [board](const ApiResponse& /*nobody*/) { board(0); },
+        [board](std::uint64_t account_id, std::uint64_t /*credential*/) { board(account_id); });
+  }
+
+  void orders(const ApiRequest& request, const ApiRespond& respond) {
+    const auto secret = credential(request);
+    if (!secret) {
+      respond(error("401 Unauthorized", "not signed in"));
+      return;
+    }
+    const auto symbol = symbol_of(request, false);
+    const auto cursor = cursor_of(request);
+    const std::string status = query_value(request.query, "status").value_or("open");
+    if (!symbol || !cursor || (status != "open" && status != "all")) {
+      respond(error("400 Bad Request", "bad request"));
+      return;
+    }
+    identify(*secret, respond,
+             [this, respond, symbol = *symbol, cursor = *cursor, open = status == "open"](
+                 std::uint64_t account_id, std::uint64_t /*credential*/) {
+               wire::OrderStatusRequest order_status;
+               order_status.account_id(account_id);
+               order_status.open_only(open);
+               order_status.cursor(cursor);
+               wire::ServiceRequest asked;
+               asked.body().order_status(order_status);
+               page(std::move(asked), respond, wire::RpcKind::ORDER_STATUS,
+                    [symbol](const wire::RpcReplyBody& body) {
+                      return write(orders_of(body.order_status(), symbol));
+                    });
+             });
+  }
+
+  void executions(const ApiRequest& request, const ApiRespond& respond) {
+    const auto secret = credential(request);
+    if (!secret) {
+      respond(error("401 Unauthorized", "not signed in"));
+      return;
+    }
+    const auto cursor = cursor_of(request);
+    if (!cursor) {
+      respond(error("400 Bad Request", "bad request"));
+      return;
+    }
+    identify(
+        *secret, respond,
+        [this, respond, cursor = *cursor](std::uint64_t account_id, std::uint64_t /*credential*/) {
+          wire::HistoryRequest history;
+          history.kind(wire::HistoryKind::EXECUTIONS);
+          history.account_id(account_id);
+          history.cursor(cursor);
+          wire::ServiceRequest asked;
+          asked.body().history(history);
+          page(std::move(asked), respond, wire::RpcKind::HISTORY,
+               [](const wire::RpcReplyBody& body) { return write(executions_of(body.history())); });
+        });
+  }
+
+  /// Spec 13: how fast one address may ask what the core must answer.
+  [[nodiscard]] bool within_rate(const std::string& address) {
+    const auto found =
+        rates.try_emplace(address, Rate{.limiter = RateLimiter(kWebRate, now)}).first;
+    found->second.seen = now;
+    return found->second.limiter.message(now) == RateLimiter::Verdict::allowed;
+  }
+
+  /// Addresses that have asked nothing for a minute are forgotten.
+  void forget_idle() {
+    constexpr std::int64_t kMinute = 60'000'000'000;
+    if (now - swept_at < kMinute) {
+      return;
+    }
+    swept_at = now;
+    std::erase_if(rates, [&](const auto& entry) { return now - entry.second.seen >= kMinute; });
+  }
+
   [[nodiscard]] static std::uint64_t random_key() {
     std::uint64_t key = 0;
     randombytes_buf(&key, sizeof key);
@@ -355,6 +567,12 @@ struct WebApi::State {
   fix::Asker* asker;
   std::int64_t now = 0;
   std::unordered_map<std::uint64_t, Question> questions;
+  struct Rate {
+    RateLimiter limiter;
+    std::int64_t seen = 0;
+  };
+  std::unordered_map<std::string, Rate> rates;
+  std::int64_t swept_at = 0;
   /// When guests were made, by address and by /24, within the last hour.
   std::map<std::string, std::deque<std::int64_t>, std::less<>> by_address;
   std::map<std::string, std::deque<std::int64_t>, std::less<>> by_network;
@@ -374,18 +592,34 @@ void WebApi::handle(const ApiRequest& request, const ApiRespond& respond, std::i
   const std::string_view path = request.path.starts_with(kPrefix)
                                     ? std::string_view{request.path}.substr(kPrefix.size())
                                     : std::string_view{};
-  if (path == "/auth/guest" && request.method == "POST") {
-    state.guest(request, respond);
-  } else if (path == "/account" && request.method == "GET") {
-    state.account(request, respond);
-  } else if (path == "/auth/logout" && request.method == "POST") {
-    state.logout(request, respond);
-  } else if (path == "/auth/guest" || path == "/account" || path == "/auth/logout") {
+  struct Route {
+    std::string_view path;
+    std::string_view method;
+    void (State::*handler)(const ApiRequest&, const ApiRespond&);
+  };
+  static constexpr std::array kRoutes{
+      Route{.path = "/auth/guest", .method = "POST", .handler = &State::guest},
+      Route{.path = "/auth/logout", .method = "POST", .handler = &State::logout},
+      Route{.path = "/account", .method = "GET", .handler = &State::account},
+      Route{.path = "/candles", .method = "GET", .handler = &State::candles},
+      Route{.path = "/trades", .method = "GET", .handler = &State::trades},
+      Route{.path = "/leaderboard", .method = "GET", .handler = &State::leaderboard},
+      Route{.path = "/orders", .method = "GET", .handler = &State::orders},
+      Route{.path = "/executions", .method = "GET", .handler = &State::executions},
+  };
+  const auto* const route = std::ranges::find(kRoutes, path, &Route::path);
+  if (route == kRoutes.end()) {
+    respond(error("404 Not Found", "not found"));
+  } else if (route->method != request.method) {
     ApiResponse refused = error("405 Method Not Allowed", "method not allowed");
-    refused.headers.emplace_back("Allow", path == "/account" ? "GET" : "POST");
+    refused.headers.emplace_back("Allow", std::string{route->method});
+    respond(std::move(refused));
+  } else if (!state.within_rate(state.source(request))) {
+    ApiResponse refused = error("429 Too Many Requests", "too many requests");
+    refused.headers.emplace_back("Retry-After", "1");
     respond(std::move(refused));
   } else {
-    respond(error("404 Not Found", "not found"));
+    (state.*(route->handler))(request, respond);
   }
 }
 
@@ -417,6 +651,7 @@ void WebApi::tick(std::int64_t now) {
   for (const State::Then& then : given_up) {
     then(nullptr);
   }
+  state.forget_idle();
 }
 
 std::size_t WebApi::waiting() const noexcept { return state_->questions.size(); }

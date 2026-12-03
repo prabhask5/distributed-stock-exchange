@@ -39,7 +39,14 @@ What everyone is told the same (the markets, the instruments) the gateway's one 
 - `GET /markets`: by name; a market's phase is that of its symbols that are not paused or halted by themselves.
 - `GET /instruments`: by symbol; the reference price, the bands and the previous close are left out until the gateway has a whole book of the symbol with its statistics, `last` until the day has a trade.
 
-**Requests that need the core** (anything about an account) are handed from the listener's thread to the gateway's one thread and answered when that thread, and the data service it asks, have the answer (`ApiHandler`, `api::WebApi`). The listener reads the body first (64 KB at most, `413` beyond), and drops the answer to a client that has gone. A question the data service does not answer in 5 s is `503` with `exchange busy`. Built so: `POST /auth/guest`, `GET /account`, `POST /auth/logout`.
+**Requests that need the core** (anything about an account) are handed from the listener's thread to the gateway's one thread and answered when that thread, and the data service it asks, have the answer (`ApiHandler`, `api::WebApi`). The listener reads the body first (64 KB at most, `413` beyond), and drops the answer to a client that has gone. A question the data service does not answer in 5 s is `503` with `exchange busy`. Built so: `POST /auth/guest`, `GET /account`, `POST /auth/logout`, and the history endpoints below. One address may send 20 such requests a second, 40 at once (spec 13); one more is `429` with `Retry-After: 1`. An endpoint asked with another method is `405` with `Allow`.
+
+**History** (`api/history.hpp`; [docs/http-api.md](../http-api.md)): each is one page of what the data service keeps (spec 06, "History"), newest first, 64 rows at most; a page with more after it has `next`, which is given back as `before`. A query that cannot be read (no `symbol`, one of more than eight characters, an `interval` that is not 1, 60, 300 or 3600, a time that is not one, a `before` that is not a number), and what the data service itself calls invalid, is `400` with `bad request`.
+
+- `GET /candles?symbol&interval&from&to&before`: `interval` is 60 when left out; `from` and `to` are times as everywhere, and keep it to candles that start in [`from`, `to`).
+- `GET /trades?symbol&before`.
+- `GET /leaderboard?period=day|all` (`day` when left out): anyone may read it; a request that shows a session or a token is told its own row (`own`) when the account is on the board, and one whose credential is nobody's is answered as anyone is.
+- `GET /orders?status=open|all&symbol&before` (`open` when left out) and `GET /executions?before`: the account's own, `401` without a session or a token; a token of scope `read` is enough. Each row is an execution report with the members of the WebSocket's `exec`, without `client_id` (a connection's own name for an order never leaves the gateway). `symbol` is applied by the gateway to the page the data service gave, so such a page may have fewer rows than 64 and still have a `next`.
 
 ## WebSocket (`/api/v1/ws`)
 

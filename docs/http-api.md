@@ -34,7 +34,7 @@ Everything the exchange lists, by symbol. `ticks` says what prices an order may 
 
 ## `GET /api/v1/account`
 
-Whose the session cookie or the `Authorization: Bearer dse_…` token is: the account, its cash and its positions. `401` without either. `POST /api/v1/auth/guest` makes a guest account with play money, sets the session cookie (`dse_session`: `HttpOnly`, `Secure`, `SameSite=Lax`, ninety days) and answers with the same body; `POST /api/v1/auth/logout` ends the session. A `POST` must be `Content-Type: application/json` from an origin the exchange allows, or it is refused (`415`, `403`). A position's `reserved` and `average_cost` are not worked out by this endpoint yet and are 0.
+Whose the session cookie or the `Authorization: Bearer dse_…` token is: the account, its cash and its positions. `401` without either. `POST /api/v1/auth/guest` makes a guest account with play money, sets the session cookie (`dse_session`: `HttpOnly`, `Secure`, `SameSite=Lax`, ninety days) and answers with the same body; `POST /api/v1/auth/logout` ends the session. A `POST` must be `Content-Type: application/json` from an origin the exchange allows, or it is refused (`415`, `403`). A position's `reserved` is not worked out by this endpoint (it is 0; the WebSocket's `account` has it), and `average_cost` is left out.
 
 | Member | Type | |
 |---|---|---|
@@ -44,4 +44,75 @@ Whose the session cookie or the `Authorization: Bearer dse_…` token is: the ac
 
 ```json
 {"v": 1, "account": {"id": "1000007", "name": "swift-otter-4821", "kind": "guest"}, "cash": "95180.00", "positions": [{"symbol": "QUILO", "quantity": 300, "reserved": 0}]}
+```
+
+## `GET /api/v1/candles`
+
+`GET /api/v1/candles?symbol=QUILO&interval=60`: the symbol's candles of `interval` seconds (1, 60, 300 or 3600; 60 when left out), newest first, 64 to a page. `from` and `to` (times, as everywhere) keep it to candles that start in [`from`, `to`). A second without a trade has no candle. When there are more, `next` is what to pass as `before` for the page after. Anyone may ask. `400` for a query that cannot be read.
+
+| Member | Type | |
+|---|---|---|
+| `candles` | list of object: `close` (string), `high` (string), `low` (string), `open` (string), `time` (string), `volume` (integer) |  |
+| `interval` | integer |  |
+| `next` | string | optional |
+| `symbol` | string |  |
+
+```json
+{"v": 1, "symbol": "QUILO", "interval": 60, "candles": [{"time": "2026-12-02T14:31:00.000000Z", "open": "48.20", "high": "48.31", "low": "48.18", "close": "48.25", "volume": 1200}, {"time": "2026-12-02T14:30:00.000000Z", "open": "48.10", "high": "48.22", "low": "48.10", "close": "48.20", "volume": 800}], "next": "1796221800000000000"}
+```
+
+## `GET /api/v1/trades`
+
+`GET /api/v1/trades?symbol=QUILO`: the symbol's prints, newest first, 64 to a page, with `next` and `before` as for candles. Anyone may ask.
+
+| Member | Type | |
+|---|---|---|
+| `next` | string | optional |
+| `symbol` | string |  |
+| `trades` | list of object: `aggressor` (one of `buy`, `sell`), `condition` (one of `regular`, `opening_cross`, `closing_cross`, `reopening_cross`), `price` (string), `quantity` (integer), `time` (string), `trade_id` (string) |  |
+
+```json
+{"v": 1, "symbol": "QUILO", "trades": [{"trade_id": "9001", "time": "2026-12-02T14:30:01.000000Z", "price": "48.10", "quantity": 40, "aggressor": "sell", "condition": "regular"}]}
+```
+
+## `GET /api/v1/leaderboard`
+
+`GET /api/v1/leaderboard?period=day` or `period=all`: the 64 accounts of people (not the simulated traders) with the best return over the trading day or since they were made, worked out every ten seconds. `own` is the asker's own row, when the request shows a session or a token and the account is on the board.
+
+| Member | Type | |
+|---|---|---|
+| `accounts` | integer |  |
+| `computed_at` | string | optional |
+| `own` | object: `equity` (string), `kind` (string), `name` (string), `rank` (integer), `return_percent` (string) | optional |
+| `period` | string |  |
+| `rows` | list of object: `equity` (string), `kind` (string), `name` (string), `rank` (integer), `return_percent` (string) |  |
+
+```json
+{"v": 1, "period": "day", "rows": [{"rank": 1, "name": "swift-otter-4821", "kind": "guest", "equity": "112500.00", "return_percent": "12.50"}, {"rank": 2, "name": "octocat", "kind": "github", "equity": "96930.00", "return_percent": "-3.07"}], "own": {"rank": 2, "name": "octocat", "kind": "github", "equity": "96930.00", "return_percent": "-3.07"}, "accounts": 2, "computed_at": "2026-12-02T14:30:10.000000Z"}
+```
+
+## `GET /api/v1/orders`
+
+`GET /api/v1/orders`: how each open order of the account stands, as the last execution report about it, with the fields of the WebSocket's `exec` (no `client_id`: that is a connection's own). `status=all` has the orders that are over too; `symbol=` keeps it to one symbol's (a page then has those of the 64 it would have had); `next` and `before` as for candles. `401` without a session or a token.
+
+| Member | Type | |
+|---|---|---|
+| `next` | string | optional |
+| `orders` | list of object: `v` (integer), `affected` (integer), `average_price` (string), `client_id` (string), `exec_id` (string), `exec_type` (one of `accepted`, `trade`, `canceled`, `replaced`, `rejected`, `expired`, `restated`, `cancel_rejected`, `mass_cancel_done`, `trade_break`), `filled` (integer), `last_price` (string), `last_quantity` (integer), `leaves` (integer), `order_id` (string), `order_type` (one of `limit`, `market`, `stop`, `stop_limit`), `original_client_id` (string), `price` (string), `quantity` (integer), `reason` (string), `side` (one of `buy`, `sell`), `status` (one of `open`, `partially_filled`, `filled`, `canceled`, `rejected`, `expired`), `stop_price` (string), `symbol` (string), `text` (string), `time` (string), `time_in_force` (one of `day`, `gtc`, `at_the_open`, `ioc`, `fok`, `gtd`, `at_the_close`), `trade_id` (string) |  |
+
+```json
+{"v": 1, "orders": [{"v": 1, "exec_type": "accepted", "exec_id": "E1-4411", "order_id": "88213", "symbol": "QUILO", "side": "buy", "order_type": "limit", "time_in_force": "day", "status": "open", "quantity": 100, "price": "48.10", "leaves": 100, "filled": 0, "time": "2026-12-02T14:30:00.123456Z"}]}
+```
+
+## `GET /api/v1/executions`
+
+`GET /api/v1/executions`: the account's execution reports, newest first, 64 to a page, as the WebSocket's `exec`; `next` and `before` as for candles. `401` without a session or a token.
+
+| Member | Type | |
+|---|---|---|
+| `executions` | list of object: `v` (integer), `affected` (integer), `average_price` (string), `client_id` (string), `exec_id` (string), `exec_type` (one of `accepted`, `trade`, `canceled`, `replaced`, `rejected`, `expired`, `restated`, `cancel_rejected`, `mass_cancel_done`, `trade_break`), `filled` (integer), `last_price` (string), `last_quantity` (integer), `leaves` (integer), `order_id` (string), `order_type` (one of `limit`, `market`, `stop`, `stop_limit`), `original_client_id` (string), `price` (string), `quantity` (integer), `reason` (string), `side` (one of `buy`, `sell`), `status` (one of `open`, `partially_filled`, `filled`, `canceled`, `rejected`, `expired`), `stop_price` (string), `symbol` (string), `text` (string), `time` (string), `time_in_force` (one of `day`, `gtc`, `at_the_open`, `ioc`, `fok`, `gtd`, `at_the_close`), `trade_id` (string) |  |
+| `next` | string | optional |
+
+```json
+{"v": 1, "executions": [{"v": 1, "exec_type": "trade", "exec_id": "E1-4412", "order_id": "88213", "symbol": "QUILO", "side": "buy", "order_type": "limit", "time_in_force": "day", "status": "partially_filled", "quantity": 100, "price": "48.10", "leaves": 60, "filled": 40, "average_price": "48.10", "last_price": "48.10", "last_quantity": 40, "trade_id": "9001", "time": "2026-12-02T14:30:01.000000Z"}, {"v": 1, "exec_type": "accepted", "exec_id": "E1-4411", "order_id": "88213", "symbol": "QUILO", "side": "buy", "order_type": "limit", "time_in_force": "day", "status": "open", "quantity": 100, "price": "48.10", "leaves": 100, "filled": 0, "time": "2026-12-02T14:30:00.123456Z"}], "next": "281474976715093"}
 ```

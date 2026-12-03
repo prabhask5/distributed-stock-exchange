@@ -12,6 +12,7 @@
 #include <variant>
 #include <vector>
 
+#include "dse/gateway/api/history.hpp"
 #include "dse/gateway/api/reference.hpp"
 #include "dse/gateway/api/web.hpp"
 #include "dse/gateway/rate_limit.hpp"
@@ -76,24 +77,6 @@ struct Channel {
   return channel;
 }
 
-[[nodiscard]] Side side_of(wire::Side side) {
-  return side == wire::Side::BUY ? Side::buy : Side::sell;
-}
-
-[[nodiscard]] TradeCondition condition_of(wire::TradeCondition condition) {
-  switch (condition) {
-    case wire::TradeCondition::REGULAR:
-      return TradeCondition::regular;
-    case wire::TradeCondition::OPENING_CROSS:
-      return TradeCondition::opening_cross;
-    case wire::TradeCondition::CLOSING_CROSS:
-      return TradeCondition::closing_cross;
-    case wire::TradeCondition::REOPENING_CROSS:
-      return TradeCondition::reopening_cross;
-  }
-  return TradeCondition::regular;
-}
-
 [[nodiscard]] Level level_of(const BookLevel& level) {
   return {.price = price_text(level.price), .quantity = level.quantity, .orders = level.orders};
 }
@@ -152,50 +135,6 @@ struct Channel {
   return value;
 }
 
-/// A time as a client writes it, in Unix nanoseconds: as `time_text` has it,
-/// with any fraction of a second or none.
-[[nodiscard]] std::optional<std::int64_t> read_time(std::string_view text) {
-  constexpr std::size_t kToSeconds = 19;  // 2026-12-02T14:30:00
-  if (text.size() <= kToSeconds || text.back() != 'Z' || text[4] != '-' || text[7] != '-' ||
-      text[10] != 'T' || text[13] != ':' || text[16] != ':') {
-    return std::nullopt;
-  }
-  bool digits = true;
-  const auto number = [&](std::size_t at, std::size_t width) {
-    std::int64_t value = 0;
-    for (std::size_t i = at; i < at + width; ++i) {
-      digits = digits && text[i] >= '0' && text[i] <= '9';
-      value = (value * 10) + (text[i] - '0');
-    }
-    return value;
-  };
-  const std::int64_t year = number(0, 4);
-  const std::int64_t month = number(5, 2);
-  const std::int64_t day = number(8, 2);
-  const std::int64_t hour = number(11, 2);
-  const std::int64_t minute = number(14, 2);
-  const std::int64_t second = number(17, 2);
-  std::int64_t nanoseconds = 0;
-  if (const std::string_view fraction = text.substr(kToSeconds, text.size() - kToSeconds - 1);
-      !fraction.empty()) {
-    if (fraction.front() != '.' || fraction.size() < 2 || fraction.size() > 10) {
-      return std::nullopt;
-    }
-    nanoseconds = number(kToSeconds + 1, fraction.size() - 1);
-    for (std::size_t i = fraction.size() - 1; i < 9; ++i) {
-      nanoseconds *= 10;
-    }
-  }
-  const std::chrono::year_month_day date{std::chrono::year{static_cast<int>(year)},
-                                         std::chrono::month{static_cast<unsigned>(month)},
-                                         std::chrono::day{static_cast<unsigned>(day)}};
-  if (!digits || !date.ok() || hour > 23 || minute > 59 || second > 59) {
-    return std::nullopt;
-  }
-  const std::int64_t days = std::chrono::sys_days{date}.time_since_epoch().count();
-  return ((((((days * 24) + hour) * 60) + minute) * 60 + second) * 1'000'000'000) + nanoseconds;
-}
-
 [[nodiscard]] wire::OrderType to_wire(OrderType type) {
   switch (type) {
     case OrderType::limit:
@@ -208,20 +147,6 @@ struct Channel {
       return wire::OrderType::STOP_LIMIT;
   }
   return wire::OrderType::LIMIT;
-}
-
-[[nodiscard]] OrderType type_of(wire::OrderType type) {
-  switch (type) {
-    case wire::OrderType::LIMIT:
-      return OrderType::limit;
-    case wire::OrderType::MARKET:
-      return OrderType::market;
-    case wire::OrderType::STOP:
-      return OrderType::stop;
-    case wire::OrderType::STOP_LIMIT:
-      return OrderType::stop_limit;
-  }
-  return OrderType::limit;
 }
 
 [[nodiscard]] wire::TimeInForce to_wire(TimeInForce time_in_force) {
@@ -244,26 +169,6 @@ struct Channel {
   return wire::TimeInForce::DAY;
 }
 
-[[nodiscard]] TimeInForce time_in_force_of(wire::TimeInForce time_in_force) {
-  switch (time_in_force) {
-    case wire::TimeInForce::DAY:
-      return TimeInForce::day;
-    case wire::TimeInForce::GOOD_TILL_CANCEL:
-      return TimeInForce::gtc;
-    case wire::TimeInForce::AT_THE_OPEN:
-      return TimeInForce::at_the_open;
-    case wire::TimeInForce::IMMEDIATE_OR_CANCEL:
-      return TimeInForce::ioc;
-    case wire::TimeInForce::FILL_OR_KILL:
-      return TimeInForce::fok;
-    case wire::TimeInForce::GOOD_TILL_DATE:
-      return TimeInForce::gtd;
-    case wire::TimeInForce::AT_THE_CLOSE:
-      return TimeInForce::at_the_close;
-  }
-  return TimeInForce::day;
-}
-
 [[nodiscard]] wire::SelfTradePrevention to_wire(SelfTrade self_trade) {
   switch (self_trade) {
     case SelfTrade::account:
@@ -278,51 +183,6 @@ struct Channel {
       return wire::SelfTradePrevention::DECREMENT_AND_CANCEL;
   }
   return wire::SelfTradePrevention::ACCOUNT_DEFAULT;
-}
-
-[[nodiscard]] ExecKind kind_of(wire::ExecType type) {
-  switch (type) {
-    case wire::ExecType::ORDER_ACCEPTED:
-      return ExecKind::accepted;
-    case wire::ExecType::TRADE:
-      return ExecKind::trade;
-    case wire::ExecType::CANCELED:
-      return ExecKind::canceled;
-    case wire::ExecType::REPLACED:
-      return ExecKind::replaced;
-    case wire::ExecType::REJECTED:
-      return ExecKind::rejected;
-    case wire::ExecType::EXPIRED:
-      return ExecKind::expired;
-    case wire::ExecType::RESTATED:
-      return ExecKind::restated;
-    case wire::ExecType::CANCEL_REJECTED:
-      return ExecKind::cancel_rejected;
-    case wire::ExecType::MASS_CANCEL_DONE:
-    case wire::ExecType::ORDERS_TAKEN:
-      return ExecKind::mass_cancel_done;
-    case wire::ExecType::TRADE_BREAK:
-      return ExecKind::trade_break;
-  }
-  return ExecKind::accepted;
-}
-
-[[nodiscard]] OrderState state_of(wire::OrderStatus status) {
-  switch (status) {
-    case wire::OrderStatus::OPEN:
-      return OrderState::open;
-    case wire::OrderStatus::PARTIALLY_FILLED:
-      return OrderState::partially_filled;
-    case wire::OrderStatus::FILLED:
-      return OrderState::filled;
-    case wire::OrderStatus::CLOSED_CANCELED:
-      return OrderState::canceled;
-    case wire::OrderStatus::CLOSED_REJECTED:
-      return OrderState::rejected;
-    case wire::OrderStatus::CLOSED_EXPIRED:
-      return OrderState::expired;
-  }
-  return OrderState::open;
 }
 
 [[nodiscard]] bool over(wire::OrderStatus status) {
@@ -343,10 +203,6 @@ struct Channel {
   return KickReason::reconnect;
 }
 
-[[nodiscard]] std::optional<std::string> price_if(std::int64_t price) {
-  return price != 0 ? std::optional{price_text(price)} : std::nullopt;
-}
-
 /// A request's `id`, whichever request it is.
 [[nodiscard]] const std::string& id_of(const ClientMessage& message) {
   return std::visit([](const auto& body) -> const std::string& { return body.id; }, message);
@@ -365,38 +221,7 @@ struct Channel {
   return an_order(message);
 }
 
-/// `exec_id` as FIX has it in `17`: the engine's number within its market, or the gateway's own.
-[[nodiscard]] std::string execution_id(const wire::ExecutionReport& report, std::uint64_t local) {
-  return report.exec_id() == 0
-             ? "G" + std::to_string(local)
-             : "E" + std::to_string(report.market_id()) + "-" + std::to_string(report.exec_id());
-}
-
 }  // namespace
-
-std::string time_text(std::int64_t unix_nanoseconds) {
-  using std::chrono::duration_cast;
-  const std::chrono::sys_time<std::chrono::microseconds> time{
-      duration_cast<std::chrono::microseconds>(std::chrono::nanoseconds{unix_nanoseconds})};
-  const auto day = std::chrono::floor<std::chrono::days>(time);
-  const std::chrono::year_month_day date{day};
-  const std::chrono::hh_mm_ss clock{time - day};
-  std::string text = "0000-00-00T00:00:00.000000Z";
-  const auto put = [&text](std::size_t at, std::size_t width, std::int64_t value) {
-    for (std::size_t i = width; i-- > 0;) {
-      text[at + i] = static_cast<char>('0' + (value % 10));
-      value /= 10;
-    }
-  };
-  put(0, 4, static_cast<int>(date.year()));
-  put(5, 2, static_cast<unsigned>(date.month()));
-  put(8, 2, static_cast<unsigned>(date.day()));
-  put(11, 2, clock.hours().count());
-  put(14, 2, clock.minutes().count());
-  put(17, 2, clock.seconds().count());
-  put(20, 6, clock.subseconds().count());
-  return text;
-}
 
 struct WebSocketApi::State {
   struct Subscription {
@@ -763,45 +588,9 @@ struct WebSocketApi::State {
         client_id != before->second.text) {
       original_client_id = before->second.text;
     }
-    const wire::ExecType type = report.exec_type();
-    const bool traded = type == wire::ExecType::TRADE || type == wire::ExecType::TRADE_BREAK;
-    const bool refused = report.reject_reason() != wire::RejectReason::NONE;
-    const std::int64_t filled = report.cumulative_quantity();
-    Exec exec{
-        .v = kVersion,
-        .exec_type = kind_of(type),
-        .exec_id = execution_id(report,
-                                report.exec_id() == 0 ? ++connection.last_local : std::uint64_t{0}),
-        .order_id = report.order_id() != 0 ? std::optional{std::to_string(report.order_id())}
-                                           : std::nullopt,
-        .client_id = std::move(client_id),
-        .original_client_id = std::move(original_client_id),
-        .symbol = report.symbol().c_str(),
-        .side = side_of(report.side()),
-        .order_type = type_of(report.type()),
-        .time_in_force = time_in_force_of(report.time_in_force()),
-        .status = state_of(report.order_status()),
-        .quantity = report.quantity(),
-        .price = price_if(report.price()),
-        .stop_price = price_if(report.stop_price()),
-        .leaves = report.leaves_quantity(),
-        .filled = filled,
-        // To the nearest ten-thousandth of a dollar.
-        .average_price =
-            filled > 0
-                ? std::optional{price_text((report.cumulative_notional() + (filled / 2)) / filled)}
-                : std::nullopt,
-        .last_price = traded ? std::optional{price_text(report.last_price())} : std::nullopt,
-        .last_quantity = traded ? std::optional{report.last_quantity()} : std::nullopt,
-        .trade_id = traded ? std::optional{std::to_string(report.trade_id())} : std::nullopt,
-        .reason = refused ? std::optional{std::string{reason_code(report.reject_reason())}}
-                          : std::nullopt,
-        .text = refused ? std::optional{std::string{reason_text(report.reject_reason())}}
-                        : std::nullopt,
-        .affected = type == wire::ExecType::MASS_CANCEL_DONE
-                        ? std::optional{report.affected_orders()}
-                        : std::nullopt,
-        .time = time_text(report.timestamp() != 0 ? report.timestamp() : now)};
+    Exec exec = exec_of(report, report.exec_id() == 0 ? ++connection.last_local : 0, now);
+    exec.client_id = std::move(client_id);
+    exec.original_client_id = std::move(original_client_id);
     sender->send(id, write(ServerMessage{std::move(exec)}));
     keep_up(connection, report, number, original);
     tell_account(id, connection, false);

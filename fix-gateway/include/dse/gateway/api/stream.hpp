@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "dse/gateway/api/history.hpp"
 #include "dse/gateway/api/messages.hpp"
 #include "dse/gateway/books.hpp"
 #include "dse/gateway/fix_server.hpp"
@@ -138,8 +139,5 @@ class WebSocketApi final : public BookEvents {
   struct State;
   std::unique_ptr<State> state_;
 };
-
-/// A time as the API writes it: RFC 3339 in UTC with microseconds.
-[[nodiscard]] std::string time_text(std::int64_t unix_nanoseconds);
 
 }  // namespace dse::gateway::api
