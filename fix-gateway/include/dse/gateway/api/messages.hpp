@@ -323,7 +323,8 @@ struct Position {
   std::int64_t quantity = 0;
   /// Of that, held back for open sell orders.
   std::int64_t reserved = 0;
-  std::string average_cost;
+  /// What a share of them cost on average; left out where it is not known.
+  std::optional<std::string> average_cost;
 };
 
 /// The account, sent when a subscription to `account` starts and whenever

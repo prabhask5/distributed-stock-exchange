@@ -4,10 +4,14 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "dse/gateway/api/messages.hpp"
 #include "dse/gateway/books.hpp"
+#include "dse/gateway/fix_server.hpp"
 #include "dse/gateway/http.hpp"
+#include "dse/gateway/sessions.hpp"
+#include "dse/wire/rpc.hpp"
 
 /// The WebSocket of the public API in the gateway's core (spec 08): who is
 /// connected, what each is subscribed to, and what the books tell them.
@@ -49,10 +53,31 @@ class WsMarket {
   [[nodiscard]] virtual bool has_market(std::string_view name) const = 0;
 };
 
+/// What the WebSocket needs to know whose a connection is and to trade for
+/// it. Without `sessions` no connection has an account: the public
+/// channels are all there is.
+struct WsAccounts {
+  /// The same session API as a FIX session's (spec 07).
+  Sessions* sessions = nullptr;
+  /// The data service, for whose a cookie or a token is.
+  fix::Asker* asker = nullptr;
+  /// What session cookies are signed with (`WebOptions::session_secret`).
+  std::string session_secret;
+  /// The origins a browser's cookie is believed from.
+  std::vector<std::string> allowed_origins;
+  /// A question to the data service that has no answer after this long has none.
+  std::int64_t patience = 5'000'000'000;
+};
+
 /// Subscriptions a connection may have at a time (spec 08).
 inline constexpr std::size_t kMaxSubscriptions = 64;
 /// Connections one address may have (spec 13).
 inline constexpr std::size_t kMaxConnectionsPerAddress = 20;
+/// Connections one account may have (spec 13).
+inline constexpr std::size_t kMaxConnectionsPerAccount = 5;
+/// Messages about the account that wait while the connection's account is
+/// being found; one more is refused.
+inline constexpr std::size_t kMaxHeldMessages = 16;
 /// The levels of each side of a book a snapshot has unless asked otherwise, and at most.
 inline constexpr std::size_t kDefaultDepth = 10;
 inline constexpr std::size_t kMaxDepth = 50;
@@ -67,9 +92,19 @@ inline constexpr std::size_t kMaxDepth = 50;
 /// When the gateway's own book is made anew (it had lost updates), or a
 /// client had fallen behind, a snapshot is sent again: its `seq` is then
 /// not the next one, which is how a client knows to start from it.
+///
+/// A connection whose upgrade request showed a session cookie (from an
+/// allowed origin) or an API token is a session of that account, like a
+/// FIX session (`Sessions`): its order messages go through the same checks,
+/// every execution report of the account comes to it as `exec`, and a
+/// subscription to `account` is told the account's cash, buying power and
+/// positions whenever they change. Until the data service has said whose
+/// the connection is, what it sends about the account waits. When the
+/// session ends other than by the client's doing, the connection is told
+/// `kick` and closed.
 class WebSocketApi final : public BookEvents {
  public:
-  WebSocketApi(WsSender& sender, const WsMarket& market);
+  WebSocketApi(WsSender& sender, const WsMarket& market, WsAccounts accounts = {});
   WebSocketApi(const WebSocketApi&) = delete;
   WebSocketApi& operator=(const WebSocketApi&) = delete;
   WebSocketApi(WebSocketApi&&) = delete;
@@ -81,12 +116,23 @@ class WebSocketApi final : public BookEvents {
   void closed(WsId connection);
   /// The connection had not been sent everything and has room again.
   void caught_up(WsId connection);
+  /// An answer of the data service. False when it is to no question of this.
+  bool on_reply(const wire::ServiceReply& reply);
+  /// The time, in Unix nanoseconds: told every turn, before anything else
+  /// of that turn. Questions without an answer are given up.
+  void tick(std::int64_t now);
+  /// The gateway is stopping (spec 12): every connection is told `kick`
+  /// with `reconnect` and closed, as is whoever connects from now on, and
+  /// the accounts are let go.
+  void drain();
 
   // BookEvents
   void updated(const Book& book, const wire::MarketDataUpdate& update) override;
   void replaced(const Book& book) override;
 
   [[nodiscard]] std::size_t connections() const noexcept;
+  /// Connections that are a session of an account.
+  [[nodiscard]] std::size_t signed_in() const noexcept;
 
  private:
   struct State;

@@ -764,5 +764,140 @@ TEST(Sessions, ARequestToTheDataServiceThatIsNotAnsweredIsAskedAgain) {
   EXPECT_TRUE(again[0] == first[0]) << "the same request: the data service answers it the same";
 }
 
+// A web connection made after the order was placed (the page was loaded again) names it by
+// the exchange's id, and need not say what it is of.
+TEST(Sessions, AnOrderOfAnEarlierSessionIsReplacedByTheExchangesIdAndIsTheReplacersFromThenOn) {
+  Gateway gateway;
+  Client client;
+  wire::ExecutionReport open;
+  open.market_id(1);
+  open.gateway_id(77);
+  open.account_id(kAccount);
+  open.client_order_id(900);
+  open.order_id(5551);
+  open.symbol("QUILO");
+  open.side(wire::Side::BUY);
+  open.price(40 * kDollar);
+  open.quantity(10);
+  open.leaves_quantity(10);
+  const SessionId session = gateway.open(client, {.kind = SessionKind::web}, {open});
+
+  // An id that is no order of the account's is not replaced.
+  wire::OrderReplace replace;
+  replace.client_order_id(1);
+  replace.order_id(4444);
+  replace.price(41 * kDollar);
+  replace.quantity(20);
+  gateway.sessions.replace(session, replace, gateway.now);
+  auto told = client.take();
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0].exec_type(), ExecType::CANCEL_REJECTED);
+  EXPECT_EQ(told[0].reject_reason(), RejectReason::UNKNOWN_ORDER);
+
+  replace.client_order_id(2);
+  replace.order_id(5551);
+  gateway.sessions.replace(session, replace, gateway.now);
+  auto sent = gateway.world.take_orders();
+  ASSERT_EQ(sent.size(), 1U);
+  EXPECT_EQ(sent[0].market_id(), 1);
+  const wire::OrderReplace asked = sent[0].body().replace();
+  EXPECT_EQ(asked.original_client_order_id(), 900U);
+  EXPECT_STREQ(asked.symbol().c_str(), "QUILO") << "the order's own symbol";
+  EXPECT_EQ(asked.quantity(), 20);
+
+  wire::ExecutionReport replaced = Gateway::from_engine(sent[0], ExecType::REPLACED);
+  replaced.order_id(5551);
+  gateway.sessions.on_report(replaced);
+  told = client.take();
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0].exec_type(), ExecType::REPLACED);
+  EXPECT_EQ(told[0].client_order_id(), 2U);
+  EXPECT_EQ(told[0].original_client_order_id(), 0U) << "it had no number of the session's";
+  EXPECT_EQ(gateway.sessions.risk_of(kAccount)->reserved_cash(), 820 * kDollar);
+
+  // It is the session's own now, by the number the replacement gave it: a fill is told
+  // under it, and it is cancelled by it.
+  wire::ExecutionReport fill = replaced;
+  fill.exec_type(ExecType::TRADE);
+  fill.client_order_id(asked.client_order_id());
+  fill.original_client_order_id(0);
+  fill.last_quantity(5);
+  fill.last_price(41 * kDollar);
+  fill.leaves_quantity(15);
+  gateway.sessions.on_report(fill);
+  told = client.take();
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0].client_order_id(), 2U);
+  wire::OrderCancel cancel;
+  cancel.client_order_id(3);
+  cancel.original_client_order_id(2);
+  gateway.sessions.cancel(session, cancel, gateway.now);
+  sent = gateway.world.take_orders();
+  ASSERT_EQ(sent.size(), 1U);
+  EXPECT_EQ(sent[0].body().cancel().original_client_order_id(), asked.client_order_id());
+  EXPECT_STREQ(sent[0].body().cancel().symbol().c_str(), "QUILO");
+  EXPECT_TRUE(gateway.sessions.risk_of(kAccount)->consistent());
+}
+
+TEST(Sessions, AReplacementByTheExchangesIdThatIsRefusedLeavesTheOrderAsItWas) {
+  Gateway gateway;
+  Client client;
+  wire::ExecutionReport open;
+  open.market_id(1);
+  open.gateway_id(77);
+  open.account_id(kAccount);
+  open.client_order_id(900);
+  open.order_id(5551);
+  open.symbol("QUILO");
+  open.side(wire::Side::BUY);
+  open.price(40 * kDollar);
+  open.quantity(10);
+  open.leaves_quantity(10);
+  const SessionId session = gateway.open(client, {.kind = SessionKind::web}, {open});
+  wire::OrderReplace replace;
+  replace.client_order_id(1);
+  replace.order_id(5551);
+  replace.price(41 * kDollar);
+  replace.quantity(20);
+  gateway.sessions.replace(session, replace, gateway.now);
+  const auto sent = gateway.world.take_orders();
+  ASSERT_EQ(sent.size(), 1U);
+  wire::ExecutionReport refused = Gateway::from_engine(sent[0], ExecType::CANCEL_REJECTED);
+  refused.reject_reason(RejectReason::TOO_LATE_TO_CANCEL);
+  gateway.sessions.on_report(refused);
+  const auto told = client.take();
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0].client_order_id(), 1U);
+  EXPECT_EQ(gateway.sessions.risk_of(kAccount)->reserved_cash(), 400 * kDollar);
+  // The number is free again, and the order can be asked about again.
+  gateway.sessions.replace(session, replace, gateway.now);
+  EXPECT_EQ(gateway.world.take_orders().size(), 1U);
+  EXPECT_THAT(client.take(), IsEmpty());
+}
+
+TEST(Sessions, ASessionIsToldWhenItsAccountWasChangedFromOutside) {
+  struct Watching : Client {
+    void changed() override { ++changes; }
+    int changes = 0;
+  };
+  Gateway gateway;
+  Watching client;
+  gateway.open(client);
+  wire::AccountEvent reset;
+  reset.kind(wire::AccountEventKind::ACCOUNT_RESET);
+  reset.account_id(kAccount);
+  gateway.sessions.on_event(reset, gateway.now);
+  EXPECT_EQ(client.changes, 0) << "not before what it has now is known";
+  const auto asked = gateway.world.take_asked();
+  ASSERT_EQ(asked.size(), 1U);
+  wire::AccountPage page;
+  page.cash(250'000 * kDollar);
+  page.last_page(true);
+  wire::ServiceReply reply = Gateway::reply_to(asked[0]);
+  reply.body().account(page);
+  gateway.sessions.on_reply(reply, gateway.now);
+  EXPECT_EQ(client.changes, 1);
+}
+
 }  // namespace
 }  // namespace dse::gateway

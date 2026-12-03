@@ -223,7 +223,7 @@ export interface Account {
   buying_power: string;
   cash: string;
   positions: {
-    average_cost: string;
+    average_cost?: string;
     quantity: number;
     reserved: number;
     symbol: string;

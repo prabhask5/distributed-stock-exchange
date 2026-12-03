@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "dse/gateway/id_table.hpp"
@@ -25,6 +27,15 @@ using SymbolKey = std::uint64_t;
     key |= static_cast<SymbolKey>(static_cast<unsigned char>(text[i])) << (8 * i);
   }
   return key;
+}
+
+/// The symbol a key is of, as text.
+[[nodiscard]] inline std::string symbol_text(SymbolKey key) {
+  std::string text;
+  for (; key != 0; key >>= 8) {
+    text += static_cast<char>(key & 0xFF);
+  }
+  return text;
 }
 
 struct RiskLimits {
@@ -114,6 +125,15 @@ class AccountRisk {
   /// within what the account has. For tests.
   [[nodiscard]] bool consistent() const noexcept;
 
+  /// A symbol's shares, and how many of them open sell orders have set aside.
+  struct Position {
+    SymbolKey symbol = 0;
+    std::int64_t quantity = 0;
+    std::int64_t reserved = 0;
+  };
+  /// Every symbol the account has had shares of or orders in, in no order.
+  [[nodiscard]] std::span<const Position> positions() const noexcept { return positions_; }
+
  private:
   struct Order {
     std::uint64_t id = 0;
@@ -128,12 +148,6 @@ class AccountRisk {
     std::int64_t new_quantity = 0;
     std::int64_t new_reserve_price = 0;
   };
-  struct Position {
-    SymbolKey symbol = 0;
-    std::int64_t quantity = 0;
-    std::int64_t reserved = 0;
-  };
-
   [[nodiscard]] Position& position_of(SymbolKey symbol);
   [[nodiscard]] const Position* position_if(SymbolKey symbol) const noexcept;
   /// What the order sets aside now, in cash or in shares. While a

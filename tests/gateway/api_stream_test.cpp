@@ -8,6 +8,9 @@
 #include <utility>
 #include <vector>
 
+#include "dse/gateway/api/web.hpp"
+#include "stand_ins.hpp"
+
 // The WebSocket in the gateway's core (spec 08): what a connection is told, and what is
 // broadcast to whoever subscribed, written out as the JSON a client gets.
 
@@ -384,6 +387,668 @@ TEST(ApiStream, AnAddressMayHaveTwentyConnections) {
   desk.connect(23);
   EXPECT_THAT(desk.wire.take(), IsEmpty());
   EXPECT_EQ(desk.api.connections(), 21U);
+}
+
+// --- a connection that is a session of an account -----------------------------------------
+
+constexpr std::string_view kSecret = "FAKE-session-secret-of-these-tests";
+constexpr const char* kOrigin = "https://exchange.example.com";
+constexpr const char* kToken = "Bearer dse_FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAK";
+
+/// The data service, for the questions that are the WebSocket's own.
+struct Asked : fix::Asker {
+  std::uint64_t ask(wire::ServiceRequest request) override {
+    request.requester_id(kGateway);
+    request.correlation_id((std::uint64_t{1} << 63) | ++last);
+    asked.push_back(request);
+    return request.correlation_id();
+  }
+  std::vector<wire::ServiceRequest> take() { return std::exchange(asked, {}); }
+
+  std::uint64_t last = 0;
+  std::vector<wire::ServiceRequest> asked;
+};
+
+/// The WebSocket's core with the sessions of a gateway behind it, and
+/// stand-ins for the engines and the data service behind those.
+struct House : WsMarket {
+  House()
+      : api(wire, *this,
+            {.sessions = &gateway.sessions,
+             .asker = &desk,
+             .session_secret = std::string{kSecret},
+             .allowed_origins = {kOrigin}}) {
+    api.tick(gateway.now);
+  }
+
+  [[nodiscard]] bool listed(std::string_view symbol) const override {
+    return symbol == "QUILO" || symbol == "NIGHT";
+  }
+  [[nodiscard]] const Book* book(std::string_view /*symbol*/) const override { return nullptr; }
+  [[nodiscard]] std::string market_name(std::uint16_t /*market_id*/) const override { return {}; }
+  [[nodiscard]] bool has_market(std::string_view /*name*/) const override { return false; }
+
+  void connect(WsId id, std::string authorization = kToken, std::string cookie = {},
+               std::string origin = {}) {
+    WsOpened opened;
+    opened.id = id;
+    opened.address = "198.51.100." + std::to_string(id);
+    opened.authorization = std::move(authorization);
+    opened.cookie = std::move(cookie);
+    opened.origin = std::move(origin);
+    api.opened(opened);
+  }
+
+  /// The data service's answer to whose the credential is.
+  void whose(bool valid, wire::TokenScope scope = wire::TokenScope::SCOPE_TRADE,
+             std::uint64_t account = kAccount) {
+    const auto asked = desk.take();
+    ASSERT_EQ(asked.size(), 1U);
+    ASSERT_EQ(asked[0].body()._d(), wire::RpcKind::CREDENTIAL_CHECK);
+    wire::CredentialCheckReply check;
+    check.valid(valid);
+    check.account_id(valid ? account : 0);
+    check.scope(scope);
+    wire::ServiceReply reply = Gateway::reply_to(asked[0]);
+    reply.body().credential_check(check);
+    EXPECT_TRUE(api.on_reply(reply));
+  }
+
+  /// And to what kind of account it is.
+  void of_kind(wire::AccountKind kind) {
+    const auto asked = desk.take();
+    ASSERT_EQ(asked.size(), 1U);
+    ASSERT_EQ(asked[0].body()._d(), wire::RpcKind::ACCOUNT_LOAD);
+    wire::AccountPage page;
+    page.account_id(asked[0].body().account_load().account_id());
+    page.kind(kind);
+    page.last_page(true);
+    wire::ServiceReply reply = Gateway::reply_to(asked[0]);
+    reply.body().account(page);
+    EXPECT_TRUE(api.on_reply(reply));
+  }
+
+  /// A client connects with a token that is the account's, and its session
+  /// is ready: the account has $100,000 and 500 QUILO.
+  void sign_in(WsId id, wire::TokenScope scope = wire::TokenScope::SCOPE_TRADE,
+               wire::AccountKind kind = wire::AccountKind::GITHUB) {
+    connect(id);
+    whose(true, scope);
+    of_kind(kind);
+    gateway.load();
+    ASSERT_THAT(wire.take(), IsEmpty());
+  }
+
+  /// The one request the engine was sent since the last look.
+  wire::OrderRequest to_engine() {
+    const auto orders = gateway.world.take_orders();
+    EXPECT_EQ(orders.size(), 1U);
+    return orders.empty() ? wire::OrderRequest{} : orders.front();
+  }
+
+  /// The engine's report about `request`: execution `execution` of order 77.
+  [[nodiscard]] wire::ExecutionReport report(const wire::OrderRequest& request, ExecType type,
+                                             std::uint64_t execution) const {
+    wire::ExecutionReport report = Gateway::from_engine(request, type);
+    report.exec_id(execution);
+    report.order_id(77);
+    report.timestamp(gateway.now);
+    return report;
+  }
+  void from_engine(const wire::OrderRequest& request, ExecType type, std::uint64_t execution) {
+    gateway.sessions.on_report(report(request, type, execution));
+  }
+
+  /// A buy of 100 QUILO at $50 named `o1` on connection `id`, taken by the engine.
+  wire::OrderRequest buy(WsId id) {
+    api.message(id, R"({"type":"order.new","v":1,"id":"o1","symbol":"QUILO","side":"buy",)"
+                    R"("order_type":"limit","time_in_force":"day","quantity":100,"price":"50"})");
+    const wire::OrderRequest order = to_engine();
+    from_engine(order, ExecType::ORDER_ACCEPTED, 1);
+    wire.take();
+    return order;
+  }
+
+  Wire wire;
+  Asked desk;
+  Gateway gateway;
+  WebSocketApi api;
+};
+
+constexpr const char* kNotSignedIn = R"("code":"not_signed_in","text":"not signed in"})";
+constexpr const char* kAccountAtStart =
+    R"({"type":"account","v":1,"cash":"100000.00","buying_power":"100000.00",)"
+    R"("positions":[{"symbol":"QUILO","quantity":500,"reserved":0}]})";
+
+TEST(ApiStream, AConnectionThatShowsATokenIsASessionOfItsAccountAndWhatItAskedMeanwhileWaits) {
+  House house;
+  house.connect(kOne);
+  // Before the data service has said whose it is: the public channels are served, and what
+  // is about the account waits.
+  house.api.message(kOne, R"({"type":"ping","v":1,"id":"p1"})");
+  house.api.message(kOne, R"({"type":"subscribe","v":1,"id":"s1","channels":["account"]})");
+  EXPECT_THAT(house.wire.take(), ElementsAre(R"(send 11 {"type":"pong","v":1,"id":"p1"})"));
+  house.whose(true);
+  house.of_kind(wire::AccountKind::GUEST);
+  EXPECT_THAT(house.wire.take(), IsEmpty());
+  EXPECT_EQ(house.api.signed_in(), 0U);
+  // The lease, the account and its orders, as for a FIX session; then it is one.
+  house.gateway.load();
+  EXPECT_EQ(house.api.signed_in(), 1U);
+  EXPECT_THAT(house.wire.take(), ElementsAre(R"(send 11 {"type":"ack","v":1,"id":"s1"})",
+                                             std::string{"send 11 "} + kAccountAtStart));
+}
+
+TEST(ApiStream, ACookieIsBelievedFromAnAllowedOriginOnlyAndAForgedOneNotAtAll) {
+  House house;
+  const std::string cookie =
+      "theme=dark; dse_session=" + sign_session("dse_FAKEFAKEFAKEFAKEFAKE", kSecret);
+  // Another site's page: the browser sends the cookie, and it is not believed.
+  house.connect(kOne, "", cookie, "https://evil.example.com");
+  // A cookie this exchange did not sign: the data service is not asked.
+  house.connect(kTwo, "", "dse_session=dse_FAKEFAKEFAKEFAKEFAKE.AAAA", kOrigin);
+  // And no credential at all.
+  house.connect(13, "");
+  EXPECT_THAT(house.desk.take(), IsEmpty());
+  for (const WsId id : {kOne, kTwo, WsId{13}}) {
+    house.api.message(id, R"({"type":"subscribe","v":1,"id":"s1","channels":["account"]})");
+    EXPECT_THAT(house.wire.take(),
+                ElementsAre("send " + std::to_string(id) + R"( {"type":"error","v":1,"id":"s1",)" +
+                            kNotSignedIn));
+  }
+  // The site's own page: asked about, with the token the cookie carries.
+  house.connect(14, "", cookie, kOrigin);
+  const auto asked = house.desk.take();
+  ASSERT_EQ(asked.size(), 1U);
+  EXPECT_EQ(asked[0].body().credential_check().kind(), wire::CredentialKind::API_TOKEN);
+  EXPECT_STREQ(asked[0].body().credential_check().secret().c_str(), "dse_FAKEFAKEFAKEFAKEFAKE");
+}
+
+TEST(ApiStream, ATokenThatIsNobodysOrIsNotAnsweredForLeavesTheConnectionWithoutAnAccount) {
+  House house;
+  house.connect(kOne);
+  house.api.message(kOne, R"({"type":"order.mass_cancel","v":1,"id":"m1"})");
+  house.whose(false);
+  EXPECT_THAT(
+      house.wire.take(),
+      ElementsAre(std::string{R"(send 11 {"type":"error","v":1,"id":"m1",)"} + kNotSignedIn));
+  // The data service says nothing for five seconds.
+  house.connect(kTwo);
+  house.api.message(kTwo, R"({"type":"order.mass_cancel","v":1,"id":"m2"})");
+  house.api.tick(house.gateway.now + (4 * kSecond));
+  EXPECT_THAT(house.wire.take(), IsEmpty());
+  house.api.tick(house.gateway.now + (5 * kSecond));
+  EXPECT_THAT(
+      house.wire.take(),
+      ElementsAre(std::string{R"(send 12 {"type":"error","v":1,"id":"m2",)"} + kNotSignedIn));
+  EXPECT_THAT(house.gateway.world.take_asked(), IsEmpty()) << "no account was asked for";
+}
+
+TEST(ApiStream, AnOrderGoesToTheEngineAndWhatBecomesOfItIsToldAsExec) {
+  House house;
+  house.sign_in(kOne);
+  house.api.message(kOne, R"({"type":"subscribe","v":1,"id":"s1","channels":["account"]})");
+  house.wire.take();
+  house.api.message(
+      kOne,
+      R"({"type":"order.new","v":1,"id":"r1","client_id":"o1","symbol":"QUILO",)"
+      R"("side":"buy","order_type":"limit","time_in_force":"gtd","quantity":100,)"
+      R"("price":"50.25","expire_time":"2027-01-15T21:00:00Z","self_trade":"cancel_oldest"})");
+  EXPECT_THAT(house.wire.take(), ElementsAre(R"(send 11 {"type":"ack","v":1,"id":"r1"})"));
+  const wire::OrderRequest sent = house.to_engine();
+  const wire::OrderNew& order = sent.body().new_order();
+  EXPECT_EQ(order.account_id(), kAccount);
+  EXPECT_STREQ(order.symbol().c_str(), "QUILO");
+  EXPECT_EQ(order.side(), wire::Side::BUY);
+  EXPECT_EQ(order.type(), wire::OrderType::LIMIT);
+  EXPECT_EQ(order.time_in_force(), wire::TimeInForce::GOOD_TILL_DATE);
+  EXPECT_EQ(order.price(), 502'500);
+  EXPECT_EQ(order.quantity(), 100);
+  EXPECT_EQ(order.expire_time(), kStart + (46'800 * kSecond));
+  EXPECT_EQ(order.self_trade_prevention(), wire::SelfTradePrevention::CANCEL_OLDEST);
+
+  wire::ExecutionReport accepted = house.report(sent, ExecType::ORDER_ACCEPTED, 5);
+  accepted.time_in_force(wire::TimeInForce::GOOD_TILL_DATE);
+  house.gateway.sessions.on_report(accepted);
+  // The report, and the account: the order has set $5,025 aside.
+  EXPECT_THAT(
+      house.wire.take(),
+      ElementsAre(R"(send 11 {"type":"exec","v":1,"exec_type":"accepted","exec_id":"E1-5",)"
+                  R"("order_id":"77","client_id":"o1","symbol":"QUILO","side":"buy",)"
+                  R"("order_type":"limit","time_in_force":"gtd","status":"open","quantity":100,)"
+                  R"("price":"50.25","leaves":100,"filled":0,)"
+                  R"("time":"2027-01-15T08:00:00.000000Z"})",
+                  R"(send 11 {"type":"account","v":1,"cash":"100000.00",)"
+                  R"("buying_power":"94975.00",)"
+                  R"("positions":[{"symbol":"QUILO","quantity":500,"reserved":0}]})"));
+
+  // 40 of them at $50.
+  wire::ExecutionReport fill = house.report(sent, ExecType::TRADE, 6);
+  fill.order_status(wire::OrderStatus::PARTIALLY_FILLED);
+  fill.last_quantity(40);
+  fill.last_price(50 * kDollar);
+  fill.leaves_quantity(60);
+  fill.cumulative_quantity(40);
+  fill.cumulative_notional(2'000 * kDollar);
+  fill.trade_id(9001);
+  house.gateway.sessions.on_report(fill);
+  EXPECT_THAT(
+      house.wire.take(),
+      ElementsAre(R"(send 11 {"type":"exec","v":1,"exec_type":"trade","exec_id":"E1-6",)"
+                  R"("order_id":"77","client_id":"o1","symbol":"QUILO","side":"buy",)"
+                  R"("order_type":"limit","time_in_force":"day","status":"partially_filled",)"
+                  R"("quantity":100,"price":"50.25","leaves":60,"filled":40,)"
+                  R"("average_price":"50.00","last_price":"50.00","last_quantity":40,)"
+                  R"("trade_id":"9001","time":"2027-01-15T08:00:00.000000Z"})",
+                  R"(send 11 {"type":"account","v":1,"cash":"98000.00",)"
+                  R"("buying_power":"94985.00",)"
+                  R"("positions":[{"symbol":"QUILO","quantity":540,"reserved":0}]})"));
+}
+
+TEST(ApiStream, WhatIsWrongWithAnOrderIsAnsweredWithItsReasonAndNothingGoesToTheEngine) {
+  House house;
+  house.sign_in(kOne);
+  house.buy(kOne);
+  const auto refused = [&](const std::string& body, const std::string& code,
+                           const std::string& text) {
+    house.api.message(kOne, R"({"v":1,"id":"x1",)" + body + "}");
+    EXPECT_THAT(house.wire.take(),
+                ElementsAre(R"(send 11 {"type":"error","v":1,"id":"x1","code":")" + code +
+                            R"(","text":")" + text + "\"}"))
+        << body;
+  };
+  const std::string limit =
+      R"("type":"order.new","symbol":"QUILO","side":"buy","order_type":"limit",)"
+      R"("time_in_force":"day","quantity":10,)";
+  refused(limit + R"("client_id":"o2")", "bad_message", "the order needs a price");
+  for (const char* price : {"", "abc", "-5", "0", "1.23456", "1.", ".5", "1e3", "+1"}) {
+    refused(limit + R"("client_id":"o2","price":")" + price + "\"", "bad_message",
+            "price is a positive number with at most four decimals");
+  }
+  refused(limit + R"("client_id":"o1","price":"50")", "duplicate_client_order_id",
+          "duplicate client order id");
+  refused(limit + R"("client_id":"","price":"50")", "bad_message",
+          "client_id has 1 to 32 characters");
+  refused(limit + R"("client_id":")" + std::string(33, 'n') + R"(","price":"50")", "bad_message",
+          "client_id has 1 to 32 characters");
+  const char* const stray =
+      "price is of a limit order, stop_price of a stop order, expire_time of gtd";
+  refused(limit + R"("price":"50","stop_price":"49")", "bad_message", stray);
+  refused(limit + R"("price":"50","expire_time":"2027-01-15T21:00:00Z")", "bad_message", stray);
+  refused(R"("type":"order.new","symbol":"QUILO","side":"buy","order_type":"market",)"
+          R"("time_in_force":"day","quantity":10,"price":"50")",
+          "bad_message", stray);
+  refused(R"("type":"order.new","symbol":"QUILO","side":"buy","order_type":"stop",)"
+          R"("time_in_force":"day","quantity":10)",
+          "bad_message", "the order needs a stop_price");
+  for (const char* time : {"tomorrow", "2027-02-30T21:00:00Z", "2027-01-15T25:00:00Z",
+                           "2027-01-15T21:00:00", "2027-01-15T21:00:00.Z"}) {
+    refused(R"("type":"order.new","symbol":"QUILO","side":"buy","order_type":"limit",)"
+            R"("time_in_force":"gtd","quantity":10,"price":"50","expire_time":")" +
+                std::string{time} + "\"",
+            "bad_message", "a gtd order needs expire_time, as 2026-12-02T21:00:00Z");
+  }
+  refused(R"("type":"order.new","symbol":"TOOLONGSYM","side":"buy","order_type":"limit",)"
+          R"("time_in_force":"day","quantity":10,"price":"50")",
+          "unknown_symbol", "unknown symbol");
+  // A cancel and a replacement say which order, one way.
+  const char* const which = "one of order_id and client_id says which order";
+  refused(R"("type":"order.cancel")", "bad_message", which);
+  refused(R"("type":"order.cancel","order_id":"77","client_id":"o1")", "bad_message", which);
+  refused(R"("type":"order.cancel","client_id":"never")", "unknown_order", "unknown order");
+  refused(R"("type":"order.cancel","order_id":"seventy")", "bad_message",
+          "order_id is the exchange's number of the order");
+  refused(R"("type":"order.replace","quantity":5,"client_id":"never")", "unknown_order",
+          "unknown order");
+  refused(R"("type":"order.replace","quantity":5,"client_id":"o1","new_client_id":"o1")",
+          "duplicate_client_order_id", "duplicate client order id");
+  refused(R"("type":"order.replace","quantity":5,"client_id":"o1","price":"x")", "bad_message",
+          "price is a positive number with at most four decimals");
+  refused(R"("type":"order.mass_cancel","symbol":"TOOLONGSYM")", "unknown_symbol",
+          "unknown symbol");
+  EXPECT_THAT(house.gateway.world.take_orders(), IsEmpty());
+  // An id of more than 64 characters is not said back.
+  house.api.message(kOne, R"({"type":"ping","v":1,"id":")" + std::string(65, 'i') + "\"}");
+  EXPECT_THAT(house.wire.take(),
+              ElementsAre(R"(send 11 {"type":"error","v":1,"code":"bad_message",)"
+                          R"("text":"an id has at most 64 characters"})"));
+}
+
+TEST(ApiStream, TheGatewaysOwnRefusalIsAnExecThatSaysWhatWasRefusedAndWhy) {
+  House house;
+  house.sign_in(kOne);
+  // $100,000 does not buy 5,000 at $50.
+  house.api.message(kOne, R"({"type":"order.new","v":1,"id":"o9","symbol":"QUILO","side":"buy",)"
+                          R"("order_type":"limit","time_in_force":"ioc","quantity":5000,)"
+                          R"("price":"50"})");
+  EXPECT_THAT(
+      house.wire.take(),
+      ElementsAre(R"(send 11 {"type":"ack","v":1,"id":"o9"})",
+                  R"(send 11 {"type":"exec","v":1,"exec_type":"rejected","exec_id":"G1",)"
+                  R"("client_id":"o9","symbol":"QUILO","side":"buy","order_type":"limit",)"
+                  R"("time_in_force":"ioc","status":"rejected","quantity":5000,)"
+                  R"("price":"50.00","leaves":0,"filled":0,)"
+                  R"("reason":"insufficient_buying_power","text":"insufficient buying power",)"
+                  R"("time":"2027-01-15T08:00:00.000000Z"})"));
+  EXPECT_THAT(house.gateway.world.take_orders(), IsEmpty());
+  // The name is free again.
+  house.buy(kOne);
+}
+
+TEST(ApiStream, AnOrderIsCancelledAndReplacedByItsNameOrTheExchangesId) {
+  House house;
+  house.sign_in(kOne);
+  const wire::OrderRequest order = house.buy(kOne);
+  const std::uint64_t ours = order.body().new_order().client_order_id();
+
+  // Replaced by its name: 60 at $49, as `o2` from now on.
+  house.api.message(kOne, R"({"type":"order.replace","v":1,"id":"r1","client_id":"o1",)"
+                          R"("new_client_id":"o2","quantity":60,"price":"49"})");
+  EXPECT_THAT(house.wire.take(), ElementsAre(R"(send 11 {"type":"ack","v":1,"id":"r1"})"));
+  const wire::OrderRequest replace = house.to_engine();
+  EXPECT_EQ(replace.body().replace().original_client_order_id(), ours);
+  EXPECT_EQ(replace.body().replace().price(), 49 * kDollar);
+  EXPECT_EQ(replace.body().replace().quantity(), 60);
+  wire::ExecutionReport replaced = house.report(replace, ExecType::REPLACED, 2);
+  replaced.symbol("QUILO");
+  house.gateway.sessions.on_report(replaced);
+  EXPECT_THAT(
+      house.wire.take(),
+      ElementsAre(R"(send 11 {"type":"exec","v":1,"exec_type":"replaced","exec_id":"E1-2",)"
+                  R"("order_id":"77","client_id":"o2","original_client_id":"o1",)"
+                  R"("symbol":"QUILO","side":"buy","order_type":"limit","time_in_force":"day",)"
+                  R"("status":"open","quantity":60,"price":"49.00","leaves":60,"filled":0,)"
+                  R"("time":"2027-01-15T08:00:00.000000Z"})"));
+  // `o1` names nothing now.
+  house.api.message(kOne, R"({"type":"order.cancel","v":1,"id":"c1","client_id":"o1"})");
+  EXPECT_THAT(house.wire.take(),
+              ElementsAre(R"(send 11 {"type":"error","v":1,"id":"c1","code":"unknown_order",)"
+                          R"("text":"unknown order"})"));
+
+  // Cancelled by the exchange's id, which says nothing of whose name it has; the engine's
+  // refusal comes back as one.
+  house.api.message(kOne, R"({"type":"order.cancel","v":1,"id":"c2","order_id":"77"})");
+  EXPECT_THAT(house.wire.take(), ElementsAre(R"(send 11 {"type":"ack","v":1,"id":"c2"})"));
+  wire::OrderRequest cancel = house.to_engine();
+  EXPECT_EQ(cancel.body().cancel().original_client_order_id(),
+            replace.body().replace().client_order_id());
+  EXPECT_STREQ(cancel.body().cancel().symbol().c_str(), "QUILO");
+  wire::ExecutionReport late = house.report(cancel, ExecType::CANCEL_REJECTED, 3);
+  late.symbol("QUILO");
+  late.reject_reason(RejectReason::TOO_LATE_TO_CANCEL);
+  house.gateway.sessions.on_report(late);
+  EXPECT_THAT(
+      house.wire.take(),
+      ElementsAre(R"(send 11 {"type":"exec","v":1,"exec_type":"cancel_rejected",)"
+                  R"("exec_id":"E1-3","order_id":"77","symbol":"QUILO","side":"buy",)"
+                  R"("order_type":"limit","time_in_force":"day","status":"open","quantity":0,)"
+                  R"("leaves":0,"filled":0,"reason":"too_late_to_cancel",)"
+                  R"("text":"too late to cancel","time":"2027-01-15T08:00:00.000000Z"})"));
+
+  // Cancelled by its name.
+  house.api.message(kOne, R"({"type":"order.cancel","v":1,"id":"c3","client_id":"o2"})");
+  house.wire.take();
+  cancel = house.to_engine();
+  wire::ExecutionReport canceled = house.report(cancel, ExecType::CANCELED, 4);
+  canceled.symbol("QUILO");
+  canceled.order_status(wire::OrderStatus::CLOSED_CANCELED);
+  canceled.quantity(60);
+  house.gateway.sessions.on_report(canceled);
+  EXPECT_THAT(house.wire.take(),
+              ElementsAre(R"(send 11 {"type":"exec","v":1,"exec_type":"canceled","exec_id":"E1-4",)"
+                          R"("order_id":"77","client_id":"o2","symbol":"QUILO","side":"buy",)"
+                          R"("order_type":"limit","time_in_force":"day","status":"canceled",)"
+                          R"("quantity":60,"leaves":0,"filled":0,)"
+                          R"("time":"2027-01-15T08:00:00.000000Z"})"));
+  EXPECT_EQ(house.gateway.sessions.open_orders(), 0U);
+  // Both names are free.
+  house.buy(kOne);
+}
+
+TEST(ApiStream, AMassCancelIsAnsweredWhenItIsDone) {
+  House house;
+  house.sign_in(kOne);
+  house.buy(kOne);
+  house.api.message(kOne, R"({"type":"order.mass_cancel","v":1,"id":"m1","symbol":"QUILO"})");
+  EXPECT_THAT(house.wire.take(), ElementsAre(R"(send 11 {"type":"ack","v":1,"id":"m1"})"));
+  const wire::OrderRequest mass = house.to_engine();
+  EXPECT_EQ(mass.body().mass_cancel().scope(), wire::MassCancelScope::SYMBOL_ORDERS);
+  EXPECT_STREQ(mass.body().mass_cancel().symbol().c_str(), "QUILO");
+  wire::ExecutionReport done = house.report(mass, ExecType::MASS_CANCEL_DONE, 8);
+  done.order_id(0);
+  done.symbol("QUILO");
+  done.affected_orders(1);
+  house.gateway.sessions.on_report(done);
+  EXPECT_THAT(
+      house.wire.take(),
+      ElementsAre(R"(send 11 {"type":"exec","v":1,"exec_type":"mass_cancel_done",)"
+                  R"("exec_id":"E1-8","symbol":"QUILO","side":"buy","order_type":"limit",)"
+                  R"("time_in_force":"day","status":"open","quantity":0,"leaves":0,"filled":0,)"
+                  R"("affected":1,"time":"2027-01-15T08:00:00.000000Z"})"));
+}
+
+TEST(ApiStream, EveryConnectionOfTheAccountIsToldOfItsOrdersAndATokenThatOnlyReadsMayNotTrade) {
+  House house;
+  house.sign_in(kOne);
+  // A second connection of the account, with a token that reads.
+  house.connect(kTwo);
+  house.whose(true, wire::TokenScope::SCOPE_READ);
+  house.of_kind(wire::AccountKind::GITHUB);
+  EXPECT_EQ(house.api.signed_in(), 2U);
+  house.api.message(kTwo, R"({"type":"order.mass_cancel","v":1,"id":"m1"})");
+  EXPECT_THAT(house.wire.take(),
+              ElementsAre(R"(send 12 {"type":"error","v":1,"id":"m1","code":"read_only",)"
+                          R"("text":"the token may read, not trade"})"));
+  house.api.message(kTwo, R"({"type":"subscribe","v":1,"id":"s1","channels":["account"]})");
+  EXPECT_THAT(house.wire.take(), ElementsAre(R"(send 12 {"type":"ack","v":1,"id":"s1"})",
+                                             std::string{"send 12 "} + kAccountAtStart));
+  // The first one's order: told to both, by its name to the one that named it.
+  house.api.message(kOne, R"({"type":"order.new","v":1,"id":"o1","symbol":"QUILO","side":"sell",)"
+                          R"("order_type":"limit","time_in_force":"day","quantity":100,)"
+                          R"("price":"50"})");
+  house.wire.take();
+  wire::ExecutionReport accepted = house.report(house.to_engine(), ExecType::ORDER_ACCEPTED, 1);
+  house.gateway.sessions.on_report(accepted);
+  const std::string rest =
+      R"("symbol":"QUILO","side":"sell","order_type":"limit","time_in_force":"day",)"
+      R"("status":"open","quantity":100,"price":"50.00","leaves":100,"filled":0,)"
+      R"("time":"2027-01-15T08:00:00.000000Z"})";
+  EXPECT_THAT(house.wire.take(),
+              ElementsAre(R"(send 11 {"type":"exec","v":1,"exec_type":"accepted","exec_id":"E1-1",)"
+                          R"("order_id":"77","client_id":"o1",)" +
+                              rest,
+                          R"(send 12 {"type":"exec","v":1,"exec_type":"accepted","exec_id":"E1-1",)"
+                          R"("order_id":"77",)" +
+                              rest,
+                          R"(send 12 {"type":"account","v":1,"cash":"100000.00",)"
+                          R"("buying_power":"100000.00",)"
+                          R"("positions":[{"symbol":"QUILO","quantity":500,"reserved":100}]})"));
+}
+
+// Spec 13: 5 WebSocket connections an account.
+TEST(ApiStream, AnAccountMayHaveFiveConnections) {
+  House house;
+  for (WsId id = 1; id <= 5; ++id) {
+    house.connect(id);
+    house.whose(true);
+    house.of_kind(wire::AccountKind::GUEST);
+    house.gateway.load();
+  }
+  EXPECT_THAT(house.wire.take(), IsEmpty());
+  house.connect(6);
+  house.whose(true);
+  EXPECT_THAT(house.wire.take(),
+              ElementsAre(R"(close 6 {"type":"error","v":1,"code":"too_many_connections",)"
+                          R"("text":"an account may have 5 connections"})"));
+  EXPECT_THAT(house.desk.take(), IsEmpty());
+  // When one goes, another may come.
+  house.api.closed(6);
+  house.api.closed(3);
+  house.connect(7);
+  house.whose(true);
+  house.of_kind(wire::AccountKind::GUEST);
+  EXPECT_THAT(house.wire.take(), IsEmpty());
+  EXPECT_EQ(house.api.signed_in(), 5U);
+}
+
+TEST(ApiStream, AnAccountTakenElsewhereOrGoneKicksItsConnections) {
+  House house;
+  house.sign_in(kOne);
+  wire::AccountEvent kick;
+  kick.kind(wire::AccountEventKind::LEASE_KICK);
+  kick.account_id(kAccount);
+  kick.gateway_id(kGateway);
+  house.gateway.sessions.on_event(kick, house.gateway.now);
+  EXPECT_THAT(house.wire.take(),
+              ElementsAre(R"(close 11 {"type":"kick","v":1,"reason":"signed_in_elsewhere"})"));
+  // Nothing more is taken from it.
+  house.api.message(kOne, R"({"type":"ping","v":1,"id":"p1"})");
+  EXPECT_THAT(house.wire.take(), IsEmpty());
+  house.api.closed(kOne);
+  EXPECT_EQ(house.api.connections(), 0U);
+  house.gateway.world.take_asked();
+
+  house.sign_in(kTwo);
+  wire::AccountEvent merged;
+  merged.kind(wire::AccountEventKind::ACCOUNT_MERGED);
+  merged.account_id(kAccount);
+  house.gateway.sessions.on_event(merged, house.gateway.now);
+  EXPECT_THAT(house.wire.take(),
+              ElementsAre(R"(close 12 {"type":"kick","v":1,"reason":"account_closed"})"));
+}
+
+TEST(ApiStream, AnAccountChangedFromOutsideIsToldToWhoeverFollowsIt) {
+  House house;
+  house.sign_in(kOne);
+  house.api.message(kOne, R"({"type":"subscribe","v":1,"id":"s1","channels":["account"]})");
+  house.wire.take();
+  wire::AccountEvent reset;
+  reset.kind(wire::AccountEventKind::ACCOUNT_RESET);
+  reset.account_id(kAccount);
+  house.gateway.sessions.on_event(reset, house.gateway.now);
+  const auto asked = house.gateway.world.take_asked();
+  ASSERT_EQ(asked.size(), 1U);
+  wire::AccountPage page;
+  page.cash(250'000 * kDollar);
+  page.last_page(true);
+  wire::ServiceReply reply = Gateway::reply_to(asked[0]);
+  reply.body().account(page);
+  house.gateway.sessions.on_reply(reply, house.gateway.now);
+  EXPECT_THAT(house.wire.take(),
+              ElementsAre(R"(send 11 {"type":"account","v":1,"cash":"250000.00",)"
+                          R"("buying_power":"250000.00","positions":[]})"));
+  // Unsubscribed, it is not told.
+  house.api.message(kOne, R"({"type":"unsubscribe","v":1,"id":"u1","channels":["account"]})");
+  EXPECT_THAT(house.wire.take(), ElementsAre(R"(send 11 {"type":"ack","v":1,"id":"u1"})"));
+  house.buy(kOne);
+  EXPECT_THAT(house.wire.take(), IsEmpty());
+}
+
+// Spec 13: guests 10 messages a second (burst 20), and so a connection that is nobody's,
+// and web sessions 20 (burst 40). Beyond it a message is refused; who keeps at it is kicked.
+TEST(ApiStream, AConnectionThatSendsBeyondItsRateIsRefusedAndThenKicked) {
+  House house;
+  house.connect(kOne, "");
+  const char* const ping = R"({"type":"ping","v":1,"id":"p"})";
+  for (int i = 0; i < 20; ++i) {
+    house.api.message(kOne, ping);
+  }
+  EXPECT_EQ(house.wire.take().size(), 20U);
+  house.api.message(kOne, ping);
+  EXPECT_THAT(house.wire.take(),
+              ElementsAre(R"(send 11 {"type":"error","v":1,"id":"p","code":"rate_limit",)"
+                          R"("text":"rate limit exceeded"})"));
+  // A second later ten more are taken.
+  house.api.tick(house.gateway.now + kSecond);
+  for (int i = 0; i < 11; ++i) {
+    house.api.message(kOne, ping);
+  }
+  const auto answers = house.wire.take();
+  ASSERT_EQ(answers.size(), 11U);
+  EXPECT_EQ(answers[9], R"(send 11 {"type":"pong","v":1,"id":"p"})");
+  EXPECT_NE(answers[10].find("rate_limit"), std::string::npos);
+  // That was the second refusal since it last had its whole burst. Forty are borne (twice the
+  // burst), whatever is sent; the next one ends it.
+  for (int i = 0; i < 38; ++i) {
+    house.api.message(kOne, "not even JSON");
+  }
+  EXPECT_EQ(house.wire.take().size(), 38U);
+  house.api.message(kOne, ping);
+  EXPECT_THAT(house.wire.take(),
+              ElementsAre(R"(close 11 {"type":"kick","v":1,"reason":"rate_limit"})"));
+
+  // A session's rate is the sessions': a web account's burst is 40, orders and all.
+  house.api.tick(house.gateway.now);
+  house.sign_in(kTwo);
+  for (int i = 0; i < 40; ++i) {
+    house.api.message(kTwo, ping);
+  }
+  EXPECT_EQ(house.wire.take().size(), 40U);
+  house.api.message(kTwo, ping);
+  EXPECT_THAT(house.wire.take(),
+              ElementsAre(R"(send 12 {"type":"error","v":1,"id":"p","code":"rate_limit",)"
+                          R"("text":"rate limit exceeded"})"));
+  house.api.message(kTwo, R"({"type":"order.mass_cancel","v":1,"id":"m1"})");
+  EXPECT_THAT(
+      house.wire.take(),
+      ElementsAre(R"(send 12 {"type":"ack","v":1,"id":"m1"})",
+                  R"(send 12 {"type":"exec","v":1,"exec_type":"mass_cancel_done","exec_id":"G1",)"
+                  R"("symbol":"","side":"buy","order_type":"limit","time_in_force":"day",)"
+                  R"("status":"rejected","quantity":0,"leaves":0,"filled":0,)"
+                  R"("reason":"rate_limit_exceeded","text":"rate limit exceeded","affected":0,)"
+                  R"("time":"2027-01-15T08:00:00.000000Z"})"));
+  for (int i = 0; i < 79; ++i) {
+    house.api.message(kTwo, ping);
+  }
+  const auto last = house.wire.take();
+  ASSERT_FALSE(last.empty());
+  EXPECT_EQ(last.back(), R"(close 12 {"type":"kick","v":1,"reason":"rate_limit"})");
+}
+
+TEST(ApiStream, MoreThanSixteenMessagesThatWaitForTheAccountAreRefused) {
+  House house;
+  house.connect(kOne);
+  for (int i = 0; i < 17; ++i) {
+    house.api.message(kOne,
+                      R"({"type":"order.mass_cancel","v":1,"id":"m)" + std::to_string(i) + "\"}");
+  }
+  EXPECT_THAT(house.wire.take(),
+              ElementsAre(R"(send 11 {"type":"error","v":1,"id":"m16","code":"rate_limit",)"
+                          R"("text":"rate limit exceeded"})"));
+}
+
+// Spec 12: a gateway that is stopping tells its web clients to connect again, to another.
+TEST(ApiStream, ADrainKicksEveryConnectionAndLetsTheAccountsGo) {
+  House house;
+  house.sign_in(kOne);
+  house.connect(kTwo, "");
+  house.gateway.world.take_asked();
+  house.api.drain();
+  EXPECT_THAT(house.wire.take(), ::testing::UnorderedElementsAre(
+                                     R"(close 11 {"type":"kick","v":1,"reason":"reconnect"})",
+                                     R"(close 12 {"type":"kick","v":1,"reason":"reconnect"})"));
+  // The lease is given back at once, not when the client has gone.
+  const auto asked = house.gateway.world.take_asked();
+  ASSERT_EQ(asked.size(), 1U);
+  EXPECT_EQ(asked[0].body().lease().action(), wire::LeaseAction::RELEASE);
+  EXPECT_EQ(house.gateway.sessions.accounts(), 0U);
+  house.connect(13);
+  EXPECT_THAT(house.wire.take(),
+              ElementsAre(R"(close 13 {"type":"kick","v":1,"reason":"reconnect"})"));
+  EXPECT_THAT(house.desk.take(), IsEmpty());
+}
+
+TEST(ApiStream, AClientThatGoesEndsItsSessionAndLeavesItsOrders) {
+  House house;
+  house.sign_in(kOne);
+  house.buy(kOne);
+  house.gateway.world.take_asked();
+  house.api.closed(kOne);
+  EXPECT_EQ(house.api.connections(), 0U);
+  EXPECT_THAT(house.gateway.world.take_orders(), IsEmpty()) << "nothing is cancelled";
+  const auto asked = house.gateway.world.take_asked();
+  ASSERT_EQ(asked.size(), 1U);
+  EXPECT_EQ(asked[0].body().lease().action(), wire::LeaseAction::RELEASE);
 }
 
 }  // namespace

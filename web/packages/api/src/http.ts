@@ -40,7 +40,7 @@ export interface AccountView {
   };
   cash: string;
   positions: {
-    average_cost: string;
+    average_cost?: string;
     quantity: number;
     reserved: number;
     symbol: string;

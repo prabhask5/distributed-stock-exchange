@@ -242,7 +242,7 @@ struct WebApi::State {
             view.positions.push_back({.symbol = position.symbol().c_str(),
                                       .quantity = position.quantity(),
                                       .reserved = 0,
-                                      .average_cost = "0.00"});
+                                      .average_cost = std::nullopt});
           }
           respond({.status = "200 OK", .body = write(view), .headers = std::move(headers)});
         });

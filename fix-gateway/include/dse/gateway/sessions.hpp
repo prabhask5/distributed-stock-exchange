@@ -63,6 +63,9 @@ class SessionSink {
   virtual void report(const wire::ExecutionReport& report) = 0;
   /// The session is over; nothing more is taken from it or told to it.
   virtual void ended(EndReason reason) = 0;
+  /// The account's cash or shares were changed other than by its orders (a
+  /// reset, a credit): `Sessions::risk_of` has what it has now.
+  virtual void changed() {}
 };
 
 /// A symbol as the gateway needs to know it to take an order.
@@ -152,6 +155,9 @@ class Sessions {
   /// exchange numbered `order_id`: one that an earlier session placed, or
   /// that was open when this gateway took the account.
   void cancel(SessionId id, const wire::OrderCancel& cancel, std::int64_t now);
+  /// Replaces the order named as a cancel names it. One that the session did
+  /// not place is the session's from the replacement on, under
+  /// `client_order_id`.
   void replace(SessionId id, const wire::OrderReplace& replace, std::int64_t now);
   void mass_cancel(SessionId id, const wire::OrderMassCancel& cancel, std::int64_t now);
 

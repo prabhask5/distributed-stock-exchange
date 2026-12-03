@@ -11,5 +11,8 @@ namespace dse::gateway {
 
 /// The fixed text of a reason; `unknown reason` for a number this build has no name for.
 [[nodiscard]] std::string_view reason_text(wire::RejectReason reason) noexcept;
+/// The reason as a code for programs (`insufficient_buying_power`): what the
+/// web API's `exec` and `error` carry beside the text. As fixed as the text.
+[[nodiscard]] std::string_view reason_code(wire::RejectReason reason) noexcept;
 
 }  // namespace dse::gateway
