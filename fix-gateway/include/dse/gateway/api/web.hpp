@@ -51,6 +51,49 @@ struct AccountView {
   std::vector<Position> positions;
 };
 
+/// A FIX credential or an API token of the account, without its secret.
+struct CredentialRow {
+  /// What it is revoked by.
+  std::string id;
+  /// A FIX credential's SenderCompID; of a token, its first characters.
+  std::string name;
+  /// What its owner called it.
+  std::string label;
+  /// Of a token: `read` or `trade`.
+  std::optional<std::string> scope;
+  /// Of a FIX credential: whether its orders are cancelled when its session ends.
+  std::optional<bool> cancel_on_disconnect;
+  std::string created;
+  /// Left out for one that was never used.
+  std::optional<std::string> last_used;
+};
+
+/// The body of `GET /api/v1/credentials/fix` and `GET /api/v1/credentials/tokens`:
+/// those of the account that are not revoked, oldest first.
+struct Credentials {
+  int v = kVersion;
+  std::vector<CredentialRow> credentials;
+};
+
+/// The body a `POST` to either answers with: the credential and its secret
+/// (a FIX password, or the token itself), which is shown this once and kept
+/// nowhere.
+struct NewCredential {
+  int v = kVersion;
+  CredentialRow credential;
+  std::string secret;
+};
+
+/// What a `POST` to either may say of the credential to make.
+struct CredentialRequest {
+  /// At most 64 printable characters.
+  std::optional<std::string> label;
+  /// For a token: `read` or `trade` (`trade` when left out).
+  std::optional<std::string> scope;
+  /// For a FIX credential (true when left out).
+  std::optional<bool> cancel_on_disconnect;
+};
+
 struct WebOptions {
   /// What session cookies are signed with: the same on every gateway of an
   /// exchange, or a session made on one is not known to the next.
@@ -96,5 +139,7 @@ class WebApi {
 };
 
 [[nodiscard]] std::string write(const AccountView& body);
+[[nodiscard]] std::string write(const Credentials& body);
+[[nodiscard]] std::string write(const NewCredential& body);
 
 }  // namespace dse::gateway::api

@@ -145,6 +145,14 @@ TEST(ApiReference, TheExamplesOfTheContractAreReadAndWrittenBackTheSame) {
       Orders read;
       ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
       EXPECT_EQ(write(read), json);
+    } else if (line.find("\"Credentials\"") != std::string::npos) {
+      Credentials read;
+      ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
+      EXPECT_EQ(write(read), json);
+    } else if (line.find("\"NewCredential\"") != std::string::npos) {
+      NewCredential read;
+      ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
+      EXPECT_EQ(write(read), json);
     } else {
       ASSERT_NE(line.find("\"Executions\""), std::string::npos) << line;
       Executions read;
@@ -153,7 +161,7 @@ TEST(ApiReference, TheExamplesOfTheContractAreReadAndWrittenBackTheSame) {
     }
     ++seen;
   }
-  EXPECT_EQ(seen, 8);
+  EXPECT_EQ(seen, 10);
 }
 
 TEST(ApiReference, BeforeAnythingIsKnownTheListsAreEmpty) {

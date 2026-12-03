@@ -116,3 +116,28 @@ Whose the session cookie or the `Authorization: Bearer dse_…` token is: the ac
 ```json
 {"v": 1, "executions": [{"v": 1, "exec_type": "trade", "exec_id": "E1-4412", "order_id": "88213", "symbol": "QUILO", "side": "buy", "order_type": "limit", "time_in_force": "day", "status": "partially_filled", "quantity": 100, "price": "48.10", "leaves": 60, "filled": 40, "average_price": "48.10", "last_price": "48.10", "last_quantity": 40, "trade_id": "9001", "time": "2026-12-02T14:30:01.000000Z"}, {"v": 1, "exec_type": "accepted", "exec_id": "E1-4411", "order_id": "88213", "symbol": "QUILO", "side": "buy", "order_type": "limit", "time_in_force": "day", "status": "open", "quantity": 100, "price": "48.10", "leaves": 100, "filled": 0, "time": "2026-12-02T14:30:00.123456Z"}], "next": "281474976715093"}
 ```
+
+## `GET /api/v1/credentials/fix`
+
+`GET /api/v1/credentials/fix` and `GET /api/v1/credentials/tokens`: the account's FIX credentials, or its API tokens, that are not revoked, oldest first, without their secrets. `DELETE` of either with `?id=` revokes one (`404` for an id that is not the account's). A browser's session is an API token too; it is not listed, and ends with a logout.
+
+| Member | Type | |
+|---|---|---|
+| `credentials` | list of object: `cancel_on_disconnect` (boolean), `created` (string), `id` (string), `label` (string), `last_used` (string), `name` (string), `scope` (string) |  |
+
+```json
+{"v": 1, "credentials": [{"id": "41", "name": "DSE-K7Q2M9XA4T", "label": "my bot", "cancel_on_disconnect": true, "created": "2026-12-02T14:30:00.000000Z", "last_used": "2026-12-02T15:02:11.000000Z"}]}
+```
+
+## `POST /api/v1/credentials/tokens`
+
+`POST /api/v1/credentials/fix` or `POST /api/v1/credentials/tokens` makes one (`201`). The body may say `label` (64 printable characters at most), for a token `scope` (`read` or `trade`; `trade` when left out), for a FIX credential `cancel_on_disconnect` (true when left out). `secret` is the FIX password, or the token itself: it is in this answer and nowhere else, ever. An account has twenty credentials at most (`409`). Making and revoking, like `POST /api/v1/account/reset` (cash back to the starting balance, no positions; answered with the account), need the session of the exchange's own pages or a token of scope `trade` (`403` for one that only reads).
+
+| Member | Type | |
+|---|---|---|
+| `credential` | object: `cancel_on_disconnect` (boolean), `created` (string), `id` (string), `label` (string), `last_used` (string), `name` (string), `scope` (string) |  |
+| `secret` | string |  |
+
+```json
+{"v": 1, "credential": {"id": "42", "name": "dse_Zk3v", "label": "notebook", "scope": "read", "created": "2026-12-02T14:31:00.000000Z"}, "secret": "dse_FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAK"}
+```

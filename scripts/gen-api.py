@@ -165,6 +165,18 @@ HTTP_NOTES = {
     "Executions": "`GET /api/v1/executions`: the account's execution reports, newest first, 64 to a"
     " page, as the WebSocket's `exec`; `next` and `before` as for candles. `401` without a session"
     " or a token.",
+    "Credentials": "`GET /api/v1/credentials/fix` and `GET /api/v1/credentials/tokens`: the account's"
+    " FIX credentials, or its API tokens, that are not revoked, oldest first, without their secrets."
+    " `DELETE` of either with `?id=` revokes one (`404` for an id that is not the account's). A"
+    " browser's session is an API token too; it is not listed, and ends with a logout.",
+    "NewCredential": "`POST /api/v1/credentials/fix` or `POST /api/v1/credentials/tokens` makes one"
+    " (`201`). The body may say `label` (64 printable characters at most), for a token `scope`"
+    " (`read` or `trade`; `trade` when left out), for a FIX credential `cancel_on_disconnect`"
+    " (true when left out). `secret` is the FIX password, or the token itself: it is in this answer"
+    " and nowhere else, ever. An account has twenty credentials at most (`409`). Making and"
+    " revoking, like `POST /api/v1/account/reset` (cash back to the starting balance, no positions;"
+    " answered with the account), need the session of the exchange's own pages or a token of scope"
+    " `trade` (`403` for one that only reads).",
     "Instruments": "Everything the exchange lists, by symbol. `ticks` says what prices an order may"
     " have: from each `from` upward a price is a multiple of `tick`. `reference_price` is what the"
     " bands are around, and `lower_band` and `upper_band` are the prices trading is held between;"

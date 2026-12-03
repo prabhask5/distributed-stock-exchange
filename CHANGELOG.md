@@ -10,6 +10,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- The Developers page's endpoints: `GET`, `POST` and `DELETE` of `/api/v1/credentials/fix` and `/api/v1/credentials/tokens`, and `POST /api/v1/account/reset`.
 - History over HTTP: `GET /api/v1/candles`, `/trades`, `/leaderboard`, `/orders` and `/executions` ([docs/http-api.md](docs/http-api.md)); the API's requests are limited to 20 a second for an address.
 - Trading over the WebSocket: a connection that shows a session cookie or an API token is a session of its account; `order.new`, `order.cancel`, `order.replace` and `order.mass_cancel`, every execution report as `exec`, the `account` channel, and `kick` when the account is taken elsewhere.
 - The WebSocket at `/api/v1/ws` with the public market data: `book`, `trades`, `stats` and `market` channels ([docs/websocket-api.md](docs/websocket-api.md)).
