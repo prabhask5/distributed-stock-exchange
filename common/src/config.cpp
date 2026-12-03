@@ -434,6 +434,11 @@ Error apply_guests_per_hour(Config& config, std::string_view text) {
                                      "a number of guest accounts");
 }
 
+Error apply_api_requests(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.api_requests_per_second, text, 1, 1'000'000,
+                                     "a number of requests");
+}
+
 Error apply_fix_logons(Config& config, std::string_view text) {
   constexpr std::uint32_t kMost = 1'000'000;
   std::uint32_t value = 0;
@@ -463,7 +468,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 36> kOptions{{
+constexpr std::array<Option, 37> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -694,6 +699,13 @@ constexpr std::array<Option, 36> kOptions{{
      .default_for = [](Component) -> std::string_view { return "5"; },
      .computed_default = {},
      .apply = apply_guests_per_hour,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_API_REQUESTS_PER_SECOND",
+     .meaning = "Requests to the HTTP API (accounts, history) one address may send in a second, "
+                "and twice as many at once; one more is answered `429`",
+     .default_for = [](Component) -> std::string_view { return "20"; },
+     .computed_default = {},
+     .apply = apply_api_requests,
      .only = Component::fix_gateway},
     {.variable = "DSE_FIX_LOGONS_PER_MINUTE",
      .meaning = "FIX logons taken from one address in a minute; one more shuts the address out "

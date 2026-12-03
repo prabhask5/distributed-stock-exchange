@@ -106,6 +106,8 @@ struct WebOptions {
   /// Guests one address, and one /24, may make in an hour (spec 13).
   std::uint32_t guests_per_address = 5;
   std::uint32_t guests_per_network = 50;
+  /// Requests one address may send in a second, and twice as many at once (spec 13).
+  std::uint32_t requests_per_second = 20;
   /// A question to the data service that has no answer after this long is
   /// answered `503`.
   std::int64_t patience = 5'000'000'000;

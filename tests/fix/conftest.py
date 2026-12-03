@@ -122,6 +122,7 @@ class Exchange:
                         DSE_ALLOWED_ORIGINS=ORIGIN,
                         # Every test asks from the same address.
                         DSE_GUESTS_PER_HOUR="100000",
+                        DSE_API_REQUESTS_PER_SECOND="100000",
                         # Every test logs on from the same address.
                         DSE_FIX_LOGONS_PER_MINUTE="100000",
                         **(gateway_settings or {}),

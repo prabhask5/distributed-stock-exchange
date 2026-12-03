@@ -767,7 +767,13 @@ struct WebApi::State {
   /// Spec 13: how fast one address may ask what the core must answer.
   [[nodiscard]] bool within_rate(const std::string& address) {
     const auto found =
-        rates.try_emplace(address, Rate{.limiter = RateLimiter(kWebRate, now)}).first;
+        rates
+            .try_emplace(address,
+                         Rate{.limiter = RateLimiter(
+                                  RateLimit{.per_second = options.requests_per_second,
+                                            .burst = std::int64_t{2} * options.requests_per_second},
+                                  now)})
+            .first;
     found->second.seen = now;
     return found->second.limiter.message(now) == RateLimiter::Verdict::allowed;
   }

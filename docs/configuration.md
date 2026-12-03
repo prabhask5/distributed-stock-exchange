@@ -78,4 +78,5 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_ALLOWED_ORIGINS` | The origins a browser's requests that change something may come from (`https://exchange.example.com`, comma-separated); from any other they are refused | none |
 | `DSE_TRUSTED_PROXIES` | Addresses of the reverse proxies whose `X-Forwarded-For` says where a request comes from (comma-separated); from anyone else the header is ignored | none |
 | `DSE_GUESTS_PER_HOUR` | Guest accounts one address may make in an hour; its /24 may make ten times as many | `5` |
+| `DSE_API_REQUESTS_PER_SECOND` | Requests to the HTTP API (accounts, history) one address may send in a second, and twice as many at once; one more is answered `429` | `20` |
 | `DSE_FIX_LOGONS_PER_MINUTE` | FIX logons taken from one address in a minute; one more shuts the address out for 15 minutes | `10` |

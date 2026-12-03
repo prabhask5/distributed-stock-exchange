@@ -130,7 +130,8 @@ class Gateway final : public RunningService,
                           .allowed_origins = config_->allowed_origins,
                           .trusted_proxies = config_->trusted_proxies,
                           .guests_per_address = config_->guests_per_hour,
-                          .guests_per_network = config_->guests_per_hour * 10};
+                          .guests_per_network = config_->guests_per_hour * 10,
+                          .requests_per_second = config_->api_requests_per_second};
       if (web.session_secret.empty()) {
         web.session_secret = api::new_session_token();
         LOG_WARNING(log::logger(),
