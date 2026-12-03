@@ -64,32 +64,96 @@
         "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O1 -g",
         "DSE_FUZZ": "ON"
       }
+    },
+    {
+      "name": "pgo-generate",
+      "displayName": "The release build, counting what it runs: what scripts/pgo.sh profiles",
+      "inherits": "release",
+      "cacheVariables": {
+        "DSE_PGO": "generate"
+      }
+    },
+    {
+      "name": "release-pgo",
+      "displayName": "The release build laid out by the profile scripts/pgo.sh makes",
+      "inherits": "release",
+      "cacheVariables": {
+        "DSE_PGO": "${sourceDir}/build/pgo/dse.profdata"
+      }
     }
   ],
   "buildPresets": [
-    { "name": "dev", "configurePreset": "dev" },
-    { "name": "debug", "configurePreset": "debug" },
-    { "name": "release", "configurePreset": "release" },
-    { "name": "asan", "configurePreset": "asan" },
-    { "name": "tsan", "configurePreset": "tsan" },
-    { "name": "fuzz", "configurePreset": "fuzz" }
+    {
+      "name": "dev",
+      "configurePreset": "dev"
+    },
+    {
+      "name": "debug",
+      "configurePreset": "debug"
+    },
+    {
+      "name": "release",
+      "configurePreset": "release"
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan"
+    },
+    {
+      "name": "tsan",
+      "configurePreset": "tsan"
+    },
+    {
+      "name": "fuzz",
+      "configurePreset": "fuzz"
+    },
+    {
+      "name": "pgo-generate",
+      "configurePreset": "pgo-generate"
+    },
+    {
+      "name": "release-pgo",
+      "configurePreset": "release-pgo"
+    }
   ],
   "testPresets": [
     {
       "name": "base",
       "hidden": true,
-      "output": { "outputOnFailure": true },
-      "execution": { "timeout": 120 }
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 120
+      }
     },
-    { "name": "dev", "configurePreset": "dev", "inherits": "base" },
-    { "name": "debug", "configurePreset": "debug", "inherits": "base" },
-    { "name": "release", "configurePreset": "release", "inherits": "base" },
-    { "name": "asan", "configurePreset": "asan", "inherits": "base" },
+    {
+      "name": "dev",
+      "configurePreset": "dev",
+      "inherits": "base"
+    },
+    {
+      "name": "debug",
+      "configurePreset": "debug",
+      "inherits": "base"
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "inherits": "base"
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan",
+      "inherits": "base"
+    },
     {
       "name": "tsan",
       "configurePreset": "tsan",
       "inherits": "base",
-      "environment": { "TSAN_OPTIONS": "suppressions=${sourceDir}/tests/tsan.supp" }
+      "environment": {
+        "TSAN_OPTIONS": "suppressions=${sourceDir}/tests/tsan.supp"
+      }
     }
   ]
 }
