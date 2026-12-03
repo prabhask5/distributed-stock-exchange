@@ -24,7 +24,7 @@
 
 #include "rpc.hpp"
 
-constexpr uint32_t dse_wire_AccountPage_max_cdr_typesize {2673UL};
+constexpr uint32_t dse_wire_AccountPage_max_cdr_typesize {2688UL};
 constexpr uint32_t dse_wire_AccountPage_max_key_cdr_typesize {0UL};
 
 constexpr uint32_t dse_wire_LastPricesPage_max_cdr_typesize {2569UL};
@@ -118,7 +118,7 @@ constexpr uint32_t dse_wire_CredentialCheckRequest_max_cdr_typesize {213UL};
 constexpr uint32_t dse_wire_CredentialCheckRequest_max_key_cdr_typesize {0UL};
 
 
-constexpr uint32_t dse_wire_AccountChangeRequest_max_cdr_typesize {88UL};
+constexpr uint32_t dse_wire_AccountChangeRequest_max_cdr_typesize {92UL};
 constexpr uint32_t dse_wire_AccountChangeRequest_max_key_cdr_typesize {0UL};
 
 constexpr uint32_t dse_wire_AccountChangeReply_max_cdr_typesize {17UL};

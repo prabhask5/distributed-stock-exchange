@@ -256,6 +256,34 @@ std::expected<AccountChanged, std::string> reset(Database& database, const Accou
   return AccountChanged{.account_id = change.account_id};
 }
 
+/// What an order of the account does about meeting the account's own, when it does not say.
+std::expected<AccountChanged, std::string> set_self_trade_prevention(Database& database,
+                                                                     const AccountChange& change) {
+  constexpr std::int64_t kModes = 4;
+  if (change.self_trade_prevention < 1 || change.self_trade_prevention > kModes) {
+    return AccountChanged{.status = ChangeStatus::invalid};
+  }
+  const auto looked = known(database, change.account_id);
+  if (!looked) {
+    return Error(looked.error());
+  }
+  const std::optional<Known>& account = *looked;
+  if (!account.has_value() || account->merged || account->closed) {
+    return AccountChanged{.status = ChangeStatus::not_found};
+  }
+  if (auto set =
+          run(database, "UPDATE accounts SET self_trade_prevention = ?2 WHERE account_id = ?1",
+              {change.account_id, change.self_trade_prevention});
+      !set) {
+    return Error(std::move(set.error()));
+  }
+  // The gateway that holds the account loads it again, and with it the setting.
+  if (auto told = tell(database, change.account_id, event_kind::kChanged, 0); !told) {
+    return Error(std::move(told.error()));
+  }
+  return AccountChanged{.account_id = change.account_id};
+}
+
 std::expected<AccountChanged, std::string> merge(Database& database, const AccountChange& change,
                                                  std::int64_t now) {
   const std::int64_t guest_id = change.account_id;
@@ -433,6 +461,9 @@ std::expected<AccountChanged, std::string> change_account(Database& database,
       break;
     case AccountAction::merge:
       changed = merge(database, change, now);
+      break;
+    case AccountAction::set_self_trade_prevention:
+      changed = set_self_trade_prevention(database, change);
       break;
   }
   if (!changed) {

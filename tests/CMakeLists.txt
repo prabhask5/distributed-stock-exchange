@@ -197,6 +197,7 @@ add_executable(
   gateway/api_messages_test.cpp
   gateway/api_reference_test.cpp
   gateway/api_stream_test.cpp
+  gateway/api_sweep_test.cpp
   gateway/api_web_test.cpp
   gateway/books_test.cpp
   gateway/fetch_test.cpp

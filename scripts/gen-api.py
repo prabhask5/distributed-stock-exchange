@@ -150,7 +150,12 @@ HTTP_NOTES = {
     " of the guest; it answers with this body. A `POST` must be `Content-Type: application/json`"
     " from an origin the exchange allows, or it is refused (`415`, `403`). A position's `reserved` is not worked out by this"
     " endpoint (it is 0; the WebSocket's `account` has it). `average_cost` is what a share of the"
-    " position cost: what was paid for the shares still held, over how many they are.",
+    " position cost: what was paid for the shares still held, over how many they are."
+    " `self_trade` is what an order of the account does about meeting the account's own when it"
+    " does not say; `PATCH /api/v1/account/settings` with `{\"self_trade\": …}` (one of the four"
+    " modes) changes it. `POST /api/v1/account/reset` cancels the account's open orders, puts its"
+    " cash back to the starting balance and takes its positions. `account.avatar` is a GitHub"
+    " user's picture.",
     "Candles": "`GET /api/v1/candles?symbol=QUILO&interval=60`: the symbol's candles of `interval`"
     " seconds (1, 60, 300 or 3600; 60 when left out), newest first, 64 to a page. `from` and `to`"
     " (times, as everywhere) keep it to candles that start in [`from`, `to`). A second without a"

@@ -138,6 +138,8 @@ struct AccountPage {
   int64 cash;
   sequence<Position, RPC_PAGE_ROWS> positions;
   boolean last_page;
+  /// Of a GitHub account: the user's id at GitHub; 0 otherwise.
+  uint64 github_id;
 };
 
 enum AccountAction {
@@ -149,7 +151,9 @@ enum AccountAction {
   /// Cash back to the starting balance and no positions.
   RESET,
   /// Guest `account_id` ends and GitHub account `other_account_id` goes on, with what `keep` says.
-  MERGE
+  MERGE,
+  /// What `self_trade_prevention` an order of the account has that names none.
+  SET_SELF_TRADE_PREVENTION
 };
 
 enum MergeKeep {
@@ -172,6 +176,8 @@ struct AccountChangeRequest {
   uint64 github_id;
   string<39> github_login;
   MergeKeep keep;
+  /// For `SET_SELF_TRADE_PREVENTION`: one of the four modes, not `ACCOUNT_DEFAULT`.
+  SelfTradePrevention self_trade_prevention;
 };
 
 @appendable

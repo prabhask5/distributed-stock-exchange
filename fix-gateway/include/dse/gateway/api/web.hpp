@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -63,6 +64,8 @@ struct Identity {
   std::string name;
   /// `guest`, `github` or `bot`.
   std::string kind;
+  /// Of a GitHub account: the user's picture at GitHub.
+  std::optional<std::string> avatar;
 };
 
 /// The body of `POST /api/v1/auth/guest` and `GET /api/v1/account`.
@@ -71,6 +74,32 @@ struct AccountView {
   Identity account;
   std::string cash;
   std::vector<Position> positions;
+  /// What an order of the account does about meeting the account's own
+  /// when it does not say (spec 05): never `account`.
+  SelfTrade self_trade = SelfTrade::cancel_newest;
+};
+
+/// The body of `PATCH /api/v1/account/settings`.
+struct AccountSettings {
+  /// One of the four modes; `account` is not a setting.
+  SelfTrade self_trade = SelfTrade::cancel_newest;
+};
+
+/// Cancels every open order of an account, wherever it is held, before
+/// something is done to the account that its orders must not outlive (a
+/// reset, spec 06). The gateway's `Sessions` does it; a test stands in.
+class OrderSweep {
+ public:
+  OrderSweep() = default;
+  OrderSweep(const OrderSweep&) = delete;
+  OrderSweep& operator=(const OrderSweep&) = delete;
+  OrderSweep(OrderSweep&&) = delete;
+  OrderSweep& operator=(OrderSweep&&) = delete;
+  virtual ~OrderSweep() = default;
+
+  /// `done` is called once, later or from within: true when the engines
+  /// said the orders are cancelled, false when they could not be asked.
+  virtual void cancel_all(std::uint64_t account_id, std::function<void(bool)> done) = 0;
 };
 
 /// A FIX credential or an API token of the account, without its secret.
@@ -151,7 +180,10 @@ class WebApi {
  public:
   /// `fetch` is how GitHub is asked (spec 08); its answers must come on the
   /// thread of the other calls. Without one there is no GitHub sign-in.
-  WebApi(WebOptions options, fix::Asker& asker, Fetch* fetch = nullptr);
+  /// `sweep` cancels an account's orders before a reset; without one a reset
+  /// leaves them (a test of something else).
+  WebApi(WebOptions options, fix::Asker& asker, Fetch* fetch = nullptr,
+         OrderSweep* sweep = nullptr);
   WebApi(const WebApi&) = delete;
   WebApi& operator=(const WebApi&) = delete;
   WebApi(WebApi&&) = delete;

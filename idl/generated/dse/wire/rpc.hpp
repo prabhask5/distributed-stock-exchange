@@ -3089,6 +3089,8 @@ public:
 
                     m_last_page = x.m_last_page;
 
+                    m_github_id = x.m_github_id;
+
     }
 
     /*!
@@ -3105,6 +3107,7 @@ public:
         m_cash = x.m_cash;
         m_positions = std::move(x.m_positions);
         m_last_page = x.m_last_page;
+        m_github_id = x.m_github_id;
     }
 
     /*!
@@ -3129,6 +3132,8 @@ public:
 
                     m_last_page = x.m_last_page;
 
+                    m_github_id = x.m_github_id;
+
         return *this;
     }
 
@@ -3147,6 +3152,7 @@ public:
         m_cash = x.m_cash;
         m_positions = std::move(x.m_positions);
         m_last_page = x.m_last_page;
+        m_github_id = x.m_github_id;
         return *this;
     }
 
@@ -3163,7 +3169,8 @@ public:
            m_self_trade_prevention == x.m_self_trade_prevention &&
            m_cash == x.m_cash &&
            m_positions == x.m_positions &&
-           m_last_page == x.m_last_page);
+           m_last_page == x.m_last_page &&
+           m_github_id == x.m_github_id);
     }
 
     /*!
@@ -3399,6 +3406,35 @@ public:
     }
 
 
+    /*!
+     * @brief This function sets a value in member github_id
+     * @param _github_id New value for member github_id
+     */
+    eProsima_user_DllExport void github_id(
+            uint64_t _github_id)
+    {
+        m_github_id = _github_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member github_id
+     * @return Value of member github_id
+     */
+    eProsima_user_DllExport uint64_t github_id() const
+    {
+        return m_github_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member github_id
+     * @return Reference to member github_id
+     */
+    eProsima_user_DllExport uint64_t& github_id()
+    {
+        return m_github_id;
+    }
+
+
 
 private:
 
@@ -3409,6 +3445,7 @@ private:
     int64_t m_cash{0};
     std::vector<Position> m_positions;
     bool m_last_page{false};
+    uint64_t m_github_id{0};
 
 };
 /*!
@@ -3420,7 +3457,8 @@ enum class AccountAction : int32_t
     CREATE_GUEST,
     SIGN_IN_GITHUB,
     RESET,
-    MERGE
+    MERGE,
+    SET_SELF_TRADE_PREVENTION
 };
 /*!
  * @brief This class represents the enumeration MergeKeep defined by the user in the IDL file.
@@ -3475,6 +3513,8 @@ public:
 
                     m_keep = x.m_keep;
 
+                    m_self_trade_prevention = x.m_self_trade_prevention;
+
     }
 
     /*!
@@ -3491,6 +3531,7 @@ public:
         m_github_id = x.m_github_id;
         m_github_login = std::move(x.m_github_login);
         m_keep = x.m_keep;
+        m_self_trade_prevention = x.m_self_trade_prevention;
     }
 
     /*!
@@ -3515,6 +3556,8 @@ public:
 
                     m_keep = x.m_keep;
 
+                    m_self_trade_prevention = x.m_self_trade_prevention;
+
         return *this;
     }
 
@@ -3533,6 +3576,7 @@ public:
         m_github_id = x.m_github_id;
         m_github_login = std::move(x.m_github_login);
         m_keep = x.m_keep;
+        m_self_trade_prevention = x.m_self_trade_prevention;
         return *this;
     }
 
@@ -3549,7 +3593,8 @@ public:
            m_other_account_id == x.m_other_account_id &&
            m_github_id == x.m_github_id &&
            m_github_login == x.m_github_login &&
-           m_keep == x.m_keep);
+           m_keep == x.m_keep &&
+           m_self_trade_prevention == x.m_self_trade_prevention);
     }
 
     /*!
@@ -3775,6 +3820,35 @@ public:
     }
 
 
+    /*!
+     * @brief This function sets a value in member self_trade_prevention
+     * @param _self_trade_prevention New value for member self_trade_prevention
+     */
+    eProsima_user_DllExport void self_trade_prevention(
+            SelfTradePrevention _self_trade_prevention)
+    {
+        m_self_trade_prevention = _self_trade_prevention;
+    }
+
+    /*!
+     * @brief This function returns the value of member self_trade_prevention
+     * @return Value of member self_trade_prevention
+     */
+    eProsima_user_DllExport SelfTradePrevention self_trade_prevention() const
+    {
+        return m_self_trade_prevention;
+    }
+
+    /*!
+     * @brief This function returns a reference to member self_trade_prevention
+     * @return Reference to member self_trade_prevention
+     */
+    eProsima_user_DllExport SelfTradePrevention& self_trade_prevention()
+    {
+        return m_self_trade_prevention;
+    }
+
+
 
 private:
 
@@ -3785,6 +3859,7 @@ private:
     uint64_t m_github_id{0};
     eprosima::fastcdr::fixed_string<39> m_github_login;
     MergeKeep m_keep{MergeKeep::KEEP_GUEST};
+    SelfTradePrevention m_self_trade_prevention{SelfTradePrevention::ACCOUNT_DEFAULT};
 
 };
 /*!

@@ -86,6 +86,37 @@ constexpr std::string_view kSessionLabel = "session";
   return "guest";
 }
 
+[[nodiscard]] SelfTrade self_trade_of(wire::SelfTradePrevention mode) {
+  switch (mode) {
+    case wire::SelfTradePrevention::CANCEL_OLDEST:
+      return SelfTrade::cancel_oldest;
+    case wire::SelfTradePrevention::CANCEL_BOTH:
+      return SelfTrade::cancel_both;
+    case wire::SelfTradePrevention::DECREMENT_AND_CANCEL:
+      return SelfTrade::decrement_and_cancel;
+    case wire::SelfTradePrevention::ACCOUNT_DEFAULT:
+    case wire::SelfTradePrevention::CANCEL_NEWEST:
+      break;
+  }
+  // What the engine does for an account that has chosen nothing.
+  return SelfTrade::cancel_newest;
+}
+
+[[nodiscard]] wire::SelfTradePrevention self_trade_to_wire(SelfTrade mode) {
+  switch (mode) {
+    case SelfTrade::cancel_oldest:
+      return wire::SelfTradePrevention::CANCEL_OLDEST;
+    case SelfTrade::cancel_both:
+      return wire::SelfTradePrevention::CANCEL_BOTH;
+    case SelfTrade::decrement_and_cancel:
+      return wire::SelfTradePrevention::DECREMENT_AND_CANCEL;
+    case SelfTrade::account:
+    case SelfTrade::cancel_newest:
+      break;
+  }
+  return wire::SelfTradePrevention::CANCEL_NEWEST;
+}
+
 /// `Set-Cookie` for a cookie of the sign-in's own, which only its endpoints are sent.
 [[nodiscard]] std::string auth_cookie(std::string_view name, std::string_view value,
                                       std::int64_t seconds) {
@@ -218,8 +249,8 @@ struct WebApi::State {
     std::int64_t deadline = 0;
   };
 
-  State(WebOptions given, fix::Asker& to, Fetch* with)
-      : options(std::move(given)), asker(&to), fetch(with) {}
+  State(WebOptions given, fix::Asker& to, Fetch* with, OrderSweep* orders)
+      : options(std::move(given)), asker(&to), fetch(with), sweep(orders) {}
 
   void ask(wire::ServiceRequest request, Then then) {
     const std::uint64_t id = asker->ask(std::move(request));
@@ -330,12 +361,18 @@ struct WebApi::State {
             return;
           }
           const wire::AccountPage& page = reply->body().account();
-          AccountView view{.v = kVersion,
-                           .account = {.id = std::to_string(page.account_id()),
-                                       .name = page.display_name().c_str(),
-                                       .kind = std::string{kind_text(page.kind())}},
-                           .cash = price_text(page.cash()),
-                           .positions = {}};
+          AccountView view{
+              .v = kVersion,
+              .account = {.id = std::to_string(page.account_id()),
+                          .name = page.display_name().c_str(),
+                          .kind = std::string{kind_text(page.kind())},
+                          .avatar = page.github_id() != 0
+                                        ? std::optional{"https://avatars.githubusercontent.com/u/" +
+                                                        std::to_string(page.github_id()) + "?v=4"}
+                                        : std::nullopt},
+              .cash = price_text(page.cash()),
+              .positions = {},
+              .self_trade = self_trade_of(page.self_trade_prevention())};
           for (const wire::Position& position : page.positions()) {
             view.positions.push_back(
                 {.symbol = position.symbol().c_str(),
@@ -987,10 +1024,35 @@ struct WebApi::State {
 
   void reset(const ApiRequest& request, const ApiRespond& respond) {
     owner(request, respond, [this, respond](std::uint64_t account_id) {
+      if (sweep == nullptr) {
+        reset_now(account_id, respond);
+        return;
+      }
+      // Spec 06: its open orders are cancelled first, so that none of them trades what the
+      // reset has taken away.
+      sweep->cancel_all(account_id, [this, respond, account_id](bool cancelled) {
+        if (!cancelled) {
+          respond(error("503 Service Unavailable", "exchange busy"));
+        } else {
+          reset_now(account_id, respond);
+        }
+      });
+    });
+  }
+
+  void settings(const ApiRequest& request, const ApiRespond& respond) {
+    AccountSettings wanted;
+    constexpr glz::opts kRead{.error_on_unknown_keys = false, .error_on_missing_keys = true};
+    if (glz::read<kRead>(wanted, request.body) || wanted.self_trade == SelfTrade::account) {
+      respond(error("400 Bad Request", "bad request"));
+      return;
+    }
+    owner(request, respond, [this, respond, mode = wanted.self_trade](std::uint64_t account_id) {
       wire::AccountChangeRequest change;
-      change.action(wire::AccountAction::RESET);
+      change.action(wire::AccountAction::SET_SELF_TRADE_PREVENTION);
       change.request_key(random_key());
       change.account_id(account_id);
+      change.self_trade_prevention(self_trade_to_wire(mode));
       wire::ServiceRequest asked;
       asked.body().account_change(change);
       ask(std::move(asked), [this, respond, account_id](const wire::ServiceReply* reply) {
@@ -1000,6 +1062,22 @@ struct WebApi::State {
           answer_with_account(account_id, respond, {});
         }
       });
+    });
+  }
+
+  void reset_now(std::uint64_t account_id, const ApiRespond& respond) {
+    wire::AccountChangeRequest change;
+    change.action(wire::AccountAction::RESET);
+    change.request_key(random_key());
+    change.account_id(account_id);
+    wire::ServiceRequest asked;
+    asked.body().account_change(change);
+    ask(std::move(asked), [this, respond, account_id](const wire::ServiceReply* reply) {
+      if (reply == nullptr || reply->status() != wire::RpcStatus::RPC_OK) {
+        respond(error("503 Service Unavailable", "exchange busy"));
+      } else {
+        answer_with_account(account_id, respond, {});
+      }
     });
   }
 
@@ -1200,6 +1278,7 @@ struct WebApi::State {
   WebOptions options;
   fix::Asker* asker;
   Fetch* fetch;
+  OrderSweep* sweep;
   std::int64_t now = 0;
   std::unordered_map<std::uint64_t, Question> questions;
   struct Rate {
@@ -1213,8 +1292,8 @@ struct WebApi::State {
   std::map<std::string, std::deque<std::int64_t>, std::less<>> by_network;
 };
 
-WebApi::WebApi(WebOptions options, fix::Asker& asker, Fetch* fetch)
-    : state_(std::make_unique<State>(std::move(options), asker, fetch)) {
+WebApi::WebApi(WebOptions options, fix::Asker& asker, Fetch* fetch, OrderSweep* sweep)
+    : state_(std::make_unique<State>(std::move(options), asker, fetch, sweep)) {
   [[maybe_unused]] const int ready = sodium_init();
 }
 
@@ -1245,6 +1324,7 @@ void WebApi::handle(const ApiRequest& request, const ApiRespond& respond, std::i
       Route{.path = "/orders", .method = "GET", .handler = &State::orders},
       Route{.path = "/executions", .method = "GET", .handler = &State::executions},
       Route{.path = "/account/reset", .method = "POST", .handler = &State::reset},
+      Route{.path = "/account/settings", .method = "PATCH", .handler = &State::settings},
       Route{.path = "/credentials/fix", .method = "GET", .handler = &State::fix_list},
       Route{.path = "/credentials/fix", .method = "POST", .handler = &State::fix_make},
       Route{.path = "/credentials/fix", .method = "DELETE", .handler = &State::revoke},

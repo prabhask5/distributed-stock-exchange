@@ -899,5 +899,48 @@ TEST(Sessions, ASessionIsToldWhenItsAccountWasChangedFromOutside) {
   EXPECT_EQ(client.changes, 1);
 }
 
+// Spec 05: an order that does not say what is to happen when it meets the account's own
+// has what the account's owner chose.
+TEST(Sessions, AnOrderThatNamesNoSelfTradePreventionHasTheAccountsOwn) {
+  Gateway gateway;
+  Client client;
+  const SessionId session = gateway.open(client);
+  // An account that has chosen nothing: the order goes as it came, and the engine decides.
+  gateway.sessions.submit(session, Gateway::order(1, wire::Side::BUY, 10, 50), gateway.now);
+  auto sent = gateway.world.take_orders();
+  ASSERT_EQ(sent.size(), 1U);
+  EXPECT_EQ(sent[0].body().new_order().self_trade_prevention(),
+            wire::SelfTradePrevention::ACCOUNT_DEFAULT);
+
+  // The owner chooses; the data service says the account has changed, and it is loaded again.
+  wire::AccountEvent changed;
+  changed.kind(wire::AccountEventKind::ACCOUNT_CHANGED);
+  changed.account_id(kAccount);
+  gateway.sessions.on_event(changed, gateway.now);
+  const auto asked = gateway.world.take_asked();
+  ASSERT_EQ(asked.size(), 1U);
+  wire::AccountPage page;
+  page.cash(100'000 * kDollar);
+  page.self_trade_prevention(wire::SelfTradePrevention::CANCEL_OLDEST);
+  page.last_page(true);
+  wire::ServiceReply reply = Gateway::reply_to(asked[0]);
+  reply.body().account(page);
+  gateway.sessions.on_reply(reply, gateway.now);
+
+  gateway.sessions.submit(session, Gateway::order(2, wire::Side::BUY, 10, 50), gateway.now);
+  sent = gateway.world.take_orders();
+  ASSERT_EQ(sent.size(), 1U);
+  EXPECT_EQ(sent[0].body().new_order().self_trade_prevention(),
+            wire::SelfTradePrevention::CANCEL_OLDEST);
+  // An order that says goes as it says.
+  wire::OrderNew own = Gateway::order(3, wire::Side::BUY, 10, 50);
+  own.self_trade_prevention(wire::SelfTradePrevention::CANCEL_BOTH);
+  gateway.sessions.submit(session, own, gateway.now);
+  sent = gateway.world.take_orders();
+  ASSERT_EQ(sent.size(), 1U);
+  EXPECT_EQ(sent[0].body().new_order().self_trade_prevention(),
+            wire::SelfTradePrevention::CANCEL_BOTH);
+}
+
 }  // namespace
 }  // namespace dse::gateway

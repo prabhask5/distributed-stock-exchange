@@ -85,6 +85,8 @@ struct Account {
   /// What the data service has said of it so far.
   Money cash = 0;
   std::vector<Holding> holdings;
+  /// What an order of it that names no self-trade prevention has (spec 05).
+  wire::SelfTradePrevention self_trade = wire::SelfTradePrevention::ACCOUNT_DEFAULT;
   std::vector<wire::ExecutionReport> open_orders;
   /// The markets it has had orders in: where a mass cancel of everything goes.
   std::vector<std::uint16_t> markets;
@@ -555,6 +557,11 @@ void Sessions::submit(SessionId id, wire::OrderNew order, std::int64_t now) {
   // The account is the session's, whatever the client wrote.
   order.account_id(account.account_id);
   order.client_order_id(ours);
+  if (order.self_trade_prevention() == wire::SelfTradePrevention::ACCOUNT_DEFAULT) {
+    // What the account's owner chose for orders that do not say. An account that has
+    // chosen nothing leaves it to the engine, which cancels the newer order.
+    order.self_trade_prevention(account.self_trade);
+  }
   wire::OrderRequest request;
   request.body().new_order(order);
   if (!kept || !state.send(info->market_id, request)) {
@@ -836,6 +843,7 @@ void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
         }
         const wire::AccountPage& page = reply.body().account();
         account.cash = page.cash();
+        account.self_trade = page.self_trade_prevention();
         for (const wire::Position& position : page.positions()) {
           account.holdings.push_back({.symbol = symbol_key(position.symbol().c_str()),
                                       .quantity = position.quantity(),
