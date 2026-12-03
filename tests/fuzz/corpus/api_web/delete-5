@@ -1,0 +1,10 @@
+DELETE
+/api/v1/credentials/fix
+id=41
+dse_session=x
+
+https://exchange.example.com
+application/json
+
+198.51.100.7
+code

@@ -1,0 +1,9 @@
+{"type":"subscribe","v":1,"id":"s1","channels":["account","book:QUILO:5","candles:QUILO:60","market:main"]}
+{"type":"order.new","v":1,"id":"o1","symbol":"QUILO","side":"buy","order_type":"limit","time_in_force":"day","quantity":100,"price":"48.25"}
+{"type":"order.new","v":1,"id":"o2","client_id":"mine","symbol":"QUILO","side":"sell","order_type":"stop_limit","time_in_force":"gtd","quantity":10,"price":"47.00","stop_price":"47.50","expire_time":"2027-01-15T21:00:00Z","self_trade":"cancel_both"}
+{"type":"order.replace","v":1,"id":"r1","client_id":"o1","new_client_id":"o3","quantity":50,"price":"48.00"}
+{"type":"order.cancel","v":1,"id":"c1","client_id":"mine"}
+{"type":"order.cancel","v":1,"id":"c2","order_id":"1"}
+{"type":"order.mass_cancel","v":1,"id":"m1","symbol":"QUILO"}
+{"type":"unsubscribe","v":1,"id":"u1","channels":["account"]}
+{"type":"ping","v":1,"id":"p1"}

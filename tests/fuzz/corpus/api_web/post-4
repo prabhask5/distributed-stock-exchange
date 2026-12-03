@@ -1,0 +1,11 @@
+POST
+/api/v1/credentials/tokens
+
+
+Bearer dse_FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAK
+
+application/json
+
+198.51.100.7
+code
+{"label":"notebook","scope":"read"}

@@ -1,0 +1,10 @@
+GET
+/api/v1/account
+
+dse_session=dse_FAKE.AAAA
+
+
+
+
+198.51.100.7
+code

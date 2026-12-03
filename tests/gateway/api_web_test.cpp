@@ -480,7 +480,9 @@ TEST(ApiWeb, AQueryThatCannotBeReadIsABadRequestAndTheDataServiceIsNotAsked) {
   for (const char* query :
        {"", "interval=60", "symbol=", "symbol=TOOLONGSYM", "symbol=QUILO&interval=7",
         "symbol=QUILO&interval=sixty", "symbol=QUILO&from=yesterday",
-        "symbol=QUILO&to=2026-13-02T14:30:00Z", "symbol=QUILO&before=0", "symbol=QUILO&before=x"}) {
+        "symbol=QUILO&to=2026-13-02T14:30:00Z", "symbol=QUILO&before=0", "symbol=QUILO&before=x",
+        // Found by the `api_web` fuzz target: a year whose nanoseconds 64 bits do not hold.
+        "symbol=QUILO&from=6211-12-02T14:00:01Z", "symbol=QUILO&to=1969-12-31T23:59:59Z"}) {
     desk.send(get("/api/v1/candles", query));
     EXPECT_EQ(desk.got().status, "400 Bad Request") << query;
     EXPECT_EQ(desk.got().body, R"({"v":1,"type":"error","error":"bad request"})");

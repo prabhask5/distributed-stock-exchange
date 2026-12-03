@@ -8,6 +8,10 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 - An engine's memory follows the most orders it has held open, not its limit (`DSE_MAX_ORDERS`): an idle engine of three markets holds 57 MB where it held 495 MB with room for a million orders each.
 
+### Fixed
+
+- The WebSocket's `error` for a message it could not read quoted a piece of the message, which need not be text; a message that is not UTF-8, or that names something with a control character, is now refused in fixed words. Found by fuzzing, with a read past the end of a message cut short and an overflow on a time far in the future.
+
 ### Added
 
 - The data service lets go of guest accounts not used for 30 days (`DSE_GUEST_IDLE_DAYS`), of prints and candles older than `DSE_RETENTION_DAYS`, and of web sessions not used for 90 days; a session's cookie is renewed whenever it is used.
