@@ -120,6 +120,8 @@ Filled in as behaviour is verified: uWebSockets, SQLite, Dokploy, Traefik, Chrom
   - A Swarm config is how a file reaches a service without a volume (`--config source=…,target=…`).
   - `docker compose up --wait` waits for the containers' health checks.
   - Traefik's file provider takes a TCP router with `HostSNI(...)` and `tls` on an entry point that also serves HTTP; it ends the TLS and passes plain bytes on. A handshake with a name no router has does not reach the service.
+- **Lightweight Charts 5.3.0** (checked by `tests/e2e`, whose fixture fails a test when the browser reports an error): with `layout.attributionLogo` on (the default) it adds a `<style>` element to the page, which `style-src 'self'` refuses (the chart still draws). It is off, and the attribution is a link. Everything else it does to style goes through the CSSOM, which the policy does not concern.
+- **Playwright 1.65.2** with its Chromium, in the toolchain image (checked by `tests/e2e`): `--update-snapshots` leaves a screenshot that differs by less than the allowed ratio as it was, so a small design change keeps its old baseline; `--update-snapshots=all` writes every one. A test file outside the workspace finds `@playwright/test` through `NODE_PATH` (it is loaded as CommonJS there).
 - **glaze 9.0.0** (checked by `ApiMessages.*`):
   - A `std::variant` with `tag` and `ids` in its `glz::meta` is written with the tag first and read by it; but a JSON object *without* the tag is still read, as whichever alternative its members fit, and text that is not JSON is reported as `no_matching_variant_type`. The type is therefore read by itself first.
   - With `error_on_missing_keys` a member that is not `std::optional` must be there; an empty optional is not written.

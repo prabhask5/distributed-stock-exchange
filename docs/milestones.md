@@ -125,10 +125,10 @@ Specs: 08, 13 (web limits, authorization), 06 (sessions)
 
 ## M8 — Web UI design
 Specs: 09 (design)
-- [ ] Two or three design directions as working screens (trade screen desktop and phone, markets) on a preview deployment, with screenshots in the pull request
-- [ ] **Owner picks a direction**; tokens and component primitives built in that direction
-- [ ] App shell, routing, the Web Worker data layer, welcome overlay and guest creation
-- [ ] Visual baselines for the approved screens
+- [x] Two or three design directions as working screens (trade screen desktop and phone, markets) on a preview deployment, with screenshots in the pull request — three directions (Slate, Night desk, Graphite), each the same working screens under its own tokens, as screenshots in the design pull request; not on a preview deployment, which waits for the owner's Dokploy (M6)
+- [x] **Owner picks a direction**; tokens and component primitives built in that direction — the owner asked for the choice to be made: **Slate**, and why, in spec 09. `web/packages/tokens`, `web/app/src/ui`
+- [x] App shell, routing, the Web Worker data layer, welcome overlay and guest creation — `tests/web/feed.test.ts` (10), `tests/web/format.test.ts` (10), `tests/e2e/terminal.spec.ts` (14 scenarios, at a desk and on a phone: the welcome and its failure, the trade screen, an order from the book to the blotter and its cancel, what the ticket refuses and what the exchange does, live updates, a missing update, a lost connection, a kick, changing symbol, the phone's panes, the markets, an address that is none, the content security policy)
+- [x] Visual baselines for the approved screens — `tests/e2e/baselines/` (the welcome, the trade screen, the trade screen with an order, the markets; desk and phone, and the phone's ticket), held by the `e2e` stage
 - [ ] Cleanup pass
 
 ## M9 — Web UI features

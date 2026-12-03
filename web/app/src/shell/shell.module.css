@@ -1,0 +1,128 @@
+/* The frame every screen sits in: a bar across the top, the screen under it. */
+
+.shell {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  height: 100%;
+  min-height: 0;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-6);
+  min-height: var(--touch);
+  padding: 0 var(--gap-4);
+  border-bottom: 1px solid var(--rule);
+  background: var(--board);
+}
+
+/* The name, set wide: the one place the type is loud. */
+.name {
+  font-size: var(--size-3);
+  font-weight: 760;
+  font-stretch: 125%;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+}
+
+.nav {
+  display: flex;
+  gap: var(--gap-4);
+  align-self: stretch;
+}
+
+.to {
+  display: flex;
+  align-items: center;
+  color: var(--chalk-dim);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  border-top: 2px solid transparent;
+}
+
+.to:hover {
+  color: var(--chalk);
+}
+
+.to[aria-current='page'] {
+  color: var(--chalk);
+  font-weight: var(--weight-strong);
+  border-bottom-color: var(--chalk);
+}
+
+.right {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-4);
+  margin-left: auto;
+  min-width: 0;
+}
+
+.simulated {
+  color: var(--chalk-faint);
+  font-size: var(--size-1);
+  white-space: nowrap;
+}
+
+.who {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap-2);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.who span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.power {
+  color: var(--chalk-dim);
+}
+
+.screen {
+  min-height: 0;
+  overflow: auto;
+}
+
+.lost {
+  display: grid;
+  gap: var(--gap-3);
+  justify-items: start;
+  padding: var(--gap-8) var(--gap-4);
+}
+
+/* --- Welcome ------------------------------------------------------------------------ */
+
+.welcome h1 {
+  font-size: var(--size-5);
+  font-weight: 700;
+  font-stretch: var(--width-display);
+  line-height: 1.15;
+}
+
+.welcome p {
+  margin: var(--gap-4) 0 var(--gap-6);
+  max-width: 36ch;
+  color: var(--chalk-dim);
+  font-size: var(--size-3);
+}
+
+.fault {
+  margin-top: var(--gap-3);
+  color: var(--down);
+}
+
+@media (width < 700px) {
+  .bar {
+    gap: var(--gap-4);
+    padding: 0 var(--gap-3);
+  }
+
+  .simulated,
+  .power {
+    display: none;
+  }
+}

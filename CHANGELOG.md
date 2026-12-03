@@ -17,6 +17,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- The web terminal's first screens, in the gateway's image at port 8080: a guest account in one press, the trade screen (book, tape, chart, a ticket for limit and market orders, open orders, fills, positions) at a desk and on a phone, and the markets.
 - `DSE_WS_CONNECTIONS_PER_ADDRESS`, and a measurement of the gateway with 10,000 WebSocket clients on a book (`tests/bench/ws_fanout.sh`, three new budgets).
 - The data service lets go of guest accounts not used for 30 days (`DSE_GUEST_IDLE_DAYS`), of prints and candles older than `DSE_RETENTION_DAYS`, and of web sessions not used for 90 days; a session's cookie is renewed whenever it is used.
 - `GET /api/v1/topology`: the engines, gateways and data services that are running, with their health and message rates. Gateways and data services say how they are on a new topic, `dse.node.v1`.

@@ -1,0 +1,292 @@
+/* The primitives every screen is made of (spec 09). */
+
+/* --- Button ------------------------------------------------------------------------- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-2);
+  min-height: var(--control);
+  padding: 0 var(--gap-3);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  font-weight: var(--weight-strong);
+  cursor: pointer;
+  transition: background var(--quick);
+}
+
+.button:hover:not(:disabled) {
+  background: var(--board-raised);
+}
+
+.button:disabled {
+  color: var(--chalk-faint);
+  border-color: var(--rule);
+  cursor: not-allowed;
+}
+
+.button.primary {
+  border-color: var(--brass);
+  background: var(--brass);
+  color: var(--brass-ink);
+}
+
+.button.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--brass) 88%, white);
+}
+
+.button.buy:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--up) 88%, white);
+}
+
+.button.sell:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--down) 88%, white);
+}
+
+.button.buy {
+  border-color: var(--up);
+  background: var(--up);
+  color: var(--slate);
+}
+
+.button.sell {
+  border-color: var(--down);
+  background: var(--down);
+  color: var(--slate);
+}
+
+.button.buy:disabled,
+.button.sell:disabled,
+.button.primary:disabled {
+  background: transparent;
+  color: var(--chalk-faint);
+  border-color: var(--rule);
+}
+
+.button.quiet {
+  min-height: var(--row);
+  padding: 0 var(--gap-2);
+  border-color: transparent;
+  color: var(--chalk-dim);
+  font-weight: var(--weight-text);
+}
+
+.button.quiet:hover:not(:disabled) {
+  background: none;
+  color: var(--chalk);
+}
+
+.button.wide {
+  width: 100%;
+  min-height: var(--touch);
+  font-size: var(--size-3);
+}
+
+/* --- Tabs --------------------------------------------------------------------------- */
+
+.tabs {
+  display: flex;
+  gap: var(--gap-4);
+  border-bottom: 1px solid var(--rule);
+  padding: 0 var(--gap-3);
+}
+
+.tab {
+  position: relative;
+  min-height: var(--control);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--chalk-dim);
+  cursor: pointer;
+}
+
+.tab[aria-selected='true'] {
+  color: var(--chalk);
+  font-weight: var(--weight-strong);
+}
+
+/* The chosen tab is underlined in chalk, as a heading on a board is. */
+.tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: var(--chalk);
+}
+
+.count {
+  margin-left: var(--gap-1);
+  color: var(--chalk-faint);
+  font-weight: var(--weight-text);
+}
+
+/* --- Segmented choice (buy or sell, a kind of order) -------------------------------- */
+
+.choice {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+}
+
+.option {
+  min-height: var(--control);
+  border: 0;
+  background: none;
+  color: var(--chalk-dim);
+  cursor: pointer;
+}
+
+.option + .option {
+  border-left: 1px solid var(--rule-strong);
+}
+
+.option[aria-checked='true'] {
+  background: var(--board-raised);
+  color: var(--chalk);
+  font-weight: var(--weight-strong);
+}
+
+.option[aria-checked='true'].up {
+  background: var(--up-wash);
+  color: var(--up);
+}
+
+.option[aria-checked='true'].down {
+  background: var(--down-wash);
+  color: var(--down);
+}
+
+/* --- Field -------------------------------------------------------------------------- */
+
+.field {
+  display: grid;
+  gap: var(--gap-1);
+}
+
+.label {
+  display: flex;
+  justify-content: space-between;
+  color: var(--chalk-dim);
+  font-size: var(--size-1);
+}
+
+.input {
+  display: flex;
+  align-items: stretch;
+  min-height: var(--control);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--slate);
+}
+
+.input:focus-within {
+  box-shadow: var(--focus);
+}
+
+.input input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  padding: 0 var(--gap-2);
+  border: 0;
+  background: none;
+  text-align: right;
+  font-size: var(--size-3);
+}
+
+.input input:focus-visible {
+  box-shadow: none;
+}
+
+.step {
+  width: var(--control);
+  border: 0;
+  border-left: 1px solid var(--rule);
+  background: none;
+  color: var(--chalk-dim);
+  cursor: pointer;
+}
+
+.step:hover {
+  color: var(--chalk);
+  background: var(--board-raised);
+}
+
+/* --- Badge -------------------------------------------------------------------------- */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-1);
+  padding: 0 var(--gap-2);
+  min-height: 1.25rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  color: var(--chalk-dim);
+  font-size: var(--size-1);
+  white-space: nowrap;
+}
+
+.badge.live {
+  border-color: var(--up);
+  color: var(--up);
+}
+
+.badge.alarm {
+  border-color: var(--alarm);
+  background: var(--alarm-wash);
+  color: var(--alarm);
+}
+
+/* --- A figure with its direction ---------------------------------------------------- */
+
+.up {
+  color: var(--up);
+}
+
+.down {
+  color: var(--down);
+}
+
+.flat {
+  color: var(--chalk-dim);
+}
+
+/* --- Dialog ------------------------------------------------------------------------- */
+
+.veil {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--gap-4);
+  background: rgb(8 14 12 / 72%);
+  z-index: 10;
+}
+
+.dialog {
+  width: min(30rem, 100%);
+  padding: var(--gap-8);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--board);
+}
+
+/* --- Empty and notice --------------------------------------------------------------- */
+
+.empty {
+  padding: var(--gap-6) var(--gap-3);
+  color: var(--chalk-dim);
+}
+
+.notice {
+  padding: var(--gap-2) var(--gap-3);
+  border-left: 2px solid var(--alarm);
+  background: var(--alarm-wash);
+  color: var(--chalk);
+}

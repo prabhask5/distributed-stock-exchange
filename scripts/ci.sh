@@ -19,10 +19,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-toolchain_stages=(static build unit sanitizers fuzz integration compat fix budgets)
+toolchain_stages=(static build unit sanitizers fuzz integration compat fix budgets e2e)
 # Run in the toolchain image as part of a host stage, not by name.
 helper_stages=(probe)
-host_stages=(e2e images)
+host_stages=(images)
 all_stages=("${toolchain_stages[@]}" "${host_stages[@]}")
 
 log() {
@@ -172,9 +172,9 @@ stage_budgets() {
   scripts/bench.sh
 }
 
-# TODO(M9): Playwright against deploy/compose.yml, with the terminal.
+# The terminal in a browser (spec 14).
 stage_e2e() {
-  echo "e2e: no end-to-end scenarios yet"
+  scripts/e2e.sh
 }
 
 # The probe that stands in for the services in the Docker network tests.

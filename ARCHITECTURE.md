@@ -2,7 +2,7 @@
 
 A FIX 4.4 stock exchange split into three independently deployable C++ services that talk over Fast DDS, with a public web trading terminal: guests trade fictional stocks with play money against each other and against simulated market makers. It must behave like a real US equities venue, never allocate, lock or touch a string on the matching path, never lose an acknowledged order, and let each service deploy alone.
 
-**This document describes what is built.** The exchange is being built in milestones ([`docs/milestones.md`](docs/milestones.md)); the full design, including what is not built yet, is the specification in [`docs/spec/`](docs/spec/README.md), which this document links into rather than repeats. Built today (M0 to M7): the toolchain and build, the shared service runtime, the messaging layer and its contracts, the matching engine and its process, the data service, the gateway with FIX and with the web API, and the images and deployment. Not built: the web terminal (a skeleton under `web/`), the simulator, and several data-service shards behind one gateway.
+**This document describes what is built.** The exchange is being built in milestones ([`docs/milestones.md`](docs/milestones.md)); the full design, including what is not built yet, is the specification in [`docs/spec/`](docs/spec/README.md), which this document links into rather than repeats. Built today (M0 to M8): the toolchain and build, the shared service runtime, the messaging layer and its contracts, the matching engine and its process, the data service, the gateway with FIX and with the web API, and the images and deployment. Built in part: the web terminal (its shell, the trade screen and the markets). Not built: the simulator, and several data-service shards behind one gateway.
 
 The rules for changing the code are in [CLAUDE.md](CLAUDE.md); the commands in [docs/development.md](docs/development.md).
 
@@ -18,6 +18,10 @@ The rules for changing the code are in [CLAUDE.md](CLAUDE.md); the commands in [
 - [Journal, snapshots and recovery](#journal-snapshots-and-recovery)
 - [The publisher and market data](#the-publisher-and-market-data)
 - [The data service](#the-data-service)
+- [The gateway](#the-gateway)
+- [The gateway's HTTP listener](#the-gateways-http-listener)
+- [The web terminal](#the-web-terminal)
+- [Images and the all-in-one](#images-and-the-all-in-one)
 - [Performance](#performance)
 - [Testing](#testing)
 - [CI](#ci)
@@ -191,6 +195,18 @@ The **WebSocket** is split the same way. The listener (`http.cpp`) has the conne
 
 A connection whose upgrade request showed a session cookie or an API token is also a **session of its account**, opened at the same `Sessions` a FIX logon opens one at, as kind `web` or `guest`: `WebSocketApi` asks the data service whose the credential is and what kind of account it has, opens the session, and from `ready` on turns `order.*` messages into the session API's calls and the session's execution reports into `exec`. It keeps, per connection, what `fix::Server` keeps per FIX session: the client's names for its orders against the numbers `Sessions` knows them by. Nothing about risk, leases or rates is decided there. The `account` message is read out of the account's `AccountRisk` after every report the connection is given, and sent when it is not what was last sent. What a client sends about its account before the data service has answered waits (sixteen messages at most), so a client need not know when it has been recognised. `Sessions` ending the session (the lease taken by another gateway, the account merged, the rate exceeded) becomes `kick` and a close; the gateway draining becomes `kick` with `reconnect`.
 
+## The web terminal
+
+`web/` is a pnpm workspace: `packages/api` (the API's types, generated), `packages/tokens` (the design tokens, one CSS file) and `app` (Preact, signals, Vite). It is built to static files, each text file with Brotli and gzip variants beside it (a small Vite plugin), which the gateway's image carries and the gateway serves; it uses the public API of spec 08 and nothing else.
+
+**Two threads.** A worker (`data/worker.ts`) holds the WebSocket. Its logic is `data/feed.ts`, which takes the exchange's messages and gives frames and knows nothing of sockets or timers: it keeps each book from its snapshot and numbered updates, gives a book up and subscribes again when a number is missing, reconciles the channels the page wants with those it has, and collects what changed. The worker posts a frame at most every 16 ms; the page (`data/store.ts`) queues frames and applies them in an animation frame inside one `batch`, into signals that the screens read. So a screen redraws at most once a frame however fast the market is, and the thread that draws never parses a message. A request (an order, a cancel) is a promise that the frame with its `ack` or `error` settles.
+
+**Screens are functions of signals.** The address bar is a signal (`router.ts`), the routes a table. A screen says which channels it needs while it is shown (`want`, which returns the function that stops wanting). Prices stay the decimal strings the exchange sent until they are drawn (`format.ts`).
+
+**The look is the tokens.** `packages/tokens/src/tokens.css` names every colour, size, width and gap; components are CSS modules that use only those names. The direction and why it was chosen are in spec 09.
+
+**Tested** by Vitest for what is pure (`tests/web`: the feed, the figures, the routes) and by Playwright for the rest (`tests/e2e`), against `tests/fakes/exchange`, a small real server that serves the built terminal with the gateway's headers and speaks the API with a market that never changes; its screenshots are the approved look.
+
 ## Images and the all-in-one
 
 Each component has a Dockerfile of its own (spec 12) that builds the `release` preset in the pinned toolchain image and copies one program into Debian with `tini` and a user that is not root; the program's `healthcheck` subcommand is the container's health check. `scripts/check-image.sh` (the `images` stage) builds the three and holds them to that, and to the size budgets.
@@ -219,7 +235,7 @@ The gateway's image holds all three programs and **`dse-all-in-one`** (`deploy/a
 | Deployment     | `tests/deploy/discovery-test.sh`                          | Discovery on a Docker bridge and a single-node Swarm overlay, by virtual address and by DNS round robin |
 | Benchmarks     | `tests/bench/`                                            | The numbers of `budgets.toml`                                                                    |
 | Scripts        | `tests/scripts/`                                          | The hygiene, test-location and link checks against fixture repositories                          |
-| Web            | `tests/web/`                                              | The terminal skeleton                                                                             |
+| Web            | `tests/web/` (Vitest), `tests/e2e/` (Playwright)          | The terminal's data layer and figures; the terminal in a browser against the fake exchange, with screenshots as visual baselines |
 
 **What an outside program does is checked against that program** and recorded in CLAUDE.md §5 with its version (Fast DDS's behaviour in-process versus over a transport, its drop simulation, Docker Swarm's routing).
 
@@ -240,7 +256,7 @@ The full list with reasons is in CLAUDE.md §4. The ones that shape what is buil
 
 ## What comes next
 
-In order ([`docs/milestones.md`](docs/milestones.md)): the web terminal's design and then its screens (M8, M9), the simulator (M10), a performance pass (M11), and hardening and release (M12). This document gains a section for each as it ships.
+In order ([`docs/milestones.md`](docs/milestones.md)): the rest of the web terminal's screens (M9), the simulator (M10), a performance pass (M11), and hardening and release (M12). This document gains a section for each as it ships.
 
 ## Glossary
 

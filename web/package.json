@@ -7,14 +7,16 @@
     "build": "pnpm --filter @dse/app build",
     "test": "vitest run",
     "lint": "pnpm run lint:eslint && pnpm run lint:prettier && pnpm run lint:knip && pnpm run lint:types",
-    "lint:eslint": "cd .. && eslint --config web/eslint.config.js --max-warnings 0 web tests/web",
-    "lint:prettier": "prettier --config .prettierrc.json --check . ../tests/web",
+    "lint:eslint": "cd .. && eslint --config web/eslint.config.js --max-warnings 0 web tests/web tests/e2e tests/fakes/exchange",
+    "lint:prettier": "prettier --config .prettierrc.json --check . ../tests/web ../tests/e2e ../tests/fakes/exchange",
     "lint:knip": "knip",
-    "lint:types": "tsc --noEmit -p app && tsc --noEmit -p tsconfig.tests.json",
-    "format": "prettier --config .prettierrc.json --write . ../tests/web"
+    "lint:types": "tsc --noEmit -p app && tsc --noEmit -p tsconfig.tests.json && tsc --noEmit -p tsconfig.e2e.json",
+    "format": "prettier --config .prettierrc.json --write . ../tests/web ../tests/e2e ../tests/fakes/exchange"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "^24.0.0",
     "eslint": "^10.16.0",
     "knip": "^6.49.0",
     "prettier": "^3.10.1",

@@ -7,6 +7,11 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@dse/api": "workspace:*",
+    "@dse/tokens": "workspace:*",
+    "@fontsource-variable/archivo": "5.3.0",
+    "@preact/signals": "^2.11.4",
+    "lightweight-charts": "^5.3.0",
     "preact": "^11.2.0"
   },
   "devDependencies": {

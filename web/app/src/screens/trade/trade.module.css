@@ -1,0 +1,487 @@
+/* The trade screen. At a desk it is one grid with rules between its parts, as a board is
+   ruled; nothing floats and nothing is a card. */
+
+.trade {
+  display: grid;
+  grid-template-columns: 17rem minmax(0, 1fr) 19rem;
+  grid-template-rows: auto minmax(0, 3fr) minmax(9rem, 2fr);
+  grid-template-areas:
+    'header header header'
+    'ticket chart side'
+    'ticket blotter side';
+  height: 100%;
+  min-height: 34rem;
+}
+
+.header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-2) var(--gap-6);
+  min-height: 3.5rem;
+  padding: var(--gap-2) var(--gap-4);
+  border-bottom: 1px solid var(--rule);
+}
+
+.symbol {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap-3);
+}
+
+.switch {
+  appearance: none;
+  padding: 0 var(--gap-6) 0 0;
+  border: 0;
+  border-bottom: 1px dashed var(--rule-strong);
+  background: none;
+  font-size: var(--size-4);
+  font-weight: 700;
+  font-stretch: var(--width-display);
+  cursor: pointer;
+  /* The mark that says it opens. */
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--chalk-dim) 50%),
+    linear-gradient(135deg, var(--chalk-dim) 50%, transparent 50%);
+  background-position:
+    calc(100% - 9px) 55%,
+    calc(100% - 4px) 55%;
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+}
+
+.switch option {
+  background: var(--board);
+  font-size: var(--size-3);
+}
+
+.company {
+  color: var(--chalk-dim);
+}
+
+.last {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap-3);
+}
+
+/* The price is the point of the screen: the widest, largest thing on it. */
+.price {
+  font-size: var(--size-6);
+  font-weight: 640;
+  font-stretch: var(--width-display);
+  line-height: 1;
+}
+
+.figures {
+  display: flex;
+  gap: var(--gap-6);
+  margin: 0 0 0 auto;
+}
+
+.figure dt {
+  color: var(--chalk-faint);
+  font-size: var(--size-1);
+}
+
+.figure dd {
+  margin: 0;
+  font-stretch: var(--width-dense);
+}
+
+/* --- Ticket ------------------------------------------------------------------------- */
+
+.ticket {
+  grid-area: ticket;
+  border-right: 1px solid var(--rule);
+  background: var(--board);
+  overflow: hidden auto;
+}
+
+.form {
+  display: grid;
+  /* One column as wide as the ticket and no wider, whatever is in it. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-3);
+  padding: var(--gap-4);
+}
+
+.lots {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--gap-1);
+  margin-top: calc(-1 * var(--gap-2));
+}
+
+.sums {
+  display: grid;
+  gap: var(--gap-1);
+  margin: 0;
+  padding: var(--gap-3) 0;
+  border-top: 1px solid var(--rule);
+}
+
+.sums div {
+  display: flex;
+  justify-content: space-between;
+}
+
+.sums dt {
+  color: var(--chalk-dim);
+}
+
+.sums dd {
+  margin: 0;
+}
+
+.ticketSays {
+  min-height: 2.8em;
+  color: var(--chalk-dim);
+}
+
+.refused {
+  color: var(--down);
+}
+
+/* --- Chart -------------------------------------------------------------------------- */
+
+.chart {
+  grid-area: chart;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+
+.chartBar {
+  display: flex;
+  padding: var(--gap-2) var(--gap-3);
+}
+
+.chartBar > div {
+  width: 9rem;
+}
+
+.credit {
+  margin-left: auto;
+  align-self: center;
+  color: var(--chalk-faint);
+  font-size: var(--size-1);
+  text-decoration: none;
+}
+
+.credit:hover {
+  color: var(--chalk-dim);
+  text-decoration: underline;
+}
+
+.canvas {
+  min-height: 0;
+}
+
+.chartSays {
+  position: absolute;
+  inset: 40% 0 auto;
+  text-align: center;
+  color: var(--chalk-dim);
+}
+
+/* --- Blotter ------------------------------------------------------------------------ */
+
+.blotter {
+  grid-area: blotter;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.blotterBody {
+  overflow: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-stretch: var(--width-dense);
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  padding: var(--gap-1) var(--gap-3);
+  background: var(--slate);
+  color: var(--chalk-faint);
+  font-size: var(--size-1);
+  font-weight: var(--weight-text);
+  text-align: left;
+}
+
+.table td {
+  height: var(--row);
+  padding: 0 var(--gap-3);
+  border-top: 1px solid var(--rule);
+  white-space: nowrap;
+}
+
+.table .number {
+  text-align: right;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.bought {
+  color: var(--up);
+}
+
+.sold {
+  color: var(--down);
+}
+
+/* --- Book and tape ------------------------------------------------------------------ */
+
+.side {
+  grid-area: side;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  border-left: 1px solid var(--rule);
+}
+
+.ladder {
+  font-stretch: var(--width-dense);
+}
+
+.ladderHead,
+.tapeHead,
+.level,
+.print {
+  display: grid;
+  grid-template-columns: 1fr 1fr 3.5rem;
+  align-items: center;
+  padding: 0 var(--gap-3);
+  text-align: right;
+}
+
+.ladderHead,
+.tapeHead {
+  height: var(--row);
+  color: var(--chalk-faint);
+  font-size: var(--size-1);
+}
+
+.level {
+  position: relative;
+  width: 100%;
+  height: var(--row);
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.level:hover {
+  background: var(--board-raised);
+}
+
+/* How much rests from the best price to this one, as a smear of chalk from the right. */
+.depth {
+  position: absolute;
+  inset: 1px 0 1px auto;
+  pointer-events: none;
+}
+
+.bid .depth {
+  background: var(--up-wash);
+}
+
+.ask .depth {
+  background: var(--down-wash);
+}
+
+.level > span:not(.depth) {
+  position: relative;
+}
+
+.bid .levelPrice {
+  color: var(--up);
+}
+
+.ask .levelPrice {
+  color: var(--down);
+}
+
+.levelOrders {
+  color: var(--chalk-dim);
+}
+
+/* The visitor's own order at this price: a brass mark on the board's edge. */
+.mine {
+  position: absolute !important;
+  inset: 3px auto 3px 0;
+  width: 3px;
+}
+
+.mine[data-mine='true'] {
+  background: var(--brass);
+}
+
+.spread {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: calc(var(--row) + var(--gap-1));
+  padding: 0 var(--gap-3);
+  border-block: 1px solid var(--rule);
+  background: var(--board);
+  color: var(--chalk-dim);
+}
+
+.asks,
+.bids {
+  /* The rows keep their places while a side is thin. */
+  min-height: calc(10 * var(--row));
+  display: flex;
+  flex-direction: column;
+}
+
+.asks {
+  justify-content: flex-end;
+}
+
+.tape {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  border-top: 1px solid var(--rule);
+  font-stretch: var(--width-dense);
+}
+
+.tapeHead,
+.print {
+  grid-template-columns: 4.5rem 1fr 1fr;
+}
+
+.tapeHead span:first-child,
+.print time {
+  text-align: left;
+}
+
+.prints {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.print {
+  height: var(--row);
+}
+
+.print time {
+  color: var(--chalk-dim);
+}
+
+.cross {
+  color: var(--brass);
+  font-size: var(--size-1);
+}
+
+/* --- On a phone: one part at a time ------------------------------------------------- */
+
+.panes {
+  display: none;
+}
+
+@media (width < 900px) {
+  .trade {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'header'
+      'pane'
+      'panes';
+    min-height: 0;
+  }
+
+  .header {
+    gap: var(--gap-2) var(--gap-4);
+    padding: var(--gap-2) var(--gap-3);
+  }
+
+  .company,
+  .figures {
+    display: none;
+  }
+
+  .price {
+    font-size: var(--size-5);
+  }
+
+  .ticket,
+  .chart,
+  .blotter,
+  .side {
+    grid-area: pane;
+    display: none;
+    border: 0;
+  }
+
+  .trade[data-pane='ticket'] .ticket {
+    display: block;
+  }
+
+  .trade[data-pane='chart'] .chart,
+  .trade[data-pane='blotter'] .blotter,
+  .trade[data-pane='book'] .side {
+    display: grid;
+  }
+
+  .ticket {
+    background: none;
+  }
+
+  .level,
+  .print {
+    height: 1.75rem;
+  }
+
+  .asks,
+  .bids {
+    min-height: calc(10 * 1.75rem);
+  }
+
+  .panes {
+    grid-area: panes;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    border-top: 1px solid var(--rule);
+    background: var(--board);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .panes button {
+    min-height: var(--touch);
+    border: 0;
+    border-top: 2px solid transparent;
+    background: none;
+    color: var(--chalk-dim);
+  }
+
+  .panes button[aria-pressed='true'] {
+    border-top-color: var(--chalk);
+    color: var(--chalk);
+    font-weight: var(--weight-strong);
+  }
+}
