@@ -185,6 +185,14 @@ Error apply_dds_max_message(Config& config, std::string_view text) {
   return std::nullopt;
 }
 
+Error apply_dds_shared_memory(Config& config, std::string_view text) {
+  if (text != "on" && text != "off") {
+    return std::format("'{}' is not one of on, off", text);
+  }
+  config.dds_shared_memory = text == "on";
+  return std::nullopt;
+}
+
 Error apply_dds_transport(Config& config, std::string_view text) {
   if (text == "udp") {
     config.dds_transport = DdsTransport::udp;
@@ -568,7 +576,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 51> kOptions{{
+constexpr std::array<Option, 52> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -618,6 +626,12 @@ constexpr std::array<Option, 51> kOptions{{
      .default_for = [](Component) -> std::string_view { return "1400"; },
      .computed_default = {},
      .apply = apply_dds_max_message},
+    {.variable = "DSE_DDS_SHARED_MEMORY",
+     .meaning = "`off` makes processes on one host talk over the network transport as processes "
+                "on different hosts do: for measuring that path (spec 11)",
+     .default_for = [](Component) -> std::string_view { return "on"; },
+     .computed_default = {},
+     .apply = apply_dds_shared_memory},
     {.variable = "DSE_DDS_TRANSPORT",
      .meaning = "What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP",
      .default_for = [](Component) -> std::string_view { return "udp"; },

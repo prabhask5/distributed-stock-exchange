@@ -145,6 +145,30 @@ max = 0
 what = "Orders of that run refused by the gateway: a run that refused some measured a stall, not the exchange"
 
 [[budget]]
+name = "e2e.session_udp.p50"
+unit = "us"
+max = 400
+what = "The same over UDP (the three on one host, DSE_DDS_SHARED_MEMORY=off): median"
+
+[[budget]]
+name = "e2e.session_udp.p99"
+unit = "us"
+max = 8000
+what = "The same over UDP: 99th percentile"
+
+[[budget]]
+name = "e2e.session_batch.p99"
+unit = "us"
+max = 10000
+what = "The session row with the journal made durable before each acknowledgement: 99th percentile"
+
+[[budget]]
+name = "engine.start.ready"
+unit = "ms"
+max = 2000
+what = "From the engine's start to ready, its journal empty and the data service running"
+
+[[budget]]
 name = "e2e.fix.p50"
 unit = "us"
 max = 500

@@ -7,12 +7,15 @@
 ARG TOOLCHAIN=ghcr.io/prabhask5/dse-toolchain:e8c172f6537c0e98@sha256:0000000000000000000000000000000000000000000000000000000000000000
 FROM ${TOOLCHAIN} AS build
 WORKDIR /src
+# Laid out by a profile of the matching path (spec 11): scripts/pgo.sh runs the engine's
+# benchmark in a build that counts, and the image's build uses the counts.
 COPY . .
 RUN --mount=type=cache,target=/root/.cache/ccache,sharing=locked \
-    cmake --preset release \
- && cmake --build --preset release --target dse-matching-engine \
+    scripts/pgo.sh \
+ && cmake --preset release-pgo \
+ && cmake --build --preset release-pgo --target dse-matching-engine \
  && mkdir /out \
- && cp build/release/matching-engine/dse-matching-engine /out/
+ && cp build/release-pgo/matching-engine/dse-matching-engine /out/
 
 # What runs: Debian with tini and the program, as a user that is not root. No compiler, no
 # package lists, no shell scripts of ours.

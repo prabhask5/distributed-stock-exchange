@@ -122,9 +122,14 @@ rtps::Locator_t locator_for(DdsTransport transport, const std::string& address,
   return locator;
 }
 
+constexpr std::chrono::milliseconds kClientSyncPeriod{50};
+
 void set_discovery_times(rtps::DiscoverySettings& discovery, std::chrono::milliseconds lease) {
   discovery.leaseDuration = to_duration(lease);
   discovery.leaseDuration_announcementperiod = to_duration(lease / 5);
+  // How often a client asks its servers for what it has yet to hear (450 ms by default): what a
+  // starting service waits for its peers is a few of these.
+  discovery.discoveryServer_client_syncperiod = to_duration(kClientSyncPeriod);
 }
 
 void set_history(fdds::HistoryQosPolicy& history, fdds::ResourceLimitsQosPolicy& limits,
@@ -364,6 +369,7 @@ ParticipantOptions ParticipantOptions::from(const Config& config) {
   options.interfaces = config.dds_interfaces;
   options.max_message = config.dds_max_message;
   options.transport = config.dds_transport;
+  options.shared_memory = config.dds_shared_memory;
   return options;
 }
 

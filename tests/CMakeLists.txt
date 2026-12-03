@@ -250,6 +250,9 @@ if(NOT DSE_SANITIZER)
   # Many WebSocket clients of one gateway (spec 11): tests/bench/ws_fanout.sh.
   add_executable(dse-ws-fanout bench/ws_fanout.cpp)
   target_link_libraries(dse-ws-fanout PRIVATE dse_warnings)
+  # What the wire encoding costs (spec 03's choice of @appendable): informative.
+  add_executable(dse-bench-wire bench/wire_bench.cpp)
+  target_link_libraries(dse-bench-wire PRIVATE dse_idl dse_warnings benchmark::benchmark)
   add_executable(dse-bench-bitmap bench/bitmap_bench.cpp)
   target_link_libraries(dse-bench-bitmap PRIVATE dse_engine dse_warnings benchmark::benchmark)
 endif()

@@ -20,6 +20,7 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_DATA_DIR` | Persistent state (journal, database) | `/var/lib/dse` |
 | `DSE_DDS_INTERFACES` | Network interfaces (names or IPv4 addresses, comma-separated) that DDS uses and announces to peers; `auto` is those that reach `DSE_DISCOVERY`, or all of them when it is on this host | `auto` |
 | `DSE_DDS_MAX_MESSAGE` | Largest datagram DDS sends, in bytes; keep it under the network's MTU | `1400` |
+| `DSE_DDS_SHARED_MEMORY` | `off` makes processes on one host talk over the network transport as processes on different hosts do: for measuring that path (spec 11) | `on` |
 | `DSE_DDS_TRANSPORT` | What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP | `udp` |
 | `DSE_MARKETS` | The markets this engine owns, by name (`main,growth`); `all` is every market of the reference data. A market has one engine | `all` |
 | `DSE_ENGINE_THREADS` | Matching threads; the owned markets are split among them | `1` |
@@ -46,6 +47,7 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_DATA_DIR` | Persistent state (journal, database) | `/var/lib/dse` |
 | `DSE_DDS_INTERFACES` | Network interfaces (names or IPv4 addresses, comma-separated) that DDS uses and announces to peers; `auto` is those that reach `DSE_DISCOVERY`, or all of them when it is on this host | `auto` |
 | `DSE_DDS_MAX_MESSAGE` | Largest datagram DDS sends, in bytes; keep it under the network's MTU | `1400` |
+| `DSE_DDS_SHARED_MEMORY` | `off` makes processes on one host talk over the network transport as processes on different hosts do: for measuring that path (spec 11) | `on` |
 | `DSE_DDS_TRANSPORT` | What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP | `udp` |
 | `DSE_SEED` | `auto` loads the seed into a database that has no reference data; `reset` empties the database first, at every start (previews) | `auto` |
 | `DSE_SEED_DIR` | The directory of seed files (`*.toml`: markets and instruments) | `/usr/share/dse/seed` |
@@ -67,6 +69,7 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_DATA_DIR` | Persistent state (journal, database) | `/var/lib/dse` |
 | `DSE_DDS_INTERFACES` | Network interfaces (names or IPv4 addresses, comma-separated) that DDS uses and announces to peers; `auto` is those that reach `DSE_DISCOVERY`, or all of them when it is on this host | `auto` |
 | `DSE_DDS_MAX_MESSAGE` | Largest datagram DDS sends, in bytes; keep it under the network's MTU | `1400` |
+| `DSE_DDS_SHARED_MEMORY` | `off` makes processes on one host talk over the network transport as processes on different hosts do: for measuring that path (spec 11) | `on` |
 | `DSE_DDS_TRANSPORT` | What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP | `udp` |
 | `DSE_FIX_ADDR` | Where FIX 4.4 clients connect: plain TCP, or TLS when `DSE_FIX_TLS_CERT` and `DSE_FIX_TLS_KEY` are set | `0.0.0.0:9878` |
 | `DSE_FIX_COMP_ID` | The gateway's FIX CompID: what a client's `TargetCompID` must be | `DSE` |

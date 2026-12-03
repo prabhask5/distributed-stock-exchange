@@ -195,6 +195,7 @@ TEST(Config, ReadsEveryVariableFromTheEnvironment) {
                                    {"DSE_DATA_DIR", "/data"},
                                    {"DSE_DDS_INTERFACES", "eth0, 10.0.1.5"},
                                    {"DSE_DDS_MAX_MESSAGE", "9000"},
+                                   {"DSE_DDS_SHARED_MEMORY", "off"},
                                    {"DSE_DDS_TRANSPORT", "tcp"}});
   ASSERT_TRUE(loaded.has_value());
   const Config& config = loaded->config;
@@ -209,6 +210,7 @@ TEST(Config, ReadsEveryVariableFromTheEnvironment) {
   EXPECT_THAT(config.dds_interfaces, ElementsAre("eth0", "10.0.1.5"));
   EXPECT_EQ(config.dds_max_message, 9000U);
   EXPECT_EQ(config.dds_transport, DdsTransport::tcp);
+  EXPECT_FALSE(config.dds_shared_memory);
 }
 
 TEST(Config, ReportsEveryErrorAtOnce) {
@@ -221,6 +223,7 @@ TEST(Config, ReportsEveryErrorAtOnce) {
                                                            {"DSE_DATA_DIR", "relative/path"},
                                                            {"DSE_DDS_INTERFACES", "eth0,,lo"},
                                                            {"DSE_DDS_MAX_MESSAGE", "100"},
+                                                           {"DSE_DDS_SHARED_MEMORY", "maybe"},
                                                            {"DSE_DDS_TRANSPORT", "pigeon"}});
   ASSERT_FALSE(loaded.has_value());
   EXPECT_THAT(
@@ -229,6 +232,7 @@ TEST(Config, ReportsEveryErrorAtOnce) {
                   "DSE_DDS_INTERFACES: '' is not an interface name or IPv4 address (a "
                   "comma-separated list, or 'auto')",
                   "DSE_DDS_MAX_MESSAGE: '100' is not a datagram size (576 to 65500 bytes)",
+                  "DSE_DDS_SHARED_MEMORY: 'maybe' is not one of on, off",
                   "DSE_DDS_TRANSPORT: 'pigeon' is not one of udp, tcp",
                   "DSE_DISCOVERY: '' is not host:port (missing port)",
                   "DSE_DISCOVERY_SERVER: 'on' is not host:port (missing port), and is not 'off'",

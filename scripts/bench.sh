@@ -46,6 +46,14 @@ for run in 1 2 3; do
   tests/bench/e2e_latency.sh build/release session >>"$results" || true
 done
 for run in 1 2 3; do
+  echo "the same over UDP, run $run of 3" >&2
+  tests/bench/e2e_latency.sh build/release session-udp >>"$results" || true
+done
+for run in 1 2 3; do
+  echo "the same with the journal made durable, run $run of 3" >&2
+  tests/bench/e2e_latency.sh build/release session-batch >>"$results" || true
+done
+for run in 1 2 3; do
   echo "FIX round trip, run $run of 3" >&2
   tests/bench/e2e_latency.sh build/release fix >>"$results" || true
 done

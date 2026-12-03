@@ -32,11 +32,12 @@ constexpr std::string_view kSnapshotDirectory = "snapshots";
 constexpr std::size_t kRingSize = 1 << 16;
 constexpr std::size_t kTimerRingSize = 1 << 12;
 constexpr std::size_t kTimers = 1 << 16;
-/// How long the engine listens for other engines before it takes its markets.
-constexpr std::chrono::milliseconds kOwnershipWatch{1500};
+/// How long the engine listens for other engines before it takes its markets: twenty of the
+/// discovery client's rounds (spec 03), and more than discovery has been seen to take.
+constexpr std::chrono::milliseconds kOwnershipWatch{1000};
 /// With `DSE_MARKETS=all`, or a data service that does not count a market's instruments: how long
 /// nothing new must have come for the list to count as whole.
-constexpr std::chrono::milliseconds kMarketsSettle{1000};
+constexpr std::chrono::milliseconds kMarketsSettle{500};
 constexpr std::chrono::milliseconds kRpcTimeout{2000};
 constexpr std::chrono::milliseconds kStatusInterval{1000};
 /// How often the listener looks for requests before it sleeps until one arrives, and how long

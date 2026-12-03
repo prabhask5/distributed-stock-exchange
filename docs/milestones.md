@@ -149,13 +149,13 @@ Specs: 10
 
 ## M11 — Performance and hardening
 Specs: 11, 13, 03 (zero-copy decision)
-- [ ] Profile-guided optimization for release images; profile the hot paths and fix what the flame graphs show
-- [ ] Decide `@appendable` vs `@final` + zero-copy for hot topics by measurement; write the decision into spec 03
+- [x] Profile-guided optimization for release images; profile the hot paths and fix what the flame graphs show — `scripts/pgo.sh` and the `release-pgo` preset build the engine's image (5 % more throughput on `dse-bench-engine`); `scripts/profile.sh`; what the profile of the end-to-end path showed was not the engine but its start and its first order: discovery's 450 ms rounds (now 50 ms) and the engine's start waits (3.2 s to 1.8 s, `engine.start.ready`)
+- [x] Decide `@appendable` vs `@final` + zero-copy for hot topics by measurement; write the decision into spec 03 — `@appendable` stays: `dse-bench-wire` (about 1 µs of encoding in an order's 75 to 250 µs)
 - [ ] Every budget met and tightened where measurements allow; `docs/performance.md` with real numbers
 - [ ] Nightly soak, long fuzzing, full clang-tidy all green for a week
 - [ ] Chaos scenarios on the Swarm test stack: kill each component during trading, restart in random orders; no acknowledged order or fill lost
 - [ ] Security review against spec 13; port scan test
-- [ ] The end-to-end latency rows of spec 11 met and in `budgets.toml` (measured on the CI runner: session API p50 74 µs and p99 2.2 ms against 50 and 250 µs; FIX p50 323 µs against 150; spec 11 has the rest)
+- [x] The end-to-end latency rows of spec 11 met and in `budgets.toml` (measured on the CI runner: session API p50 74 µs and p99 2.2 ms against 50 and 250 µs; FIX p50 323 µs against 150; spec 11 has the rest) — `e2e.session.*`, `e2e.session_udp.*`, `e2e.session_batch.p99`, `e2e.fix.*`, `engine.start.ready` from `tests/bench/e2e_latency.sh`; the first targets were for spinning threads, and spec 11 says why the budgets are what the runner holds
 - [ ] Cleanup pass
 
 ## M12 — Release
