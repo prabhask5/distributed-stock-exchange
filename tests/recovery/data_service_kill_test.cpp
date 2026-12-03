@@ -139,7 +139,9 @@ TEST(DataServiceRecovery, KilledAgainAndAgainUnderLoadItKeepsEveryExecutionExact
   // Nothing applied twice: the buyer paid for exactly what was traded, the seller received it.
   EXPECT_EQ(cash_of(database, 1), -kTrades * 10 * 480'000);
   EXPECT_EQ(cash_of(database, 2), kTrades * 10 * 480'000);
-  EXPECT_EQ(*positions_of(database, 1), (std::vector<Position>{{"QUILO", kTrades * 10}}));
+  EXPECT_EQ(*positions_of(database, 1),
+            (std::vector<Position>{{"QUILO", kTrades * 10, kTrades * 10 * 480'000}}))
+      << "and what the shares cost is what was paid, once";
   EXPECT_EQ(*positions_of(database, 2), (std::vector<Position>{{"QUILO", -kTrades * 10}}));
   EXPECT_EQ(ledger_is_consistent(database), true);
 
@@ -195,7 +197,8 @@ TEST(DataServiceRecovery, RebuildMakesDamagedBalancesAndPositionsAgain) {
   {
     Database database = std::move(*Database::open(scratch.file("dse.db")));
     EXPECT_EQ(cash_of(database, 1), 1'000'000 - 480'000);
-    EXPECT_EQ(*positions_of(database, 1), (std::vector<Position>{{"QUILO", 1}}));
+    EXPECT_EQ(*positions_of(database, 1), (std::vector<Position>{{"QUILO", 1, 480'000}}))
+        << "with what it cost, worked out from the execution";
   }
   Process check(DSE_DATA_SERVICE_BINARY, {"rebuild"}, environment);
   EXPECT_EQ(check.wait_for_exit(std::chrono::seconds(30)), 0);

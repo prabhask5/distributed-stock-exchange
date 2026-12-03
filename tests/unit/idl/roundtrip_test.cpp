@@ -692,6 +692,7 @@ TEST(WireRpcReply, Account) {
   Position position;
   position.symbol("ACME");
   position.quantity(-250);
+  position.cost(12'025'000);
   AccountPage account;
   account.account_id(42);
   account.kind(AccountKind::GITHUB);

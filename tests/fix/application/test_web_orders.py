@@ -93,7 +93,7 @@ def test_a_guest_buys_from_a_fix_trader_and_is_told_of_it(exchange):
         "v": 1,
         "cash": "99800.00",
         "buying_power": "99800.00",
-        "positions": [{"symbol": "TESTB", "quantity": 10, "reserved": 0}],
+        "positions": [{"symbol": "TESTB", "quantity": 10, "reserved": 0, "average_cost": "20.00"}],
     }
     seller.close()
     web.close()

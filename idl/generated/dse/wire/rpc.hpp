@@ -2872,6 +2872,8 @@ public:
 
                     m_quantity = x.m_quantity;
 
+                    m_cost = x.m_cost;
+
     }
 
     /*!
@@ -2883,6 +2885,7 @@ public:
     {
         m_symbol = std::move(x.m_symbol);
         m_quantity = x.m_quantity;
+        m_cost = x.m_cost;
     }
 
     /*!
@@ -2897,6 +2900,8 @@ public:
 
                     m_quantity = x.m_quantity;
 
+                    m_cost = x.m_cost;
+
         return *this;
     }
 
@@ -2910,6 +2915,7 @@ public:
 
         m_symbol = std::move(x.m_symbol);
         m_quantity = x.m_quantity;
+        m_cost = x.m_cost;
         return *this;
     }
 
@@ -2921,7 +2927,8 @@ public:
             const Position& x) const
     {
         return (m_symbol == x.m_symbol &&
-           m_quantity == x.m_quantity);
+           m_quantity == x.m_quantity &&
+           m_cost == x.m_cost);
     }
 
     /*!
@@ -3002,11 +3009,41 @@ public:
     }
 
 
+    /*!
+     * @brief This function sets a value in member cost
+     * @param _cost New value for member cost
+     */
+    eProsima_user_DllExport void cost(
+            int64_t _cost)
+    {
+        m_cost = _cost;
+    }
+
+    /*!
+     * @brief This function returns the value of member cost
+     * @return Value of member cost
+     */
+    eProsima_user_DllExport int64_t cost() const
+    {
+        return m_cost;
+    }
+
+    /*!
+     * @brief This function returns a reference to member cost
+     * @return Reference to member cost
+     */
+    eProsima_user_DllExport int64_t& cost()
+    {
+        return m_cost;
+    }
+
+
 
 private:
 
     Symbol m_symbol;
     int64_t m_quantity{0};
+    int64_t m_cost{0};
 
 };
 /*!

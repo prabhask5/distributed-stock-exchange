@@ -323,7 +323,9 @@ struct Position {
   std::int64_t quantity = 0;
   /// Of that, held back for open sell orders.
   std::int64_t reserved = 0;
-  /// What a share of them cost on average; left out where it is not known.
+  /// What a share of them cost on average: what was paid for the shares still
+  /// held, over how many they are. Shares given other than by a trade cost
+  /// nothing. Left out for a position of no shares (one with orders only).
   std::optional<std::string> average_cost;
 };
 

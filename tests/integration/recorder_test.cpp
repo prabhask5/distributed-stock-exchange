@@ -155,7 +155,8 @@ struct Exchange {
       EXPECT_EQ(cash_of(database, 1), -trades_done * 10 * kPrice);
       EXPECT_EQ(cash_of(database, 2), trades_done * 10 * kPrice);
       if (trades_done != 0) {
-        EXPECT_EQ(*positions_of(database, 1), (std::vector<Position>{{"QUILO", 10 * trades_done}}));
+        EXPECT_EQ(*positions_of(database, 1),
+                  (std::vector<Position>{{"QUILO", 10 * trades_done, 10 * trades_done * kPrice}}));
       }
       EXPECT_EQ(ledger_is_consistent(database), true);
       EXPECT_EQ(applied_to(database, kMarket)->report_seq, 2 * trades_done);

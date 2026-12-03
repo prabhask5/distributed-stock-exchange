@@ -135,8 +135,9 @@ TEST(Ledger, ATradeMovesCashAndSharesAndTheOrderFollowsItsReports) {
   const std::int64_t paid = 48'140'000;  // 60 at $48.10 and 40 at $48.20
   EXPECT_EQ(cash_of(books.database, 1), (100'000 * kDollar) - paid);
   EXPECT_EQ(cash_of(books.database, 2), (100'000 * kDollar) + paid);
-  EXPECT_THAT(*positions_of(books.database, 1), ElementsAre(Position{"QUILO", 100}));
-  EXPECT_THAT(*positions_of(books.database, 2), ElementsAre(Position{"QUILO", -100}));
+  // The shares cost what was paid for them; shares that are owed cost nothing.
+  EXPECT_THAT(*positions_of(books.database, 1), ElementsAre(Position{"QUILO", 100, paid}));
+  EXPECT_THAT(*positions_of(books.database, 2), ElementsAre(Position{"QUILO", -100, 0}));
 
   auto order = books.database.prepare(
       "SELECT status, cumulative_quantity, leaves_quantity, cumulative_notional, created_time,"
@@ -171,7 +172,7 @@ TEST(Ledger, AReportAlreadyAppliedChangesNothing) {
   older.last_quantity = 500;
   EXPECT_EQ(books.ledger.apply(older), false);
   EXPECT_EQ(cash_of(books.database, 1), cash);
-  EXPECT_THAT(*positions_of(books.database, 1), ElementsAre(Position{"QUILO", 10}));
+  EXPECT_THAT(*positions_of(books.database, 1), ElementsAre(Position{"QUILO", 10, 4'800'000}));
   EXPECT_EQ(books.count("executions"), 1);
 
   // Another market counts for itself.
@@ -189,7 +190,9 @@ TEST(Ledger, APositionThatComesToNothingIsGone) {
   books.account(1, 1'000);
   ASSERT_EQ(books.ledger.apply(books.fill(1, 11, code::kBuy, 30, 480'000, 70)), true);
   ASSERT_EQ(books.ledger.apply(books.fill(1, 12, kSell, 10, 490'000, 90)), true);
-  EXPECT_THAT(*positions_of(books.database, 1), ElementsAre(Position{"QUILO", 20}));
+  // A third of the shares went, and a third of what the thirty cost with them, whatever
+  // they were sold at.
+  EXPECT_THAT(*positions_of(books.database, 1), ElementsAre(Position{"QUILO", 20, 9'600'000}));
   ASSERT_EQ(books.ledger.apply(books.fill(1, 12, kSell, 20, 490'000, 70)), true);
   EXPECT_THAT(*positions_of(books.database, 1), IsEmpty());
   EXPECT_EQ(ledger_is_consistent(books.database), true) << "no position is what is expected too";
@@ -340,7 +343,8 @@ TEST(Ledger, RebuildMakesTheDerivedStateAgainFromAccountsAndExecutions) {
   // Damage of every kind: a wrong amount, a row too many, a row missing.
   ASSERT_TRUE(
       books.database.execute("UPDATE balances SET cash = cash + 1 WHERE account_id = 1;"
-                             "INSERT INTO positions VALUES (2, 'NIMBQ', 3);"
+                             "INSERT INTO positions (account_id, symbol, quantity)"
+                             " VALUES (2, 'NIMBQ', 3);"
                              "DELETE FROM positions WHERE account_id = 9;"
                              "DELETE FROM balances WHERE account_id = 2"));
   EXPECT_EQ(ledger_is_consistent(books.database), false);
@@ -361,6 +365,7 @@ TEST(Ledger, RandomTradingWithRepeatsAgreesWithPlainArithmeticAndWithARebuild) {
   const std::array<std::string, 3> symbols{"QUILO", "NIMBQ", "PEBLQ"};
   std::map<std::int64_t, std::int64_t> cash;
   std::map<std::pair<std::int64_t, std::string>, std::int64_t> shares;
+  std::map<std::pair<std::int64_t, std::string>, std::int64_t> costs;
   for (std::int64_t account = 1; account <= 5; ++account) {
     books.account(account, 50'000);
     cash[account] = 50'000 * kDollar;
@@ -378,7 +383,20 @@ TEST(Ledger, RandomTradingWithRepeatsAgreesWithPlainArithmeticAndWithARebuild) {
       e.exec_type = code::kCanceled;  // not a trade: nothing moves
     } else {
       cash[account] += (side == code::kBuy ? -1 : 1) * price * quantity;
-      shares[{account, e.symbol}] += side == code::kBuy ? quantity : -quantity;
+      // What the shares held cost, in plain arithmetic: shares that come cost their price,
+      // shares that go take their part of the cost with them, and a position that is not
+      // above nothing costs nothing.
+      std::int64_t& held = shares[{account, e.symbol}];
+      std::int64_t& cost = costs[{account, e.symbol}];
+      const std::int64_t after = held + (side == code::kBuy ? quantity : -quantity);
+      if (after <= 0) {
+        cost = 0;
+      } else if (side == code::kBuy) {
+        cost = (held > 0 ? cost : 0) + (std::min(quantity, after) * price);
+      } else {
+        cost -= (cost * quantity) / held;
+      }
+      held = after;
     }
     sent.push_back(e);
     ASSERT_EQ(books.ledger.apply(e), true);
@@ -397,13 +415,23 @@ TEST(Ledger, RandomTradingWithRepeatsAgreesWithPlainArithmeticAndWithARebuild) {
     for (const std::string& symbol :
          {std::string("NIMBQ"), std::string("PEBLQ"), std::string("QUILO")}) {
       if (const std::int64_t held = shares[{account, symbol}]; held != 0) {
-        expected.push_back({symbol, held});
+        expected.push_back({symbol, held, costs[{account, symbol}]});
       }
     }
     EXPECT_EQ(*positions_of(books.database, account), expected) << "account " << account;
   }
   EXPECT_EQ(books.count("executions"), 3'000);
   EXPECT_EQ(ledger_is_consistent(books.database), true);
+  // And made again from the executions alone, the costs with the rest.
+  std::map<std::int64_t, std::vector<Position>> before;
+  for (std::int64_t account = 1; account <= 6; ++account) {
+    before[account] = *positions_of(books.database, account);
+  }
+  ASSERT_TRUE(books.database.execute("UPDATE positions SET cost = 7"));
+  ASSERT_TRUE(rebuild(books.database));
+  for (std::int64_t account = 1; account <= 6; ++account) {
+    EXPECT_EQ(*positions_of(books.database, account), before[account]) << "account " << account;
+  }
 }
 
 }  // namespace

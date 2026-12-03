@@ -158,7 +158,8 @@ TEST(Accounts, TheSameKeyAgainIsTheSameChangeAndIsNotMadeTwice) {
   EXPECT_EQ(books.change(reset).status, ChangeStatus::done);
   books.trade(first.account_id, kBuy, "QUILO", 5, 50);
   EXPECT_EQ(books.change(reset).status, ChangeStatus::done);
-  EXPECT_THAT(books.positions(first.account_id), ElementsAre(Position{"QUILO", 5}));
+  EXPECT_THAT(books.positions(first.account_id), ElementsAre(Position{"QUILO", 5, 250 * kDollar}))
+      << "the five bought since, at what they cost; what the reset took cost nothing any more";
   EXPECT_EQ(books.number("SELECT COUNT(*) FROM account_events"), 1);
 
   // A key is one change's: used for another, it is refused; and there is no key 0.
@@ -247,7 +248,7 @@ TEST(Accounts, AGuestWhoSignsInWithGitHubForTheFirstTimeKeepsTheAccount) {
   EXPECT_EQ(account.display_name, "octocat");
   // Same id, so the same cash, positions, orders and history.
   EXPECT_EQ(books.cash(guest), (100'000 - 4'800) * kDollar);
-  EXPECT_THAT(books.positions(guest), ElementsAre(Position{"QUILO", 100}));
+  EXPECT_THAT(books.positions(guest), ElementsAre(Position{"QUILO", 100, 4'800 * kDollar}));
   EXPECT_TRUE(books.consistent());
 }
 
@@ -295,9 +296,10 @@ TEST(Accounts, MergingBothGivesTheGitHubAccountWhatBothHad) {
   EXPECT_EQ(books.merge(books.guest, books.github, MergeKeep::both),
             (AccountChanged{.account_id = books.github, .existed = true}));
   EXPECT_EQ(books.cash(books.github), github_cash + guest_cash);
-  // 10 MIRRW bought and 10 sold come to nothing, which is no position.
-  EXPECT_THAT(books.positions(books.github),
-              ElementsAre(Position{"QUILO", 120}, Position{"ZEPHA", 5}));
+  // 10 MIRRW bought and 10 sold come to nothing, which is no position. What the guest's
+  // shares cost comes with them: 100 at $48 and 20 at $50.
+  EXPECT_THAT(books.positions(books.github), ElementsAre(Position{"QUILO", 120, 5'800 * kDollar},
+                                                         Position{"ZEPHA", 5, 500 * kDollar}));
   EXPECT_THAT(books.positions(books.guest), IsEmpty());
   EXPECT_EQ(books.number("SELECT COUNT(*) FROM balances WHERE account_id = " +
                          std::to_string(books.guest)),
@@ -308,7 +310,7 @@ TEST(Accounts, MergingBothGivesTheGitHubAccountWhatBothHad) {
   // What the guest's open orders still trade is the GitHub account's.
   books.trade(books.guest, kSell, "ZEPHA", 5, 110);
   EXPECT_EQ(books.cash(books.github), github_cash + guest_cash + (550 * kDollar));
-  EXPECT_THAT(books.positions(books.github), ElementsAre(Position{"QUILO", 120}));
+  EXPECT_THAT(books.positions(books.github), ElementsAre(Position{"QUILO", 120, 5'800 * kDollar}));
   EXPECT_TRUE(books.consistent());
 
   // A reset is to what both started with.
@@ -352,8 +354,8 @@ TEST(Accounts, MergingToKeepTheGitHubAccountClosesTheGuest) {
 
   EXPECT_EQ(books.merge(books.guest, books.github, MergeKeep::github).status, ChangeStatus::done);
   EXPECT_EQ(books.cash(books.github), github_cash);
-  EXPECT_THAT(books.positions(books.github),
-              ElementsAre(Position{"MIRRW", 10}, Position{"QUILO", 100}));
+  EXPECT_THAT(books.positions(books.github), ElementsAre(Position{"MIRRW", 10, 350 * kDollar},
+                                                         Position{"QUILO", 100, 4'800 * kDollar}));
   // What it had stays in the books under its own id; nobody can use it.
   EXPECT_EQ(books.cash(books.guest), guest_cash);
   EXPECT_TRUE(books.consistent());

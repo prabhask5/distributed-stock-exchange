@@ -135,6 +135,22 @@ def test_an_account_reads_its_own_orders_and_executions(exchange, traded):
     assert get(exchange, "/api/v1/orders?status=all&symbol=TESTA", traded)[1]["orders"] == []
 
 
+def test_what_the_shares_cost_is_the_same_from_the_data_service_and_from_the_gateway(exchange, traded):
+    # 10 at 20.00 and 5 at 20.10: 300.50 for 15, which is 20.0333 a share.
+    status, account = eventually(
+        lambda: get(exchange, "/api/v1/account", traded),
+        lambda answer: answer[1].get("positions") and answer[1]["positions"][0]["quantity"] == 15,
+    )
+    assert status == 200
+    assert account["positions"] == [{"symbol": "TESTB", "quantity": 15, "reserved": 0, "average_cost": "20.0333"}]
+    # The gateway that holds the account says the same on the WebSocket, from the fills it saw.
+    web = WebSocket(exchange.http_ports[0], {"Cookie": traded, "Origin": ORIGIN})
+    web.send({"type": "subscribe", "v": 1, "id": "s1", "channels": ["account"]})
+    assert web.receive()["type"] == "ack"
+    assert web.receive()["positions"] == [{"symbol": "TESTB", "quantity": 15, "reserved": 0, "average_cost": "20.0333"}]
+    web.close()
+
+
 def test_the_leaderboard_is_anyones_and_tells_a_guest_its_own_place(exchange, traded):
     # Worked out every ten seconds: the guest is on it once it has been since the trades.
     status, body = eventually(

@@ -1339,6 +1339,9 @@ eProsima_user_DllExport size_t calculate_serialized_size(
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(1),
                 data.quantity(), current_alignment);
 
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(2),
+                data.cost(), current_alignment);
+
 
     calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
 
@@ -1361,6 +1364,7 @@ eProsima_user_DllExport void serialize(
     scdr
         << eprosima::fastcdr::MemberId(0) << data.symbol()
         << eprosima::fastcdr::MemberId(1) << data.quantity()
+        << eprosima::fastcdr::MemberId(2) << data.cost()
 ;
     scdr.end_serialize_type(current_state);
 }
@@ -1388,6 +1392,10 @@ eProsima_user_DllExport void deserialize(
                                                 dcdr >> data.quantity();
                                             break;
 
+                                        case 2:
+                                                dcdr >> data.cost();
+                                            break;
+
                     default:
                         ret_value = false;
                         break;
@@ -1407,6 +1415,8 @@ void serialize_key(
                         scdr << data.symbol();
 
                         scdr << data.quantity();
+
+                        scdr << data.cost();
 
 }
 

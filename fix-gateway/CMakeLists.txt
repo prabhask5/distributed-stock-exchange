@@ -5,7 +5,7 @@ target_include_directories(dse_gateway PUBLIC include)
 target_link_libraries(
   dse_gateway
   PUBLIC dse_idl
-  PRIVATE dse_warnings)
+  PRIVATE dse_common dse_warnings)
 
 # The sessions on DDS (orders out, reports and the data service's answers in), the clients' TCP
 # connections, with TLS (OpenSSL) when the gateway is given a certificate, and the gateway's own

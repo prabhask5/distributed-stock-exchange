@@ -1974,6 +1974,36 @@ void register_Position_type_identifier(
             CompleteStructMember member_quantity = TypeObjectUtils::build_complete_struct_member(common_quantity, detail_quantity);
             TypeObjectUtils::add_complete_struct_member(member_seq_Position, member_quantity);
         }
+        {
+            TypeIdentifierPair type_ids_cost;
+            ReturnCode_t return_code_cost {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_cost =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_int64_t", type_ids_cost);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_cost)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "cost Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_cost = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_cost = 0x00000002;
+            bool common_cost_ec {false};
+            CommonStructMember common_cost {TypeObjectUtils::build_common_struct_member(member_id_cost, member_flags_cost, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_cost, common_cost_ec))};
+            if (!common_cost_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure cost member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_cost = "cost";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_cost;
+            ann_custom_Position.reset();
+            CompleteMemberDetail detail_cost = TypeObjectUtils::build_complete_member_detail(name_cost, member_ann_builtin_cost, ann_custom_Position);
+            CompleteStructMember member_cost = TypeObjectUtils::build_complete_struct_member(common_cost, detail_cost);
+            TypeObjectUtils::add_complete_struct_member(member_seq_Position, member_cost);
+        }
         CompleteStructType struct_type_Position = TypeObjectUtils::build_complete_struct_type(struct_flags_Position, header_Position, member_seq_Position);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
                 TypeObjectUtils::build_and_register_struct_type_object(struct_type_Position, type_name_Position.to_string(), type_ids_Position))

@@ -92,6 +92,8 @@ struct Desk : fix::Asker {
       wire::Position held;
       held.symbol("QUILO");
       held.quantity(300);
+      // Bought at $48.10.
+      held.cost(144'300'000);
       page.positions().push_back(held);
       page.last_page(true);
       body.account(page);
@@ -179,7 +181,8 @@ TEST(ApiWeb, AGuestIsMadeGivenASessionAndToldWhoItIs) {
   EXPECT_EQ(desk.got().status, "200 OK");
   EXPECT_EQ(desk.got().body,
             R"({"v":1,"account":{"id":"1000007","name":"swift-otter-4821","kind":"guest"},)"
-            R"("cash":"100000.00","positions":[{"symbol":"QUILO","quantity":300,"reserved":0}]})");
+            R"("cash":"100000.00","positions":[{"symbol":"QUILO","quantity":300,"reserved":0,)"
+            R"("average_cost":"48.10"}]})");
   ASSERT_EQ(desk.got().headers.size(), 1U);
   EXPECT_EQ(desk.got().headers[0].first, "Set-Cookie");
   // The cookie: the token signed, for scripts not to read, over TLS only, for ninety days.

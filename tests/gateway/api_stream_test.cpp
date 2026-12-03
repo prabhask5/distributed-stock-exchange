@@ -518,7 +518,7 @@ struct House : WsMarket {
 constexpr const char* kNotSignedIn = R"("code":"not_signed_in","text":"not signed in"})";
 constexpr const char* kAccountAtStart =
     R"({"type":"account","v":1,"cash":"100000.00","buying_power":"100000.00",)"
-    R"("positions":[{"symbol":"QUILO","quantity":500,"reserved":0}]})";
+    R"("positions":[{"symbol":"QUILO","quantity":500,"reserved":0,"average_cost":"40.00"}]})";
 
 TEST(ApiStream, AConnectionThatShowsATokenIsASessionOfItsAccountAndWhatItAskedMeanwhileWaits) {
   House house;
@@ -620,7 +620,8 @@ TEST(ApiStream, AnOrderGoesToTheEngineAndWhatBecomesOfItIsToldAsExec) {
                   R"("time":"2027-01-15T08:00:00.000000Z"})",
                   R"(send 11 {"type":"account","v":1,"cash":"100000.00",)"
                   R"("buying_power":"94975.00",)"
-                  R"("positions":[{"symbol":"QUILO","quantity":500,"reserved":0}]})"));
+                  R"("positions":[{"symbol":"QUILO","quantity":500,"reserved":0,)"
+                  R"("average_cost":"40.00"}]})"));
 
   // 40 of them at $50.
   wire::ExecutionReport fill = house.report(sent, ExecType::TRADE, 6);
@@ -642,7 +643,8 @@ TEST(ApiStream, AnOrderGoesToTheEngineAndWhatBecomesOfItIsToldAsExec) {
                   R"("trade_id":"9001","time":"2027-01-15T08:00:00.000000Z"})",
                   R"(send 11 {"type":"account","v":1,"cash":"98000.00",)"
                   R"("buying_power":"94985.00",)"
-                  R"("positions":[{"symbol":"QUILO","quantity":540,"reserved":0}]})"));
+                  R"("positions":[{"symbol":"QUILO","quantity":540,"reserved":0,)"
+                  R"("average_cost":"40.7407"}]})"));
 }
 
 TEST(ApiStream, WhatIsWrongWithAnOrderIsAnsweredWithItsReasonAndNothingGoesToTheEngine) {
@@ -862,7 +864,8 @@ TEST(ApiStream, EveryConnectionOfTheAccountIsToldOfItsOrdersAndATokenThatOnlyRea
                               rest,
                           R"(send 12 {"type":"account","v":1,"cash":"100000.00",)"
                           R"("buying_power":"100000.00",)"
-                          R"("positions":[{"symbol":"QUILO","quantity":500,"reserved":100}]})"));
+                          R"("positions":[{"symbol":"QUILO","quantity":500,"reserved":100,)"
+                          R"("average_cost":"40.00"}]})"));
 }
 
 // Spec 13: 5 WebSocket connections an account.

@@ -58,6 +58,8 @@ struct OrderTerms {
 struct Holding {
   SymbolKey symbol = 0;
   std::int64_t quantity = 0;
+  /// What the shares cost (`dse::cost_after`).
+  Money cost = 0;
 
   friend bool operator==(const Holding&, const Holding&) = default;
 };
@@ -130,6 +132,8 @@ class AccountRisk {
     SymbolKey symbol = 0;
     std::int64_t quantity = 0;
     std::int64_t reserved = 0;
+    /// What the shares cost: kept through every fill as the data service keeps it.
+    Money cost = 0;
   };
   /// Every symbol the account has had shares of or orders in, in no order.
   [[nodiscard]] std::span<const Position> positions() const noexcept { return positions_; }

@@ -337,10 +337,11 @@ struct WebApi::State {
                            .cash = price_text(page.cash()),
                            .positions = {}};
           for (const wire::Position& position : page.positions()) {
-            view.positions.push_back({.symbol = position.symbol().c_str(),
-                                      .quantity = position.quantity(),
-                                      .reserved = 0,
-                                      .average_cost = std::nullopt});
+            view.positions.push_back(
+                {.symbol = position.symbol().c_str(),
+                 .quantity = position.quantity(),
+                 .reserved = 0,
+                 .average_cost = average_cost(position.quantity(), position.cost())});
           }
           respond({.status = "200 OK", .body = write(view), .headers = std::move(headers)});
         });

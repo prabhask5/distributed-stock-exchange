@@ -34,7 +34,7 @@ Everything the exchange lists, by symbol. `ticks` says what prices an order may 
 
 ## `GET /api/v1/account`
 
-Whose the session cookie or the `Authorization: Bearer dse_…` token is: the account, its cash and its positions. `401` without either. `POST /api/v1/auth/guest` makes a guest account with play money, sets the session cookie (`dse_session`: `HttpOnly`, `Secure`, `SameSite=Lax`, ninety days) and answers with the same body; `POST /api/v1/auth/logout` ends the session. `GET /api/v1/auth/github` sends a browser to GitHub to sign in and `/api/v1/auth/github/callback` brings it back with a session (`/?auth=github`), or, when it was a guest and the GitHub account was there already, with both (`/?auth=merge`) until `POST /api/v1/auth/merge` with `{"keep": "guest" | "github" | "both"}` says what becomes of the guest; it answers with this body. A `POST` must be `Content-Type: application/json` from an origin the exchange allows, or it is refused (`415`, `403`). A position's `reserved` is not worked out by this endpoint (it is 0; the WebSocket's `account` has it), and `average_cost` is left out.
+Whose the session cookie or the `Authorization: Bearer dse_…` token is: the account, its cash and its positions. `401` without either. `POST /api/v1/auth/guest` makes a guest account with play money, sets the session cookie (`dse_session`: `HttpOnly`, `Secure`, `SameSite=Lax`, ninety days) and answers with the same body; `POST /api/v1/auth/logout` ends the session. `GET /api/v1/auth/github` sends a browser to GitHub to sign in and `/api/v1/auth/github/callback` brings it back with a session (`/?auth=github`), or, when it was a guest and the GitHub account was there already, with both (`/?auth=merge`) until `POST /api/v1/auth/merge` with `{"keep": "guest" | "github" | "both"}` says what becomes of the guest; it answers with this body. A `POST` must be `Content-Type: application/json` from an origin the exchange allows, or it is refused (`415`, `403`). A position's `reserved` is not worked out by this endpoint (it is 0; the WebSocket's `account` has it). `average_cost` is what a share of the position cost: what was paid for the shares still held, over how many they are.
 
 | Member | Type | |
 |---|---|---|
@@ -43,7 +43,7 @@ Whose the session cookie or the `Authorization: Bearer dse_…` token is: the ac
 | `positions` | list of object: `average_cost` (string), `quantity` (integer), `reserved` (integer), `symbol` (string) |  |
 
 ```json
-{"v": 1, "account": {"id": "1000007", "name": "swift-otter-4821", "kind": "guest"}, "cash": "95180.00", "positions": [{"symbol": "QUILO", "quantity": 300, "reserved": 0}]}
+{"v": 1, "account": {"id": "1000007", "name": "swift-otter-4821", "kind": "guest"}, "cash": "95180.00", "positions": [{"symbol": "QUILO", "quantity": 300, "reserved": 0, "average_cost": "48.10"}]}
 ```
 
 ## `GET /api/v1/candles`
