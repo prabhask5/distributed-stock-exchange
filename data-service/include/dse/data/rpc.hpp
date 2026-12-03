@@ -55,6 +55,8 @@ class RpcServer {
 
   /// Replies the writer did not take.
   [[nodiscard]] std::uint64_t refused_replies() const noexcept;
+  /// Requests answered since the start.
+  [[nodiscard]] std::uint64_t answered() const noexcept;
 
  private:
   struct State;

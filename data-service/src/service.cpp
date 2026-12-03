@@ -3,6 +3,7 @@
 #include <atomic>
 #include <chrono>
 #include <format>
+#include <memory>
 #include <thread>
 
 #include "dse/common/log.hpp"
@@ -13,6 +14,7 @@
 #include "dse/data/rpc.hpp"
 #include "dse/data/seed.hpp"
 #include "dse/data/store.hpp"
+#include "dse/dds/node.hpp"
 #include "dse/dds/participant.hpp"
 #include "dse/dds/topics.hpp"
 
@@ -122,6 +124,13 @@ class DataService final : public RunningService {
     }
     recorder_ = std::move(*recorder);
 
+    auto announcer = dds::NodeAnnouncer::create(*participant_, wire::NodeKind::NODE_DATA_SERVICE,
+                                                context.config.node_name);
+    if (!announcer) {
+      return std::unexpected(std::move(announcer.error()));
+    }
+    announcer_ = std::make_unique<dds::NodeAnnouncer>(std::move(*announcer));
+
     rpc_thread_ = std::thread([this, health = &context.health] {
       std::uint64_t lost = 0;
       // The events a crash kept back, then those of each change as it is made.
@@ -145,6 +154,11 @@ class DataService final : public RunningService {
           rpc_->publish_events();
         }
         recorder_->poll(std::chrono::steady_clock::now().time_since_epoch().count());
+        // Its place among the nodes (spec 03): what it has recorded and answered.
+        const Recorder::Counters counted = recorder_->counters();
+        announcer_->tick(std::chrono::steady_clock::now().time_since_epoch().count(),
+                         health->phase(),
+                         {.messages = counted.reports + counted.market_data + rpc_->answered()});
         if (const std::uint64_t now_lost = recorder_->counters().lost_reports; now_lost != lost) {
           lost = now_lost;
           LOG_ERROR(log::logger(), "{} execution reports are lost: the engine no longer keeps them",
@@ -186,6 +200,7 @@ class DataService final : public RunningService {
   std::unique_ptr<dds::Participant> participant_;
   std::unique_ptr<RpcServer> rpc_;
   std::unique_ptr<Recorder> recorder_;
+  std::unique_ptr<dds::NodeAnnouncer> announcer_;
   std::thread rpc_thread_;
   std::atomic<bool> stopping_{false};
 };

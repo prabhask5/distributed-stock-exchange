@@ -53,6 +53,11 @@ void HealthState::set_degraded(std::string_view why) {
   detail_ = why;
 }
 
+HealthState::Phase HealthState::phase() const {
+  const std::scoped_lock lock(mutex_);
+  return phase_;
+}
+
 HttpResponse HealthState::response() const {
   const std::scoped_lock lock(mutex_);
   switch (phase_) {

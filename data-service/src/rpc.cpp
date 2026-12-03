@@ -664,6 +664,7 @@ struct RpcServer::State {
   dds::Writer<wire::AccountEvent> events;
   CredentialChecker checker;
   std::uint64_t refused = 0;
+  std::uint64_t answered = 0;
   std::uint64_t changes = 0;
 };
 
@@ -700,6 +701,7 @@ std::size_t RpcServer::poll() {
                                  .count();
     state_->refused +=
         state_->replies.write(answer(*state_->store, request, now, &state_->checker)) ? 0 : 1;
+    ++state_->answered;
     // A change of an account, and a lease that is asked for, may have something to tell.
     const wire::RpcKind kind = request.body()._d();
     state_->changes +=
@@ -739,5 +741,6 @@ bool RpcServer::wait(std::chrono::milliseconds timeout) { return state_->request
 std::int32_t RpcServer::askers() const { return state_->requests.matched(); }
 std::int32_t RpcServer::listeners() const { return state_->replies.matched(); }
 std::uint64_t RpcServer::refused_replies() const noexcept { return state_->refused; }
+std::uint64_t RpcServer::answered() const noexcept { return state_->answered; }
 
 }  // namespace dse::data

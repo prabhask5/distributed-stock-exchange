@@ -9,6 +9,7 @@
 #include "dse/wire/enginePubSubTypes.hpp"
 #include "dse/wire/execPubSubTypes.hpp"
 #include "dse/wire/mdPubSubTypes.hpp"
+#include "dse/wire/nodePubSubTypes.hpp"
 #include "dse/wire/ordersPubSubTypes.hpp"
 #include "dse/wire/refPubSubTypes.hpp"
 #include "dse/wire/retransmitPubSubTypes.hpp"
@@ -100,6 +101,14 @@ inline constexpr Topic<wire::EngineStatusPubSubType> kEngineStatus{{
     .keyed = true,
 }};
 
+/// What each gateway and data service says of itself (the topology page's).
+inline constexpr Topic<wire::NodeStatusPubSubType> kNodeStatus{{
+    .name = "dse.node.v1",
+    .durability = Durability::transient_local,
+    .history_depth = 1,
+    .keyed = true,
+}};
+
 inline constexpr Topic<wire::ReferenceRecordPubSubType> kReference{{
     .name = "dse.ref.v1",
     .durability = Durability::transient_local,
@@ -123,7 +132,7 @@ inline constexpr Topic<wire::AccountEventPubSubType> kAccountEvents{{
 }};
 
 /// Every topic, in the order of the table in spec 03.
-inline constexpr std::array<const TopicDescription*, 11> kAllTopics{{
+inline constexpr std::array<const TopicDescription*, 12> kAllTopics{{
     &kOrders.description,
     &kExecutionReports.description,
     &kMarketData.description,
@@ -131,6 +140,7 @@ inline constexpr std::array<const TopicDescription*, 11> kAllTopics{{
     &kRetransmitRequests.description,
     &kRetransmitReplies.description,
     &kEngineStatus.description,
+    &kNodeStatus.description,
     &kReference.description,
     &kRpcRequests.description,
     &kRpcReplies.description,

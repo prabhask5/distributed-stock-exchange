@@ -1,0 +1,46 @@
+#pragma once
+
+#include <cstdint>
+#include <expected>
+#include <string>
+
+#include "dse/common/health.hpp"
+#include "dse/dds/participant.hpp"
+#include "dse/dds/topics.hpp"
+
+namespace dse::dds {
+
+/// What a node says of itself besides who it is.
+struct NodeCounts {
+  std::uint64_t messages = 0;
+  std::uint32_t fix_sessions = 0;
+  std::uint32_t web_connections = 0;
+};
+
+/// A gateway's or a data service's place on `dse.node.v1` (spec 03): it says
+/// who it is, how it is and how much it has done, once a second, so that
+/// the topology can be shown (spec 08, `GET /api/v1/topology`). An engine
+/// says the like of itself on `dse.engine.v1`.
+class NodeAnnouncer {
+ public:
+  [[nodiscard]] static std::expected<NodeAnnouncer, std::string> create(Participant& participant,
+                                                                        wire::NodeKind kind,
+                                                                        std::string node_name);
+
+  /// Says it again when a second has passed since the last time. `now` is of
+  /// any clock that goes forward, in nanoseconds.
+  void tick(std::int64_t now, HealthState::Phase health, const NodeCounts& counts);
+
+  [[nodiscard]] std::uint64_t node_id() const noexcept { return status_.node_id(); }
+
+ private:
+  NodeAnnouncer(Writer<wire::NodeStatus> writer, wire::NodeStatus status)
+      : writer_(writer), status_(std::move(status)) {}
+
+  Writer<wire::NodeStatus> writer_;
+  wire::NodeStatus status_;
+  std::int64_t said_at_ = 0;
+  bool said_ = false;
+};
+
+}  // namespace dse::dds

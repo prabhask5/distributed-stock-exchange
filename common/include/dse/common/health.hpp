@@ -26,9 +26,11 @@ class HealthState {
   /// `200 ok`, `503 starting: <what>` or `503 degraded: <why>`.
   [[nodiscard]] HttpResponse response() const;
 
- private:
   enum class Phase : std::uint8_t { starting, ready, degraded };
+  /// Which of the three it is now.
+  [[nodiscard]] Phase phase() const;
 
+ private:
   mutable std::mutex mutex_;
   Phase phase_ = Phase::starting;
   std::string detail_ = "startup";

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "dse/common/log.hpp"
+#include "dse/dds/node.hpp"
 #include "dse/dds/participant.hpp"
 #include "dse/gateway/api/reference.hpp"
 #include "dse/gateway/api/stream.hpp"
@@ -47,6 +48,7 @@ namespace {
 constexpr std::string_view kMarketsPath = "/api/v1/markets";
 constexpr std::string_view kInstrumentsPath = "/api/v1/instruments";
 constexpr std::string_view kConfigPath = "/api/v1/config";
+constexpr std::string_view kTopologyPath = "/api/v1/topology";
 
 class Gateway final : public RunningService,
                       private TcpEvents,
@@ -111,6 +113,12 @@ class Gateway final : public RunningService,
     }
     connection_ = std::move(*connection);
     connection_->answers_to(this);
+    auto announcer =
+        dds::NodeAnnouncer::create(*participant_, wire::NodeKind::NODE_GATEWAY, config_->node_name);
+    if (!announcer) {
+      return std::unexpected(std::move(announcer.error()));
+    }
+    announcer_ = std::make_unique<dds::NodeAnnouncer>(std::move(*announcer));
 
     auto tcp =
         TcpServer::listen(config_->fix_addr, {.tls_certificate = config_->fix_tls_cert.string(),
@@ -195,7 +203,7 @@ class Gateway final : public RunningService,
            .threads = config_->http_threads,
            .web_dir = config_->web_dir,
            .documents = {std::string{kMarketsPath}, std::string{kInstrumentsPath},
-                         std::string{kConfigPath}},
+                         std::string{kConfigPath}, std::string{kTopologyPath}},
            .turnstile = !config_->turnstile_site_key.empty(),
            // On a thread of the listener: the request waits for the gateway's own thread,
            // which is woken for it.
@@ -253,6 +261,12 @@ class Gateway final : public RunningService,
       now_ = unix_now();
       happened += connection_->poll(now_);
       happened += take_requests();
+      messages_ += happened;
+      announcer_->tick(
+          now_, health_->phase(),
+          {.messages = messages_,
+           .fix_sessions = static_cast<std::uint32_t>(fix_->logged_on()),
+           .web_connections = static_cast<std::uint32_t>(stream_ ? stream_->connections() : 0)});
       if (stream_) {
         // What the books did in this turn goes to the web's subscribers once, at its end.
         stream_->flush();
@@ -317,6 +331,48 @@ class Gateway final : public RunningService,
       instruments_json_ = body;
       http_->publish(kInstrumentsPath, std::move(body));
     }
+    body = api::write(topology());
+    if (body != topology_json_) {
+      topology_json_ = body;
+      http_->publish(kTopologyPath, std::move(body));
+    }
+  }
+
+  /// The programs of the exchange that this gateway hears of now (spec 08).
+  [[nodiscard]] api::Topology topology() const {
+    api::Topology body;
+    for (const Connection::Node& node : connection_->nodes(now_)) {
+      api::TopologyNode shown{
+          .kind = node.kind == Connection::Node::Kind::engine    ? "engine"
+                  : node.kind == Connection::Node::Kind::gateway ? "gateway"
+                                                                 : "data-service",
+          .name = node.name,
+          .health = node.health == Connection::Node::Health::ready      ? "ready"
+                    : node.health == Connection::Node::Health::degraded ? "degraded"
+                                                                        : "starting",
+          .messages_per_second = node.rate,
+          .markets = std::nullopt,
+          .fix_sessions = std::nullopt,
+          .web_connections = std::nullopt,
+          .self = std::nullopt};
+      if (node.kind == Connection::Node::Kind::engine) {
+        std::vector<std::string> owned;
+        owned.reserve(node.markets.size());
+        for (const std::uint16_t market_id : node.markets) {
+          owned.push_back(market_name(market_id));
+        }
+        std::ranges::sort(owned);
+        shown.markets = std::move(owned);
+      } else if (node.kind == Connection::Node::Kind::gateway) {
+        shown.fix_sessions = node.fix_sessions;
+        shown.web_connections = node.web_connections;
+        if (node.id == announcer_->node_id()) {
+          shown.self = true;
+        }
+      }
+      body.nodes.push_back(std::move(shown));
+    }
+    return body;
   }
 
   /// Spec 12: told to stop, the gateway takes no more clients, logs out those it has with
@@ -488,6 +544,10 @@ class Gateway final : public RunningService,
   /// What was last published of the reference data, and when it was last looked at.
   std::string markets_json_;
   std::string instruments_json_;
+  std::string topology_json_;
+  /// This gateway's own place among the nodes, and how much it has done.
+  std::unique_ptr<dds::NodeAnnouncer> announcer_;
+  std::uint64_t messages_ = 0;
   std::int64_t published_at_ = 0;
   std::thread thread_;
   std::atomic<bool> stopping_{false};

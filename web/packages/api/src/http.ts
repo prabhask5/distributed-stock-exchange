@@ -188,6 +188,20 @@ export interface NewCredential {
   secret: string;
 }
 
+export interface Topology {
+  v: number;
+  nodes: {
+    fix_sessions?: number;
+    health: string;
+    kind: string;
+    markets?: string[];
+    messages_per_second: number;
+    name: string;
+    self?: boolean;
+    web_connections?: number;
+  }[];
+}
+
 export interface SiteConfig {
   v: number;
   github: boolean;

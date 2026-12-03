@@ -132,6 +132,7 @@ Instruments instruments(std::span<const wire::Market> markets,
 
 std::string write(const Markets& body) { return glz::write_json(body).value_or(std::string{}); }
 std::string write(const SiteConfig& body) { return glz::write_json(body).value_or(std::string{}); }
+std::string write(const Topology& body) { return glz::write_json(body).value_or(std::string{}); }
 std::string write(const Instruments& body) { return glz::write_json(body).value_or(std::string{}); }
 
 }  // namespace dse::gateway::api

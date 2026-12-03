@@ -2287,6 +2287,93 @@
       },
       "title": "dse::gateway::api::NewCredential"
     },
+    "Topology": {
+      "type": "object",
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "fix_sessions": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/uint32_t"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "health": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "markets": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "messages_per_second": {
+                "$ref": "#/$defs/uint64_t"
+              },
+              "name": {
+                "type": "string"
+              },
+              "self": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "web_connections": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/uint32_t"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "v": {
+          "$ref": "#/$defs/int32_t"
+        }
+      },
+      "additionalProperties": false,
+      "$defs": {
+        "int32_t": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "uint32_t": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "uint64_t": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        }
+      },
+      "title": "dse::gateway::api::Topology"
+    },
     "SiteConfig": {
       "type": "object",
       "properties": {

@@ -143,6 +143,18 @@ Whose the session cookie or the `Authorization: Bearer dse_…` token is: the ac
 {"v": 1, "credential": {"id": "42", "name": "dse_Zk3v", "label": "notebook", "scope": "read", "created": "2026-12-02T14:31:00.000000Z"}, "secret": "dse_FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAK"}
 ```
 
+## `GET /api/v1/topology`
+
+The programs of the exchange that are running, as the gateway that answers hears of them: engines (with the markets each owns), then gateways (with their FIX sessions and WebSocket connections; `self` marks the one that answers), then data services, each kind by name. `messages_per_second` is what the program handled between the last two times it said how it is, about a second apart. One that has not been heard for five seconds is not listed. For the terminal's *How it works* page.
+
+| Member | Type | |
+|---|---|---|
+| `nodes` | list of object: `fix_sessions` (integer), `health` (string), `kind` (string), `markets` (list of string), `messages_per_second` (integer), `name` (string), `self` (boolean), `web_connections` (integer) |  |
+
+```json
+{"v": 1, "nodes": [{"kind": "engine", "name": "engine-1", "health": "ready", "messages_per_second": 1840, "markets": ["growth", "main"]}, {"kind": "gateway", "name": "gateway-1", "health": "ready", "messages_per_second": 912, "fix_sessions": 3, "web_connections": 41, "self": true}, {"kind": "data-service", "name": "data-1", "health": "degraded", "messages_per_second": 0}]}
+```
+
 ## `GET /api/v1/config`
 
 What a terminal needs to know of the exchange before anyone is signed in: whether there is sign-in with GitHub, and, where guest accounts are behind Cloudflare Turnstile, the widget's site key. `POST /api/v1/auth/guest` then wants `{"turnstile": "<the widget's token>"}` and answers `403` without a token that Cloudflare says is good.

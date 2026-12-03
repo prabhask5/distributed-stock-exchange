@@ -34,7 +34,7 @@ The listening socket is the gateway's own (`http.cpp`): one thread accepts and g
 | `GET /candles?symbol&interval&from&to` | History (paged) |
 | `GET /trades?symbol&before` | Recent prints |
 | `GET /leaderboard?period=day|all` | Humans only |
-| `GET /topology` | Nodes, markets owned, health, message rates (for the How it works page) |
+| `GET /topology` | Nodes, markets owned, health, message rates (for the How it works page; built: [docs/http-api.md](../http-api.md)) |
 | `GET /status` | Public liveness for monitors: `200 ok` or `503 <reason>` |
 | `GET /account`, `POST /account/reset`, `PATCH /account/settings` | Own account |
 | `GET /orders?status&symbol&before`, `GET /executions?before` | Own history |
@@ -43,6 +43,7 @@ The listening socket is the gateway's own (`http.cpp`): one thread accepts and g
 
 What everyone is told the same (the markets, the instruments) the gateway's one core thread writes as JSON twice a second and **publishes** to the HTTP listener when it has changed; a loop answers with the document that is current, without asking the core anything (`HttpServer::publish`). Such an endpoint is `503` with `{"v":1,"type":"error","error":"starting"}` until its first document, and `Cache-Control: no-store` after. The bodies are structs like the WebSocket's (`api/reference.hpp`), in the same schema under `http`, with TypeScript types in `web/packages/api/src/http.ts`, a generated page `docs/http-api.md`, and examples in `tests/contract/http-examples.json` held the same three ways.
 
+- `GET /topology`: the programs this gateway hears of, made anew twice a second like the markets. An engine is known by what it says on `dse.engine.v1`, a gateway or a data service by `dse.node.v1` (spec 03), each about once a second; one not heard for five seconds is left out. `messages_per_second` is the difference between the last two things a program said it had done, over the time between hearing them: for an engine what its markets have put out (`market_seq`), for a gateway what it took from DDS and from its web clients, for a data service what it recorded and answered. Engines first, then gateways, then data services, each kind by name. `self` marks the gateway that answers; another gateway of the same exchange lists the same programs and marks itself. Latency is not in it yet: nothing measures it end to end before milestone 11.
 - `GET /markets`: by name; a market's phase is that of its symbols that are not paused or halted by themselves.
 - `GET /instruments`: by symbol; the reference price, the bands and the previous close are left out until the gateway has a whole book of the symbol with its statistics, `last` until the day has a trade.
 

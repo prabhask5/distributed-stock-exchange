@@ -10,6 +10,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- `GET /api/v1/topology`: the engines, gateways and data services that are running, with their health and message rates. Gateways and data services say how they are on a new topic, `dse.node.v1`.
 - The WebSocket's `candles:SYM:INTERVAL` channel, and book updates batched into one message for each turn of the gateway.
 - `PATCH /api/v1/account/settings`: the account's own self-trade prevention, for orders that name none. `GET /api/v1/account` says it, and a GitHub account's picture.
 - A reset cancels the account's open orders before it takes its cash and shares back.
