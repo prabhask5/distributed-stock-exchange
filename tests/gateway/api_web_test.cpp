@@ -1285,5 +1285,71 @@ TEST(ApiWeb, AMergeSaysWhatIsKeptAndNeedsBothSessionsFromTheExchangesOwnPage) {
   EXPECT_EQ(page.got().status, "409 Conflict");
 }
 
+// --- Turnstile on guest creation (spec 13) ---------------------------------------------
+
+TEST(ApiWeb, WithTurnstileAGuestIsMadeOnlyForAVisitorCloudflareSaysItPassed) {
+  struct Gate {
+    Gate()
+        : api({.session_secret = std::string{kSecret},
+               .allowed_origins = {std::string{kOrigin}},
+               .turnstile_secret = "FAKETURNSTILESECRET",
+               .turnstile_url = "https://turnstile.example.com"},
+              desk, &cloudflare) {}
+    void guest(std::string body) {
+      ApiRequest request = Desk::request("POST", "/api/v1/auth/guest");
+      request.body = std::move(body);
+      answer.reset();
+      api.handle(request, [this](ApiResponse response) { answer = std::move(response); }, now);
+    }
+    /// The answer that was given; a test that reads it when none was fails here.
+    [[nodiscard]] const ApiResponse& got() const {
+      static const ApiResponse kNone{.status = "no answer", .body = {}, .headers = {}};
+      EXPECT_TRUE(answer.has_value());
+      return answer ? *answer : kNone;
+    }
+    SignIn::Asked desk;
+    Github cloudflare;
+    std::optional<ApiResponse> answer;
+    std::int64_t now = 1'800'000'000 * kSecond;
+    WebApi api;
+  };
+  Gate gate;
+  // Without a token Cloudflare is not asked, and nobody is made.
+  for (const char* body : {"", "{}", R"({"turnstile":""})", R"({"turnstile":7})", "nonsense"}) {
+    gate.guest(body);
+    EXPECT_EQ(gate.got().status, "403 Forbidden") << body;
+    EXPECT_EQ(gate.got().body, R"({"v":1,"type":"error","error":"verification needed"})");
+  }
+  EXPECT_THAT(gate.cloudflare.asked, IsEmpty());
+
+  gate.guest(R"({"turnstile":"FAKE.TOKEN+of/the widget"})");
+  EXPECT_FALSE(gate.answer.has_value());
+  ASSERT_EQ(gate.cloudflare.asked.size(), 1U);
+  const FetchRequest& verify = gate.cloudflare.asked[0];
+  EXPECT_EQ(verify.method, "POST");
+  EXPECT_EQ(verify.url, "https://turnstile.example.com/turnstile/v0/siteverify");
+  EXPECT_EQ(verify.body,
+            "secret=FAKETURNSTILESECRET&response=FAKE.TOKEN%2Bof%2Fthe%20widget"
+            "&remoteip=198.51.100.7");
+  // Cloudflare says no.
+  gate.cloudflare.answer(200, R"({"success":false,"error-codes":["invalid-input-response"]})");
+  EXPECT_EQ(gate.got().status, "403 Forbidden");
+  EXPECT_EQ(gate.got().body, R"({"v":1,"type":"error","error":"verification failed"})");
+  EXPECT_THAT(gate.desk.asked, IsEmpty());
+  // Cloudflare cannot be asked: nobody is let in on that account.
+  gate.guest(R"({"turnstile":"FAKETOKEN"})");
+  gate.cloudflare.fail();
+  EXPECT_EQ(gate.got().status, "503 Service Unavailable");
+  gate.guest(R"({"turnstile":"FAKETOKEN"})");
+  gate.cloudflare.answer(500, "oops");
+  EXPECT_EQ(gate.got().status, "503 Service Unavailable");
+  EXPECT_THAT(gate.desk.asked, IsEmpty());
+  // Cloudflare says yes: the guest is made as without it.
+  gate.guest(R"({"turnstile":"FAKETOKEN"})");
+  gate.cloudflare.answer(200, R"({"success":true,"hostname":"exchange.example.com"})");
+  ASSERT_EQ(gate.desk.asked.size(), 1U);
+  EXPECT_EQ(gate.desk.asked[0].body().account_change().action(), wire::AccountAction::CREATE_GUEST);
+}
+
 }  // namespace
 }  // namespace dse::gateway::api

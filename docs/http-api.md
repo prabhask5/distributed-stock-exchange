@@ -141,3 +141,16 @@ Whose the session cookie or the `Authorization: Bearer dse_…` token is: the ac
 ```json
 {"v": 1, "credential": {"id": "42", "name": "dse_Zk3v", "label": "notebook", "scope": "read", "created": "2026-12-02T14:31:00.000000Z"}, "secret": "dse_FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAK"}
 ```
+
+## `GET /api/v1/config`
+
+What a terminal needs to know of the exchange before anyone is signed in: whether there is sign-in with GitHub, and, where guest accounts are behind Cloudflare Turnstile, the widget's site key. `POST /api/v1/auth/guest` then wants `{"turnstile": "<the widget's token>"}` and answers `403` without a token that Cloudflare says is good.
+
+| Member | Type | |
+|---|---|---|
+| `github` | boolean |  |
+| `turnstile_site_key` | string | optional |
+
+```json
+{"v": 1, "github": true, "turnstile_site_key": "0x4AAAAAAAFAKEFAKEFAKEFA"}
+```

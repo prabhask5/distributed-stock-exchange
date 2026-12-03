@@ -103,6 +103,8 @@ struct HttpOptions {
   /// publishes (`publish`): what everyone is told the same, such as the
   /// markets and the instruments.
   std::vector<std::string> documents;
+  /// The terminal's pages may show Turnstile's widget.
+  bool turnstile = false;
   /// Who answers the rest of the API; without one it is `404`.
   ApiHandler api;
   /// Who is told of the WebSocket; without `opened` there is none.
@@ -114,6 +116,11 @@ inline constexpr std::string_view kContentSecurityPolicy =
     "default-src 'self'; script-src 'self'; style-src 'self'; "
     "img-src 'self' data: https://avatars.githubusercontent.com; connect-src 'self'; "
     "base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+/// Cloudflare Turnstile's widget (spec 13) is a script and a frame of Cloudflare's.
+inline constexpr std::string_view kTurnstileOrigin = "https://challenges.cloudflare.com";
+/// The policy of the terminal's pages: `kContentSecurityPolicy`, or with
+/// Turnstile the same with its script and its frame let in.
+[[nodiscard]] std::string content_security_policy(bool turnstile);
 inline constexpr std::string_view kStrictTransportSecurity = "max-age=31536000; includeSubDomains";
 
 class HttpServer {

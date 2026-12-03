@@ -185,3 +185,9 @@ export interface NewCredential {
   };
   secret: string;
 }
+
+export interface SiteConfig {
+  v: number;
+  github: boolean;
+  turnstile_site_key?: string;
+}

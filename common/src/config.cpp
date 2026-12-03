@@ -450,6 +450,20 @@ Error apply_github_api_url(Config& config, std::string_view text) {
   return apply_base_url(config.github_api_url, text);
 }
 
+Error apply_turnstile_secret(Config& config, std::string_view text) {
+  config.turnstile_secret = text;
+  return std::nullopt;
+}
+
+Error apply_turnstile_site_key(Config& config, std::string_view text) {
+  config.turnstile_site_key = text;
+  return std::nullopt;
+}
+
+Error apply_turnstile_url(Config& config, std::string_view text) {
+  return apply_base_url(config.turnstile_url, text);
+}
+
 Error apply_allowed_origins(Config& config, std::string_view text) {
   return apply_words(config.allowed_origins, text, "an origin");
 }
@@ -497,7 +511,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 41> kOptions{{
+constexpr std::array<Option, 44> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -733,6 +747,27 @@ constexpr std::array<Option, 41> kOptions{{
      .default_for = [](Component) -> std::string_view { return "https://api.github.com"; },
      .computed_default = {},
      .apply = apply_github_api_url,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_TURNSTILE_SECRET",
+     .meaning = "The secret key of a Cloudflare Turnstile widget: with it, a guest account is "
+                "made only for a visitor the widget has passed. Needs `DSE_TURNSTILE_SITE_KEY`",
+     .default_for = [](Component) -> std::string_view { return ""; },
+     .computed_default = "none",
+     .apply = apply_turnstile_secret,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_TURNSTILE_SITE_KEY",
+     .meaning = "The widget's site key, which the terminal shows it with",
+     .default_for = [](Component) -> std::string_view { return ""; },
+     .computed_default = "none",
+     .apply = apply_turnstile_site_key,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_TURNSTILE_URL",
+     .meaning = "Where Turnstile's verification is; another only for a test",
+     .default_for = [](Component) -> std::string_view {
+       return "https://challenges.cloudflare.com";
+     },
+     .computed_default = {},
+     .apply = apply_turnstile_url,
      .only = Component::fix_gateway},
     {.variable = "DSE_ALLOWED_ORIGINS",
      .meaning = "The origins a browser's requests that change something may come from "

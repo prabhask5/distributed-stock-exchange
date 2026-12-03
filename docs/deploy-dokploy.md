@@ -57,6 +57,16 @@ A GitHub OAuth app has one callback address, so previews offer guest accounts on
 
 **Not run against GitHub itself yet.** The tests use a stand-in that checks what GitHub's documentation says GitHub checks (the client's secret, the code once, the redirect address, the PKCE verifier). The first sign-in on a real deployment is the check: if it ends at `/?auth=failed`, the gateway's log says which step did.
 
+## Turnstile on guest accounts
+
+Optional. Without it, guest accounts are held back only by the limit of five an hour for an address.
+
+1. On Cloudflare: Turnstile → Add widget, for the exchange's hostname. It gives a site key and a secret key.
+2. On the gateway application: `DSE_TURNSTILE_SITE_KEY` and, as a secret, `DSE_TURNSTILE_SECRET`. Both or neither: the gateway does not start with one of them.
+3. The gateway must be able to reach `challenges.cloudflare.com` on port 443. If it cannot, nobody can become a guest (`503`), by design: the check is not skipped when it cannot be made.
+
+**Not run against Cloudflare itself yet**: the tests use a stand-in for `siteverify`. Making one guest account on a real deployment is the check.
+
 ## FIX over TLS
 
 FIX is raw TCP, so it goes through Traefik as a TCP router, not through the web domain. Put [`deploy/traefik/dse-fix.yml`](../deploy/traefik/dse-fix.yml) into Traefik's dynamic configuration (Dokploy → Traefik → File System) and change three things in it: the FIX host name, the name of your certificate resolver, and the gateway's service name. It shares port 443 with the web: Traefik tells the two apart by the name the client sends in its TLS handshake (SNI), so **a FIX client must send it**. QuickFIX/J does with `SocketUseSSL=Y`; a client that cannot can go through `stunnel`.

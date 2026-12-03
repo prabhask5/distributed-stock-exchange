@@ -10,6 +10,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Cloudflare Turnstile on guest accounts (`DSE_TURNSTILE_SECRET`, `DSE_TURNSTILE_SITE_KEY`), and `GET /api/v1/config`, which tells a terminal whether there is GitHub sign-in and which Turnstile widget to show.
 - Sign-in with GitHub (`DSE_GITHUB_CLIENT_ID`, `DSE_GITHUB_CLIENT_SECRET`): `GET /api/v1/auth/github`, its callback, and `POST /api/v1/auth/merge` for a guest account that meets a GitHub account that was there already.
 - The Developers page's endpoints: `GET`, `POST` and `DELETE` of `/api/v1/credentials/fix` and `/api/v1/credentials/tokens`, and `POST /api/v1/account/reset`.
 - History over HTTP: `GET /api/v1/candles`, `/trades`, `/leaderboard`, `/orders` and `/executions` ([docs/http-api.md](docs/http-api.md)); the API's requests are limited to 20 a second for an address.

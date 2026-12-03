@@ -13,7 +13,7 @@ The listening socket is the gateway's own (`http.cpp`): one thread accepts and g
 
 ## Accounts and authentication
 
-- **Guest:** `POST /api/v1/auth/guest` creates an account (with optional Cloudflare Turnstile token when `DSE_TURNSTILE_SECRET` is set) and sets the session cookie. Guest display names are generated (`swift-otter-4821`). It answers with the account, as `GET /api/v1/account` does. One address may make `DSE_GUESTS_PER_HOUR` (5) in an hour and its /24 ten times that; one more is `429` with `Retry-After`.
+- **Guest:** `POST /api/v1/auth/guest` creates an account (with optional Cloudflare Turnstile token when `DSE_TURNSTILE_SECRET` is set) and sets the session cookie. With Turnstile the body is `{"turnstile": "<the widget's token>"}`: without a token it is `403` with `verification needed` and Cloudflare is not asked; with one, Cloudflare's `siteverify` is asked (the secret, the token, the visitor's address) and anything but its `success` is `403` with `verification failed`; when Cloudflare cannot be asked it is `503` with `verification unavailable`, and nobody is let in on that account. The address's own limit is checked before Cloudflare is asked and again after. `DSE_TURNSTILE_SECRET` and `DSE_TURNSTILE_SITE_KEY` are set together or the gateway does not start. Guest display names are generated (`swift-otter-4821`). It answers with the account, as `GET /api/v1/account` does. One address may make `DSE_GUESTS_PER_HOUR` (5) in an hour and its /24 ten times that; one more is `429` with `Retry-After`.
 - **GitHub:** `GET /api/v1/auth/github` → GitHub OAuth (state parameter + PKCE) → `GET /api/v1/auth/github/callback`. Scope: none beyond public profile. If a guest cookie is present, the callback offers merge or discard (the UI shows the choice; the API takes `POST /api/v1/auth/merge {keep: "guest"|"github"|"both"}`). As built:
   - There is a sign-in when the gateway has `DSE_GITHUB_CLIENT_ID`; then it will not start without `DSE_GITHUB_CLIENT_SECRET`, `DSE_SESSION_SECRET` and `DSE_ALLOWED_ORIGINS`. Without a client id the two endpoints are `404`. The OAuth app's callback is `/api/v1/auth/github/callback` at the first allowed origin.
   - `GET /auth/github` answers `302` to GitHub's `/login/oauth/authorize` with `client_id`, `redirect_uri`, a `state` of 16 random bytes, and `code_challenge` (the SHA-256 of a verifier of 32 random bytes, `S256`); no `scope`. The state and the verifier stay in the browser, in the cookie `dse_oauth` (`Path=/api/v1/auth; HttpOnly; Secure; SameSite=Lax`, ten minutes), signed with the session secret: the gateway keeps nothing of a sign-in that is under way, so any gateway can take the callback.
@@ -30,6 +30,7 @@ The listening socket is the gateway's own (`http.cpp`): one thread accepts and g
 | Method and path | Purpose |
 |---|---|
 | `GET /markets`, `GET /instruments` | Reference data with phases and bands (built: [docs/http-api.md](../http-api.md)) |
+| `GET /config` | What a terminal needs before anyone is signed in: whether there is GitHub sign-in, and Turnstile's site key where it is used. Published once, at start |
 | `GET /candles?symbol&interval&from&to` | History (paged) |
 | `GET /trades?symbol&before` | Recent prints |
 | `GET /leaderboard?period=day|all` | Humans only |
@@ -96,6 +97,7 @@ The built UI (`web/app/dist`) is copied into the image at `/usr/share/dse/web` (
 - **Hashed assets are what is under `/assets/`**, where the build puts everything it names by content: `Cache-Control: public, max-age=31536000, immutable`. Everything else is `no-cache`.
 - Only `GET` and `HEAD` are offered of the files (`405` with `Allow` otherwise). A path is looked up among the files that were read, as it was sent: nothing outside the directory can be named. Without the directory there is no terminal, the API is served, and `/` is `404`.
 - An API path that does not exist is `404` with `{"v":1,"type":"error","error":"not found"}`. `GET /api/v1/status` is the gateway's health as text, `200 ok` or `503` with the reason, `Cache-Control: no-store`.
+- With Turnstile, the pages' policy has `https://challenges.cloudflare.com` in `script-src` and as `frame-src`: the widget is a script and a frame of Cloudflare's. Without it nothing of anyone else's is let in.
 - Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `Strict-Transport-Security: max-age=31536000; includeSubDomains`; a file of the terminal also the content security policy: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`.
 
 ## Acceptance criteria

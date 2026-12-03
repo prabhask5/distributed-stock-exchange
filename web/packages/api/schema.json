@@ -2255,6 +2255,32 @@
         }
       },
       "title": "dse::gateway::api::NewCredential"
+    },
+    "SiteConfig": {
+      "type": "object",
+      "properties": {
+        "github": {
+          "type": "boolean"
+        },
+        "turnstile_site_key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "v": {
+          "$ref": "#/$defs/int32_t"
+        }
+      },
+      "additionalProperties": false,
+      "$defs": {
+        "int32_t": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        }
+      },
+      "title": "dse::gateway::api::SiteConfig"
     }
   }
 }

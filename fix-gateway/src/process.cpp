@@ -45,6 +45,7 @@ namespace {
 
 constexpr std::string_view kMarketsPath = "/api/v1/markets";
 constexpr std::string_view kInstrumentsPath = "/api/v1/instruments";
+constexpr std::string_view kConfigPath = "/api/v1/config";
 
 class Gateway final : public RunningService,
                       private TcpEvents,
@@ -138,12 +139,18 @@ class Gateway final : public RunningService,
             "DSE_GITHUB_CLIENT_ID needs DSE_GITHUB_CLIENT_SECRET, DSE_SESSION_SECRET and "
             "DSE_ALLOWED_ORIGINS");
       }
+      if (config_->turnstile_secret.empty() != config_->turnstile_site_key.empty()) {
+        return std::unexpected(
+            "DSE_TURNSTILE_SECRET and DSE_TURNSTILE_SITE_KEY are set together or not at all");
+      }
       api::WebOptions web{.session_secret = config_->session_secret,
                           .allowed_origins = config_->allowed_origins,
                           .github_client_id = config_->github_client_id,
                           .github_client_secret = config_->github_client_secret,
                           .github_url = config_->github_url,
                           .github_api_url = config_->github_api_url,
+                          .turnstile_secret = config_->turnstile_secret,
+                          .turnstile_url = config_->turnstile_url,
                           .trusted_proxies = config_->trusted_proxies,
                           .guests_per_address = config_->guests_per_hour,
                           .guests_per_network = config_->guests_per_hour * 10,
@@ -159,12 +166,21 @@ class Gateway final : public RunningService,
                                   .asker = &data_service,
                                   .session_secret = web.session_secret,
                                   .allowed_origins = web.allowed_origins};
+      // GitHub and Turnstile are asked from a thread of their own.
       Fetch* github = nullptr;
-      if (!web.github_client_id.empty()) {
+      if (!web.github_client_id.empty() || !web.turnstile_secret.empty()) {
         fetcher_ = std::make_unique<Fetcher>(FetcherOptions{});
         github = &core_fetch_;
-        LOG_INFO(log::logger(), "sign-in with GitHub at {}", web.github_url);
+        LOG_INFO(log::logger(), "sign-in with GitHub: {}; Turnstile on guest accounts: {}",
+                 web.github_client_id.empty() ? "off" : web.github_url,
+                 web.turnstile_secret.empty() ? "off" : web.turnstile_url);
       }
+      const api::SiteConfig site{
+          .v = api::kVersion,
+          .github = !web.github_client_id.empty(),
+          .turnstile_site_key = config_->turnstile_site_key.empty()
+                                    ? std::nullopt
+                                    : std::optional{config_->turnstile_site_key}};
       web_ = std::make_unique<api::WebApi>(std::move(web), data_service, github);
       ws_out_.http = &http_;
       const api::WsMarket& ws_market = *this;
@@ -174,7 +190,9 @@ class Gateway final : public RunningService,
           {.address = *config_->http_addr,
            .threads = config_->http_threads,
            .web_dir = config_->web_dir,
-           .documents = {std::string{kMarketsPath}, std::string{kInstrumentsPath}},
+           .documents = {std::string{kMarketsPath}, std::string{kInstrumentsPath},
+                         std::string{kConfigPath}},
+           .turnstile = !config_->turnstile_site_key.empty(),
            // On a thread of the listener: the request waits for the gateway's own thread,
            // which is woken for it.
            .api =
@@ -200,6 +218,7 @@ class Gateway final : public RunningService,
         return std::unexpected(std::format("HTTP: {}", http.error()));
       }
       http_ = std::move(*http);
+      http_->publish(kConfigPath, api::write(site));
       LOG_INFO(log::logger(), "HTTP on {}, {} files of the terminal",
                to_string(*config_->http_addr), http_->files());
     }

@@ -144,7 +144,8 @@ void api_error(Response* response, std::string_view status, std::string_view tex
       ->end(std::string{R"({"v":1,"type":"error","error":")"} + std::string{text} + "\"}");
 }
 
-void serve(Response* response, Request* request, const File& file, bool head) {
+void serve(Response* response, Request* request, const File& file, bool head,
+           std::string_view policy) {
   const std::string_view accepted = request->getHeader("accept-encoding");
   std::string_view body = file.body;
   std::string_view encoding;
@@ -160,7 +161,7 @@ void serve(Response* response, Request* request, const File& file, bool head) {
   response->writeHeader("Content-Type", file.content_type)
       ->writeHeader("Cache-Control",
                     file.immutable ? "public, max-age=31536000, immutable" : "no-cache")
-      ->writeHeader("Content-Security-Policy", kContentSecurityPolicy);
+      ->writeHeader("Content-Security-Policy", policy);
   if (!file.brotli.empty() || !file.gzip.empty()) {
     response->writeHeader("Vary", "Accept-Encoding");
   }
@@ -175,6 +176,17 @@ void serve(Response* response, Request* request, const File& file, bool head) {
 }
 
 }  // namespace
+
+std::string content_security_policy(bool turnstile) {
+  std::string policy{kContentSecurityPolicy};
+  if (turnstile) {
+    constexpr std::string_view kScripts = "script-src 'self'";
+    const auto scripts = policy.find(kScripts);
+    policy.insert(scripts + kScripts.size(), " " + std::string{kTurnstileOrigin});
+    policy += "; frame-src " + std::string{kTurnstileOrigin};
+  }
+  return policy;
+}
 
 struct HttpServer::State {
   /// One event loop: its thread, and what stops it from another.
@@ -252,7 +264,7 @@ struct HttpServer::State {
         plain(response, "404 Not Found", "not found\n");
         return;
       }
-      serve(response, request, found->second, method == "head");
+      serve(response, request, found->second, method == "head", policy);
     });
   }
 
@@ -500,6 +512,8 @@ struct HttpServer::State {
   HttpOptions options;
   /// By path; the set of paths is fixed at the start, what each holds is not.
   std::unordered_map<std::string_view, std::atomic<std::shared_ptr<const std::string>>> documents;
+  /// `Content-Security-Policy` of the terminal's pages.
+  std::string policy;
   const HealthState* health = nullptr;
   Files files;
   std::uint16_t port = 0;
@@ -570,6 +584,7 @@ std::expected<std::unique_ptr<HttpServer>, std::string> HttpServer::start(
   // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)
 
   state->files = load(options.web_dir);
+  state->policy = content_security_policy(state->options.turnstile);
   for (const std::string& path : state->options.documents) {
     state->documents.try_emplace(path);
   }

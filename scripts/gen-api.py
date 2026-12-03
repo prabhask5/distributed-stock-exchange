@@ -181,6 +181,10 @@ HTTP_NOTES = {
     " revoking, like `POST /api/v1/account/reset` (cash back to the starting balance, no positions;"
     " answered with the account), need the session of the exchange's own pages or a token of scope"
     " `trade` (`403` for one that only reads).",
+    "SiteConfig": "What a terminal needs to know of the exchange before anyone is signed in: whether"
+    " there is sign-in with GitHub, and, where guest accounts are behind Cloudflare Turnstile, the"
+    " widget's site key. `POST /api/v1/auth/guest` then wants `{\"turnstile\": \"<the widget's"
+    " token>\"}` and answers `403` without a token that Cloudflare says is good.",
     "Instruments": "Everything the exchange lists, by symbol. `ticks` says what prices an order may"
     " have: from each `from` upward a price is a multiple of `tick`. `reference_price` is what the"
     " bands are around, and `lower_band` and `upper_band` are the prices trading is held between;"
