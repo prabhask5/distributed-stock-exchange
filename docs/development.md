@@ -34,6 +34,8 @@ ctest --preset dev -L unit            # or -L integration
 python3 -m pytest tests/fix           # the FIX suites, against build/dev (DSE_BUILD_DIR for another)
 cmake --preset asan && cmake --build --preset asan && ctest --preset asan
 pnpm -C web install && pnpm -C web test && pnpm -C web lint
+scripts/e2e.sh                          # the terminal in a browser, against tests/fakes/exchange
+scripts/e2e.sh --update-snapshots=all   # after a change of the design: the screenshots anew
 ```
 
 Environment for `scripts/ci.sh`: `DSE_TOOLCHAIN_IMAGE` (use this image), `DSE_TIDY=full` (clang-tidy on every file, not only those changed since `main`), `DSE_FUZZ_SECONDS` (per fuzz target, default 60), `DSE_FUZZ_BUDGET` (seconds for all fuzz targets together, shared equally; the nightly run uses 6000).

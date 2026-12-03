@@ -1,9 +1,17 @@
-/** The application shell. The terminal's screens are built on top of it. */
+// The terminal: the shell, and in it the screen the address names.
+
+import { route } from './router';
+import { Markets } from './screens/markets/Markets';
+import { Trade } from './screens/trade/Trade';
+import { Lost, Shell } from './shell/Shell';
+
 export function App() {
+  const at = route.value;
   return (
-    <main>
-      <h1>Distributed Stock Exchange</h1>
-      <p>The trading terminal is under construction.</p>
-    </main>
+    <Shell>
+      {at.screen === 'trade' && <Trade />}
+      {at.screen === 'markets' && <Markets />}
+      {at.screen === 'lost' && <Lost />}
+    </Shell>
   );
 }

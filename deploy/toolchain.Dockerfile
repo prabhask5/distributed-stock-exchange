@@ -102,3 +102,14 @@ COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && npm install -g "pnpm@${PNPM_VERSION}" \
  && rm -rf /root/.npm
+
+# The browsers the web terminal is tested in (spec 14), with the system libraries they
+# need: those of the Playwright that web/package.json names, which says which builds of
+# Chromium, Firefox and WebKit it drives. `scripts/e2e.sh` refuses to run when the two
+# versions differ.
+ARG PLAYWRIGHT_VERSION=1.65.2
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright \
+    DSE_PLAYWRIGHT_VERSION=${PLAYWRIGHT_VERSION}
+RUN npm exec --yes -- "playwright@${PLAYWRIGHT_VERSION}" install --with-deps chromium firefox webkit \
+ && chmod -R a+rX /opt/playwright \
+ && rm -rf /root/.npm /var/lib/apt/lists/*

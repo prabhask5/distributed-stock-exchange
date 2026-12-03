@@ -1,0 +1,51 @@
+// The HTTP API (spec 08), as far as the terminal asks it.
+
+import type { AccountView, Candles, Instruments, Markets, Orders, SiteConfig } from '@dse/api';
+
+/** An answer that was not `2xx`: its status and what the exchange said. */
+class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    text: string,
+  ) {
+    super(text);
+  }
+}
+
+async function ask<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  const answer = await fetch(`/api/v1${path}`, {
+    method,
+    credentials: 'same-origin',
+    ...(body === undefined
+      ? {}
+      : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  });
+  const said = (await answer.json().catch(() => ({}))) as T & { error?: string };
+  if (!answer.ok) {
+    throw new ApiError(answer.status, said.error ?? answer.statusText);
+  }
+  return said;
+}
+
+export const api = {
+  config: () => ask<SiteConfig>('GET', '/config'),
+  markets: () => ask<Markets>('GET', '/markets'),
+  instruments: () => ask<Instruments>('GET', '/instruments'),
+  /** Who the browser's session is; `undefined` when it has none. */
+  account: async (): Promise<AccountView | undefined> => {
+    try {
+      return await ask<AccountView>('GET', '/account');
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        return undefined;
+      }
+      throw error;
+    }
+  },
+  /** A new guest account with play money; the session comes as a cookie. */
+  guest: (turnstile?: string) =>
+    ask<AccountView>('POST', '/auth/guest', turnstile === undefined ? {} : { turnstile }),
+  candles: (symbol: string, interval: number) =>
+    ask<Candles>('GET', `/candles?symbol=${encodeURIComponent(symbol)}&interval=${interval}`),
+  openOrders: () => ask<Orders>('GET', '/orders'),
+};

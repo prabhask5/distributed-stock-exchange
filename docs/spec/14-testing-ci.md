@@ -13,7 +13,7 @@ The original project had no tests. Every behaviour in this specification has one
 | Integration | `tests/integration/` | GoogleTest + a process harness that starts real binaries on real FastDDS (loopback) | Topologies, discovery orders, gaps, leases, compatibility |
 | FIX | `tests/fix/` | Python (`simplefix`, `pytest`) and QuickFIX/J | Session and application conformance, golden messages |
 | Web API | `tests/fix/` (with FIX), `tests/contract/`, `tests/web/` | The same Python harness that starts the three binaries, with a small WebSocket client; the examples of the contract read by GoogleTest and by Vitest | HTTP and WebSocket contracts, auth with the fake GitHub (`tests/fakes/github`), authorization. One harness that starts an exchange is enough: a browser-side runner comes with the terminal's end-to-end tests |
-| End to end | `tests/e2e/` | Playwright (Chromium, Firefox, WebKit) against `deploy/compose.yml` | Every UI feature, visual baselines, accessibility, performance traces |
+| End to end | `tests/e2e/` | Playwright (Chromium, Firefox, WebKit; the browsers are in the toolchain image) | Every UI feature, visual baselines, accessibility, performance traces. Two kinds: against **the fake exchange** (`tests/fakes/exchange`: a real HTTP and WebSocket server in Node that serves the built terminal with the gateway's headers and speaks spec 08 with a market that is always the same), which is what the screenshots and the terminal's own behaviour are tested with; and against **the three real binaries** started as the FIX suite starts them, for what is only true end to end. The fake is a server and not routes installed in the page: the terminal's WebSocket lives in a worker, and a server answers it whatever opens it. Every test fails if the browser reports an error, a refusal under the content security policy included |
 | Fuzz | `tests/fuzz/` | libFuzzer | FIX decoding, JSON messages, WebSocket frames, journal records, IDL decoding (`wire_decode`), the health listener's HTTP parser (`http_request`), the configuration file (`config_toml`); corpora committed (minimized) |
 | Benchmarks | `tests/bench/` | Google Benchmark, `dse-loadgen` | Spec 11 |
 | Deployment | `tests/deploy/` | shell + Docker | Image checks, single-node Swarm, rollback, port scan |
@@ -38,7 +38,7 @@ CI is the owner's shared pipeline ([prabhask5/standards](https://github.com/prab
 | `integration` | real FastDDS topologies, recovery loops |
 | `compat` | N-1 ↔ N |
 | `fix` | FIX conformance against the built gateway, and the web API against the same three binaries |
-| `e2e` | Playwright against docker compose |
+| `e2e` | `scripts/e2e.sh`: builds the terminal and runs the browser tests, in the toolchain image |
 | `images` | discovery on a Docker bridge and a Swarm overlay network (`tests/deploy/discovery-test.sh`); builds the three images and holds them to spec 12 and their size budgets (`scripts/check-image.sh`, which also runs the gateway's image as the whole exchange); `deploy/compose.yml` brought up (`tests/deploy/compose-test.sh`); three Swarm services with a failed update rolled back and the gateway replaced under load (`tests/deploy/swarm-test.sh`); FIX over TLS through Traefik (`tests/deploy/traefik-test.sh`) |
 | `budgets` | benchmarks against `budgets.toml` |
 | nightly | clang-tidy on every file (`static-full`), 100 minutes of fuzzing shared equally by the targets (`fuzz-long`, `DSE_FUZZ_BUDGET`), the soak, and the full compatibility run |
