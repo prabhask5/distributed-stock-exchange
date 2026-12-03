@@ -48,7 +48,7 @@ add_library(
 target_include_directories(dse_gateway_api PUBLIC include)
 target_link_libraries(
   dse_gateway_api
-  PUBLIC glaze::glaze dse_gateway dse_common
+  PUBLIC glaze::glaze dse_gateway dse_gateway_io dse_common
   PRIVATE dse_warnings unofficial-sodium::sodium)
 
 # The public HTTP listener (spec 08): uWebSockets, which stays inside this library.

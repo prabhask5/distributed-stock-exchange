@@ -405,7 +405,7 @@ struct WebApi::State {
     // Spec 13: only for a visitor Turnstile's widget has passed. The token is the widget's
     // word for that, and Cloudflare says whether it is one it gave, once.
     GuestRequest asked;
-    constexpr glz::opts kRead{.error_on_unknown_keys = false};
+    constexpr glz::opts kRead{.null_terminated = false, .error_on_unknown_keys = false};
     constexpr std::size_t kLongestToken = 2048;
     if (fetch == nullptr || request.body.empty() || glz::read<kRead>(asked, request.body) ||
         !asked.turnstile || asked.turnstile->empty() || asked.turnstile->size() > kLongestToken) {
@@ -422,7 +422,7 @@ struct WebApi::State {
     fetch->fetch(std::move(verify), [this, address, network, respond](
                                         const std::expected<FetchResult, std::string>& answer) {
       detail::TurnstileAnswer said;
-      constexpr glz::opts kLoose{.error_on_unknown_keys = false};
+      constexpr glz::opts kLoose{.null_terminated = false, .error_on_unknown_keys = false};
       constexpr int kOk = 200;
       if (!answer || answer->status != kOk || glz::read<kLoose>(said, answer->body)) {
         // Cloudflare cannot be asked: nobody is let in on that account.
@@ -582,7 +582,7 @@ struct WebApi::State {
          session =
              std::string{cookie(request.cookie, kSessionCookie).value_or(std::string_view{})}](
             const std::expected<FetchResult, std::string>& answer) {
-          constexpr glz::opts kRead{.error_on_unknown_keys = false};
+          constexpr glz::opts kRead{.null_terminated = false, .error_on_unknown_keys = false};
           TokenAnswer token;
           constexpr int kOk = 200;
           if (!answer || answer->status != kOk || glz::read<kRead>(token, answer->body) ||
@@ -602,7 +602,7 @@ struct WebApi::State {
                     {"Authorization", "Bearer " + access_token}};
     fetch->fetch(std::move(user), [this, respond,
                                    session](const std::expected<FetchResult, std::string>& answer) {
-      constexpr glz::opts kRead{.error_on_unknown_keys = false};
+      constexpr glz::opts kRead{.null_terminated = false, .error_on_unknown_keys = false};
       GithubUser who;
       constexpr int kOk = 200;
       if (!answer || answer->status != kOk || glz::read<kRead>(who, answer->body) || who.id == 0 ||
@@ -683,7 +683,8 @@ struct WebApi::State {
       return;
     }
     MergeRequest wanted;
-    constexpr glz::opts kRead{.error_on_unknown_keys = false, .error_on_missing_keys = true};
+    constexpr glz::opts kRead{
+        .null_terminated = false, .error_on_unknown_keys = false, .error_on_missing_keys = true};
     if (glz::read<kRead>(wanted, request.body) ||
         (wanted.keep != "guest" && wanted.keep != "github" && wanted.keep != "both")) {
       respond(error("400 Bad Request", "bad request"));
@@ -1050,7 +1051,8 @@ struct WebApi::State {
 
   void settings(const ApiRequest& request, const ApiRespond& respond) {
     AccountSettings wanted;
-    constexpr glz::opts kRead{.error_on_unknown_keys = false, .error_on_missing_keys = true};
+    constexpr glz::opts kRead{
+        .null_terminated = false, .error_on_unknown_keys = false, .error_on_missing_keys = true};
     if (glz::read<kRead>(wanted, request.body) || wanted.self_trade == SelfTrade::account) {
       respond(error("400 Bad Request", "bad request"));
       return;
@@ -1156,7 +1158,7 @@ struct WebApi::State {
 
   void make(const ApiRequest& request, const ApiRespond& respond, wire::CredentialKind kind) {
     CredentialRequest wanted;
-    constexpr glz::opts kRead{.error_on_unknown_keys = false};
+    constexpr glz::opts kRead{.null_terminated = false, .error_on_unknown_keys = false};
     if (!request.body.empty() && glz::read<kRead>(wanted, request.body)) {
       respond(error("400 Bad Request", "bad request"));
       return;

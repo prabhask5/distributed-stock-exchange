@@ -1,0 +1,1 @@
+{"type":"order.new","v":1,"id":"o2","symbol":"QUILO","side":"buy","order_type":"stop_limit","time_in_force":"gtd","quantity":100,"price":"48.60","stop_price":"48.50","expire_time":"2026-12-03T21:00:00.000000Z","self_trade":"cancel_both"}

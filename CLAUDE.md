@@ -123,6 +123,8 @@ Filled in as behaviour is verified: uWebSockets, SQLite, Dokploy, Traefik, Chrom
 - **glaze 9.0.0** (checked by `ApiMessages.*`):
   - A `std::variant` with `tag` and `ids` in its `glz::meta` is written with the tag first and read by it; but a JSON object *without* the tag is still read, as whichever alternative its members fit, and text that is not JSON is reported as `no_matching_variant_type`. The type is therefore read by itself first.
   - With `error_on_missing_keys` a member that is not `std::optional` must be there; an empty optional is not written.
+  - A read takes its buffer to end with a NUL unless `opts.null_terminated` is false, and reads past the end of one that does not (found by the fuzz targets, under ASan, on a message cut short in a `std::string_view`). Every read of ours says false.
+  - `format_error(error, buffer)` quotes the buffer around the error: bytes that need not be text. No answer of the API uses it.
   - The schema marks an optional as `["T","null"]`, or `anyOf` with `{"type":"null"}` for an enumeration; `required` has only the tag; members are in alphabetical order; a type it reflects on must have linkage (not in an unnamed namespace).
 - **QuickFIX (C++) 1.16.0** (checked by `FixMessages.*` and `FixServer.*`; read in its headers where marked):
   - Its acceptors serve only the sessions their settings list: `Acceptor` keeps them in a private map filled at start and has no template for others (header). `FIX::Session` can be made and driven without one: given a `Responder` for its bytes out, a function for the time, each message as text (`next`), and a call a second for its timers. It may be sent on from within its own callbacks, and must not be destroyed there.

@@ -230,7 +230,12 @@ std::optional<std::int64_t> read_time(std::string_view text) {
   const std::chrono::year_month_day date{std::chrono::year{static_cast<int>(year)},
                                          std::chrono::month{static_cast<unsigned>(month)},
                                          std::chrono::day{static_cast<unsigned>(day)}};
-  if (!digits || !date.ok() || hour > 23 || minute > 59 || second > 59) {
+  // From 1970 to 2200: every time the exchange has anything of, and nanoseconds since the
+  // epoch that 64 bits hold (they run out in 2262).
+  constexpr std::int64_t kFirstYear = 1970;
+  constexpr std::int64_t kLastYear = 2200;
+  if (!digits || !date.ok() || hour > 23 || minute > 59 || second > 59 || year < kFirstYear ||
+      year > kLastYear) {
     return std::nullopt;
   }
   const std::int64_t days = std::chrono::sys_days{date}.time_since_epoch().count();

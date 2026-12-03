@@ -1,0 +1,11 @@
+POST
+/api/v1/auth/merge
+
+dse_session=a.b; dse_guest=c.d
+
+https://exchange.example.com
+application/json
+
+198.51.100.7
+code
+{"keep":"both"}

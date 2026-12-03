@@ -1,0 +1,1 @@
+{"type":"order.new","v":1,"id":"o1","client_id":"mine-7","symbol":"QUILO","side":"sell","order_type":"limit","time_in_force":"gtc","quantity":300,"price":"48.25"}

@@ -1,0 +1,10 @@
+GET
+/api/v1/auth/github/callback
+code=FAKECODE&state=AAAA
+dse_oauth=AAAA.BBBB.CCCC
+
+
+
+
+198.51.100.7
+code

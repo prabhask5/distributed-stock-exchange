@@ -344,5 +344,71 @@ TEST(ApiMessages, TheSchemaNamesEveryTypeOfMessage) {
   }
 }
 
+// Found by the `api_message` fuzz target: the answer to a message that could not be read
+// quoted a piece of it, which need not be text, and a browser ends a connection that is sent
+// a text frame that is not UTF-8.
+TEST(ApiMessages, NoAnswerQuotesWhatCouldNotBeReadAndWhatIsNotUtf8IsNotTaken) {
+  const auto refused = [](std::string_view text) {
+    const auto message = read(text);
+    EXPECT_FALSE(message.has_value()) << text;
+    return message ? Error{} : message.error();
+  };
+  // Not UTF-8 at all: a lone continuation byte, an overlong form, a surrogate, a cut-off
+  // character, a byte there is none of.
+  for (const std::string_view bytes :
+       {std::string_view{"\x80"}, std::string_view{"\xC0\xAF"}, std::string_view{"\xED\xA0\x80"},
+        std::string_view{"\xE2\x82"}, std::string_view{"\xFF"},
+        std::string_view{"\xF4\x90\x80\x80"}}) {
+    const std::string text = R"({"type":"ping","v":1,"id":")" + std::string{bytes} + R"("})";
+    const Error error = refused(text);
+    EXPECT_EQ(error.code, code::kBadMessage);
+    EXPECT_EQ(error.text, "the message is not UTF-8");
+    EXPECT_FALSE(error.id.has_value());
+  }
+  // Text that is no message: the answer says so in words of its own.
+  for (const char* text : {"order.new please <script>", "[1,2,3]", R"({"type":)", ""}) {
+    const Error error = refused(text);
+    EXPECT_EQ(error.code, code::kBadMessage) << text;
+    EXPECT_EQ(error.text, "the message is not a JSON object") << text;
+  }
+  const Error missing = refused(R"({"type":"subscribe","v":1,"id":"s1"})");
+  EXPECT_EQ(missing.text, "a member of the message is missing or is not what it must be");
+  EXPECT_EQ(missing.id, "s1");
+  // What a client names things by comes back to it, so none of it may have a control
+  // character in it (a NUL in an id was written back as `\0`, which is not JSON): refused,
+  // without the id when it is the id.
+  const Error nul = refused(R"({"type":"ping","v":1,"id":"p\u0000"})");
+  EXPECT_EQ(nul.code, code::kBadMessage);
+  EXPECT_EQ(nul.text, "an id, a name or a channel has a control character in it");
+  EXPECT_FALSE(nul.id.has_value());
+  for (const char* text :
+       {R"({"type":"subscribe","v":1,"id":"s1","channels":["book:QUILO","trades:\n"]})",
+        R"({"type":"order.cancel","v":1,"id":"s1","client_id":"a\tb"})",
+        R"({"type":"order.mass_cancel","v":1,"id":"s1","symbol":"Q\u007f"})",
+        R"({"type":"order.new","v":1,"id":"s1","symbol":"QUILO","side":"buy",)"
+        R"("order_type":"limit","time_in_force":"day","quantity":1,"price":"1\r"})"}) {
+    const Error error = refused(text);
+    EXPECT_EQ(error.text, "an id, a name or a channel has a control character in it") << text;
+    EXPECT_EQ(error.id, "s1") << text;
+    EXPECT_TRUE(read_server(write(ServerMessage{error})).has_value());
+  }
+  // Found by the fuzz targets too: a message cut short, in a buffer that ends where it does
+  // (glaze reads on unless it is told that nothing says where the text ends).
+  for (const std::string_view whole :
+       {std::string_view{R"({"type":"ping","v":1,"id":"p1"})"}, std::string_view{R"({")"}}) {
+    for (std::size_t length = 0; length <= whole.size(); ++length) {
+      // A buffer of exactly that many bytes: a sanitizer sees a read beyond it.
+      const std::vector<char> exact(whole.begin(), whole.begin() + static_cast<long>(length));
+      const auto message = read(std::string_view{exact.data(), exact.size()});
+      EXPECT_EQ(message.has_value(), length == whole.size() && whole.size() > 2) << length;
+    }
+  }
+  // What is UTF-8 is taken as it is.
+  const auto taken =
+      read("{\"type\":\"ping\",\"v\":1,\"id\":\"caf\xC3\xA9 \xE2\x82\xAC \xF0\x9F\x99\x82\"}");
+  ASSERT_TRUE(taken.has_value());
+  EXPECT_EQ(std::get<Ping>(*taken).id, "caf\xC3\xA9 \xE2\x82\xAC \xF0\x9F\x99\x82");
+}
+
 }  // namespace
 }  // namespace dse::gateway::api

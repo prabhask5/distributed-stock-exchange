@@ -1,0 +1,11 @@
+PATCH
+/api/v1/account/settings
+
+
+Bearer dse_FAKE
+
+application/json
+
+198.51.100.7
+code
+{"self_trade":"cancel_oldest"}
