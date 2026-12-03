@@ -18,6 +18,7 @@
 #include "dse/gateway/api/stream.hpp"
 #include "dse/gateway/api/web.hpp"
 #include "dse/gateway/connection.hpp"
+#include "dse/gateway/fetch.hpp"
 #include "dse/gateway/fix_server.hpp"
 #include "dse/gateway/http.hpp"
 #include "dse/gateway/tcp.hpp"
@@ -71,6 +72,8 @@ class Gateway final : public RunningService,
     }
     // The listener's threads hand requests to this object: they end first.
     http_.reset();
+    // So does the thread that asks GitHub: what waits there is dropped.
+    fetcher_.reset();
     // The web's sessions end like the FIX ones, while there is still somewhere to say so.
     stream_.reset();
     // The FIX sessions end as if their clients had gone, while there is still somewhere to send
@@ -126,8 +129,21 @@ class Gateway final : public RunningService,
              to_string(config_->fix_addr), tcp_->tls() ? " over TLS" : "");
 
     if (config_->http_addr) {
+      if (!config_->github_client_id.empty() &&
+          (config_->github_client_secret.empty() || config_->session_secret.empty() ||
+           config_->allowed_origins.empty())) {
+        // A sign-in that a restart forgets, or that cannot say where GitHub is to send people
+        // back to, is not one to offer.
+        return std::unexpected(
+            "DSE_GITHUB_CLIENT_ID needs DSE_GITHUB_CLIENT_SECRET, DSE_SESSION_SECRET and "
+            "DSE_ALLOWED_ORIGINS");
+      }
       api::WebOptions web{.session_secret = config_->session_secret,
                           .allowed_origins = config_->allowed_origins,
+                          .github_client_id = config_->github_client_id,
+                          .github_client_secret = config_->github_client_secret,
+                          .github_url = config_->github_url,
+                          .github_api_url = config_->github_api_url,
                           .trusted_proxies = config_->trusted_proxies,
                           .guests_per_address = config_->guests_per_hour,
                           .guests_per_network = config_->guests_per_hour * 10,
@@ -143,7 +159,13 @@ class Gateway final : public RunningService,
                                   .asker = &data_service,
                                   .session_secret = web.session_secret,
                                   .allowed_origins = web.allowed_origins};
-      web_ = std::make_unique<api::WebApi>(std::move(web), data_service);
+      Fetch* github = nullptr;
+      if (!web.github_client_id.empty()) {
+        fetcher_ = std::make_unique<Fetcher>(FetcherOptions{});
+        github = &core_fetch_;
+        LOG_INFO(log::logger(), "sign-in with GitHub at {}", web.github_url);
+      }
+      web_ = std::make_unique<api::WebApi>(std::move(web), data_service, github);
       ws_out_.http = &http_;
       const api::WsMarket& ws_market = *this;
       stream_ = std::make_unique<api::WebSocketApi>(ws_out_, ws_market, std::move(ws_accounts));
@@ -416,6 +438,20 @@ class Gateway final : public RunningService,
     std::unique_ptr<HttpServer>* http = nullptr;
   };
   WsOut ws_out_;
+  /// GitHub is asked on a thread of the fetcher's own; its answer is handed to the gateway's.
+  struct CoreFetch final : Fetch {
+    explicit CoreFetch(Gateway& owner) : gateway(&owner) {}
+    void fetch(FetchRequest request, FetchDone done) override {
+      gateway->fetcher_->fetch(
+          std::move(request), [gateway = gateway, done = std::move(done)](
+                                  std::expected<FetchResult, std::string> answer) {
+            gateway->hand_over([done, answer = std::move(answer)] { done(answer); });
+          });
+    }
+    Gateway* gateway;
+  };
+  CoreFetch core_fetch_{*this};
+  std::unique_ptr<Fetcher> fetcher_;
   std::unique_ptr<api::WebSocketApi> stream_;
   std::unique_ptr<api::WebApi> web_;
   std::unique_ptr<HttpServer> http_;

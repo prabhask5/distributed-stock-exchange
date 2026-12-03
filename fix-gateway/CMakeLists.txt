@@ -7,10 +7,11 @@ target_link_libraries(
   PUBLIC dse_idl
   PRIVATE dse_warnings)
 
-# The sessions on DDS (orders out, reports and the data service's answers in) and the clients' TCP
-# connections, with TLS (OpenSSL) when the gateway is given a certificate.
+# The sessions on DDS (orders out, reports and the data service's answers in), the clients' TCP
+# connections, with TLS (OpenSSL) when the gateway is given a certificate, and the gateway's own
+# requests to other servers (GitHub's, for sign-in).
 find_package(OpenSSL REQUIRED)
-add_library(dse_gateway_io STATIC src/connection.cpp src/tcp.cpp)
+add_library(dse_gateway_io STATIC src/connection.cpp src/fetch.cpp src/tcp.cpp)
 target_link_libraries(
   dse_gateway_io
   PUBLIC dse_gateway dse_dds

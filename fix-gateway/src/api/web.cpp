@@ -11,12 +11,30 @@
 #include <unordered_map>
 #include <utility>
 
+#include "dse/common/log.hpp"
 #include "dse/gateway/api/history.hpp"
 #include "dse/gateway/api/reference.hpp"
 #include "dse/gateway/rate_limit.hpp"
 
 namespace dse::gateway::api {
+
+/// What GitHub answers a code with, and what it says of who signed in: the
+/// members that are read. Not in the unnamed namespace: glaze reflects on
+/// types that have linkage.
+namespace detail {
+struct TokenAnswer {
+  std::optional<std::string> access_token;
+};
+struct GithubUser {
+  std::uint64_t id = 0;
+  std::string login;
+};
+}  // namespace detail
+
 namespace {
+
+using detail::GithubUser;
+using detail::TokenAnswer;
 
 constexpr std::string_view kTokenPrefix = "dse_";
 constexpr std::int64_t kHour = 3'600'000'000'000;
@@ -62,6 +80,64 @@ constexpr std::string_view kSessionLabel = "session";
       return "bot";
   }
   return "guest";
+}
+
+/// `Set-Cookie` for a cookie of the sign-in's own, which only its endpoints are sent.
+[[nodiscard]] std::string auth_cookie(std::string_view name, std::string_view value,
+                                      std::int64_t seconds) {
+  return std::string{name} + "=" + std::string{value} +
+         "; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=" + std::to_string(seconds);
+}
+
+/// `bytes` random bytes as text a URL takes as it is.
+[[nodiscard]] std::string random_text(std::size_t bytes) {
+  std::array<unsigned char, 32> random{};
+  bytes = std::min(bytes, random.size());
+  randombytes_buf(random.data(), bytes);
+  return base64(std::span{random}.first(bytes));
+}
+
+/// PKCE (RFC 7636), method S256: the SHA-256 of the verifier.
+[[nodiscard]] std::string challenge_of(std::string_view verifier) {
+  std::array<unsigned char, crypto_hash_sha256_BYTES> hash{};
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+  crypto_hash_sha256(hash.data(), reinterpret_cast<const unsigned char*>(verifier.data()),
+                     verifier.size());
+  return base64(hash);
+}
+
+/// `text` with its HMAC under the secret, and the text of such a value that the secret signed.
+[[nodiscard]] std::string signed_text(std::string_view text, std::string_view secret) {
+  return std::string{text} + "." + mac_of(text, secret);
+}
+[[nodiscard]] std::optional<std::string> verified_text(std::string_view value,
+                                                       std::string_view secret) {
+  const auto dot = value.rfind('.');
+  if (dot == std::string_view::npos) {
+    return std::nullopt;
+  }
+  const std::string expected = mac_of(value.substr(0, dot), secret);
+  const std::string_view given = value.substr(dot + 1);
+  if (given.size() != expected.size() ||
+      sodium_memcmp(given.data(), expected.data(), expected.size()) != 0) {
+    return std::nullopt;
+  }
+  return std::string{value.substr(0, dot)};
+}
+
+/// A redirect of the browser, with `headers` besides.
+[[nodiscard]] ApiResponse redirect(std::string location,
+                                   std::vector<std::pair<std::string, std::string>> headers) {
+  headers.emplace_back("Location", std::move(location));
+  return {.status = "302 Found", .body = R"({"v":1})", .headers = std::move(headers)};
+}
+
+/// A GitHub login: 1 to 39 letters, digits and hyphens.
+[[nodiscard]] bool is_login(std::string_view login) {
+  constexpr std::size_t kLongest = 39;
+  return !login.empty() && login.size() <= kLongest && std::ranges::all_of(login, [](char c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
+  });
 }
 
 /// `Set-Cookie` for the session, or to take it away.
@@ -138,7 +214,8 @@ struct WebApi::State {
     std::int64_t deadline = 0;
   };
 
-  State(WebOptions given, fix::Asker& to) : options(std::move(given)), asker(&to) {}
+  State(WebOptions given, fix::Asker& to, Fetch* with)
+      : options(std::move(given)), asker(&to), fetch(with) {}
 
   void ask(wire::ServiceRequest request, Then then) {
     const std::uint64_t id = asker->ask(std::move(request));
@@ -293,27 +370,303 @@ struct WebApi::State {
         return;
       }
       const std::uint64_t account_id = made->body().account_change().account_id();
-      // The session: a token of the account's, which the data service keeps the hash of.
-      const std::string token = new_session_token();
-      wire::CredentialChangeRequest session;
-      session.action(wire::CredentialAction::CREATE_API_TOKEN);
-      session.request_key(random_key());
-      session.account_id(account_id);
-      session.secret(token.c_str());
-      session.label(std::string{kSessionLabel}.c_str());
-      session.scope(wire::TokenScope::SCOPE_TRADE);
-      wire::ServiceRequest request_session;
-      request_session.body().credential_change(session);
-      ask(std::move(request_session), [this, respond, account_id,
-                                       token](const wire::ServiceReply* kept) {
-        if (kept == nullptr || kept->status() != wire::RpcStatus::RPC_OK) {
+      start_session(account_id, [this, respond, account_id](const std::string* cookie_value) {
+        if (cookie_value == nullptr) {
           respond(error("503 Service Unavailable", "exchange busy"));
           return;
         }
         answer_with_account(account_id, respond,
-                            {{"Set-Cookie", set_cookie(sign_session(token, options.session_secret),
-                                                       kSessionSeconds)}});
+                            {{"Set-Cookie", set_cookie(*cookie_value, kSessionSeconds)}});
       });
+    });
+  }
+
+  /// A session of the account: a token of its own, which the data service
+  /// keeps the hash of. `then` is given the session cookie's value, or
+  /// nothing when the data service did not keep it.
+  void start_session(std::uint64_t account_id, std::function<void(const std::string*)> then) {
+    const std::string token = new_session_token();
+    wire::CredentialChangeRequest session;
+    session.action(wire::CredentialAction::CREATE_API_TOKEN);
+    session.request_key(random_key());
+    session.account_id(account_id);
+    session.secret(token.c_str());
+    session.label(std::string{kSessionLabel}.c_str());
+    session.scope(wire::TokenScope::SCOPE_TRADE);
+    wire::ServiceRequest request_session;
+    request_session.body().credential_change(session);
+    ask(std::move(request_session),
+        [this, token, then = std::move(then)](const wire::ServiceReply* kept) {
+          if (kept == nullptr || kept->status() != wire::RpcStatus::RPC_OK) {
+            then(nullptr);
+            return;
+          }
+          const std::string value = sign_session(token, options.session_secret);
+          then(&value);
+        });
+  }
+
+  // --- sign-in with GitHub (spec 08): OAuth with `state` and PKCE ---------------------
+
+  [[nodiscard]] bool github_set_up() const {
+    return fetch != nullptr && !options.github_client_id.empty() &&
+           !options.allowed_origins.empty();
+  }
+  /// Where GitHub sends the browser back to: at the exchange's own origin.
+  [[nodiscard]] std::string callback_url() const {
+    return options.allowed_origins.front() + "/api/v1/auth/github/callback";
+  }
+
+  /// Sends the browser to GitHub, with a `state` that only this browser has
+  /// and the challenge of a verifier that only it and this exchange have.
+  // Not const: a route's handler, like the others (the table has one type for them).
+  // NOLINTNEXTLINE(readability-make-member-function-const)
+  void github(const ApiRequest& /*request*/, const ApiRespond& respond) {
+    if (!github_set_up()) {
+      respond(error("404 Not Found", "GitHub sign-in is not set up"));
+      return;
+    }
+    constexpr std::size_t kStateBytes = 16;
+    constexpr std::size_t kVerifierBytes = 32;
+    constexpr std::int64_t kTenMinutes = 600;
+    const std::string state = random_text(kStateBytes);
+    const std::string verifier = random_text(kVerifierBytes);
+    respond(redirect(
+        options.github_url +
+            "/login/oauth/authorize?client_id=" + url_encoded(options.github_client_id) +
+            "&redirect_uri=" + url_encoded(callback_url()) + "&state=" + state +
+            "&code_challenge=" + challenge_of(verifier) + "&code_challenge_method=S256",
+        {{"Set-Cookie",
+          auth_cookie(kOauthCookie, signed_text(state + "." + verifier, options.session_secret),
+                      kTenMinutes)}}));
+  }
+
+  /// Back to the terminal, where the sign-in is said to have failed. Why goes
+  /// to the log, for whoever runs the exchange; nothing of a secret is in it.
+  static void sign_in_failed(const ApiRespond& respond, std::string_view why) {
+    // There is no logger where this is tested without a process around it.
+    if (quill::Logger* const logger = log::logger(); logger != nullptr) {
+      LOG_WARNING(logger, "sign-in with GitHub failed: {}", why);
+    }
+    respond(redirect("/?auth=failed", {{"Set-Cookie", auth_cookie(kOauthCookie, "", 0)}}));
+  }
+
+  /// What came of a request to GitHub, for the log: why there was no answer, or its status.
+  [[nodiscard]] static std::string said(const std::expected<FetchResult, std::string>& answer) {
+    return answer ? "status " + std::to_string(answer->status) : answer.error();
+  }
+
+  /// GitHub has sent the browser back with a code: it is exchanged for who
+  /// signed in, if the browser is the one that was sent there.
+  void github_callback(const ApiRequest& request, const ApiRespond& respond) {
+    if (!github_set_up()) {
+      respond(error("404 Not Found", "GitHub sign-in is not set up"));
+      return;
+    }
+    const auto code = query_value(request.query, "code");
+    const auto state = query_value(request.query, "state");
+    const auto kept_cookie = cookie(request.cookie, kOauthCookie);
+    const auto kept = kept_cookie ? verified_text(*kept_cookie, options.session_secret)
+                                  : std::optional<std::string>{};
+    if (!code || code->empty() || !state || !kept) {
+      sign_in_failed(respond, "the callback is not of a sign-in this browser began");
+      return;
+    }
+    const std::string& ours = *kept;
+    const auto dot = ours.find('.');
+    if (dot == std::string::npos || state->size() != dot ||
+        sodium_memcmp(state->data(), ours.data(), dot) != 0) {
+      sign_in_failed(respond, "the callback's state is not this browser's");
+      return;
+    }
+    const std::string verifier = ours.substr(dot + 1);
+    FetchRequest exchange;
+    exchange.method = "POST";
+    exchange.url = options.github_url + "/login/oauth/access_token";
+    exchange.headers = {{"Accept", "application/json"},
+                        {"Content-Type", "application/x-www-form-urlencoded"}};
+    exchange.body = "client_id=" + url_encoded(options.github_client_id) +
+                    "&client_secret=" + url_encoded(options.github_client_secret) +
+                    "&code=" + url_encoded(*code) + "&redirect_uri=" + url_encoded(callback_url()) +
+                    "&code_verifier=" + verifier;
+    fetch->fetch(
+        std::move(exchange),
+        [this, respond,
+         session =
+             std::string{cookie(request.cookie, kSessionCookie).value_or(std::string_view{})}](
+            const std::expected<FetchResult, std::string>& answer) {
+          constexpr glz::opts kRead{.error_on_unknown_keys = false};
+          TokenAnswer token;
+          constexpr int kOk = 200;
+          if (!answer || answer->status != kOk || glz::read<kRead>(token, answer->body) ||
+              !token.access_token || token.access_token->empty()) {
+            sign_in_failed(respond, "GitHub gave no token for the code: " + said(answer));
+            return;
+          }
+          who_signed_in(*token.access_token, session, respond);
+        });
+  }
+
+  void who_signed_in(const std::string& access_token, const std::string& session,
+                     const ApiRespond& respond) {
+    FetchRequest user;
+    user.url = options.github_api_url + "/user";
+    user.headers = {{"Accept", "application/vnd.github+json"},
+                    {"Authorization", "Bearer " + access_token}};
+    fetch->fetch(std::move(user), [this, respond,
+                                   session](const std::expected<FetchResult, std::string>& answer) {
+      constexpr glz::opts kRead{.error_on_unknown_keys = false};
+      GithubUser who;
+      constexpr int kOk = 200;
+      if (!answer || answer->status != kOk || glz::read<kRead>(who, answer->body) || who.id == 0 ||
+          !is_login(who.login)) {
+        sign_in_failed(respond, "GitHub did not say who signed in: " + said(answer));
+        return;
+      }
+      // The guest this browser is, if it is one: the data service makes it the GitHub
+      // user's account when they have none.
+      const auto secret = verify_session(session, options.session_secret);
+      if (!secret) {
+        sign_in(who, 0, {}, respond);
+        return;
+      }
+      identify(
+          *secret,
+          [this, who, respond](const ApiResponse& /*nobody*/) { sign_in(who, 0, {}, respond); },
+          [this, who, session, respond](std::uint64_t account_id, std::uint64_t /*credential*/) {
+            wire::AccountLoadRequest load;
+            load.account_id(account_id);
+            wire::ServiceRequest asked;
+            asked.body().account_load(load);
+            ask(std::move(asked), [this, who, session, respond,
+                                   account_id](const wire::ServiceReply* reply) {
+              const bool guest = reply != nullptr && reply->status() == wire::RpcStatus::RPC_OK &&
+                                 reply->body()._d() == wire::RpcKind::ACCOUNT_LOAD &&
+                                 reply->body().account().kind() == wire::AccountKind::GUEST;
+              sign_in(who, guest ? account_id : 0, guest ? session : std::string{}, respond);
+            });
+          });
+    });
+  }
+
+  /// The GitHub user's account, a session of it, and the browser sent back
+  /// to the terminal. A guest that the user's account did not take over is
+  /// kept beside the session until it is said what becomes of it.
+  void sign_in(const GithubUser& who, std::uint64_t guest_id, const std::string& guest_session,
+               const ApiRespond& respond) {
+    wire::AccountChangeRequest change;
+    change.action(wire::AccountAction::SIGN_IN_GITHUB);
+    change.request_key(random_key());
+    change.account_id(guest_id);
+    change.github_id(who.id);
+    change.github_login(who.login.c_str());
+    wire::ServiceRequest asked;
+    asked.body().account_change(change);
+    ask(std::move(asked),
+        [this, respond, guest_id, guest_session](const wire::ServiceReply* reply) {
+          if (reply == nullptr || reply->status() != wire::RpcStatus::RPC_OK ||
+              reply->body()._d() != wire::RpcKind::ACCOUNT_CHANGE) {
+            sign_in_failed(respond, "the data service gave no account");
+            return;
+          }
+          const std::uint64_t account_id = reply->body().account_change().account_id();
+          start_session(
+              account_id, [respond, guest_session, merge = guest_id != 0 && guest_id != account_id](
+                              const std::string* cookie_value) {
+                if (cookie_value == nullptr) {
+                  sign_in_failed(respond, "the data service kept no session");
+                  return;
+                }
+                constexpr std::int64_t kHourSeconds = 3600;
+                respond(redirect(
+                    merge ? "/?auth=merge" : "/?auth=github",
+                    {{"Set-Cookie", set_cookie(*cookie_value, kSessionSeconds)},
+                     {"Set-Cookie", auth_cookie(kOauthCookie, "", 0)},
+                     {"Set-Cookie", merge ? auth_cookie(kGuestCookie, guest_session, kHourSeconds)
+                                          : auth_cookie(kGuestCookie, "", 0)}}));
+              });
+        });
+  }
+
+  /// What becomes of the guest account a browser had when it signed in to a
+  /// GitHub account that was there already.
+  void merge(const ApiRequest& request, const ApiRespond& respond) {
+    if (auto refused = forged(request)) {
+      respond(std::move(*refused));
+      return;
+    }
+    MergeRequest wanted;
+    constexpr glz::opts kRead{.error_on_unknown_keys = false, .error_on_missing_keys = true};
+    if (glz::read<kRead>(wanted, request.body) ||
+        (wanted.keep != "guest" && wanted.keep != "github" && wanted.keep != "both")) {
+      respond(error("400 Bad Request", "bad request"));
+      return;
+    }
+    const wire::MergeKeep keep = wanted.keep == "guest"    ? wire::MergeKeep::KEEP_GUEST
+                                 : wanted.keep == "github" ? wire::MergeKeep::KEEP_GITHUB
+                                                           : wire::MergeKeep::KEEP_BOTH;
+    const auto session = credential(request);
+    if (!session) {
+      respond(error("401 Unauthorized", "not signed in"));
+      return;
+    }
+    const auto guest_cookie = cookie(request.cookie, kGuestCookie);
+    const auto guest = guest_cookie ? verify_session(*guest_cookie, options.session_secret)
+                                    : std::optional<std::string>{};
+    if (!guest) {
+      respond(error("409 Conflict", "nothing to merge"));
+      return;
+    }
+    identify(*session, respond,
+             [this, respond, keep, guest = *guest](std::uint64_t github_id,
+                                                   std::uint64_t /*credential*/) {
+               identify(
+                   guest, [respond](const ApiResponse& /*nobody*/) { respond(nothing_to_merge()); },
+                   [this, respond, keep, github_id](std::uint64_t guest_id,
+                                                    std::uint64_t guest_credential) {
+                     merge_into(github_id, guest_id, guest_credential, keep, respond);
+                   });
+             });
+  }
+
+  /// There is no guest to merge (any more): said so, and the cookie that named one goes.
+  [[nodiscard]] static ApiResponse nothing_to_merge() {
+    ApiResponse gone = error("409 Conflict", "nothing to merge");
+    gone.headers.emplace_back("Set-Cookie", auth_cookie(kGuestCookie, "", 0));
+    return gone;
+  }
+
+  void merge_into(std::uint64_t github_id, std::uint64_t guest_id, std::uint64_t guest_credential,
+                  wire::MergeKeep keep, const ApiRespond& respond) {
+    wire::AccountChangeRequest change;
+    change.action(wire::AccountAction::MERGE);
+    change.request_key(random_key());
+    change.account_id(guest_id);
+    change.other_account_id(github_id);
+    change.keep(keep);
+    wire::ServiceRequest asked;
+    asked.body().account_change(change);
+    ask(std::move(asked), [this, respond, github_id, guest_id,
+                           guest_credential](const wire::ServiceReply* reply) {
+      if (reply == nullptr) {
+        respond(error("503 Service Unavailable", "exchange busy"));
+        return;
+      }
+      if (reply->status() != wire::RpcStatus::RPC_OK) {
+        respond(nothing_to_merge());
+        return;
+      }
+      // The guest's session is good for nothing now: its account is closed. It is revoked
+      // all the same, and whether that is answered changes nothing.
+      wire::CredentialChangeRequest revoke;
+      revoke.action(wire::CredentialAction::REVOKE_CREDENTIAL);
+      revoke.request_key(random_key());
+      revoke.account_id(guest_id);
+      revoke.credential_id(guest_credential);
+      wire::ServiceRequest ended;
+      ended.body().credential_change(revoke);
+      ask(std::move(ended), [](const wire::ServiceReply* /*reply*/) {});
+      answer_with_account(github_id, respond, {{"Set-Cookie", auth_cookie(kGuestCookie, "", 0)}});
     });
   }
 
@@ -796,6 +1149,7 @@ struct WebApi::State {
 
   WebOptions options;
   fix::Asker* asker;
+  Fetch* fetch;
   std::int64_t now = 0;
   std::unordered_map<std::uint64_t, Question> questions;
   struct Rate {
@@ -809,8 +1163,8 @@ struct WebApi::State {
   std::map<std::string, std::deque<std::int64_t>, std::less<>> by_network;
 };
 
-WebApi::WebApi(WebOptions options, fix::Asker& asker)
-    : state_(std::make_unique<State>(std::move(options), asker)) {
+WebApi::WebApi(WebOptions options, fix::Asker& asker, Fetch* fetch)
+    : state_(std::make_unique<State>(std::move(options), asker, fetch)) {
   [[maybe_unused]] const int ready = sodium_init();
 }
 
@@ -831,6 +1185,9 @@ void WebApi::handle(const ApiRequest& request, const ApiRespond& respond, std::i
   static constexpr std::array kRoutes{
       Route{.path = "/auth/guest", .method = "POST", .handler = &State::guest},
       Route{.path = "/auth/logout", .method = "POST", .handler = &State::logout},
+      Route{.path = "/auth/github", .method = "GET", .handler = &State::github},
+      Route{.path = "/auth/github/callback", .method = "GET", .handler = &State::github_callback},
+      Route{.path = "/auth/merge", .method = "POST", .handler = &State::merge},
       Route{.path = "/account", .method = "GET", .handler = &State::account},
       Route{.path = "/candles", .method = "GET", .handler = &State::candles},
       Route{.path = "/trades", .method = "GET", .handler = &State::trades},

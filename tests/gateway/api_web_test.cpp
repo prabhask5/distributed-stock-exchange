@@ -893,5 +893,397 @@ TEST(ApiWeb, CredentialsAreListedByKindWithoutTheRevokedAndTheSessionsAndRevoked
   EXPECT_EQ(desk.got().headers.front().second, "GET, POST, DELETE");
 }
 
+// --- sign-in with GitHub (spec 08) -----------------------------------------------------
+
+/// GitHub, as the test answers for it: the requests it was sent, each answered when the
+/// test says.
+struct Github : Fetch {
+  void fetch(FetchRequest request, FetchDone done) override {
+    asked.push_back(std::move(request));
+    waiting.push_back(std::move(done));
+  }
+  /// Answers the request that has waited longest.
+  void answer(int status, std::string body) {
+    ASSERT_FALSE(waiting.empty());
+    const FetchDone done = std::move(waiting.front());
+    waiting.erase(waiting.begin());
+    done(FetchResult{.status = status, .body = std::move(body)});
+  }
+  void fail() {
+    ASSERT_FALSE(waiting.empty());
+    const FetchDone done = std::move(waiting.front());
+    waiting.erase(waiting.begin());
+    done(std::unexpected(std::string{"github.example.com: no answer in time"}));
+  }
+
+  std::vector<FetchRequest> asked;
+  std::vector<FetchDone> waiting;
+};
+
+/// The web API with a GitHub OAuth app, and what the browser of one person keeps.
+struct SignIn {
+  SignIn()
+      : api({.session_secret = std::string{kSecret},
+             .allowed_origins = {std::string{kOrigin}},
+             .github_client_id = "FAKECLIENTID",
+             .github_client_secret = "FAKECLIENTSECRET",
+             .github_url = "https://github.example.com",
+             .github_api_url = "https://api.github.example.com"},
+            desk, &github) {}
+
+  void send(const ApiRequest& request) {
+    answer.reset();
+    api.handle(request, [this](ApiResponse response) { answer = std::move(response); }, now);
+  }
+  [[nodiscard]] const ApiResponse& got() const {
+    static const ApiResponse kNone{.status = "no answer", .body = {}, .headers = {}};
+    EXPECT_TRUE(answer.has_value());
+    return answer ? *answer : kNone;
+  }
+  /// The value of the answer's header `name`; of `Set-Cookie`, the one that sets `cookie`.
+  [[nodiscard]] std::string header(std::string_view name, std::string_view cookie = {}) const {
+    for (const auto& [header_name, value] : got().headers) {
+      if (header_name == name && value.starts_with(cookie)) {
+        return value;
+      }
+    }
+    return {};
+  }
+  /// A member of a URL's query or of a form body.
+  [[nodiscard]] static std::string member(std::string_view text, std::string_view name) {
+    const auto query = text.find('?');
+    return query_value(query == std::string_view::npos ? text : text.substr(query + 1), name)
+        .value_or("");
+  }
+
+  /// The browser is sent to GitHub. Returns the `state` it was sent with, and keeps the cookie.
+  std::string start() {
+    send(get("/api/v1/auth/github", ""));
+    EXPECT_EQ(got().status, "302 Found");
+    const std::string set = header("Set-Cookie", "dse_oauth=");
+    oauth_cookie = set.substr(0, set.find(';'));
+    return member(header("Location"), "state");
+  }
+  /// GitHub sends the browser back; GitHub is then asked for the token and the user.
+  void come_back(const std::string& state, const std::string& cookies) {
+    send(get("/api/v1/auth/github/callback", "code=FAKECODE&state=" + state, cookies));
+  }
+  void github_says(std::uint64_t id, const std::string& login) {
+    github.answer(200,
+                  R"({"access_token":"gho_FAKEACCESSTOKEN","token_type":"bearer","scope":""})");
+    github.answer(200, R"({"login":")" + login + R"(","id":)" + std::to_string(id) +
+                           R"(,"avatar_url":"https://avatars.example.com/u/1","name":"Mona"})");
+  }
+  /// The data service's answer to the question asked last.
+  void reply(wire::RpcStatus status, const std::function<void(wire::RpcReplyBody&)>& fill) {
+    wire::ServiceReply reply;
+    reply.correlation_id(desk.last);
+    reply.status(status);
+    fill(reply.body());
+    EXPECT_TRUE(api.on_reply(reply, now));
+  }
+  void account_is(std::uint64_t account_id, bool existed = false) {
+    reply(wire::RpcStatus::RPC_OK, [&](wire::RpcReplyBody& body) {
+      wire::AccountChangeReply made;
+      made.account_id(account_id);
+      made.existed(existed);
+      body.account_change(made);
+    });
+  }
+  void kept() {
+    reply(wire::RpcStatus::RPC_OK, [](wire::RpcReplyBody& body) { body.credentials({}); });
+  }
+  void credential_of(std::uint64_t account_id, std::uint64_t credential_id = kCredential) {
+    reply(wire::RpcStatus::RPC_OK, [&](wire::RpcReplyBody& body) {
+      wire::CredentialCheckReply checked;
+      checked.valid(true);
+      checked.account_id(account_id);
+      checked.credential_id(credential_id);
+      checked.scope(wire::TokenScope::SCOPE_TRADE);
+      body.credential_check(checked);
+    });
+  }
+  void account_of_kind(std::uint64_t account_id, wire::AccountKind kind) {
+    reply(wire::RpcStatus::RPC_OK, [&](wire::RpcReplyBody& body) {
+      wire::AccountPage page;
+      page.account_id(account_id);
+      page.kind(kind);
+      page.display_name(kind == wire::AccountKind::GUEST ? "swift-otter-4821" : "octocat");
+      page.cash(1'000'000'000);
+      page.last_page(true);
+      body.account(page);
+    });
+  }
+
+  struct Asked : fix::Asker {
+    std::uint64_t ask(wire::ServiceRequest request) override {
+      asked.push_back(std::move(request));
+      return last = 500 + asked.size();
+    }
+    std::vector<wire::ServiceRequest> asked;
+    std::uint64_t last = 0;
+  };
+
+  Asked desk;
+  Github github;
+  std::optional<ApiResponse> answer;
+  std::string oauth_cookie;
+  std::int64_t now = 1'800'000'000 * kSecond;
+  WebApi api;
+};
+
+constexpr std::uint64_t kGuest = 1'000'007;
+constexpr std::uint64_t kOctocat = 1'000'900;
+
+TEST(ApiWeb, SignInWithGitHubSendsTheBrowserThereWithAStateAndAPkceChallenge) {
+  SignIn page;
+  const std::string state = page.start();
+  const std::string location = page.header("Location");
+  EXPECT_THAT(location, StartsWith("https://github.example.com/login/oauth/authorize?"));
+  EXPECT_EQ(SignIn::member(location, "client_id"), "FAKECLIENTID");
+  EXPECT_EQ(SignIn::member(location, "redirect_uri"),
+            "https://exchange.example.com/api/v1/auth/github/callback");
+  EXPECT_EQ(SignIn::member(location, "code_challenge_method"), "S256");
+  EXPECT_EQ(state.size(), 22U) << "16 random bytes";
+  EXPECT_EQ(SignIn::member(location, "code_challenge").size(), 43U) << "a SHA-256";
+  EXPECT_THAT(location, ::testing::Not(HasSubstr("scope="))) << "nothing beyond the public profile";
+  EXPECT_THAT(location, ::testing::Not(HasSubstr("FAKECLIENTSECRET")));
+  // What only this browser has: the state and the verifier, signed, for ten minutes.
+  const std::string set = page.header("Set-Cookie");
+  EXPECT_THAT(set, StartsWith("dse_oauth=" + state + "."));
+  EXPECT_THAT(set, HasSubstr("; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=600"));
+  // The next one is sent with another.
+  EXPECT_NE(page.start(), state);
+
+  // Without an OAuth app there is no sign-in.
+  Desk plain;
+  plain.send(get("/api/v1/auth/github", ""));
+  EXPECT_EQ(plain.got().status, "404 Not Found");
+  plain.send(get("/api/v1/auth/github/callback", "code=x&state=y"));
+  EXPECT_EQ(plain.got().status, "404 Not Found");
+}
+
+TEST(ApiWeb, TheCodeIsExchangedWithTheVerifierAndWhoSignedInGetsAnAccountAndASession) {
+  SignIn page;
+  const std::string state = page.start();
+  const std::string challenge = SignIn::member(page.header("Location"), "code_challenge");
+  page.come_back(state, page.oauth_cookie);
+  EXPECT_FALSE(page.answer.has_value());
+  ASSERT_EQ(page.github.asked.size(), 1U);
+  const FetchRequest& exchange = page.github.asked[0];
+  EXPECT_EQ(exchange.method, "POST");
+  EXPECT_EQ(exchange.url, "https://github.example.com/login/oauth/access_token");
+  EXPECT_EQ(SignIn::member(exchange.body, "client_id"), "FAKECLIENTID");
+  EXPECT_EQ(SignIn::member(exchange.body, "client_secret"), "FAKECLIENTSECRET");
+  EXPECT_EQ(SignIn::member(exchange.body, "code"), "FAKECODE");
+  EXPECT_EQ(SignIn::member(exchange.body, "redirect_uri"),
+            "https://exchange.example.com/api/v1/auth/github/callback");
+  // The verifier is the one whose SHA-256 the browser carried to GitHub (RFC 7636).
+  const std::string verifier = SignIn::member(exchange.body, "code_verifier");
+  EXPECT_EQ(verifier.size(), 43U);
+  EXPECT_THAT(page.oauth_cookie, HasSubstr("." + verifier + "."));
+  EXPECT_NE(verifier, challenge);
+
+  page.github_says(583231, "octocat");
+  ASSERT_EQ(page.github.asked.size(), 2U);
+  EXPECT_EQ(page.github.asked[1].url, "https://api.github.example.com/user");
+  EXPECT_EQ(page.github.asked[1].headers[1],
+            (std::pair<std::string, std::string>{"Authorization", "Bearer gho_FAKEACCESSTOKEN"}));
+  // No guest here: the data service is asked for the GitHub user's account, or a new one.
+  ASSERT_EQ(page.desk.asked.size(), 1U);
+  const wire::AccountChangeRequest& change = page.desk.asked[0].body().account_change();
+  EXPECT_EQ(change.action(), wire::AccountAction::SIGN_IN_GITHUB);
+  EXPECT_EQ(change.github_id(), 583231U);
+  EXPECT_STREQ(change.github_login().c_str(), "octocat");
+  EXPECT_EQ(change.account_id(), 0U);
+  page.account_is(kOctocat);
+  ASSERT_EQ(page.desk.asked.size(), 2U);
+  EXPECT_EQ(page.desk.asked[1].body().credential_change().account_id(), kOctocat);
+  page.kept();
+  // Back to the terminal, with a session and without what the sign-in kept.
+  EXPECT_EQ(page.got().status, "302 Found");
+  EXPECT_EQ(page.header("Location"), "/?auth=github");
+  EXPECT_THAT(page.header("Set-Cookie", "dse_session="), HasSubstr("Max-Age=7776000"));
+  EXPECT_THAT(page.header("Set-Cookie", "dse_oauth="), StartsWith("dse_oauth=; "));
+  EXPECT_THAT(page.header("Set-Cookie", "dse_guest="), StartsWith("dse_guest=; "));
+  EXPECT_THAT(page.got().body, ::testing::Not(HasSubstr("gho_")));
+}
+
+TEST(ApiWeb, ACallbackThatIsNotThisBrowsersSignInIsRefusedAndGitHubIsNotAsked) {
+  SignIn page;
+  const std::string state = page.start();
+  SignIn other;
+  const std::string others_state = other.start();
+  const auto refused = [&](const std::string& query, const std::string& cookies) {
+    page.send(get("/api/v1/auth/github/callback", query, cookies));
+    EXPECT_EQ(page.got().status, "302 Found") << query;
+    EXPECT_EQ(page.header("Location"), "/?auth=failed") << query;
+    EXPECT_THAT(page.header("Set-Cookie", "dse_oauth="), StartsWith("dse_oauth=; ")) << query;
+  };
+  // No state, another's, one made up; no code; no cookie, one with a changed verifier, and
+  // one that another secret signed.
+  refused("code=FAKECODE", page.oauth_cookie);
+  refused("code=FAKECODE&state=" + others_state, page.oauth_cookie);
+  refused("code=FAKECODE&state=AAAAAAAAAAAAAAAAAAAAAA", page.oauth_cookie);
+  refused("state=" + state, page.oauth_cookie);
+  refused("code=&state=" + state, page.oauth_cookie);
+  refused("code=FAKECODE&state=" + state, "");
+  std::string changed = page.oauth_cookie;
+  changed[changed.find('.') + 3] = changed[changed.find('.') + 3] == 'A' ? 'B' : 'A';
+  refused("code=FAKECODE&state=" + state, changed);
+  refused("code=FAKECODE&state=" + state,
+          "dse_oauth=" + state + ".FAKEVERIFIERFAKEVERIFIERFAKEVERIFIERFAKEVER.AAAA");
+  EXPECT_THAT(page.github.asked, IsEmpty());
+  EXPECT_THAT(page.desk.asked, IsEmpty());
+}
+
+TEST(ApiWeb, WhenGitHubRefusesOrIsNotThereTheSignInFailsAndNoAccountIsMade) {
+  for (int way = 0; way < 6; ++way) {
+    SignIn page;
+    page.come_back(page.start(), page.oauth_cookie);
+    switch (way) {
+      case 0:
+        page.github.fail();
+        break;
+      case 1:  // GitHub's own way of refusing a code: 200, with an error.
+        page.github.answer(200, R"({"error":"bad_verification_code"})");
+        break;
+      case 2:
+        page.github.answer(500, "oops");
+        break;
+      case 3:
+        page.github.answer(200, R"({"access_token":"gho_FAKE"})");
+        page.github.answer(401, R"({"message":"Bad credentials"})");
+        break;
+      case 4:  // a login that could not be one
+        page.github.answer(200, R"({"access_token":"gho_FAKE"})");
+        page.github.answer(200, R"({"login":"<script>","id":7})");
+        break;
+      default:
+        page.github.answer(200, R"({"access_token":"gho_FAKE"})");
+        page.github.answer(200, R"({"login":"octocat"})");
+        break;
+    }
+    EXPECT_EQ(page.header("Location"), "/?auth=failed") << way;
+    EXPECT_THAT(page.desk.asked, IsEmpty()) << way;
+  }
+}
+
+TEST(ApiWeb, AGuestThatSignsInIsMadeTheGitHubUsersAccountWhenTheyHaveNone) {
+  SignIn page;
+  const std::string session = "dse_session=" + sign_session("dse_FAKEGUESTTOKEN", kSecret);
+  page.come_back(page.start(), page.oauth_cookie + "; " + session);
+  page.github_says(583231, "octocat");
+  // Whose the session is, and that it is a guest's.
+  ASSERT_EQ(page.desk.asked.size(), 1U);
+  EXPECT_STREQ(page.desk.asked[0].body().credential_check().secret().c_str(), "dse_FAKEGUESTTOKEN");
+  page.credential_of(kGuest);
+  page.account_of_kind(kGuest, wire::AccountKind::GUEST);
+  ASSERT_EQ(page.desk.asked.size(), 3U);
+  EXPECT_EQ(page.desk.asked[2].body().account_change().account_id(), kGuest);
+  // The data service made the guest theirs: nothing to merge.
+  page.account_is(kGuest);
+  page.kept();
+  EXPECT_EQ(page.header("Location"), "/?auth=github");
+  EXPECT_THAT(page.header("Set-Cookie", "dse_guest="), StartsWith("dse_guest=; "));
+
+  // A session that is a GitHub account's already is no guest to bring along.
+  SignIn again;
+  again.come_back(again.start(), again.oauth_cookie + "; " + session);
+  again.github_says(583231, "octocat");
+  again.credential_of(kOctocat);
+  again.account_of_kind(kOctocat, wire::AccountKind::GITHUB);
+  EXPECT_EQ(again.desk.asked.back().body().account_change().account_id(), 0U);
+}
+
+TEST(ApiWeb, AGuestThatSignsInToAnAccountThatWasThereIsKeptUntilItIsSaidWhatBecomesOfIt) {
+  SignIn page;
+  const std::string guest_value = sign_session("dse_FAKEGUESTTOKEN", kSecret);
+  page.come_back(page.start(), page.oauth_cookie + "; dse_session=" + guest_value);
+  page.github_says(583231, "octocat");
+  page.credential_of(kGuest);
+  page.account_of_kind(kGuest, wire::AccountKind::GUEST);
+  page.account_is(kOctocat, true);
+  page.kept();
+  EXPECT_EQ(page.header("Location"), "/?auth=merge");
+  const std::string session = page.header("Set-Cookie", "dse_session=");
+  const std::string guest = page.header("Set-Cookie", "dse_guest=");
+  EXPECT_THAT(guest, StartsWith("dse_guest=" + guest_value + "; Path=/api/v1/auth; HttpOnly"));
+  EXPECT_THAT(guest, HasSubstr("Max-Age=3600"));
+  EXPECT_THAT(session, ::testing::Not(HasSubstr(guest_value)));
+
+  // The choice: the GitHub account has what both had.
+  page.desk.asked.clear();
+  ApiRequest merge = Desk::request("POST", "/api/v1/auth/merge");
+  merge.cookie = session.substr(0, session.find(';')) + "; " + guest.substr(0, guest.find(';'));
+  merge.body = R"({"keep":"both"})";
+  page.send(merge);
+  page.credential_of(kOctocat);
+  page.credential_of(kGuest, 77);
+  ASSERT_EQ(page.desk.asked.size(), 3U);
+  const wire::AccountChangeRequest& change = page.desk.asked[2].body().account_change();
+  EXPECT_EQ(change.action(), wire::AccountAction::MERGE);
+  EXPECT_EQ(change.account_id(), kGuest);
+  EXPECT_EQ(change.other_account_id(), kOctocat);
+  EXPECT_EQ(change.keep(), wire::MergeKeep::KEEP_BOTH);
+  page.account_is(kOctocat);
+  // The guest's session is revoked, and the account that goes on is answered with.
+  ASSERT_EQ(page.desk.asked.size(), 5U);
+  EXPECT_EQ(page.desk.asked[3].body().credential_change().action(),
+            wire::CredentialAction::REVOKE_CREDENTIAL);
+  EXPECT_EQ(page.desk.asked[3].body().credential_change().credential_id(), 77U);
+  EXPECT_EQ(page.desk.asked[4].body().account_load().account_id(), kOctocat);
+  page.account_of_kind(kOctocat, wire::AccountKind::GITHUB);
+  EXPECT_EQ(page.got().status, "200 OK");
+  EXPECT_THAT(page.got().body, HasSubstr(R"("name":"octocat","kind":"github")"));
+  EXPECT_THAT(page.header("Set-Cookie", "dse_guest="), StartsWith("dse_guest=; "));
+}
+
+TEST(ApiWeb, AMergeSaysWhatIsKeptAndNeedsBothSessionsFromTheExchangesOwnPage) {
+  SignIn page;
+  const std::string session = "dse_session=" + sign_session("dse_FAKEGITHUBTOKEN", kSecret);
+  const std::string guest = "dse_guest=" + sign_session("dse_FAKEGUESTTOKEN", kSecret);
+  ApiRequest merge = Desk::request("POST", "/api/v1/auth/merge");
+  merge.cookie = session + "; " + guest;
+  for (const auto& [keep, wanted] : std::vector<std::pair<std::string, wire::MergeKeep>>{
+           {"guest", wire::MergeKeep::KEEP_GUEST}, {"github", wire::MergeKeep::KEEP_GITHUB}}) {
+    merge.body = R"({"keep":")" + keep + "\"}";
+    page.send(merge);
+    page.credential_of(kOctocat);
+    page.credential_of(kGuest);
+    EXPECT_EQ(page.desk.asked.back().body().account_change().keep(), wanted);
+  }
+  page.desk.asked.clear();
+  for (const char* body : {"", "{}", R"({"keep":"neither"})", R"({"keep":1})"}) {
+    merge.body = body;
+    page.send(merge);
+    EXPECT_EQ(page.got().status, "400 Bad Request") << body;
+  }
+  merge.body = R"({"keep":"both"})";
+  merge.cookie = guest;
+  page.send(merge);
+  EXPECT_EQ(page.got().status, "401 Unauthorized");
+  merge.cookie = session;
+  page.send(merge);
+  EXPECT_EQ(page.got().status, "409 Conflict");
+  EXPECT_EQ(page.got().body, R"({"v":1,"type":"error","error":"nothing to merge"})");
+  merge.cookie = session + "; dse_guest=dse_FAKEGUESTTOKEN.AAAA";
+  page.send(merge);
+  EXPECT_EQ(page.got().status, "409 Conflict") << "a guest cookie that was made up";
+  merge.cookie = session + "; " + guest;
+  merge.origin = "https://evil.example.com";
+  page.send(merge);
+  EXPECT_EQ(page.got().status, "403 Forbidden");
+  EXPECT_THAT(page.desk.asked, IsEmpty());
+  // A guest that the data service will not merge (it is one no more): nothing to merge.
+  merge.origin = kOrigin;
+  page.send(merge);
+  page.credential_of(kOctocat);
+  page.credential_of(kGuest);
+  page.reply(wire::RpcStatus::RPC_INVALID,
+             [](wire::RpcReplyBody& body) { body.account_change({}); });
+  EXPECT_EQ(page.got().status, "409 Conflict");
+}
+
 }  // namespace
 }  // namespace dse::gateway::api
