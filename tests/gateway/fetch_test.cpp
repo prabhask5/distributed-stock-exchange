@@ -7,6 +7,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -270,8 +271,9 @@ TEST(Fetch, OverTlsTheServersCertificateMustBeTheHostsAndFromAnAuthorityThatIsTr
 TEST(Fetch, NoMoreRequestsWaitThanMayAndThoseLeftWhenItGoesAreDropped) {
   const Server server("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok", nullptr,
                       std::chrono::milliseconds(300));
-  int refused = 0;
-  int answered = 0;
+  // Answers come on the fetcher's thread, refusals on this one.
+  std::atomic<int> refused{0};
+  std::atomic<int> answered{0};
   {
     Fetcher fetcher({.timeout_ms = 2000, .max_waiting = 2});
     std::promise<void> first;
@@ -285,10 +287,10 @@ TEST(Fetch, NoMoreRequestsWaitThanMayAndThoseLeftWhenItGoesAreDropped) {
         refused += !result.has_value() && result.error() == "too many requests are waiting" ? 1 : 0;
       });
     }
-    EXPECT_GE(refused, 2);
+    EXPECT_GE(refused.load(), 2);
     first.get_future().get();
   }
-  EXPECT_EQ(answered, 1);
+  EXPECT_EQ(answered.load(), 1);
 }
 
 TEST(Fetch, WhatAUrlDoesNotTakeAsItIsIsEncoded) {
