@@ -90,19 +90,16 @@ Specs: 07, 02 (topology, recovery), 13 (FIX limits)
 - [x] Market data and the security list over FIX, with conflation — `FixMarketData.*` (7, with a client that applies every refresh of 12,000 random steps and must have the book), `FixServer.*` market data (7), `tests/fix/application/test_market_data.py` (6, against the real services)
 - [x] Order mass status over FIX (`AF`), and orders of an earlier session told and cancelled by the exchange's id — `FixServer.AMassStatusRequest*` (2), `Sessions.AnOrderNoSessionPlacedIsToldToAFixSessionAndCancelledByTheExchangesId`, `tests/fix/application/test_mass_status.py` (3, one across a gateway restart)
 - [x] An account's open orders follow it to the gateway that takes it (`TAKE_ORDERS`, spec 04) — rule `the orders of an account that another gateway takes are that gateway's from then on` (engine and reference model), the differential streams (takes mixed in), `Sessions.AnAccountTakenWithOpenOrdersTellsTheirEnginesThatTheyAreThisGatewaysNow`, `Gateway.SessionsTradeThroughTheRealEngineAndASecondGatewayTakesAnAccountOver` (the old order's fill reaches the second gateway), `tests/fix/application/test_mass_status.py` (after a gateway restart: the fill is told, the order cancelled, the account can buy)
-- [ ] Market-data fan-out for the web (one encoding for every subscriber, spec 11)
 - [x] The gateway follows its execution reports' `stream_seq` (gaps asked for again, repeats dropped), and both streams are recovered against the engine's own publisher — `GatewayStreams.*` (3: reports put out before the gateway read the market; 16,000 market-data updates the gateway's reader no longer had; the same beyond the engine's window, where the book is made anew), `Sessions.WhenReportsAreLostForGoodEveryAccountIsLetGo`
 - [x] The gateway learns of a market-data stream's end from `EngineStatus` — `GatewayStreams.AnEndOfTheStreamThatTheEnginesStatusTellsOfIsAskedFor` (the status is the test's; that the asking brings the updates is the other `GatewayStreams` tests'), `Follower.TheEndOfTheStreamThatSomethingElseTellsOfIsAskedFor`
 - [x] FIX conformance suites in Python (`scripts/ci.sh fix`) — `tests/fix/session/test_logon.py` (11), `tests/fix/session/test_session.py` (12), `tests/fix/application/test_orders.py` (27); FIX fuzzing — `fuzz_fix_decode`
 - [x] FIX clients tested with QuickFIX/J (spec 07's last criterion) — `tests/fix/quickfixj/test_quickfixj.py` (`Client.java`, QuickFIX/J 3.0.2)
 - [x] A mass cancel of everything is answered once when the account has orders in several markets — `Sessions.AMassCancelGoesToTheSymbolsMarketOrToEveryMarketTheAccountIsIn`, and over FIX against three engines in `tests/fix/topology/test_topology.py`
 - [x] Integration tests for every topology criterion in spec 02 — `tests/fix/topology/test_topology.py` (7: two gateways and three engines with a market each; the six start orders), `GatewayStreams.*`
-- [ ] `deploy/compose.yml` and `deploy/compose.topology.yml` (they need the components' images)
 - [x] `dse-loadgen` (`tests/bench/loadgen.cpp`, `tests/bench/e2e_latency.sh`, run by `scripts/bench.sh`): the session API and FIX at a fixed rate through the three binaries; what it found is in spec 03 (the gateways' filter) and spec 11 (the numbers)
-- [ ] The end-to-end latency rows of spec 11 met and in `budgets.toml` (measured so far: spec 11)
 - [x] The engine's idle memory within spec 11's 150 MB for a million orders — `engine.idle.memory` in `budgets.toml` (57 MB with three markets of a million each; it was 495 MB), `OrderPool.RoomForOrdersIsNotMemoryUntilTheOrdersAreThere`
 - [x] The data service keeps up at the budgeted rate without growing its input queue (spec 06's last criterion) — `data.behind` in `budgets.toml`: 0 reports behind when 10 s of 10,000 orders a second end
-- [ ] Cleanup pass
+- [x] Cleanup pass — `scripts/check-hygiene.sh` in `static`; the original gateway, its dictionary, the shared helpers and the old build are deleted from `reference/original/` (what is left there is the mock topology's configuration, for `deploy/compose.topology.yml`). Three lines that stood under this milestone are where their work is: the web's market-data fan-out (M7), the compose files (M6), the end-to-end latency budgets (M11)
 
 ## M6 — Deployment on Dokploy
 Specs: 12, 13 (surfaces, hardening)
@@ -112,6 +109,8 @@ Specs: 12, 13 (surfaces, hardening)
 - [ ] **Spike with the owner on the real Dokploy** (spec 12 "to verify"): watch paths and previews, preview-only variables, GitHub Deployments reporting; conclusions written into spec 12 as fact
 - [ ] Owner creates the three applications; production deploys from `main`; a labelled pull request gets a working preview; each component rolled back once through the registry
 - [ ] FIX over TLS through Traefik works from outside
+- [x] `deploy/compose.yml` — `tests/deploy/compose-test.sh`
+- [ ] `deploy/compose.topology.yml` (the original project's mock topology: 3 gateways, 3 engines with 3 markets, 2 data services). It needs the gateway to send each account to its data-service shard (`DSE_DATA_SHARDS`, spec 07), which is not built: a gateway asks the one shard it is configured for
 - [ ] Cleanup pass
 
 ## M7 — Web API and accounts
@@ -121,6 +120,7 @@ Specs: 08, 13 (web limits, authorization), 06 (sessions)
 - [ ] Guest accounts (optional Turnstile), GitHub OAuth with PKCE against the fake provider, merge flow, session cookies, API tokens, CSRF and Origin checks
 - [ ] Every HTTP endpoint and WebSocket message; conflation and gap handling; kick
 - [ ] API tests, authorization tests, fuzzing; 10,000-client test within budget
+- [ ] Market-data fan-out for the web (one encoding for every subscriber, spec 11)
 - [ ] Cleanup pass
 
 ## M8 — Web UI design
@@ -155,6 +155,7 @@ Specs: 11, 13, 03 (zero-copy decision)
 - [ ] Nightly soak, long fuzzing, full clang-tidy all green for a week
 - [ ] Chaos scenarios on the Swarm test stack: kill each component during trading, restart in random orders; no acknowledged order or fill lost
 - [ ] Security review against spec 13; port scan test
+- [ ] The end-to-end latency rows of spec 11 met and in `budgets.toml` (measured on the CI runner: session API p50 74 µs and p99 2.2 ms against 50 and 250 µs; FIX p50 323 µs against 150; spec 11 has the rest)
 - [ ] Cleanup pass
 
 ## M12 — Release
