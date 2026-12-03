@@ -10,6 +10,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- The WebSocket's `candles:SYM:INTERVAL` channel, and book updates batched into one message for each turn of the gateway.
 - `PATCH /api/v1/account/settings`: the account's own self-trade prevention, for orders that name none. `GET /api/v1/account` says it, and a GitHub account's picture.
 - A reset cancels the account's open orders before it takes its cash and shares back.
 - What a position cost: `average_cost` in the WebSocket's `account` and in `GET /api/v1/account`, kept by the data service with every trade.

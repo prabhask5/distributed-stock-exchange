@@ -36,7 +36,14 @@ def test_a_ping_is_answered_and_a_message_that_is_none_is_said_to_be(exchange):
 
 def test_a_book_subscription_is_a_snapshot_and_then_every_change_in_order(exchange):
     web = WebSocket(exchange.http_ports[0])
-    web.send({"type": "subscribe", "v": 1, "id": "s1", "channels": ["book:TESTB:5", "trades:TESTB", "stats:TESTB"]})
+    web.send(
+        {
+            "type": "subscribe",
+            "v": 1,
+            "id": "s1",
+            "channels": ["book:TESTB:5", "trades:TESTB", "stats:TESTB", "candles:TESTB:3600"],
+        }
+    )
     assert web.receive() == {"type": "ack", "v": 1, "id": "s1"}
     snapshot = web.until(lambda message: message["type"] == "book.snapshot")
     assert snapshot["symbol"] == "TESTB"
@@ -62,7 +69,7 @@ def test_a_book_subscription_is_a_snapshot_and_then_every_change_in_order(exchan
     seller.send("D", order("ws-s1", 2, "19.90"))
     has(seller.told(), {35: "8", 150: "0"})
     seen = []
-    while not {"book.update", "trade", "stats"} <= {message["type"] for message in seen}:
+    while not {"book.update", "trade", "stats", "candle"} <= {message["type"] for message in seen}:
         message = web.receive()
         assert message is not None, seen
         seen.append(message)
@@ -73,6 +80,11 @@ def test_a_book_subscription_is_a_snapshot_and_then_every_change_in_order(exchan
     assert (trade["price"], trade["quantity"], trade["aggressor"], trade["condition"]) == ("19.90", 10, "sell", "regular")
     assert trade["time"].endswith("Z") and len(trade["time"]) == 27
     assert by_type["stats"]["last"] == "19.90" and by_type["stats"]["volume"] == 10
+    # The hour's candle begins with the print, at the hour.
+    candle = by_type["candle"]
+    assert (candle["symbol"], candle["interval"], candle["volume"]) == ("TESTB", 3600, 10)
+    assert candle["open"] == candle["high"] == candle["low"] == candle["close"] == "19.90"
+    assert candle["time"].endswith(":00:00.000000Z") and candle["time"][:13] == trade["time"][:13]
 
     # A second client, now: the book as it is, at the number the first has reached.
     late = WebSocket(exchange.http_ports[0])

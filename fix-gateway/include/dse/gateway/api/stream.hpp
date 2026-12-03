@@ -94,6 +94,13 @@ inline constexpr std::size_t kMaxDepth = 50;
 /// client had fallen behind, a snapshot is sent again: its `seq` is then
 /// not the next one, which is how a client knows to start from it.
 ///
+/// `candles:SYM:INTERVAL` is the candle of the interval that is being made
+/// (1, 60, 300 or 3600 seconds, counted from the Unix epoch as the data
+/// service counts them), from the prints this gateway has seen since it
+/// started: sent when a subscription starts, if there is one, and whenever a
+/// print changes it. Candles that are over are the data service's
+/// (`GET /api/v1/candles`).
+///
 /// A connection whose upgrade request showed a session cookie (from an
 /// allowed origin) or an API token is a session of that account, like a
 /// FIX session (`Sessions`): its order messages go through the same checks,
@@ -122,6 +129,11 @@ class WebSocketApi final : public BookEvents {
   /// The time, in Unix nanoseconds: told every turn, before anything else
   /// of that turn. Questions without an answer are given up.
   void tick(std::int64_t now);
+  /// The end of a turn of the gateway's thread: what the books did in it
+  /// goes out now. A book's changes are one `book.update` for the turn, each
+  /// price as it stood at the end of it, and a candle that prints changed is
+  /// sent once, as it is now.
+  void flush();
   /// The gateway is stopping (spec 12): every connection is told `kick`
   /// with `reconnect` and closed, as is whoever connects from now on, and
   /// the accounts are let go.

@@ -253,6 +253,10 @@ class Gateway final : public RunningService,
       now_ = unix_now();
       happened += connection_->poll(now_);
       happened += take_requests();
+      if (stream_) {
+        // What the books did in this turn goes to the web's subscribers once, at its end.
+        stream_->flush();
+      }
       publish_reference();
       if (!ready && connection_->markets() > 0) {
         ready = true;
