@@ -94,6 +94,11 @@ describe('the HTTP contract', () => {
     expect(conformsTo('Instruments', httpExamples.Instruments)).toBe(true);
     expect(httpExamples.AccountView).toEqual(httpContract.AccountView.body);
     expect(conformsTo('AccountView', httpExamples.AccountView)).toBe(true);
+    for (const name of ['Candles', 'Trades', 'Leaderboard', 'Orders', 'Executions'] as const) {
+      expect(httpExamples[name]).toEqual(httpContract[name].body);
+      expect(conformsTo(name, httpExamples[name])).toBe(true);
+    }
+    expect(conformsTo('Candles', { ...httpExamples.Candles, interval: '60' })).toBe(false);
     expect(
       conformsTo('AccountView', { ...httpExamples.AccountView, account: { id: 1000007 } }),
     ).toBe(false);

@@ -144,8 +144,27 @@ HTTP_NOTES = {
     " account with play money, sets the session cookie (`dse_session`: `HttpOnly`, `Secure`,"
     " `SameSite=Lax`, ninety days) and answers with the same body; `POST /api/v1/auth/logout` ends"
     " the session. A `POST` must be `Content-Type: application/json` from an origin the exchange"
-    " allows, or it is refused (`415`, `403`). A position's `reserved` and `average_cost` are not"
-    " worked out by this endpoint yet and are 0.",
+    " allows, or it is refused (`415`, `403`). A position's `reserved` is not worked out by this"
+    " endpoint (it is 0; the WebSocket's `account` has it), and `average_cost` is left out.",
+    "Candles": "`GET /api/v1/candles?symbol=QUILO&interval=60`: the symbol's candles of `interval`"
+    " seconds (1, 60, 300 or 3600; 60 when left out), newest first, 64 to a page. `from` and `to`"
+    " (times, as everywhere) keep it to candles that start in [`from`, `to`). A second without a"
+    " trade has no candle. When there are more, `next` is what to pass as `before` for the page"
+    " after. Anyone may ask. `400` for a query that cannot be read.",
+    "Trades": "`GET /api/v1/trades?symbol=QUILO`: the symbol's prints, newest first, 64 to a page,"
+    " with `next` and `before` as for candles. Anyone may ask.",
+    "Leaderboard": "`GET /api/v1/leaderboard?period=day` or `period=all`: the 64 accounts of people"
+    " (not the simulated traders) with the best return over the trading day or since they were"
+    " made, worked out every ten seconds. `own` is the asker's own row, when the request shows a"
+    " session or a token and the account is on the board.",
+    "Orders": "`GET /api/v1/orders`: how each open order of the account stands, as the last execution"
+    " report about it, with the fields of the WebSocket's `exec` (no `client_id`: that is a"
+    " connection's own). `status=all` has the orders that are over too; `symbol=` keeps it to one"
+    " symbol's (a page then has those of the 64 it would have had); `next` and `before` as for"
+    " candles. `401` without a session or a token.",
+    "Executions": "`GET /api/v1/executions`: the account's execution reports, newest first, 64 to a"
+    " page, as the WebSocket's `exec`; `next` and `before` as for candles. `401` without a session"
+    " or a token.",
     "Instruments": "Everything the exchange lists, by symbol. `ticks` says what prices an order may"
     " have: from each `from` upward a price is a multiple of `tick`. `reference_price` is what the"
     " bands are around, and `lower_band` and `upper_band` are the prices trading is held between;"

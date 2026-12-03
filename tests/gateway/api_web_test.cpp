@@ -1,5 +1,7 @@
 #include "dse/gateway/api/web.hpp"
 
+#include "dse/gateway/api/history.hpp"
+
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
@@ -397,10 +399,264 @@ TEST(ApiWeb, AnotherMethodOrPathIsSaidToBe) {
   desk.send(Desk::request("DELETE", "/api/v1/account"));
   EXPECT_EQ(desk.got().status, "405 Method Not Allowed");
   EXPECT_EQ(desk.got().headers.front(), (std::pair<std::string, std::string>{"Allow", "GET"}));
-  desk.send(Desk::request("GET", "/api/v1/orders"));
+  desk.send(Desk::request("POST", "/api/v1/candles"));
+  EXPECT_EQ(desk.got().status, "405 Method Not Allowed");
+  desk.send(Desk::request("GET", "/api/v1/nothing"));
   EXPECT_EQ(desk.got().status, "404 Not Found");
   desk.send(Desk::request("GET", "/api/v2/account"));
   EXPECT_EQ(desk.got().status, "404 Not Found");
+}
+
+// --- history (spec 08) ---------------------------------------------------------------
+
+/// A `GET` of `path` with `query`, as anyone might send it.
+ApiRequest get(std::string path, std::string query, std::string cookie = {}) {
+  ApiRequest made = Desk::request("GET", std::move(path));
+  made.content_type.clear();
+  made.origin.clear();
+  made.query = std::move(query);
+  made.cookie = std::move(cookie);
+  return made;
+}
+
+// 2026-12-02T14:30:00Z
+constexpr std::int64_t kHalfPast = 1'796'221'800 * kSecond;
+
+TEST(ApiWeb, CandlesAreAPageOfTheDataServicesNewestFirstWithWhereTheNextBegins) {
+  Desk desk;
+  desk.send(get("/api/v1/candles",
+                "symbol=QUILO&interval=300&from=2026-12-02T14%3A00%3A00Z&to=2026-12-02T15:00:00Z"));
+  ASSERT_EQ(desk.asked.size(), 1U);
+  const wire::HistoryRequest& asked = desk.asked[0].body().history();
+  EXPECT_EQ(asked.kind(), wire::HistoryKind::CANDLES);
+  EXPECT_STREQ(asked.symbol().c_str(), "QUILO");
+  EXPECT_EQ(asked.interval_seconds(), 300U);
+  EXPECT_EQ(asked.from_time(), kHalfPast - (1800 * kSecond));
+  EXPECT_EQ(asked.to_time(), kHalfPast + (1800 * kSecond));
+  EXPECT_EQ(asked.cursor(), 0U);
+  desk.reply(wire::RpcStatus::RPC_OK, [](wire::RpcReplyBody& body) {
+    wire::Candle candle;
+    candle.start_time(kHalfPast);
+    candle.open(481'000);
+    candle.high(482'200);
+    candle.low(481'000);
+    candle.close(482'000);
+    candle.volume(800);
+    wire::HistoryPage page;
+    page.rows().candles({candle});
+    page.next_cursor(static_cast<std::uint64_t>(kHalfPast));
+    body.history(page);
+  });
+  EXPECT_EQ(desk.got().status, "200 OK");
+  EXPECT_EQ(desk.got().body,
+            R"({"v":1,"symbol":"QUILO","interval":300,"candles":[{"time":)"
+            R"("2026-12-02T14:30:00.000000Z","open":"48.10","high":"48.22","low":"48.10",)"
+            R"("close":"48.20","volume":800}],"next":"1796221800000000000"})");
+
+  // The page after it, and a minute's candles when no interval is said.
+  desk.send(get("/api/v1/candles", "symbol=QUILO&before=1796221800000000000"));
+  ASSERT_EQ(desk.asked.size(), 2U);
+  EXPECT_EQ(desk.asked[1].body().history().cursor(), static_cast<std::uint64_t>(kHalfPast));
+  EXPECT_EQ(desk.asked[1].body().history().interval_seconds(), 60U);
+  desk.reply(wire::RpcStatus::RPC_OK, [](wire::RpcReplyBody& body) {
+    wire::HistoryPage page;
+    page.rows().candles({});
+    body.history(page);
+  });
+  EXPECT_EQ(desk.got().body, R"({"v":1,"symbol":"QUILO","interval":60,"candles":[]})");
+}
+
+TEST(ApiWeb, AQueryThatCannotBeReadIsABadRequestAndTheDataServiceIsNotAsked) {
+  Desk desk;
+  for (const char* query :
+       {"", "interval=60", "symbol=", "symbol=TOOLONGSYM", "symbol=QUILO&interval=7",
+        "symbol=QUILO&interval=sixty", "symbol=QUILO&from=yesterday",
+        "symbol=QUILO&to=2026-13-02T14:30:00Z", "symbol=QUILO&before=0", "symbol=QUILO&before=x"}) {
+    desk.send(get("/api/v1/candles", query));
+    EXPECT_EQ(desk.got().status, "400 Bad Request") << query;
+    EXPECT_EQ(desk.got().body, R"({"v":1,"type":"error","error":"bad request"})");
+  }
+  desk.send(get("/api/v1/trades", "before=5"));
+  EXPECT_EQ(desk.got().status, "400 Bad Request");
+  desk.send(get("/api/v1/leaderboard", "period=week"));
+  EXPECT_EQ(desk.got().status, "400 Bad Request");
+  EXPECT_THAT(desk.asked, IsEmpty());
+  // What the data service itself calls invalid is the request's fault too.
+  desk.send(get("/api/v1/trades", "symbol=QUILO"));
+  desk.reply(wire::RpcStatus::RPC_INVALID, [](wire::RpcReplyBody& body) { body.history({}); });
+  EXPECT_EQ(desk.got().status, "400 Bad Request");
+}
+
+TEST(ApiWeb, TradesAreThePrintsNewestFirst) {
+  Desk desk;
+  desk.send(get("/api/v1/trades", "symbol=QUILO&before=9002"));
+  ASSERT_EQ(desk.asked.size(), 1U);
+  EXPECT_EQ(desk.asked[0].body().history().kind(), wire::HistoryKind::TRADES);
+  EXPECT_EQ(desk.asked[0].body().history().cursor(), 9002U);
+  desk.reply(wire::RpcStatus::RPC_OK, [](wire::RpcReplyBody& body) {
+    wire::TradeRecord trade;
+    trade.trade_id(9001);
+    trade.time(kHalfPast + kSecond);
+    trade.price(481'000);
+    trade.quantity(40);
+    trade.aggressor(wire::Side::SELL);
+    wire::HistoryPage page;
+    page.rows().trades({trade});
+    body.history(page);
+  });
+  EXPECT_EQ(desk.got().body,
+            R"({"v":1,"symbol":"QUILO","trades":[{"trade_id":"9001",)"
+            R"("time":"2026-12-02T14:30:01.000000Z","price":"48.10","quantity":40,)"
+            R"("aggressor":"sell","condition":"regular"}]})");
+}
+
+TEST(ApiWeb, TheLeaderboardIsAnyonesToReadAndTellsWhoIsSignedInTheirOwnPlace) {
+  Desk desk;
+  const auto board = [](wire::RpcReplyBody& body) {
+    wire::LeaderboardRow first;
+    first.rank(1);
+    first.display_name("swift-otter-4821");
+    first.equity(1'125'000'000);
+    first.return_bp(1250);
+    wire::LeaderboardRow own;
+    own.rank(2);
+    own.display_name("octocat");
+    own.kind(wire::AccountKind::GITHUB);
+    own.equity(969'300'000);
+    own.return_bp(-307);
+    wire::LeaderboardPage page;
+    page.rows({first, own});
+    page.own(own);
+    page.accounts(2);
+    page.computed_at(kHalfPast + (10 * kSecond));
+    body.leaderboard(page);
+  };
+  const std::string cookie = desk.guest();
+  desk.asked.clear();
+  desk.send(get("/api/v1/leaderboard", "period=all", cookie));
+  ASSERT_EQ(desk.asked.size(), 1U);
+  desk.credential_is(true);
+  ASSERT_EQ(desk.asked.size(), 2U);
+  EXPECT_EQ(desk.asked[1].body().leaderboard().period(), wire::LeaderboardPeriod::PERIOD_ALL);
+  EXPECT_EQ(desk.asked[1].body().leaderboard().account_id(), kAccount);
+  desk.reply(wire::RpcStatus::RPC_OK, board);
+  EXPECT_EQ(desk.got().body,
+            R"({"v":1,"period":"all","rows":[{"rank":1,"name":"swift-otter-4821","kind":"guest",)"
+            R"("equity":"112500.00","return_percent":"12.50"},{"rank":2,"name":"octocat",)"
+            R"("kind":"github","equity":"96930.00","return_percent":"-3.07"}],"own":{"rank":2,)"
+            R"("name":"octocat","kind":"github","equity":"96930.00","return_percent":"-3.07"},)"
+            R"("accounts":2,"computed_at":"2026-12-02T14:30:10.000000Z"})");
+
+  // Without a session, and with one that has ended: the board all the same, for nobody.
+  desk.asked.clear();
+  desk.send(get("/api/v1/leaderboard", ""));
+  ASSERT_EQ(desk.asked.size(), 1U);
+  EXPECT_EQ(desk.asked[0].body().leaderboard().period(), wire::LeaderboardPeriod::PERIOD_DAY);
+  EXPECT_EQ(desk.asked[0].body().leaderboard().account_id(), 0U);
+  desk.reply(wire::RpcStatus::RPC_OK, [](wire::RpcReplyBody& body) { body.leaderboard({}); });
+  EXPECT_EQ(desk.got().body, R"({"v":1,"period":"day","rows":[],"accounts":0})");
+  desk.asked.clear();
+  desk.send(get("/api/v1/leaderboard", "", cookie));
+  desk.credential_is(false);
+  ASSERT_EQ(desk.asked.size(), 2U);
+  EXPECT_EQ(desk.asked[1].body().leaderboard().account_id(), 0U);
+}
+
+TEST(ApiWeb, AnAccountsOrdersAndExecutionsAreItsOwnToRead) {
+  Desk desk;
+  for (const char* path : {"/api/v1/orders", "/api/v1/executions"}) {
+    desk.send(get(path, ""));
+    EXPECT_EQ(desk.got().status, "401 Unauthorized") << path;
+  }
+  EXPECT_THAT(desk.asked, IsEmpty());
+  const std::string cookie = desk.guest();
+  wire::ExecutionReport quilo;
+  quilo.market_id(1);
+  quilo.exec_id(4411);
+  quilo.order_id(88213);
+  quilo.symbol("QUILO");
+  quilo.price(481'000);
+  quilo.quantity(100);
+  quilo.leaves_quantity(100);
+  quilo.timestamp(kHalfPast);
+  wire::ExecutionReport night = quilo;
+  night.symbol("NIGHT");
+  night.order_id(88214);
+
+  desk.asked.clear();
+  desk.send(get("/api/v1/orders", "status=all&symbol=QUILO&before=88300", cookie));
+  desk.credential_is(true);
+  ASSERT_EQ(desk.asked.size(), 2U);
+  const wire::OrderStatusRequest& asked = desk.asked[1].body().order_status();
+  EXPECT_EQ(asked.account_id(), kAccount);
+  EXPECT_FALSE(asked.open_only());
+  EXPECT_EQ(asked.cursor(), 88300U);
+  desk.reply(wire::RpcStatus::RPC_OK, [&](wire::RpcReplyBody& body) {
+    wire::OrderStatusPage page;
+    page.orders({night, quilo});
+    page.next_cursor(88213);
+    body.order_status(page);
+  });
+  const std::string row =
+      R"({"v":1,"exec_type":"accepted","exec_id":"E1-4411","order_id":"88213","symbol":"QUILO",)"
+      R"("side":"buy","order_type":"limit","time_in_force":"day","status":"open","quantity":100,)"
+      R"("price":"48.10","leaves":100,"filled":0,"time":"2026-12-02T14:30:00.123456Z"})";
+  const std::string at_half_past = std::string{row}.replace(row.find(".123456"), 7, ".000000");
+  EXPECT_EQ(desk.got().body, R"({"v":1,"orders":[)" + at_half_past + R"(],"next":"88213"})");
+
+  // Open orders are what is asked for unless all are.
+  desk.send(get("/api/v1/orders", "", cookie));
+  desk.credential_is(true);
+  EXPECT_TRUE(desk.asked.back().body().order_status().open_only());
+  desk.send(get("/api/v1/orders", "status=closed", cookie));
+  EXPECT_EQ(desk.got().status, "400 Bad Request");
+
+  desk.asked.clear();
+  desk.send(get("/api/v1/executions", "", cookie));
+  desk.credential_is(true);
+  ASSERT_EQ(desk.asked.size(), 2U);
+  EXPECT_EQ(desk.asked[1].body().history().kind(), wire::HistoryKind::EXECUTIONS);
+  EXPECT_EQ(desk.asked[1].body().history().account_id(), kAccount);
+  desk.reply(wire::RpcStatus::RPC_OK, [&](wire::RpcReplyBody& body) {
+    wire::HistoryPage page;
+    page.rows().executions({quilo});
+    body.history(page);
+  });
+  EXPECT_EQ(desk.got().body, R"({"v":1,"executions":[)" + at_half_past + "]}");
+}
+
+// Spec 13: an address may ask the API 20 times a second, 40 at once.
+TEST(ApiWeb, AnAddressThatAsksTooFastIsToldToWait) {
+  Desk desk;
+  for (int i = 0; i < 40; ++i) {
+    desk.send(get("/api/v1/trades", "symbol=QUILO"));
+    EXPECT_FALSE(desk.answer.has_value()) << "asked of the data service";
+  }
+  desk.send(get("/api/v1/trades", "symbol=QUILO"));
+  EXPECT_EQ(desk.got().status, "429 Too Many Requests");
+  EXPECT_EQ(desk.got().headers.front(), (std::pair<std::string, std::string>{"Retry-After", "1"}));
+  EXPECT_EQ(desk.asked.size(), 40U);
+  // Another address is not held to it, and a second later this one may ask twenty more.
+  ApiRequest other = get("/api/v1/trades", "symbol=QUILO");
+  other.address = "203.0.113.9";
+  desk.send(other);
+  EXPECT_FALSE(desk.answer.has_value());
+  desk.now += kSecond;
+  for (int i = 0; i < 20; ++i) {
+    desk.send(get("/api/v1/trades", "symbol=QUILO"));
+    EXPECT_FALSE(desk.answer.has_value());
+  }
+  desk.send(get("/api/v1/trades", "symbol=QUILO"));
+  EXPECT_EQ(desk.got().status, "429 Too Many Requests");
+}
+
+TEST(ApiWeb, AQuerysValuesAreDecoded) {
+  EXPECT_EQ(query_value("a=1&b=x%3Ay+z&c=", "b"), "x:y z");
+  EXPECT_EQ(query_value("a=1&b=2", "a"), "1");
+  EXPECT_EQ(query_value("a=1&b=2", "c"), std::nullopt);
+  EXPECT_EQ(query_value("ab=1", "a"), std::nullopt);
+  EXPECT_EQ(query_value("a=%zz%4", "a"), "%zz%4");
+  EXPECT_EQ(query_value("a=1&c=", "c"), "");
 }
 
 }  // namespace

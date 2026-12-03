@@ -46,3 +46,115 @@ export interface AccountView {
     symbol: string;
   }[];
 }
+
+export interface Candles {
+  v: number;
+  candles: {
+    close: string;
+    high: string;
+    low: string;
+    open: string;
+    time: string;
+    volume: number;
+  }[];
+  interval: number;
+  next?: string;
+  symbol: string;
+}
+
+export interface Trades {
+  v: number;
+  next?: string;
+  symbol: string;
+  trades: {
+    aggressor: 'buy' | 'sell';
+    condition: 'regular' | 'opening_cross' | 'closing_cross' | 'reopening_cross';
+    price: string;
+    quantity: number;
+    time: string;
+    trade_id: string;
+  }[];
+}
+
+export interface Leaderboard {
+  v: number;
+  accounts: number;
+  computed_at?: string;
+  own?: {
+    equity: string;
+    kind: string;
+    name: string;
+    rank: number;
+    return_percent: string;
+  };
+  period: string;
+  rows: {
+    equity: string;
+    kind: string;
+    name: string;
+    rank: number;
+    return_percent: string;
+  }[];
+}
+
+export interface Orders {
+  v: number;
+  next?: string;
+  orders: {
+    v: number;
+    affected?: number;
+    average_price?: string;
+    client_id?: string;
+    exec_id: string;
+    exec_type: 'accepted' | 'trade' | 'canceled' | 'replaced' | 'rejected' | 'expired' | 'restated' | 'cancel_rejected' | 'mass_cancel_done' | 'trade_break';
+    filled: number;
+    last_price?: string;
+    last_quantity?: number;
+    leaves: number;
+    order_id?: string;
+    order_type: 'limit' | 'market' | 'stop' | 'stop_limit';
+    original_client_id?: string;
+    price?: string;
+    quantity: number;
+    reason?: string;
+    side: 'buy' | 'sell';
+    status: 'open' | 'partially_filled' | 'filled' | 'canceled' | 'rejected' | 'expired';
+    stop_price?: string;
+    symbol: string;
+    text?: string;
+    time: string;
+    time_in_force: 'day' | 'gtc' | 'at_the_open' | 'ioc' | 'fok' | 'gtd' | 'at_the_close';
+    trade_id?: string;
+  }[];
+}
+
+export interface Executions {
+  v: number;
+  executions: {
+    v: number;
+    affected?: number;
+    average_price?: string;
+    client_id?: string;
+    exec_id: string;
+    exec_type: 'accepted' | 'trade' | 'canceled' | 'replaced' | 'rejected' | 'expired' | 'restated' | 'cancel_rejected' | 'mass_cancel_done' | 'trade_break';
+    filled: number;
+    last_price?: string;
+    last_quantity?: number;
+    leaves: number;
+    order_id?: string;
+    order_type: 'limit' | 'market' | 'stop' | 'stop_limit';
+    original_client_id?: string;
+    price?: string;
+    quantity: number;
+    reason?: string;
+    side: 'buy' | 'sell';
+    status: 'open' | 'partially_filled' | 'filled' | 'canceled' | 'rejected' | 'expired';
+    stop_price?: string;
+    symbol: string;
+    text?: string;
+    time: string;
+    time_in_force: 'day' | 'gtc' | 'at_the_open' | 'ioc' | 'fok' | 'gtd' | 'at_the_close';
+    trade_id?: string;
+  }[];
+  next?: string;
+}
