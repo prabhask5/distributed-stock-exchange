@@ -3,6 +3,7 @@ when any of them is."""
 
 import os
 import pathlib
+import random
 import signal
 import socket
 import subprocess
@@ -39,9 +40,17 @@ volatility = 2000
 
 
 def free_port():
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
+    """A port nothing listens on, from below the range the kernel gives out by itself: the
+    services of the exchange under test take ports of that range for their health listeners
+    a moment later, and one of them once took the port this had just found for the gateway."""
+    while True:
+        port = random.randrange(20000, 30000)
+        with socket.socket() as probe:
+            try:
+                probe.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+            return port
 
 
 class AllInOne:

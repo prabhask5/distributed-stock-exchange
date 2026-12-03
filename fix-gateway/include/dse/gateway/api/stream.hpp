@@ -68,6 +68,12 @@ struct WsAccounts {
   std::vector<std::string> allowed_origins;
   /// A question to the data service that has no answer after this long has none.
   std::int64_t patience = 5'000'000'000;
+  /// Connections one address may have (spec 13).
+  std::size_t connections_per_address = 20;
+  /// Proxies whose `X-Forwarded-For` says where a connection comes from
+  /// (`WebOptions::trusted_proxies`): behind one, every client has the
+  /// proxy's address, and an address's limit would be everyone's.
+  std::vector<std::string> trusted_proxies;
 };
 
 /// Subscriptions a connection may have at a time (spec 08).

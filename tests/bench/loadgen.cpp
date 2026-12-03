@@ -6,6 +6,10 @@
 //       the session API in this process: order -> engine -> report
 //   dse-loadgen fix <host:port> <symbol> <price> <orders a second> <seconds>
 //       a FIX client of a gateway: D -> gateway -> engine -> gateway -> 8
+//   dse-loadgen book <symbol> <price> <orders a second> <seconds>
+//       like `session`, with orders that rest: each is a day order at one of ten prices
+//       from <price> down, cancelled when ten more have followed it, so that the book
+//       changes twice for every order and never holds more than ten of them
 //
 // Each order is an immediate-or-cancel buy at <price> (dollars, below the
 // market: it is accepted, then cancelled, and nothing trades). Orders are
@@ -71,6 +75,8 @@ struct Plan {
   std::int64_t price = 0;
   std::int64_t rate = 0;
   std::int64_t seconds = 0;
+  /// The orders rest and are cancelled later (`book`), so that the book changes.
+  bool resting = false;
 
   [[nodiscard]] std::size_t orders() const { return static_cast<std::size_t>(rate * seconds); }
   /// When order `index` is due after the start.
@@ -199,9 +205,12 @@ int run_session(gateway::Connection& connection, Answers& answers, const Plan& p
   order.symbol(plan.symbol.c_str());
   order.side(wire::Side::BUY);
   order.type(wire::OrderType::LIMIT);
-  order.time_in_force(wire::TimeInForce::IMMEDIATE_OR_CANCEL);
+  order.time_in_force(plan.resting ? wire::TimeInForce::DAY
+                                   : wire::TimeInForce::IMMEDIATE_OR_CANCEL);
   order.price(plan.price);
   order.quantity(1);
+  constexpr std::size_t kResting = 10;
+  constexpr std::int64_t kCent = 100;
 
   const Clock::time_point start = Clock::now();
   std::size_t next = 0;
@@ -210,14 +219,25 @@ int run_session(gateway::Connection& connection, Answers& answers, const Plan& p
     while (next < plan.orders() && Clock::now() - start >= plan.due(next)) {
       due_at[next] = start + plan.due(next);
       order.client_order_id(next + 1);
+      if (plan.resting) {
+        order.price(plan.price - (static_cast<std::int64_t>(next % kResting) * kCent));
+      }
       connection.sessions().submit(session, order, unix_now());
+      if (plan.resting && next >= kResting) {
+        // The one ten back goes: its request has a number no order has.
+        wire::OrderCancel cancel;
+        cancel.client_order_id(plan.orders() + next + 1);
+        cancel.original_client_order_id(next + 1 - kResting);
+        cancel.symbol(plan.symbol.c_str());
+        connection.sessions().cancel(session, cancel, unix_now());
+      }
       ++next;
     }
     connection.poll(unix_now());
   }
   const Clock::duration elapsed = Clock::now() - start;
-  times.print("e2e.session", plan, elapsed);
-  std::println("e2e.session.refused {} orders", told.refused);
+  times.print(plan.resting ? "e2e.book" : "e2e.session", plan, elapsed);
+  std::println("{}.refused {} orders", plan.resting ? "e2e.book" : "e2e.session", told.refused);
   if (told.refused != 0) {
     std::println(stderr, "dse-loadgen: orders were refused: {}", gateway::reason_text(told.why));
   }
@@ -394,9 +414,12 @@ int run(int argc, char** argv) {
   const std::vector<std::string_view> arguments(argv + 1, argv + argc);
   const bool fix = !arguments.empty() && arguments[0] == "fix";
   const std::size_t first = fix ? 2 : 1;
-  if (arguments.empty() || (!fix && arguments[0] != "session") || arguments.size() != first + 4) {
+  const bool book = !arguments.empty() && arguments[0] == "book";
+  if (arguments.empty() || (!fix && !book && arguments[0] != "session") ||
+      arguments.size() != first + 4) {
     std::println(stderr,
                  "usage: dse-loadgen session <symbol> <price> <orders a second> <seconds>\n"
+                 "       dse-loadgen book <symbol> <price> <orders a second> <seconds>\n"
                  "       dse-loadgen fix <host:port> <symbol> <price> <orders a second> "
                  "<seconds>");
     return 2;
@@ -412,6 +435,7 @@ int run(int argc, char** argv) {
   plan.price = *dollars * 10'000;
   plan.rate = *rate;
   plan.seconds = *seconds;
+  plan.resting = book;
 
   const auto loaded = load_config(Component::fix_gateway, process_environment());
   if (!loaded) {

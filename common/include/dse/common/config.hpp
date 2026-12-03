@@ -95,6 +95,8 @@ struct Config {
   std::vector<std::string> trusted_proxies;
   /// Guest accounts one address may make in an hour.
   std::uint32_t guests_per_hour = 0;
+  /// WebSocket connections one address may have.
+  std::uint32_t ws_connections_per_address = 0;
   /// Requests to the API one address may send in a second.
   std::uint32_t api_requests_per_second = 0;
   /// Event loops of the HTTP listener, a thread each.

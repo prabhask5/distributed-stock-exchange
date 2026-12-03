@@ -50,6 +50,12 @@ for run in 1 2 3; do
   tests/bench/e2e_latency.sh build/release fix >>"$results" || true
 done
 
+# The gateway with 10,000 WebSocket clients on one book (spec 11).
+for run in 1 2 3; do
+  echo "10,000 WebSocket clients on a book, run $run of 3" >&2
+  tests/bench/ws_fanout.sh build/release >>"$results" || true
+done
+
 echo
 build/release/tests/dse-bench-bitmap --benchmark_min_time=0.2s
 echo
