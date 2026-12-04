@@ -21,6 +21,9 @@ cmake --build --preset release --target dse-bench-engine dse-bench-bitmap dse-be
 
 results=build/release/bench-results.txt
 : >"$results"
+# The machine, said first: runners of one image differ, and a slow one explains a bad run.
+echo "host: $(nproc) processors, $(awk -F': ' '/^model name/ { print $2; exit }' /proc/cpuinfo 2>/dev/null || true)" >&2
+steal_before=$(awk '/^cpu / { print $9 }' /proc/stat)
 for run in $(seq 1 "$runs"); do
   echo "engine benchmark, run $run of $runs" >&2
   build/release/tests/dse-bench-engine >>"$results"
@@ -53,7 +56,9 @@ done
 # The gateway with 10,000 WebSocket clients on one book (spec 11).
 for run in 1 2 3; do
   echo "10,000 WebSocket clients on a book, run $run of 3" >&2
-  tests/bench/ws_fanout.sh build/release >>"$results" || true
+  steal_run=$(awk '/^cpu / { print $9 }' /proc/stat)
+  tests/bench/ws_fanout.sh build/release | tee -a "$results" | grep -E 'fanout.p|updates' >&2 || true
+  echo "host: $(($(awk '/^cpu / { print $9 }' /proc/stat) - steal_run)) ticks stolen during that run" >&2
 done
 
 echo
