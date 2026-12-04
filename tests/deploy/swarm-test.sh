@@ -9,10 +9,10 @@
 #   3. The gateway is replaced `start-first` while a client trades through it: the client is
 #      logged out with `gateway restarting`, logs on to the new one, and every order that was
 #      acknowledged to it is in the exchange's record.
-#   4. Chaos (spec 13's integrity): while two accounts trade, each service's container is
-#      killed in turn, and then all three are stopped and started again in a random order;
-#      every order acknowledged to them is still in the record, and nothing they were told
-#      they bought is taken back.
+#   4. Chaos (spec 13's integrity): while an account trades with the simulator's bots, each
+#      service's container is killed in turn, and then all three are stopped and started again
+#      in a random order; every order acknowledged to it is still in the record, and nothing it
+#      was told it bought is taken back.
 #   5. From the host, outside the deployment's network, the only ports the deployment added
 #      are the two the gateway publishes, its web and FIX ports (spec 13): every TCP port of
 #      the host is tried before the exchange is deployed and after.
@@ -187,9 +187,12 @@ docker logs "$prefix-scenario"
 docker logs "$prefix-scenario" 2>&1 | grep -q '^logged out: gateway restarting$' ||
   fail "the client was not told that the gateway was restarting"
 
-log "chaos: each service killed while two accounts trade, then all three restarted in any order"
+log "chaos: each service killed while an account trades, then all three restarted in any order"
+# The bots make the market it trades with: the simulator, on in the gateway.
+docker service update --detach=false --env-add DSE_SIM=on "$prefix-gateway" >/dev/null 2>&1 ||
+  fail "the gateway did not take the simulator on"
 docker run -d --name "$prefix-chaos" --network "$network" --entrypoint python3 "$client" \
-  /scenario/chaos_scenario.py "$prefix-data" "$prefix-gateway" 150 >/dev/null
+  /scenario/chaos_scenario.py "$prefix-data" "$prefix-gateway" 240 >/dev/null
 for _ in $(seq 1 180); do
   docker logs "$prefix-chaos" 2>&1 | grep -q '^trading$' && break
   [[ "$(docker inspect "$prefix-chaos" --format '{{.State.Running}}')" == true ]] ||
@@ -239,6 +242,9 @@ wait_running
 status=$(docker wait "$prefix-chaos")
 docker logs "$prefix-chaos"
 [[ "$status" == 0 ]] || fail "the chaos client ended with $status"
+# It traded through the restart of all three: its session was lost at least twice.
+[[ "$(docker logs "$prefix-chaos" 2>&1 | grep -c '^session lost$')" -ge 2 ]] ||
+  fail "the chaos client did not trade through the restarts"
 
 log "from outside the network, only the gateway's web and FIX ports answer"
 probe_published() {

@@ -1,15 +1,16 @@
-"""The client of `swarm-test.sh`'s chaos: two accounts trade over FIX while the test kills the
-services under them.
+"""The client of `swarm-test.sh`'s chaos: an account trades over FIX with the simulator's bots
+while the test kills the services under it.
 
     chaos_scenario.py <data service host> <gateway host> <seconds>
 
-A seller rests one large sell order. A buyer then, for `seconds` after it prints `trading`,
-places a resting buy below the market and an immediate-or-cancel buy that trades with the
-sell, one after the other, logging on again whenever its session is lost. At the end:
+For `seconds` after it prints `trading` it places, one after the other, a resting buy far below
+the market (below the band: it rests and never trades) and a market order for one share that
+takes the bots' offer, logging on again whenever its session is lost. At the end:
 
-- every order acknowledged to either account is in the exchange's record and open, and
-- the sell has traded at least as much as the buyer was told it bought: a fill reported to a
-  client was journaled first, so no restart can take it back.
+- every order acknowledged to it is in the exchange's record and open, and
+- it can sell every share it was told it bought: a fill reported to a client was journaled
+  first, so no restart can take it back, and a sell of more shares than the record gives the
+  account is refused (`not enough shares`).
 
 Prints `ok: …` and exits 0 when that is so.
 """
@@ -119,13 +120,6 @@ class Trader:
         sys.exit("no answer to the mass status request")
 
 
-seller = Trader(9201)
-reports = seller.order([(11, "chaos-sell"), (55, "TESTA"), (54, 2), (38, 1000000), (40, 2),
-                        (44, "100.00"), (59, 1)])
-if not reports or reports[0].get(150) != "0":
-    sys.exit(f"the sell was not acknowledged: {reports}")
-sell = reports[0][37]
-
 buyer = Trader(9202)
 resting = {}  # ClOrdID -> order id: the buyer's acknowledged resting orders
 bought = 0  # what the buyer was told it bought
@@ -137,7 +131,7 @@ while began is None or time.monotonic() - began < seconds:
     number += 1
     lost = False
     answer = buyer.order([(11, f"rest-{number}"), (55, "TESTA"), (54, 1), (38, 1), (40, 2),
-                          (44, "95.00"), (59, 1)])
+                          (44, "50.00"), (59, 1)])
     if answer is None:
         lost = True
     elif answer[0].get(150) == "0":
@@ -145,7 +139,7 @@ while began is None or time.monotonic() - began < seconds:
     elif answer[0].get(58) != "exchange busy":
         sys.exit(f"a resting order was refused: {answer[0]}")
     answer = None if lost else buyer.order(
-        [(11, f"take-{number}"), (55, "TESTA"), (54, 1), (38, 1), (40, 2), (44, "100.00"), (59, 3)])
+        [(11, f"take-{number}"), (55, "TESTA"), (54, 1), (38, 1), (40, 1), (59, 3)])
     if answer is None:
         lost = True
     else:
@@ -157,8 +151,8 @@ while began is None or time.monotonic() - began < seconds:
     if began is None and bought >= 5:
         began = time.monotonic()
         say("trading")
-    # An account may have 500 orders open.
-    time.sleep(max(0.2, seconds / 450))
+    # An account may have 500 orders open, and has $100,000.
+    time.sleep(max(0.4, seconds / 300))
 
 # The record is a moment behind what was acknowledged.
 for attempt in range(40):
@@ -169,10 +163,17 @@ for attempt in range(40):
     time.sleep(0.5)
 if missing:
     sys.exit(f"{len(missing)} of {len(resting)} acknowledged orders are not in the record: {sorted(missing)[:5]}")
-sold = seller.open_orders()
-if sell not in sold:
-    sys.exit("the acknowledged sell is not in the record")
-if sold[sell] < bought:
-    sys.exit(f"the buyer was told it bought {bought} but the sell has traded {sold[sell]}")
+# Everything it was told it bought, sold: refused if the record has fewer shares.
+answer = None
+while answer is None:
+    answer = buyer.order([(11, "sell-all"), (55, "TESTA"), (54, 2), (38, bought), (40, 2),
+                          (44, "1.00"), (59, 1)])
+    if answer is None:
+        buyer.again()
+    elif answer[0].get(58) == "exchange busy":
+        answer = None
+        time.sleep(1)
+if answer[0].get(150) == "8":
+    sys.exit(f"the {bought} shares it was told it bought cannot be sold: {answer[0].get(58)}")
 say(f"ok: {len(resting)} resting orders and {bought} shares bought across {buyer.sessions} sessions,"
-    f" all in the record (the sell has traded {sold[sell]})")
+    " all in the record")
