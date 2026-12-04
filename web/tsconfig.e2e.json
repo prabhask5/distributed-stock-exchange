@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "paths": {
+      "@playwright/test": ["./node_modules/@playwright/test"]
+    }
+  },
+  "include": ["../tests/e2e"]
+}

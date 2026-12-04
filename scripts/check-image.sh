@@ -78,7 +78,26 @@ docker run --rm --network "container:$container" --entrypoint python3 "$toolchai
 import urllib.request
 answer = urllib.request.urlopen("http://127.0.0.1:8080/api/v1/status", timeout=5)
 assert (answer.status, answer.read()) == (200, b"ok\n")
-print("the public status says ok")'
+print("the public status says ok")
+# The terminal is in the image, with its compressed variants, and is a page at any path.
+import re
+page = urllib.request.urlopen("http://127.0.0.1:8080/", timeout=5)
+html = page.read().decode()
+assert "id=\"app\"" in html and "script-src" in page.headers["Content-Security-Policy"], html
+assert urllib.request.urlopen("http://127.0.0.1:8080/markets", timeout=5).read().decode() == html
+script = re.search(r"/assets/[^\"]+\.js", html).group(0)
+asked = urllib.request.Request("http://127.0.0.1:8080" + script, headers={"Accept-Encoding": "br"})
+asset = urllib.request.urlopen(asked, timeout=5)
+assert asset.headers["Content-Encoding"] == "br", dict(asset.headers)
+assert "immutable" in asset.headers["Cache-Control"]
+print("the terminal is served:", script)
+# And as it starts, with nothing set, its own page can make a guest (spec 08).
+import json
+guest = urllib.request.Request("http://127.0.0.1:8080/api/v1/auth/guest", data=b"{}", method="POST",
+    headers={"Origin": "http://127.0.0.1:8080", "Content-Type": "application/json"})
+made = json.loads(urllib.request.urlopen(guest, timeout=10).read())
+assert made["account"]["kind"] == "guest" and made["cash"] == "100000.00", made
+print("a guest is made:", made["account"]["name"])'
 docker stop --time 30 "$container" >/dev/null
 status=$(docker inspect "$container" --format '{{.State.ExitCode}}')
 [[ "$status" == 0 ]] || { docker logs "$container" >&2; fail "the exchange stopped with $status"; }

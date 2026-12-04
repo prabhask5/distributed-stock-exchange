@@ -1,0 +1,78 @@
+/* The terminal's design tokens (spec 09). Everything a screen is drawn with is named here:
+   a component never writes a colour, a size of type or a gap of its own.
+
+   The look is a quotation board: slate, chalk, and brass for what is the visitor's own.
+   Up and down are a green and a red that are told apart by more than hue (the red is
+   lighter and warmer), and every use of them carries a sign or an arrow as well. */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces, from the wall to what stands out of it. */
+  --slate: #0f1a17;
+  --board: #15231f;
+  --board-raised: #1c2d28;
+  --rule: #263a33;
+  --rule-strong: #3a5148;
+
+  /* Chalk: text. `dim` is for labels and what is not the point; `faint` only for what may be missed. */
+  --chalk: #ebe7da;
+  --chalk-dim: #a9b5ab;
+  --chalk-faint: #74857b;
+
+  /* Direction of a price, and their washes behind a row. */
+  --up: #7fd6a6;
+  --down: #f28c74;
+  --up-wash: rgb(127 214 166 / 14%);
+  --down-wash: rgb(242 140 116 / 14%);
+
+  /* Brass: the visitor's own orders, the focus ring, the one primary action of a view. */
+  --brass: #dcaa4a;
+  --brass-ink: #1a1405;
+  --brass-wash: rgb(220 170 74 / 16%);
+
+  /* A halt or a limit state: not a direction, a condition. */
+  --alarm: #f2c14e;
+  --alarm-wash: rgb(242 193 78 / 14%);
+
+  /* Type: one family. Its width is the lever: dense tables are set narrower, the price that
+     is the point of a screen wider. Figures are always tabular. */
+  --font: 'Archivo Variable', 'Archivo', system-ui, sans-serif;
+  --width-dense: 86%;
+  --width-text: 100%;
+  --width-display: 112%;
+
+  /* A scale by a major third from 13px, the size a row of figures is read at. */
+  --size-1: 0.6875rem;
+  --size-2: 0.8125rem;
+  --size-3: 1rem;
+  --size-4: 1.25rem;
+  --size-5: 1.5625rem;
+  --size-6: 1.9375rem;
+
+  --weight-text: 420;
+  --weight-strong: 620;
+
+  /* Space in steps of 4px; a row of a table is 24px, a control 32px (44px under a finger). */
+  --gap-1: 0.25rem;
+  --gap-2: 0.5rem;
+  --gap-3: 0.75rem;
+  --gap-4: 1rem;
+  --gap-6: 1.5rem;
+  --gap-8: 2rem;
+  --row: 1.5rem;
+  --control: 2rem;
+  --touch: 2.75rem;
+
+  --radius: 2px;
+  --focus: 0 0 0 2px var(--slate), 0 0 0 4px var(--brass);
+
+  /* How long something that answers a hand takes to move. */
+  --quick: 120ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --quick: 0ms;
+  }
+}

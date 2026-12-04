@@ -40,7 +40,7 @@ covers = [
   "tests/gateway/*_test.cpp",
   "tests/property/*_test.cpp",
   "tests/scripts/*-test.sh",
-  "tests/web/*.test.tsx",
+  "tests/web/*.test.ts",
 ]
 
 [[stage]]
@@ -73,12 +73,12 @@ name = "budgets"
 retry = 0
 run = "scripts/ci.sh budgets"
 
-# Host stages: they drive Docker themselves, building what they test in the toolchain image.
 [[stage]]
 name = "e2e"
-fetch-depth = 1
 run = "scripts/ci.sh e2e"
+covers = ["tests/e2e/**/*.spec.ts"]
 
+# Host stages: they drive Docker themselves, building what they test in the toolchain image.
 [[stage]]
 name = "images"
 fetch-depth = 1

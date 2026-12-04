@@ -2,7 +2,7 @@
 
 A FIX 4.4 stock exchange built as three independently deployable C++ services that talk over FastDDS, with a public web trading terminal: a matching engine, a data service and a FIX gateway, in any topology.
 
-**The exchange is being rebuilt from a written specification. The three services run and can be traded on over FIX and over the web API; the web terminal and the simulated market makers do not exist yet.** This page describes what is in the repository today; [docs/spec/](docs/spec/README.md) describes what it is becoming.
+**The exchange is being rebuilt from a written specification. The three services run and can be traded on over FIX, over the web API and from the first screens of the web terminal; the rest of the terminal and the simulated market makers do not exist yet.** This page describes what is in the repository today; [docs/spec/](docs/spec/README.md) describes what it is becoming.
 
 ## What exists
 
@@ -11,7 +11,7 @@ A FIX 4.4 stock exchange built as three independently deployable C++ services th
 - **The FIX gateway** ([fix-gateway/](fix-gateway/README.md), `dse-fix-gateway`) is the way in. It takes FIX 4.4 clients on `DSE_FIX_ADDR`: they log on with a credential of their account, and their orders are checked against the account's cash and shares and matched by the engine; they can ask for the security list and for market data. On `DSE_HTTP_ADDR` it serves the web API: guest accounts with play money, sign-in with GitHub, FIX credentials and API tokens, the markets, candles, prints, an account's orders and executions, a leaderboard ([docs/http-api.md](docs/http-api.md)), and a WebSocket with the books, the tape and the account as they change, over which orders are placed, replaced and cancelled ([docs/websocket-api.md](docs/websocket-api.md)).
 - The messages between the services ([idl/](idl/)) and the messaging layer under them: Fast DDS with a Discovery Server instead of multicast, so it works on Docker bridge and Swarm overlay networks, with every topic's quality of service set in code.
 - A pinned toolchain image and one command that runs everything CI runs.
-- The skeleton of the web terminal under [web/](web/), and the TypeScript types of the web API, generated from the gateway's own.
+- **The web terminal** ([web/](web/)), as far as its first screens: a guest account in one press, the trade screen (the book, the tape, a chart, a ticket for limit and market orders, your open orders, fills and positions) at a desk and on a phone, and the markets. The gateway's image serves it on port 8080. The rest of its screens are being built.
 
 ## Build and run
 
@@ -21,7 +21,7 @@ To run the exchange itself, in one container or one for each component, see [doc
 docker build -f fix-gateway/Dockerfile -t dse-fix-gateway . && docker run --rm -p 8080:8080 -p 9878:9878 dse-fix-gateway
 ```
 
-Then, with no terminal yet, by hand: make a guest, and from it a FIX credential (the secret is shown once).
+Then open `http://localhost:8080`. A FIX credential is not made in the terminal yet; by hand, make a guest and from it the credential (the secret is shown once):
 
 ```bash
 json=(-H 'Origin: http://localhost:8080' -H 'Content-Type: application/json')
