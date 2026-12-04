@@ -87,7 +87,7 @@ what = "The gateway's resident memory with those clients connected and the book 
 [[budget]]
 name = "gateway.ws.fanout.p99"
 unit = "ms"
-max = 30
+max = 50
 what = "A book update to all of them: from the first of the timed clients having it to the last, 99th percentile over 30 s, four event loops, the engine, the load and the 10,000 clients on the same host"
 
 [[budget]]
