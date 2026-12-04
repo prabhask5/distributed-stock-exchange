@@ -44,7 +44,7 @@ Two machines. **CI** is GitHub's `ubuntu-24.04` runner (4 vCPU x86-64, 16 GB), w
 | FIX `D` to `8`, p50 | 500 µs | 323 µs | 375 to 842 µs |
 | Engine start to `ready`, empty journal | 2 s | | 1.8 s |
 | Idle memory: engine / data service / gateway | 150 / 100 / 150 MB | | 57 / 18 / 86 MB |
-| 10,000 WebSocket clients: memory, fan-out p99 | 400 MB, 30 ms | | 99 MB, 17 to 22 ms |
+| 10,000 WebSocket clients: memory, fan-out p99 | 400 MB, 50 ms | | 99 MB, 17 to 22 ms |
 | The exchange with the simulator | 1 core, 1 GB | | 13 % of a core, 310 MB |
 
 The end-to-end rows are the median of three runs of ten seconds each; a run times every order from when it was due, so a stall shows in every order behind it, and the first second is a warm-up that is not timed. The engine rows are the median of five runs.
