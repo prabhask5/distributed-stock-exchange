@@ -40,7 +40,7 @@ covers = [
   "tests/gateway/*_test.cpp",
   "tests/property/*_test.cpp",
   "tests/scripts/*-test.sh",
-  "tests/web/*.test.tsx",
+  "tests/web/*.test.ts",
 ]
 
 [[stage]]
