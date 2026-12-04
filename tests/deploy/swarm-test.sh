@@ -253,8 +253,15 @@ probe_published() {
 }
 probe_published
 after_ports=$(scan)
+# A port the host's own programs took for a while comes from its ephemeral range; the
+# deployment publishes below it (the two ports above), and its own ports are fixed.
+read -r ephemeral_low _ </proc/sys/net/ipv4/ip_local_port_range
 added=$(comm -13 <(tr ' ' '\n' <<<"$before_ports" | sort) <(tr ' ' '\n' <<<"$after_ports" | sort) |
-  sort -n | tr '\n' ' ' | sed 's/ $//')
+  awk -v low="$ephemeral_low" '$1 < low' | sort -n | tr '\n' ' ' | sed 's/ $//')
+for internal in 8081 11811; do
+  [[ " $after_ports " != *" $internal "* || " $before_ports " == *" $internal "* ]] ||
+    fail "the deployment's internal port $internal answers from outside"
+done
 expected=$(printf '%s %s' "$web_port" "$fix_port")
 [[ "$added" == "$expected" ]] ||
   fail "the deployment added ports '$added' to the host; only '$expected' were published"
