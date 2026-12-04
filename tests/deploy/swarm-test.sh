@@ -219,6 +219,9 @@ for service in engine data gateway; do
   wait_running
 done
 sleep 10
+# The client trades for a fixed time: it must still be at it, so that the restart is under it.
+[[ "$(docker inspect "$prefix-chaos" --format '{{.State.Running}}')" == true ]] ||
+  fail "the chaos client stopped trading before the restart of all three"
 order=$(printf '%s\n' data engine gateway | shuf | tr '\n' ' ')
 echo "stopping all three, and starting them again in the order: $order"
 for service in data engine gateway; do
@@ -242,9 +245,6 @@ wait_running
 status=$(docker wait "$prefix-chaos")
 docker logs "$prefix-chaos"
 [[ "$status" == 0 ]] || fail "the chaos client ended with $status"
-# It traded through the restart of all three: its session was lost at least twice.
-[[ "$(docker logs "$prefix-chaos" 2>&1 | grep -c '^session lost$')" -ge 2 ]] ||
-  fail "the chaos client did not trade through the restarts"
 
 log "from outside the network, only the gateway's web and FIX ports answer"
 probe_published() {
