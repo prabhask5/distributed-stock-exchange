@@ -46,4 +46,4 @@ When a pull request changes an input of the toolchain image, `static` fails its 
 
 ## Making a change
 
-Follow CLAUDE.md §3: read the spec section, write the test first, `scripts/ci.sh` green (with the sanitizer and benchmark stages for engine changes), update the docs, one focused pull request. Merge (squash) when `ci / required` is green.
+Follow CLAUDE.md §3: read the spec section, write the test first, update the docs. The pull request runs every stage, the sanitizers and benchmarks included.
