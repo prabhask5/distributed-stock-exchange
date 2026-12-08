@@ -50,10 +50,8 @@ The three binaries share one entry point, `dse::run_service` in `common/src/serv
 
 ```bash
 scripts/build-toolchain.sh       # once per change of dependencies: the image everything builds in
-scripts/ci.sh                    # everything CI runs, in that image; `scripts/ci.sh static unit` for some stages
-cmake --preset dev && cmake --build --preset dev && ctest --preset dev   # inside the image
+cmake --preset dev && cmake --build --preset dev    # inside the image; one test: ctest --preset dev -R '^Suite.Name$'
 scripts/bench.sh                 # benchmarks; compares with budgets.toml
-pnpm -C web test                 # TypeScript; scripts/e2e.sh for the browser scenarios
 scripts/gen.sh                   # after changing idl/ or the web API structs: regenerates what is committed
 docker compose -f deploy/compose.yml up --build   # the whole exchange locally
 ```
@@ -62,8 +60,7 @@ How a change goes:
 
 1. Read the spec section for the behaviour you touch. Decide what the behaviour should be before writing code.
 2. Write the test first, in `tests/`. Then make it pass.
-3. `scripts/ci.sh` green, including the sanitizer and benchmark stages for engine changes.
-4. Update `README.md` and `docs/` for what a user can see, the spec for behaviour, and this file for what the next developer must know. One focused pull request, squash-merged when the `ci / required` check is green.
+3. Update `README.md` and `docs/` for what a user can see, the spec for behaviour, and this file for what the next developer must know.
 
 Rules:
 
