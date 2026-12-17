@@ -70,7 +70,7 @@ Rules:
 - **Public interfaces do not change casually:** the FIX dictionary and behaviour (spec 07), the WebSocket and REST API (spec 08), health strings, environment variables, and journal format. Golden tests hold each; changing one is a versioned, documented change.
 - **Never weaken a test to make it pass** without saying why in the pull request. A flaky test is a bug until shown otherwise.
 - **The look of the UI is fixed** by the visual baselines once approved (spec 09). Changing them is a design change and is called out in the pull request.
-- **What an outside program does is checked against that program** (QuickFIX, FastDDS, Dokploy, Traefik, browsers) and written down in the spec with its version. "The tests pass" is a claim about the fakes.
+- **What an outside program does is checked against that program** (QuickFIX, FastDDS, Docker, Traefik, browsers) and written down in the spec with its version. "The tests pass" is a claim about the fakes.
 - Never commit secrets or personal data; fixtures use `FAKE…` values and `example.com`.
 - C++23, `clang-format`, `clang-tidy` (config in `.clang-tidy`, warnings are errors), `-Wall -Wextra -Werror` plus the project warning set, no exceptions across module boundaries (`std::expected` for errors). TypeScript strict, `eslint`, `prettier`, `knip`.
 - `scripts/check-hygiene.sh` (in `static`) fails on debug output, to-do markers, stray or large files, committed binaries or databases, skipped tests without a reason, Actions not pinned by commit, and unexpected top-level paths.
@@ -81,11 +81,11 @@ Rules:
 - **IDL is hand-written for the wire, not generated from the FIX dictionary.** The old FIX-shaped IDL carried strings and headers on every hop; internal messages are compact, integer-keyed and fixed-size. FIX exists only at the gateway edge.
 - **Risk lives in the gateway**, like exchange pre-trade risk controls, and an account is active on one gateway at a time (a lease held by the data service). This keeps the order path to one hop: gateway → engine.
 - **The simulator runs inside the gateway** as in-process clients using the same session API as people, so bots obey every rule and the deployment stays three services.
-- **One Dokploy Application per component**, built from the same repository with its own Dockerfile and watch paths. Previews are enabled on the gateway only, and a preview runs all three components from the pull request in one container with a private DDS domain, so a preview can never touch the live exchange. Spec 12.
+- **One image per component**, each built from the same repository with its own Dockerfile and deployable alone: one app per component on a host that builds from the repository (watch paths, previews on the gateway, which runs all three from the pull request in one container with a private DDS domain), or `deploy/compose.yml`. Nothing in the repository names the host: it is interchangeable. Spec 12.
 
 ## 5. Outside programs (versions checked against)
 
-Filled in as behaviour is verified: uWebSockets, SQLite, Dokploy, Traefik, Chromium/Firefox/WebKit for the UI.
+Filled in as behaviour is verified: uWebSockets, SQLite, Docker, Traefik, Chromium/Firefox/WebKit for the UI.
 
 - **Fast DDS 3.6.2, Fast CDR 2.3.6, fastddsgen 4.3.0** (the generator that Fast DDS release pairs with). `fastddsgen` needs `-cs` for our names, has no preprocessor of its own (we give it clang through `scripts/idl-preprocess.sh`), and needs include guards in IDL files that include each other. Generated types encode as XCDR2 through their `…PubSubType`. Fast CDR's XCDR2 decoding of a sequence of structures trusts the encoded length, and its reading of the encapsulation header trusts the padding count, which can put the end of the buffer before the read position so that decoding reads past the message (both found by the `wire_decode` fuzz target); we build it with two patches from `deploy/vcpkg-ports/fastcdr`.
 - **Fast DDS 3.6.2 as used by `common/` `dse_dds`** (checked by `Dds.*`, `OrderStream.*` and `tests/deploy/discovery-test.sh`; read in its source where marked):
