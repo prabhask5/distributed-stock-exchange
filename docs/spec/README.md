@@ -15,7 +15,7 @@ What the exchange must do, and the tests that prove it. Each section ends with *
 | 09 | [Web UI](09-web-ui.md) | Every screen and feature, design process, visual baselines |
 | 10 | [Simulator](10-simulator.md) | Market-maker and noise-trader bots |
 | 11 | [Performance](11-performance.md) | Budgets, techniques, benchmarks, resource limits |
-| 12 | [Deployment](12-deployment.md) | Images, the compose deployment, updates and rollbacks, FIX over TLS, other topologies |
+| 12 | [Deployment](12-deployment.md) | Images, one app per component, the compose file, previews, rollbacks, FIX over TLS |
 | 13 | [Security](13-security.md) | Threat model for a public playground, auth, abuse limits, secrets |
 | 14 | [Testing and CI](14-testing-ci.md) | Test layers, fakes, fuzzing, sanitizers, CI jobs, the `required` gate |
 | 15 | [Dependencies](15-dependencies.md) | Every dependency and why |

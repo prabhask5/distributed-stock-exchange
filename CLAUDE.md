@@ -81,7 +81,7 @@ Rules:
 - **IDL is hand-written for the wire, not generated from the FIX dictionary.** The old FIX-shaped IDL carried strings and headers on every hop; internal messages are compact, integer-keyed and fixed-size. FIX exists only at the gateway edge.
 - **Risk lives in the gateway**, like exchange pre-trade risk controls, and an account is active on one gateway at a time (a lease held by the data service). This keeps the order path to one hop: gateway → engine.
 - **The simulator runs inside the gateway** as in-process clients using the same session API as people, so bots obey every rule and the deployment stays three services.
-- **One compose file, one service per component** (`deploy/compose.yml`), each built from the same repository with its own Dockerfile and deployable alone. Nothing in the repository names the tool that runs the compose file: it is interchangeable. Spec 12.
+- **One image per component**, each built from the same repository with its own Dockerfile and deployable alone: one app per component on a host that builds from the repository (watch paths, previews on the gateway, which runs all three from the pull request in one container with a private DDS domain), or `deploy/compose.yml`. Nothing in the repository names the host: it is interchangeable. Spec 12.
 
 ## 5. Outside programs (versions checked against)
 

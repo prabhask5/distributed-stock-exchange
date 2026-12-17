@@ -1,5 +1,5 @@
-# The exchange on one host, one container for each component, built from this repository. This
-# file is the deployment (spec 12), locally and on a server:
+# The exchange on one host, one container for each component, built from this repository, for any
+# host that takes a compose file, locally or on a server (spec 12):
 #
 #   docker compose -f deploy/compose.yml up -d --build
 #

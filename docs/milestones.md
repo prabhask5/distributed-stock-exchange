@@ -105,8 +105,9 @@ Specs: 07, 02 (topology, recovery), 13 (FIX limits)
 Specs: 12, 13 (surfaces, hardening)
 - [x] Component Dockerfiles, runtime images, `dse-all-in-one`, gateway drain, `check-image.sh` — `scripts/check-image.sh` and `tests/deploy/compose-test.sh` in the `images` stage, `tests/deploy/test_all_in_one.py` (5), `FixServer.ADrain*` (2), `tests/fix/session/test_drain.py` (2)
 - [x] Single-node Swarm test: deploy, failing update with automatic rollback, `start-first` gateway update under load — `tests/deploy/swarm-test.sh` (with `tests/deploy/swarm_scenario.py`) in the `images` stage
-- [x] `docs/deploy-docker.md`, `deploy/traefik/dse-fix.yml` — the Docker guide and the Traefik template are what `tests/deploy/` runs (`compose-test.sh`, `traefik-test.sh`, `swarm-test.sh`); `deploy/compose.yml` is the production deployment (spec 12)
-- [ ] Owner runs `deploy/compose.yml` on the server; a deploy after a merge to `main` replaces only what changed; each component rolled back alone once
+- [x] `docs/deploy-docker.md`, `deploy/traefik/dse-fix.yml` — the Docker guide and the Traefik template are what `tests/deploy/` runs (`compose-test.sh`, `traefik-test.sh`, `swarm-test.sh`); the guide covers one app per component and `deploy/compose.yml` (spec 12)
+- [ ] **Spike with the owner on the real host** (spec 12 "to verify"): watch paths and previews, preview-only variables, GitHub Deployments reporting; conclusions written into spec 12 as fact
+- [ ] Owner creates the three apps; production deploys from `main`; a labelled pull request gets a working preview; each component rolled back once
 - [ ] FIX over TLS through Traefik works from outside
 - [x] `deploy/compose.yml` — `tests/deploy/compose-test.sh`
 - [ ] `deploy/compose.topology.yml` (the original project's mock topology: 3 gateways, 3 engines with 3 markets, 2 data services). It needs the gateway to send each account to its data-service shard (`DSE_DATA_SHARDS`, spec 07), which is not built: a gateway asks the one shard it is configured for
