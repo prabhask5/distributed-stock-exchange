@@ -170,7 +170,7 @@ if ((release == 1)); then
     vcpkg.json budgets.toml .clang-format .clang-tidy .github common idl fix-gateway
     matching-engine data-service web deploy docs scripts tests
     docs/market-rules.md docs/fix-api.md docs/websocket-api.md
-    docs/configuration.md docs/deploy-dokploy.md docs/deploy-docker.md docs/performance.md
+    docs/configuration.md docs/deploy-docker.md docs/performance.md
     docs/security.md docs/development.md
     fix-gateway/README.md matching-engine/README.md data-service/README.md
   )

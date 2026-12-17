@@ -5,3 +5,6 @@ node_modules/
 
 # Python
 __pycache__/
+
+# Settings and secrets of a deployment (deploy/compose.yml).
+deploy/*.env

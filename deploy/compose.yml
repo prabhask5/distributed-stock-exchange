@@ -1,10 +1,13 @@
-# The exchange on one host, one container for each component, built from this repository
-# (spec 12):
+# The exchange on one host, one container for each component, built from this repository. This
+# file is the deployment (spec 12), locally and on a server:
 #
-#   docker compose -f deploy/compose.yml up --build
+#   docker compose -f deploy/compose.yml up -d --build
 #
-# The API is then on http://localhost:8080 and FIX 4.4 on localhost:9878. The components find one another through the discovery
-# server the data service hosts, by its service name on the compose network.
+# The API is then on http://localhost:8080 and FIX 4.4 on localhost:9878 (PUBLISH_HTTP and
+# PUBLISH_FIX change where, e.g. 127.0.0.1:8080 behind a reverse proxy). The components find one
+# another through the discovery server the data service hosts, by its service name on the compose
+# network. Settings and secrets of a component go in deploy/<service>.env, which is optional and
+# never committed (docs/deploy-docker.md).
 name: dse
 
 services:
@@ -17,6 +20,9 @@ services:
         - TOOLCHAIN
     environment:
       DSE_DISCOVERY: data-service:11811
+    env_file:
+      - path: data-service.env
+        required: false
     volumes:
       - database:/var/lib/dse
     restart: unless-stopped
@@ -30,6 +36,9 @@ services:
         - TOOLCHAIN
     environment:
       DSE_DISCOVERY: data-service:11811
+    env_file:
+      - path: matching-engine.env
+        required: false
     volumes:
       - journal:/var/lib/dse
     restart: unless-stopped
@@ -45,9 +54,15 @@ services:
       # The image by itself is the whole exchange; here it is the gateway of this one.
       DSE_MODE: gateway
       DSE_DISCOVERY: data-service:11811
+    env_file:
+      - path: fix-gateway.env
+        required: false
     ports:
-      - "8080:8080"
-      - "9878:9878"
+      - "${PUBLISH_HTTP:-8080}:8080"
+      - "${PUBLISH_FIX:-9878}:9878"
+    # Told to stop, the gateway logs its clients out and lets go of their accounts, which can take
+    # eight seconds; Docker's default of ten is too close.
+    stop_grace_period: 15s
     restart: unless-stopped
 
 volumes:

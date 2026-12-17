@@ -44,7 +44,7 @@ Acknowledgement means "journaled": no report leaves the engine for an input that
 
 ## Configuration
 
-Every component is configured by environment variables (Dokploy-friendly), optionally overlaid by a TOML file named in `DSE_CONFIG`. The full list with defaults lives in `docs/configuration.md` and is generated from the code's config structs, with a test that the document matches. The shared ones:
+Every component is configured by environment variables (container-friendly), optionally overlaid by a TOML file named in `DSE_CONFIG`. The full list with defaults lives in `docs/configuration.md` and is generated from the code's config structs, with a test that the document matches. The shared ones:
 
 | Variable | Meaning | Default |
 |---|---|---|
@@ -61,7 +61,7 @@ Every component is configured by environment variables (Dokploy-friendly), optio
 
 Component-specific variables are in specs 04, 06 and 07.
 
-- **Precedence:** a value in the environment wins over the file, and the file wins over the default, so a variable set in Dokploy always takes effect.
+- **Precedence:** a value in the environment wins over the file, and the file wins over the default, so a variable set in the deployment's environment always takes effect.
 - **The file:** its keys are the variable names in lower case without the `DSE_` prefix (`DSE_HEALTH_ADDR` is `health_addr`); values are strings or integers. An unknown key is an error.
 - **Unknown variables:** a `DSE_` variable the component does not know is logged as a warning and ignored, not an error, because in the all-in-one image the three components share one environment. A variable that is another component's (`DSE_SEED` to an engine) is passed over without a word, in the environment and in the file alike: it is neither applied nor checked there.
 - **Errors:** invalid configuration prints every error at once to standard error, one per line, and exits with status 2. So do invalid command-line arguments. A failure at run time (for example the health address is in use) exits with status 1.
@@ -71,7 +71,7 @@ Component-specific variables are in specs 04, 06 and 07.
 
 Each component serves, on `DSE_HEALTH_ADDR` (internal network only):
 
-- `GET /health` → `200 ok` when ready, `503 starting: <what>` or `503 degraded: <why>` otherwise; the body is that text and a newline, as `text/plain`; strings held by golden tests. Used by Docker's health check (through the binary's `healthcheck` subcommand, so images need no `curl`) and by Dokploy's automatic rollback. `healthcheck` reads the same configuration, asks `/health` on `DSE_HEALTH_ADDR` (through loopback when that is a wildcard address), prints the body, and exits 0 only for `200`.
+- `GET /health` → `200 ok` when ready, `503 starting: <what>` or `503 degraded: <why>` otherwise; the body is that text and a newline, as `text/plain`; strings held by golden tests. Used by Docker's health check (through the binary's `healthcheck` subcommand, so images need no `curl`) and by a Swarm's automatic rollback of a failed update. `healthcheck` reads the same configuration, asks `/health` on `DSE_HEALTH_ADDR` (through loopback when that is a wildcard address), prints the body, and exits 0 only for `200`.
 - `GET /metrics` → Prometheus text: message rates, queue depths, latency histograms (HDR), journal lag, DDS discovery state. Every component exports `dse_build_info{component,version}` and `dse_start_time_seconds`.
 - Anything else: another path is `404`, another method on those two paths is `405`, a malformed request is `400`, and a request head over 4 KB is `431`. The listener answers one connection at a time and gives a client 2 s to send its request.
 

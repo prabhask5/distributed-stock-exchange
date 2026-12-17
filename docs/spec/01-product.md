@@ -5,7 +5,7 @@
 1. **Visitors to the public instance** (the reference deployment runs at a public URL; the repository uses `exchange.example.com`). They arrive with no account, want to place a trade within seconds, and should come away understanding how an exchange works.
 2. **Programmers** who want to point a trading bot at something real: a documented WebSocket API and a genuine FIX 4.4 session over TLS.
 3. **People reading the code** (including hiring managers): it should read as a credible, measured, well-tested low-latency system, and its README and architecture page should explain the distributed design in a few minutes.
-4. **Self-hosters** who want their own exchange: `docker compose up` locally, or three Dokploy applications, with any topology.
+4. **Self-hosters** who want their own exchange: `docker compose up`, locally or on a server, with any topology.
 
 ## What a visitor can do
 

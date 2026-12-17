@@ -24,7 +24,7 @@ The overhaul is built milestone by milestone by an AI coding agent (Claude Code)
 - Keep `README.md` user-facing and current for shipped behaviour only.
 - Leave nothing behind: no commented-out code, scratch directories, notes files, unexplained skipped tests, unused code or dependencies.
 - **The repository ends with no artifacts of how it was built** (spec 16). Never add personal data or host-specific details (examples use `example.com`); when you settle a decision, write the spec sentence as fact; do not create files that only serve the build process beyond those spec 16 lists as removed at release.
-- Things only the owner can do (Dokploy, DNS, GitHub settings, design choice) are listed in the pull request under **Owner actions**, with exact steps.
+- Things only the owner can do (the server, DNS, GitHub settings, design choice) are listed in the pull request under **Owner actions**, with exact steps.
 
 ## Kickoff prompt (paste into Claude Code at the repository root)
 

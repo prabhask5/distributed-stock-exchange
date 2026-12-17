@@ -19,7 +19,7 @@ make_fixture() {
   for file in README.md CLAUDE.md ARCHITECTURE.md LICENSE SECURITY.md CHANGELOG.md CMakeLists.txt \
     CMakePresets.json vcpkg.json budgets.toml .clang-format .clang-tidy idl/a.idl web/a.json \
     deploy/a.yml scripts/a.sh docs/market-rules.md docs/fix-api.md \
-    docs/websocket-api.md docs/configuration.md docs/deploy-dokploy.md docs/deploy-docker.md \
+    docs/websocket-api.md docs/configuration.md docs/deploy-docker.md \
     docs/performance.md docs/security.md docs/development.md fix-gateway/README.md \
     matching-engine/README.md data-service/README.md; do
     echo "fixture" >"$file"

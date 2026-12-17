@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The exchange as three Swarm services, the way Dokploy runs applications (spec 12): an
+# The exchange as three Swarm services, as docs/deploy-docker.md runs them on a Swarm (spec 12): an
 # overlay network, service names, volumes, the images' own health checks, updates that roll
 # back by themselves.
 #
@@ -98,7 +98,7 @@ printf 'FROM %s\nCOPY dse-test-desk /usr/local/bin/\nCOPY *.py /scenario/\n' "$t
   >"$context/Dockerfile"
 docker build -q -t "$client" "$context" >/dev/null
 
-# What every service has, as Dokploy sets an application up: on the network, restarted when
+# What every service has, as a Swarm deployment sets a service up: on the network, restarted when
 # it ends, an update that fails rolled back.
 common=(--detach --network "$network" --env "DSE_DISCOVERY=$prefix-data:11811"
   --restart-condition any --update-failure-action rollback --update-monitor 10s
