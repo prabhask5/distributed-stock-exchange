@@ -104,7 +104,11 @@ TEST(DataServiceRecovery, KilledAgainAndAgainUnderLoadItKeepsEveryExecutionExact
     // Let it record something of this life first, then kill it somewhere in the next second.
     const std::int64_t before = recorded();
     ASSERT_TRUE(wait_for(before + 200, std::chrono::seconds(60)))
-        << "life " << kill << " recorded nothing: " << service->standard_error();
+        << "life " << kill << " recorded nothing: "
+        << service->standard_error()
+        // what the feeder said each second: trades published, writes refused, and how many
+        // readers it has; whether the stall is the writer's or the new life's
+        << "\nthe feeder: " << feeder.standard_error();
     std::this_thread::sleep_for(std::chrono::milliseconds(random() % 1000));
     service->send_signal(SIGKILL);
     ASSERT_EQ(service->wait_for_exit(std::chrono::seconds(20)), 128 + SIGKILL);
@@ -115,7 +119,8 @@ TEST(DataServiceRecovery, KilledAgainAndAgainUnderLoadItKeepsEveryExecutionExact
 
   // The feeder finishes; the last life catches up with everything it and its predecessors missed.
   ASSERT_TRUE(wait_for(2 * kTrades, std::chrono::seconds(300)))
-      << recorded() << " of " << 2 * kTrades << " reports; " << service->standard_error();
+      << recorded() << " of " << 2 * kTrades << " reports; " << service->standard_error()
+      << "\nthe feeder: " << feeder.standard_error();
   {
     auto database = Database::open(scratch.file("dse.db"), Database::Access::read_only);
     ASSERT_TRUE(database.has_value());
