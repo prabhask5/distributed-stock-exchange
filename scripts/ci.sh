@@ -103,13 +103,19 @@ stage_unit() {
   pnpm -C web test
 }
 
+# DSE_SANITIZERS: which of them (CI runs each in a job of its own); both by default.
 stage_sanitizers() {
-  log "AddressSanitizer and UndefinedBehaviorSanitizer"
-  build_preset asan
-  ctest --preset asan
-  log "ThreadSanitizer"
-  build_preset tsan
-  ctest --preset tsan
+  local which=" ${DSE_SANITIZERS:-asan tsan} "
+  if [[ $which == *" asan "* ]]; then
+    log "AddressSanitizer and UndefinedBehaviorSanitizer"
+    build_preset asan
+    ctest --preset asan
+  fi
+  if [[ $which == *" tsan "* ]]; then
+    log "ThreadSanitizer"
+    build_preset tsan
+    ctest --preset tsan
+  fi
 }
 
 stage_fuzz() {
@@ -236,7 +242,7 @@ run_in_toolchain() {
     --volume "$PWD:/src" --workdir /src \
     --user "$(id -u):$(id -g)" \
     --env HOME=/tmp \
-    --env DSE_TIDY --env DSE_FUZZ_SECONDS --env DSE_FUZZ_BUDGET \
+    --env DSE_TIDY --env DSE_FUZZ_SECONDS --env DSE_FUZZ_BUDGET --env DSE_SANITIZERS --env CCACHE_MAXSIZE \
     "$image" scripts/ci.sh "$1"
 }
 

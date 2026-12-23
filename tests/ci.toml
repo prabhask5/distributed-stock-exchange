@@ -12,6 +12,10 @@ setup = ["ghcr"]
 # tag, so the stages see the whole history.
 fetch-depth = 0
 timeout = 45
+# The toolchain image's ccache (scripts/ci.sh), kept between runs: every job compiled the whole
+# project from an empty cache. 500 MB a job keeps the thirteen inside the repository's 10 GB.
+cache = "build/.ccache"
+env = { CCACHE_MAXSIZE = "500M" }
 
 [quick]
 # What needs no toolchain image: the repository's own checks.
@@ -43,8 +47,12 @@ covers = [
   "tests/web/*.test.tsx",
 ]
 
+# AddressSanitizer (with UBSan) and ThreadSanitizer side by side: one after the other they were the
+# longest stage of a pull request (21 minutes at the median, 29 at the 90th percentile).
 [[stage]]
 name = "sanitizers"
+matrix = { sanitizer = ["asan", "tsan"] }
+env = { CCACHE_MAXSIZE = "500M", DSE_SANITIZERS = "{matrix.sanitizer}" }
 run = "scripts/ci.sh sanitizers"
 
 [[stage]]
