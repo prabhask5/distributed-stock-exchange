@@ -1,0 +1,12 @@
+# What the secret scan of the whole history (every night) must not take for a secret.
+title = "distributed-stock-exchange"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "the WebSocket keys of the tests: every client sends one, and it protects nothing (RFC 6455, 1.3)"
+regexTarget = "match"
+regexes = [
+  '''Sec-WebSocket-Key: (ZmFrZWZha2VmYWtlZmFrZQ==|dGhlIHNhbXBsZSBub25jZQ==)''',
+]
