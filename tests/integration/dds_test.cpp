@@ -177,7 +177,7 @@ TEST(Dds, AVolatileTopicGivesALateReaderNothingOfThePast) {
 }
 
 // What a consumer that falls behind costs the engine (Fast DDS 3.6.2,
-// CLAUDE.md §5). A write is never refused: the engine's topics are
+// ARCHITECTURE.md § Outside programs). A write is never refused: the engine's topics are
 // keep-last. But once a matched reader is a whole history (8,192 samples)
 // behind, every write is dearer, for every reader of the topic, and now and
 // then one takes about the writer's blocking time of 100 ms. By how much

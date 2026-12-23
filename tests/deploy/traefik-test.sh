@@ -12,7 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 toolchain=${1:?usage: traefik-test.sh <toolchain image>}
-# The Traefik this was checked against (CLAUDE.md, outside programs).
+# The Traefik this was checked against (ARCHITECTURE.md, outside programs).
 traefik=traefik:v3.6
 prefix=dse-traefik-$$
 network=$prefix-net
