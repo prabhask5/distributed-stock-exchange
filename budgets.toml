@@ -1,7 +1,8 @@
 # The performance budgets CI enforces (docs/spec/11-performance.md). Each is
 # the median of several runs on the CI runner (GitHub ubuntu-24.04, 4 vCPU),
 # measured by a benchmark under tests/bench that prints `<name> <value> <unit>`.
-# scripts/bench.sh runs them; scripts/check-budgets.py compares.
+# tests/bench/run.sh runs them; CI compares, and where a number is over, measures the commit the
+# change starts from on the same machine. The images' sizes are in the image.toml of each.
 #
 # A budget is a `max` or a `min`. Changing one is a change to the
 # specification and is said in the pull request.
@@ -95,21 +96,3 @@ name = "data.behind"
 unit = "reports"
 max = 2000
 what = "Reports the data service has yet to record when 10 s of 10,000 orders a second (20,000 reports a second) end: a tenth of a second's worth at most, so its queue does not grow"
-
-[[budget]]
-name = "image.fix-gateway.size"
-unit = "MB"
-max = 150
-what = "The gateway's image, which holds all three programs: compressed, as a registry holds it"
-
-[[budget]]
-name = "image.matching-engine.size"
-unit = "MB"
-max = 100
-what = "The matching engine's image, compressed"
-
-[[budget]]
-name = "image.data-service.size"
-unit = "MB"
-max = 100
-what = "The data service's image, compressed"

@@ -37,7 +37,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 - Images of the three components (`fix-gateway/Dockerfile`, `matching-engine/Dockerfile`, `data-service/Dockerfile`), the gateway's being the whole exchange in one container by default (`DSE_MODE`), `deploy/compose.yml`, and [docs/deploy-docker.md](docs/deploy-docker.md).
 - The gateway drains when it is told to stop: FIX clients are logged out with `gateway restarting`, their accounts' leases released, and it is gone within ten seconds.
 - The three services (`dse-matching-engine`, `dse-data-service`, `dse-fix-gateway`) as processes that read their configuration from the environment and an optional TOML file, serve `/health` and `/metrics`, answer a `healthcheck` subcommand and stop cleanly on `SIGTERM`.
-- A pinned toolchain image, CMake presets, the vcpkg manifest, and `scripts/ci.sh`, which runs every CI stage with only Docker installed.
+- A pinned toolchain image, CMake presets, the vcpkg manifest, and CI that runs every suite inside the image.
 - The web workspace skeleton under `web/`.
 - The message contracts between the services (`idl/`, version 1 of every topic) and the messaging layer on Fast DDS: Discovery Server instead of multicast, a discovery server whose address changes is found again, shared memory within a host and UDP or TCP between hosts.
 - Configuration: `DSE_DDS_INTERFACES`, `DSE_DDS_MAX_MESSAGE`, `DSE_DDS_TRANSPORT`.

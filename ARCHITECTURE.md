@@ -67,11 +67,11 @@ The rules for changing the code are in [CLAUDE.md](CLAUDE.md); the commands in [
 
 ## The toolchain image
 
-Everything compiles inside one image, `deploy/toolchain.Dockerfile`: the compiler, CMake, vcpkg with every dependency prebuilt from the pinned baseline (Fast DDS from overlay ports carrying two security patches, below), Node and pnpm. Its tag is a **hash of its inputs** (`scripts/build-toolchain.sh --print-hash`: the Dockerfile, the vcpkg manifest and configuration, the overlay ports, the Node, pnpm and vcpkg versions), so the same inputs always name the same image.
+Everything compiles inside one image, `deploy/toolchain.Dockerfile`: the compiler, CMake, vcpkg with every dependency prebuilt from the pinned baseline (Fast DDS from overlay ports carrying two security patches, below), Node and pnpm. Its tag is a **hash of its inputs** (`deploy/toolchain.sh --print-hash`: the Dockerfile, the vcpkg manifest and configuration, the overlay ports, the Node, pnpm and vcpkg versions), so the same inputs always name the same image.
 
-- `scripts/ci.sh` runs every stage inside it, starting the container itself from a plain checkout; Docker is the only thing a machine needs. It uses a locally built `dse-toolchain:<hash>` if there is one, otherwise the image `deploy/toolchain.ref` pins.
+- CI, and `standards run <suite>` on a computer with Docker, run every suite that needs the code compiled inside the image `deploy/toolchain.ref` pins.
 - `.github/workflows/toolchain.yml` runs when an input changes: if no image for the new hash is published, it builds it natively on an amd64 and an arm64 runner, publishes a multi-architecture image to GHCR, and **commits the new pin** (`image:<hash>@sha256:<digest>`) to the branch. A push with the workflow's token starts no workflow, so it then starts CI on the new commit itself.
-- `static` runs `build-toolchain.sh --check-ref`, so a pin that doesn't match the inputs fails CI: the build can never silently use an image made from other inputs.
+- The `toolchain-pin` suite runs `deploy/toolchain.sh --check`, so a pin that doesn't match the inputs fails CI: the build can never silently use an image made from other inputs.
 
 ## The service runtime
 
@@ -193,13 +193,13 @@ A connection whose upgrade request showed a session cookie or an API token is al
 
 ## Images and the all-in-one
 
-Each component has a Dockerfile of its own (spec 12) that builds the `release` preset in the pinned toolchain image and copies one program into Debian with `tini` and a user that is not root; the program's `healthcheck` subcommand is the container's health check. `scripts/check-image.sh` (the `images` stage) builds the three and holds them to that, and to the size budgets.
+Each component has a Dockerfile of its own (spec 12) that builds the `release` preset in the pinned toolchain image and copies one program into Debian with `tini` and a user that is not root; the program's `healthcheck` subcommand is the container's health check. The `image.toml` beside each has CI build them and hold them to that, and to a size.
 
 The gateway's image holds all three programs and **`dse-all-in-one`** (`deploy/all-in-one/all_in_one.cpp`), its entry point. It is a supervisor and nothing else: no code of the services, no DDS, no configuration table. It picks a DDS domain at random and a free loopback port for discovery, starts the three with an environment that makes them an exchange of their own on loopback, and waits in `sigwait` for a signal or a child's end; whichever comes, the rest are stopped, and its exit status says whether that was asked for. With `DSE_MODE=gateway` it `exec`s the gateway and is gone. That one image is the gateway of a deployment, a preview of a pull request, and the exchange of someone who only has `docker run`.
 
 ## Performance
 
-`budgets.toml` holds the numbers; `scripts/bench.sh` runs the benchmarks (`dse-bench-engine`, `dse-bench-bitmap`, and through the three real binaries `tests/bench/e2e_latency.sh`, `idle_memory.sh` and `ws_fanout.sh`) and the `budgets` stage fails when one is exceeded. The rows cover the engine's latency per operation, throughput in process without and with the journal, and replay speed; orders end to end through a gateway; each service's idle memory; and the gateway with 10,000 WebSocket clients on a book (`gateway.ws.*`: memory, and the time for one update to reach all of them). The hot path (gateway decode → engine match → report encode) does not allocate, lock, throw, log synchronously, or use `std::string`, `std::map`, `std::function` or `shared_ptr`; a no-allocation check holds it.
+`budgets.toml` holds the numbers; `tests/bench/run.sh` runs the benchmarks (`dse-bench-engine`, and through the three real binaries `tests/bench/e2e_latency.sh`, `idle_memory.sh` and `ws_fanout.sh`) and the `` suite fails when one is exceeded. The rows cover the engine's latency per operation, throughput in process without and with the journal, and replay speed; orders end to end through a gateway; each service's idle memory; and the gateway with 10,000 WebSocket clients on a book (`gateway.ws.*`: memory, and the time for one update to reach all of them). The hot path (gateway decode → engine match → report encode) does not allocate, lock, throw, log synchronously, or use `std::string`, `std::map`, `std::function` or `shared_ptr`; a no-allocation check holds it.
 
 ## Testing
 
@@ -210,7 +210,7 @@ The gateway's image holds all three programs and **`dse-all-in-one`** (`deploy/a
 | Property       | `tests/property/`                                         | A cancel never overtakes its order, on real Fast DDS over a lossy network                        |
 | Data           | `tests/data/`                                             | SQLite as the service uses it, migrations, the seed, the store, the ledger, accounts, credentials, leases, history, the leaderboard, retention |
 | Gateway        | `tests/gateway/`                                          | Risk, sessions, FIX messages and server, the HTTP listener, the web API's messages, endpoints and WebSocket, each single-threaded against stand-ins |
-| Exchange       | `tests/fix/` (pytest; the `fix` stage)                    | The three real binaries together, driven over FIX (a raw client, and QuickFIX/J), over HTTP and over the WebSocket: sessions, orders, market data, accounts, sign-in against `tests/fakes/github`, credentials, authorization between two accounts |
+| Exchange       | `tests/fix/` (pytest; the `` suite)                    | The three real binaries together, driven over FIX (a raw client, and QuickFIX/J), over HTTP and over the WebSocket: sessions, orders, market data, accounts, sign-in against `tests/fakes/github`, credentials, authorization between two accounts |
 | Contract       | `tests/contract/`                                         | Every WebSocket message and HTTP body as an example, read by the C++ structures and by the generated TypeScript types |
 | Integration    | `tests/integration/`, `tests/recovery/`                   | Real binaries as processes (15 scenarios × 3 binaries), real DDS topologies, the publisher, the data service and its recorder, the kill -9 loops of the journal and of the data service |
 | Sanitizers     | the `asan` and `tsan` presets                             | The unit, property and integration tests under ASan, UBSan and TSan                              |
@@ -218,14 +218,13 @@ The gateway's image holds all three programs and **`dse-all-in-one`** (`deploy/a
 | Compatibility  | `tests/compat/run.sh`                                     | Any two builds against each other (this build against itself until a release exists)             |
 | Deployment     | `tests/deploy/discovery-test.sh`                          | Discovery on a Docker bridge and a single-node Swarm overlay, by virtual address and by DNS round robin |
 | Benchmarks     | `tests/bench/`                                            | The numbers of `budgets.toml`                                                                    |
-| Scripts        | `tests/scripts/`                                          | The hygiene, test-location and link checks against fixture repositories                          |
 | Web            | `tests/web/`                                              | The terminal skeleton                                                                             |
 
 **What an outside program does is checked against that program** and recorded in CLAUDE.md §5 with its version (Fast DDS's behaviour in-process versus over a transport, its drop simulation, Docker Swarm's routing).
 
 ## CI
 
-CI is the shared pipeline ([prabhask5/standards](https://github.com/prabhask5/standards)). Its stages, in `tests/ci.toml`, are the stages of `scripts/ci.sh`, so CI runs exactly what a developer runs: `static` (clang-format, cmake-format, shellcheck, hygiene, test locations, links, generated files, clang-tidy on the files changed since `main`, the web checks), `build`, `unit`, `sanitizers`, `fuzz` (60 s per target), `integration`, `compat`, `fix` (the three binaries over FIX, HTTP and the WebSocket), `budgets`, and the host stages `e2e` and `images`, which drive Docker themselves. Nightly: clang-tidy on every file, and 100 minutes of fuzzing shared equally by the targets (`DSE_FUZZ_BUDGET`, so that adding a target never pushes the run past its two-hour limit). Each stage pulls the pinned toolchain image from GHCR. `ci / required` gates merges into `main`, which takes squash-merged pull requests only.
+CI is [standards](https://github.com/prabhask5/standards), which finds the suites and owns everything around them; `tests/ci.toml` holds what it cannot see. [Spec 14](docs/spec/14-testing-ci.md) lists the suites: lint and hygiene, unit tests, the two sanitizers, fuzzing, integration, compatibility, the three binaries over FIX and the web API, the images, Docker itself, and the benchmarks. `ci / required` gates merges into `main`, which takes squash-merged pull requests only.
 
 ## Decisions
 

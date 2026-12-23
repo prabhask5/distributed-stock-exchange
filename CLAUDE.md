@@ -37,7 +37,7 @@ idl/               DDS message contracts (source of truth); generated C++ under 
 web/               pnpm workspace: the web app and its generated API types
 deploy/            all-in-one entrypoint, local compose topologies, Traefik example, seed data
 tests/             every test, fake, fixture, benchmark and fuzz target
-scripts/           ci.sh and its checks; what the workflows call
+scripts/           the generators: what is committed and made from the code
 docs/              guides for users and operators
 reference/original/  the pre-overhaul code, for porting only; deleted at release (spec 16)
 ```
@@ -49,9 +49,9 @@ The three binaries share one entry point, `dse::run_service` in `common/src/serv
 ## 3. Working on it
 
 ```bash
-scripts/build-toolchain.sh       # once per change of dependencies: the image everything builds in
+deploy/toolchain.sh              # once per change of dependencies: the image everything builds in
 cmake --preset dev && cmake --build --preset dev    # inside the image; one test: ctest --preset dev -R '^Suite.Name$'
-scripts/bench.sh                 # benchmarks; compares with budgets.toml
+standards run budgets            # benchmarks, against budgets.toml (tests/bench/run.sh)
 scripts/gen.sh                   # after changing idl/ or the web API structs: regenerates what is committed
 docker compose -f deploy/compose.yml up --build   # the whole exchange locally
 ```
@@ -73,7 +73,6 @@ Rules:
 - **What an outside program does is checked against that program** (QuickFIX, FastDDS, Docker, Traefik, browsers) and written down in the spec with its version. "The tests pass" is a claim about the fakes.
 - Never commit secrets or personal data; fixtures use `FAKE…` values and `example.com`.
 - C++23, `clang-format`, `clang-tidy` (config in `.clang-tidy`, warnings are errors), `-Wall -Wextra -Werror` plus the project warning set, no exceptions across module boundaries (`std::expected` for errors). TypeScript strict, `eslint`, `prettier`, `knip`.
-- `scripts/check-hygiene.sh` (in `static`) fails on debug output, to-do markers, stray or large files, committed binaries or databases, skipped tests without a reason, Actions not pinned by commit, and unexpected top-level paths.
 
 ## 4. Key decisions
 
@@ -110,7 +109,7 @@ Filled in as behaviour is verified: uWebSockets, SQLite, Docker, Traefik, Chromi
   - A loop with nothing to watch returns from `run()` at once; a timer keeps it.
   - `Loop::defer` is the one call that may come from another thread. `App::close()` closes every socket of the app; with the timer closed too, `run()` returns.
   - `getMethod()` is lower case; `getUrl()` is the path without the query; a handler is corked.
-- **Docker 29.10 (Swarm, Compose) and Traefik 3.6** (checked by the `images` stage: `tests/deploy/swarm-test.sh`, `compose-test.sh`, `traefik-test.sh`):
+- **Docker 29.10 (Swarm, Compose) and Traefik 3.6** (checked by the `deploy` suite: `tests/deploy/swarm-test.sh`, `compose-test.sh`, `traefik-test.sh`):
   - A Swarm service update whose new task ends at once is rolled back by `--update-failure-action rollback` and the service's `UpdateStatus.State` ends as `rollback_completed`; with `start-first` the old task goes on serving meanwhile. `docker service update --detach=false` returns non-zero for it.
   - With `--update-order start-first` the old task is sent `SIGTERM` once the new one is healthy, and killed after `--stop-grace-period` (10 s by default, less than the gateway may take to drain: the gateway's services are given 15 s).
   - A long-lived TCP connection through a service's virtual address stays with the task it was made to; a new one may still be given to the old task while both run, which refuses it once its listener is closed. A client tries again.

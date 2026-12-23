@@ -1,0 +1,36 @@
+# What the image must be (docs/spec/12-deployment.md), asked by standards. Started with nothing, it is the whole exchange.
+context = ".."
+max-mb = 150
+port = 8080
+within = 180
+
+[config]
+user = "10001:10001"
+healthcheck = "dse-fix-gateway healthcheck"
+
+[[check]]
+name = "it says its version"
+entrypoint = "dse-fix-gateway"
+run = "version"
+exit = 0
+
+[[check]]
+name = "nothing to build or install with is left inside, and its data can be written"
+entrypoint = "/bin/sh"
+run = '''
+-ec '
+for tool in cc gcc g++ clang clang++ ld make cmake ninja git curl wget python3 pip; do
+  if command -v "$tool" >/dev/null; then echo "has $tool"; exit 1; fi
+done
+for leftover in /var/lib/apt/lists/* /var/cache/apt /root/.cache /src /opt/dse; do
+  if [ -e "$leftover" ]; then echo "has $leftover"; exit 1; fi
+done
+[ -w /var/lib/dse ] || { echo "cannot write its data directory"; exit 1; }
+'
+'''
+exit = 0
+
+[[check]]
+name = "the public status says ok"
+path = "/api/v1/status"
+body = "ok"

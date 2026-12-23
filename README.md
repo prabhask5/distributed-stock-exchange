@@ -32,19 +32,18 @@ curl -s http://localhost:8080/api/v1/instruments
 
 To work on it:
 
-Docker is the only requirement. The compiler, build tools and every dependency live in a toolchain image.
+Docker and [the `standards` command](https://github.com/prabhask5/standards#on-your-computer) are the only requirements. The compiler, build tools and every dependency live in a toolchain image.
 
 ```bash
-scripts/build-toolchain.sh   # once, and again when the dependencies change
-scripts/ci.sh                # format, lint, build, tests, sanitizers, fuzzing
-scripts/ci.sh unit           # or only some stages
-scripts/ci.sh budgets        # the benchmarks, against budgets.toml
+standards check              # what a change can affect: format, lint, tests
+standards run cmake-unit     # one suite as CI runs it; `standards suites` lists them
+standards run budgets        # the benchmarks, against budgets.toml
 ```
 
 The binaries land in `build/<preset>/`. To build by hand, start a shell in the toolchain image and use the CMake presets:
 
 ```bash
-docker run --rm -it -v "$PWD":/src -w /src "dse-toolchain:$(scripts/build-toolchain.sh --print-hash)" bash
+docker run --rm -it -v "$PWD":/src -w /src "$(cat deploy/toolchain.ref)" bash
 cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 ```
 
@@ -76,14 +75,14 @@ idl/          the messages between the services, and the C++ generated from them
 web/          the web terminal (pnpm workspace)
 deploy/       the toolchain image, the all-in-one entrypoint, compose and Traefik examples, the seed data
 tests/        every test, benchmark and fuzz target
-scripts/      ci.sh and its checks
+scripts/      the generators of what is committed
 docs/         the specification and guides
 reference/    the previous implementation, kept while it is ported
 ```
 
 ## Development
 
-[docs/development.md](docs/development.md) has every command; [ARCHITECTURE.md](ARCHITECTURE.md) explains how what is built works; [CLAUDE.md](CLAUDE.md) holds the rules; [docs/spec/](docs/spec/README.md) is the required behaviour, and [docs/milestones.md](docs/milestones.md) the order of work. Every change comes with its tests, and `scripts/ci.sh` is green before it is pushed.
+[docs/development.md](docs/development.md) has every command; [ARCHITECTURE.md](ARCHITECTURE.md) explains how what is built works; [CLAUDE.md](CLAUDE.md) holds the rules; [docs/spec/](docs/spec/README.md) is the required behaviour, and [docs/milestones.md](docs/milestones.md) the order of work. Every change comes with its tests, and `standards check` is green before it is pushed.
 
 Vulnerabilities: see [SECURITY.md](SECURITY.md).
 

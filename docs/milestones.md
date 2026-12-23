@@ -2,7 +2,7 @@
 
 Ordered. Each milestone names the spec sections it implements; their acceptance criteria are the definition of done. Tick a box only when its test exists and passes, and name the test next to it.
 
-**The goal is a public, solo-maintained open-source repository with no artifacts of how it was built** ([spec 16](spec/16-public-readiness.md)). **Every milestone ends clean** — the last box of each is the same cleanup pass, mostly enforced by `scripts/check-hygiene.sh`:
+**The goal is a public, solo-maintained open-source repository with no artifacts of how it was built** ([spec 16](spec/16-public-readiness.md)). **Every milestone ends clean** — the last box of each is the same cleanup pass, mostly enforced by `hygiene`:
 - remove any stub, shim, fallback or compatibility path the milestone superseded, and the parts of `reference/original/` that are now fully ported;
 - no debug output, commented-out code, or untracked to-dos (allowed only as `TODO(M<n>)`, removed by that milestone);
 - spikes and decisions: the conclusion is written into the spec **as fact**; scratch code and notes deleted;
@@ -14,26 +14,26 @@ Ordered. Each milestone names the spec sections it implements; their acceptance 
 
 ## M0 — Repository scaffold and toolchain
 Specs: CLAUDE.md, 12 (toolchain image), 14, 15, 16
-- [x] Move the current code to `reference/original/` (with a short `reference/README.md` mapping old files to the spec sections that replace them); delete the committed database, `build.sh`, `env.sh` references and the Python generator from the live tree — `check-hygiene.sh` (`top-level`, `binary`)
-- [x] New layout (CLAUDE.md §2); CMake with presets (`dev`, `debug`, `release`, `asan`, `tsan`, `fuzz`), vcpkg manifest with pinned baseline, C++23, project warning set, `.clang-format`, `.clang-tidy` — every preset is built by a stage of `scripts/ci.sh` (`build`, `unit`, `sanitizers`, `fuzz`); `static` runs clang-format and clang-tidy
-- [x] `deploy/toolchain.Dockerfile`, `toolchain.yml` workflow publishing to GHCR and pinning `deploy/toolchain.ref`; `scripts/build-toolchain.sh` — the workflow built both architectures, published and committed the pin on the M0 pull request; `scripts/build-toolchain.sh --check-ref` in `static` holds the pin to the inputs
+- [x] Move the current code to `reference/original/` (with a short `reference/README.md` mapping old files to the spec sections that replace them); delete the committed database, `build.sh`, `env.sh` references and the Python generator from the live tree — `hygiene` (`top-level`, `binary`)
+- [x] New layout (CLAUDE.md §2); CMake with presets (`dev`, `debug`, `release`, `asan`, `tsan`, `fuzz`), vcpkg manifest with pinned baseline, C++23, project warning set, `.clang-format`, `.clang-tidy` — every preset is built by a suite (`cmake-unit`, `asan`, `tsan`, `fuzz`, `budgets`); `cmake-lint` runs clang-format and clang-tidy
+- [x] `deploy/toolchain.Dockerfile`, `toolchain.yml` workflow publishing to GHCR and pinning `deploy/toolchain.ref`; `deploy/toolchain.sh` — the workflow built both architectures, published and committed the pin on the M0 pull request; the `toolchain-pin` suite holds the pin to the inputs
 - [x] Three binaries that start, read config (all-errors validation, exit 2), serve `/health` and `/metrics`, handle `SIGTERM`, and have a `healthcheck` subcommand; `common/` config, logging (quill), metrics, health server — integration `Binaries/Service.*` (15 scenarios × 3 binaries, e.g. `StartsServesHealthAndMetricsAndStopsOnSigterm`, `InvalidConfigurationPrintsEveryErrorAndExitsWithStatus2`, `HealthcheckSucceedsAgainstAReadyInstance`); unit `Config.*`, `ConfigurationDocument.*`, `HealthState.*` (golden strings), `HealthRouting.*`, `HealthServer.*`, `HttpRequest.*`, `HttpResponse.*`, `Metrics.*`, `SocketAddress.*`; fuzz `http_request`, `config_toml`
 - [x] `web/` pnpm workspace skeleton (Preact + Vite + TS), lint and format configs — `tests/web/app.test.tsx`; `pnpm -C web lint` (eslint, prettier, knip, tsc) in `static`, `pnpm -C web build` in `build`
-- [x] `scripts/ci.sh` and the full CI from spec 14 (jobs with nothing to test yet pass trivially), `required` job, Dependabot, Actions pinned by commit — every job green on the M0 pull request; `check-hygiene.sh` (`unpinned-action`). `release.yml` comes with the images (M6)
-- [x] `check-hygiene.sh` (normal and `--release` modes, tested against a fixture repo), `check-tests-location.sh`, `check-generated.sh`, docs link check — `scripts.check_hygiene` (35 cases), `scripts.check_tests_location`, `scripts.check_links`; `ConfigurationDocument.CommittedFileMatchesTheCode`
-- [x] `LICENSE` (MIT), `SECURITY.md`, `CHANGELOG.md`; README rewritten to say what exists so far — `scripts/check-links.py`
+- [x] The full CI from spec 14 (jobs with nothing to test yet pass trivially), `required` job, Dependabot, Actions pinned by commit — every job green on the M0 pull request; `hygiene`. `release.yml` comes with the images (M6)
+- [x] `hygiene` (normal and `--release` modes, tested against a fixture repo), `check-tests-location.sh`, `check-generated.sh`, docs link check — `scripts.check_hygiene` (35 cases), `scripts.check_tests_location`, `scripts.check_links`; `ConfigurationDocument.CommittedFileMatchesTheCode`
+- [x] `LICENSE` (MIT), `SECURITY.md`, `CHANGELOG.md`; README rewritten to say what exists so far — `hygiene`
 - [ ] Repo settings per spec 16 (owner); confirm the ruleset gates the M0 pull request
-- [x] Cleanup pass; `check-hygiene.sh` green — `static` stage
+- [x] Cleanup pass; `hygiene` green — `hygiene`
 
 ## M1 — Messaging and contracts
 Specs: 03, 02 (configuration, health)
-- [x] `idl/` v1 for every topic in spec 03, `scripts/gen.sh` with pinned `fastddsgen`, generated code committed and checked — `scripts/check-generated.sh` in `static`
+- [x] `idl/` v1 for every topic in spec 03, `scripts/gen.sh` with pinned `fastddsgen`, generated code committed and checked — the `generated` suite
 - [x] Round-trip and golden-CDR tests for every type and union branch — `Wire*.*` (44 tests, 37 golden samples in `tests/unit/idl/golden/`); fuzz `wire_decode`
 - [x] `common/dds`: participant factory (Discovery Server client and embedded server, DNS re-resolution, interface allowlist, shared memory + UDP, optional TCP), QoS per topic in code, partitions by market, writer-side content filter helper, sequence tracking and gap detection — integration `Dds.*` (13 tests on real Fast DDS over loopback, e.g. `FollowsADiscoveryServerWhoseNameChangesAddress`, `AGatewayReadsOnlyItsOwnExecutionReports`, `TcpCarriesDiscoveryAndTraffic`); unit `Topics.*`, `SequenceTracker.*`, `WireUnions.*`, `WireEnums.*`, `Resolve.*`, `Options.*`, `Config.*`
 - [x] Discovery tests on a Docker bridge and a single-node Swarm overlay network (CI `images` job) — `tests/deploy/discovery-test.sh` (`bridge`, `overlay-vip`, `overlay-dnsrr`)
 - [x] Cancel-never-overtakes-order property test on real FastDDS — `OrderStream.ACancelNeverOvertakesItsOrder`, `OrderStream.TheNetworkOfTheseTestsLosesDatagrams`
-- [x] Compatibility harness (`tests/compat`) able to run any two builds against each other (activates for real once a release exists) — `tests/compat/run.sh` in the `compat` stage, this build against itself until a `v*` tag exists
-- [x] Cleanup pass — `static` stage; `reference/original/library/dds/` and the old participant set-up are gone
+- [x] Compatibility harness (`tests/compat`) able to run any two builds against each other (activates for real once a release exists) — `tests/compat/run.sh` in the `` suite, this build against itself until a `v*` tag exists
+- [x] Cleanup pass — `hygiene`; `reference/original/library/dds/` and the old participant set-up are gone
 
 Carried by later milestones, because they need the engine and the services: gap recovery through retransmission and snapshot on each topic (spec 03; M2 publisher, M5 gateway), and the protocol-version mismatch that reports `degraded` (spec 03; M2, M4).
 
@@ -45,9 +45,9 @@ Specs: 04, 05 (order types, TIF, priority, cancel/replace, STP), 11 (engine rows
 - [x] Sequencer, SPSC rings, idle strategies, timer inputs — `Sequencer.*`, `SpscRing.*`, `Idler.*`, `TimerQueue.*`
 - [x] Journal (segments, CRC, group commit, snapshots, recovery, torn-write handling) and byte-identical replay; kill -9 recovery loop — `JournalTest.*`, `Crc32c.*`, `Replay.*`, integration `JournalRecovery.AfterEveryKillTheJournalHoldsAllThatWasSaidToBeDurable`
 - [x] Publisher with `market_seq`/`stream_seq` and retransmission ring — `Outbox.*`, `RingSink.*`, `Wire.*` (the conversions), integration `Publisher.*` (5 tests on real Fast DDS)
-- [x] Benchmarks and `budgets.toml` rows for the engine in process (latency per operation, throughput without a journal); no-allocation check — `dse-bench-engine`, `dse-bench-bitmap`, `scripts/bench.sh`, the `budgets` stage
+- [x] Benchmarks and `budgets.toml` rows for the engine in process (latency per operation, throughput without a journal); no-allocation check — `dse-bench-engine`, `dse-bench-bitmap`, `tests/bench/run.sh`, the `` suite
 - [x] `budgets.toml` rows for throughput with the journal and for replay (with the journal) — `engine.journal.throughput`, `engine.replay`
-- [x] Cleanup pass — `static` stage; the engine's book, matching and publishing are gone from `reference/original/`
+- [x] Cleanup pass — `hygiene`; the engine's book, matching and publishing are gone from `reference/original/`
 
 The engine is a library after this milestone: books, rules, sequencer, journal, recovery and publisher, each tested. The process around them is the first box of M4, because an engine cannot start without the instruments it trades.
 
@@ -59,7 +59,7 @@ Specs: 05 (trading day, auctions, bands, halts, market data), 04 (administrative
 - [x] Price bands (reference price, tiers, doubling), re-pricing, market-order collars, limit state, pauses, administrative halts and the other operator commands — `Bands.*`, `SessionTime.*`; `tests/engine/rules/bands.toml` (23 cases); `Differential.EngineAndModelAgreeOnRandomStreams` (operator commands in the streams); `Replay.AMarketSavedDuringAPauseAndAHaltReopensExactlyAsTheOneThatSavedIt`; `Wire.AnOperatorsCommandBecomesAnAdminInput`
 - [x] Statistics and full market data stream; book snapshots — `View.*`, `SnapshotChunks.*`; `Publisher.EverySymbolsBookIsPublishedOnceInEveryIntervalOneSymbolAfterTheOther`, `Publisher.ASnapshotAndTheUpdatesAfterItAreTheBookOfAConsumerThatSawEveryUpdate`, `Publisher.MarketDataThatIsNoLongerKeptIsAnsweredWithEveryBookAtOnce`, `Publisher.ADeepBookGoesOutInChunksOfOneSnapshot`; the rule and differential tests check after every input that the market data applied so far is the engine's book (`Pair::view_is_the_book`)
 - [x] Rules test table complete for spec 05; model matcher extended to all phases — `Spec05/Rules.EngineAndModelDoWhatTheTableSays` (95 cases in seven tables); `Differential.EngineAndModelAgreeOnRandomStreams`
-- [x] Cleanup pass — the `TODO(M3)` markers are gone with what they waited for (operator commands, the statistics' bands); what is left of the engine in `reference/original/` is its process and its DDS listeners, for M4; `scripts/check-hygiene.sh` green
+- [x] Cleanup pass — the `TODO(M3)` markers are gone with what they waited for (operator commands, the statistics' bands); what is left of the engine in `reference/original/` is its process and its DDS listeners, for M4; `hygiene` green
 
 ## M4 — Data service
 Specs: 06, 03 (RPC)
@@ -74,7 +74,7 @@ Specs: 06, 03 (RPC)
 - [x] Embedded discovery server — started by the data service unless `DSE_DISCOVERY_SERVER` is `off`; `DataServiceProcess.SeedsAnEmptyDatabasePublishesItAndAnswersAnEngine` reaches the service through it (the server itself: `Dds.*`, M1)
 - [x] What a consumer that is behind costs the engine, and the store's rate: retransmissions answered in slices between live output; `data.record.throughput` in `budgets.toml` — `Publisher.ALongAnswerGoesOutASliceAtATimeAndWhatIsNewIsNotHeldUp`, `Publisher.ARequestBeyondThoseBeingAnsweredIsPassedOver`, `Dds.AWriteIsNotRefusedBecauseOfAReaderThatIsAHistoryBehindButCostsMore` (the rate the data service holds behind Fast DDS is measured end to end with the load generator, M5)
 - [x] Idempotency and lease property tests, candle exactness (the crash-loop durability test and the migration tests are with their boxes above) — `RpcProperty.ARequestDeliveredAgainChangesNothingAndAChangeIsAnsweredAsBefore`, `Lease.HoweverTheMessagesAreDelayedOnlyOneGatewayAcceptsOrders`, `Candles.RandomTradeStreamsGiveExactlyTheCandlesOfTheTradeList`; `Accounts.AChangeThatWasRefusedIsRefusedAgainThoughItCouldBeMadeNow`, `Credentials.ACredentialThatWasRefusedIsRefusedAgainThoughItCouldBeMadeNow`
-- [x] Cleanup pass — `scripts/check-hygiene.sh` in `static`; the original data service, engine process and schema are deleted from `reference/original/`; README says what runs
+- [x] Cleanup pass — `hygiene`; the original data service, engine process and schema are deleted from `reference/original/`; README says what runs
 
 ## M5 — FIX gateway and the exchange end to end
 Specs: 07, 02 (topology, recovery), 13 (FIX limits)
@@ -92,19 +92,19 @@ Specs: 07, 02 (topology, recovery), 13 (FIX limits)
 - [x] An account's open orders follow it to the gateway that takes it (`TAKE_ORDERS`, spec 04) — rule `the orders of an account that another gateway takes are that gateway's from then on` (engine and reference model), the differential streams (takes mixed in), `Sessions.AnAccountTakenWithOpenOrdersTellsTheirEnginesThatTheyAreThisGatewaysNow`, `Gateway.SessionsTradeThroughTheRealEngineAndASecondGatewayTakesAnAccountOver` (the old order's fill reaches the second gateway), `tests/fix/application/test_mass_status.py` (after a gateway restart: the fill is told, the order cancelled, the account can buy)
 - [x] The gateway follows its execution reports' `stream_seq` (gaps asked for again, repeats dropped), and both streams are recovered against the engine's own publisher — `GatewayStreams.*` (3: reports put out before the gateway read the market; 16,000 market-data updates the gateway's reader no longer had; the same beyond the engine's window, where the book is made anew), `Sessions.WhenReportsAreLostForGoodEveryAccountIsLetGo`
 - [x] The gateway learns of a market-data stream's end from `EngineStatus` — `GatewayStreams.AnEndOfTheStreamThatTheEnginesStatusTellsOfIsAskedFor` (the status is the test's; that the asking brings the updates is the other `GatewayStreams` tests'), `Follower.TheEndOfTheStreamThatSomethingElseTellsOfIsAskedFor`
-- [x] FIX conformance suites in Python (`scripts/ci.sh fix`) — `tests/fix/session/test_logon.py` (11), `tests/fix/session/test_session.py` (12), `tests/fix/application/test_orders.py` (27); FIX fuzzing — `fuzz_fix_decode`
+- [x] FIX conformance suites in Python (the `fix` suite) — `tests/fix/session/test_logon.py` (11), `tests/fix/session/test_session.py` (12), `tests/fix/application/test_orders.py` (27); FIX fuzzing — `fuzz_fix_decode`
 - [x] FIX clients tested with QuickFIX/J (spec 07's last criterion) — `tests/fix/quickfixj/test_quickfixj.py` (`Client.java`, QuickFIX/J 3.0.2)
 - [x] A mass cancel of everything is answered once when the account has orders in several markets — `Sessions.AMassCancelGoesToTheSymbolsMarketOrToEveryMarketTheAccountIsIn`, and over FIX against three engines in `tests/fix/topology/test_topology.py`
 - [x] Integration tests for every topology criterion in spec 02 — `tests/fix/topology/test_topology.py` (7: two gateways and three engines with a market each; the six start orders), `GatewayStreams.*`
-- [x] `dse-loadgen` (`tests/bench/loadgen.cpp`, `tests/bench/e2e_latency.sh`, run by `scripts/bench.sh`): the session API and FIX at a fixed rate through the three binaries; what it found is in spec 03 (the gateways' filter) and spec 11 (the numbers)
+- [x] `dse-loadgen` (`tests/bench/loadgen.cpp`, `tests/bench/e2e_latency.sh`, run by `tests/bench/run.sh`): the session API and FIX at a fixed rate through the three binaries; what it found is in spec 03 (the gateways' filter) and spec 11 (the numbers)
 - [x] The engine's idle memory within spec 11's 150 MB for a million orders — `engine.idle.memory` in `budgets.toml` (57 MB with three markets of a million each; it was 495 MB), `OrderPool.RoomForOrdersIsNotMemoryUntilTheOrdersAreThere`
 - [x] The data service keeps up at the budgeted rate without growing its input queue (spec 06's last criterion) — `data.behind` in `budgets.toml`: 0 reports behind when 10 s of 10,000 orders a second end
-- [x] Cleanup pass — `scripts/check-hygiene.sh` in `static`; the original gateway, its dictionary, the shared helpers and the old build are deleted from `reference/original/` (what is left there is the mock topology's configuration, for `deploy/compose.topology.yml`). Three lines that stood under this milestone are where their work is: the web's market-data fan-out (M7), the compose files (M6), the end-to-end latency budgets (M11)
+- [x] Cleanup pass — `hygiene`; the original gateway, its dictionary, the shared helpers and the old build are deleted from `reference/original/` (what is left there is the mock topology's configuration, for `deploy/compose.topology.yml`). Three lines that stood under this milestone are where their work is: the web's market-data fan-out (M7), the compose files (M6), the end-to-end latency budgets (M11)
 
 ## M6 — Deployment
 Specs: 12, 13 (surfaces, hardening)
-- [x] Component Dockerfiles, runtime images, `dse-all-in-one`, gateway drain, `check-image.sh` — `scripts/check-image.sh` and `tests/deploy/compose-test.sh` in the `images` stage, `tests/deploy/test_all_in_one.py` (5), `FixServer.ADrain*` (2), `tests/fix/session/test_drain.py` (2)
-- [x] Single-node Swarm test: deploy, failing update with automatic rollback, `start-first` gateway update under load — `tests/deploy/swarm-test.sh` (with `tests/deploy/swarm_scenario.py`) in the `images` stage
+- [x] Component Dockerfiles, runtime images, `dse-all-in-one`, gateway drain, image checks — the `image.toml` beside each Dockerfile, `tests/deploy/compose-test.sh` in the `deploy` suite, `tests/deploy/test_all_in_one.py` (5), `FixServer.ADrain*` (2), `tests/fix/session/test_drain.py` (2)
+- [x] Single-node Swarm test: deploy, failing update with automatic rollback, `start-first` gateway update under load — `tests/deploy/swarm-test.sh` (with `tests/deploy/swarm_scenario.py`) in the `deploy` suite
 - [x] `docs/deploy-docker.md`, `deploy/traefik/dse-fix.yml` — the Docker guide and the Traefik template are what `tests/deploy/` runs (`compose-test.sh`, `traefik-test.sh`, `swarm-test.sh`); the guide covers one app per component and `deploy/compose.yml` (spec 12)
 - [ ] **Spike with the owner on the real host** (spec 12 "to verify"): watch paths and previews, preview-only variables, GitHub Deployments reporting; conclusions written into spec 12 as fact
 - [ ] Owner creates the three apps; production deploys from `main`; a labelled pull request gets a working preview; each component rolled back once
@@ -116,12 +116,12 @@ Specs: 12, 13 (surfaces, hardening)
 ## M7 — Web API and accounts
 Specs: 08, 13 (web limits, authorization), 06 (sessions)
 - [x] uWebSockets server, static file serving with precompressed assets and security headers — `Http.*` (7), `tests/fix/session/test_http.py` (2, the gateway process)
-- [x] glaze structs, JSON Schema, generated TypeScript types, generated `docs/websocket-api.md` — the WebSocket's messages: `ApiMessages.*` (7), `tests/web/api.test.ts` (4), `scripts/gen.sh --check`; the HTTP bodies come with their endpoints
+- [x] glaze structs, JSON Schema, generated TypeScript types, generated `docs/websocket-api.md` — the WebSocket's messages: `ApiMessages.*` (7), `tests/web/api.test.ts` (4), the `generated` suite; the HTTP bodies come with their endpoints
 - [x] Guest accounts (optional Turnstile), GitHub OAuth with PKCE against the fake provider, merge flow, session cookies, API tokens, CSRF and Origin checks — `ApiWeb.*`, `tests/fix/session/test_accounts.py`, `test_github.py` (6, with `tests/fakes/github`), `test_turnstile.py`, `test_credentials.py`; sessions that end and guests that are let go: `Retention.*` (5)
 - [x] Every HTTP endpoint and WebSocket message; conflation and gap handling; kick — every route of spec 08 (`ApiWeb.*`, `Http.*`, `tests/fix/application/test_history.py`, `tests/fix/session/test_http.py`), every message and error code (`ApiStream.*` (30), `ApiMessages.*`, `test_websocket.py`, `test_web_orders.py`); a client that fell behind is sent where its books stand (`ApiStream.AClientThatFellBehindIsSentWhereItsBooksStandNow`, `HttpWebSocket.AClientThatDoesNotReadIsNotSentMoreAndIsToldOfWhenItHasCaughtUp`); the four kick reasons. The client's half of gap handling is the terminal's (M9)
 - [x] API tests, authorization tests, fuzzing; 10,000-client test within budget — the API's tests are the Python suites under `tests/fix/` against the three real binaries (the plan said Vitest under `tests/api`; one harness that starts an exchange is enough, and it was there); `tests/fix/application/test_authorization.py` (6); `fuzz_api_message`, `fuzz_api_stream`, `fuzz_api_web`; `tests/bench/ws_fanout.sh` with `gateway.ws.*` in `budgets.toml`
 - [x] Market-data fan-out for the web (one encoding for every subscriber, spec 11) — `ApiStream.WhatABookDidInOneTurnIsOneUpdateWithEachPriceAsItIsAtTheEnd`, `…ACandlesChannelIsTheCandleBeingMade…`, `HttpWebSocket.*` (a message is written once and published to its channel)
-- [x] Cleanup pass — the stub `api` stage of `scripts/ci.sh` is gone (the web API's tests run in `fix`); README, `ARCHITECTURE.md`, the components' READMEs and the deployment guides say what is built; an unused constant, a dependency never taken and a duplicate criterion removed; the two overdue to-do markers moved to the milestones that do them; `scripts/check-hygiene.sh` green
+- [x] Cleanup pass — the stub `api` stage of CI is gone (the web API's tests run in `fix`); README, `ARCHITECTURE.md`, the components' READMEs and the deployment guides say what is built; an unused constant, a dependency never taken and a duplicate criterion removed; the two overdue to-do markers moved to the milestones that do them; `hygiene` green
 
 ## M8 — Web UI design
 Specs: 09 (design)
@@ -162,5 +162,5 @@ Specs: 11, 13, 03 (zero-copy decision)
 Specs: 16
 - [ ] Remove everything spec 16 lists as gone; specs rewritten in the present tense with every box naming its test
 - [ ] README with screenshots, architecture diagram and numbers; every guide in `docs/` complete
-- [ ] `check-hygiene.sh --release` green; fresh-clone check
+- [ ] `hygiene` green with the rules of spec 16 that wait for the release; fresh-clone check
 - [ ] `v1.0.0`: multi-arch images, attestations, release notes

@@ -6,7 +6,7 @@ data service have found each other.
 
 Port 9878 of 127.0.0.1 unless told otherwise. With a server name the connection is TLS: the
 name is sent in the handshake (SNI) and the certificate must be the one in the file, for that
-name. `scripts/check-image.sh` and the tests under `tests/deploy` run it.
+name. The tests under `tests/deploy` run it.
 """
 
 import socket

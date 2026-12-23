@@ -14,7 +14,7 @@
 // sockets from filling. The watchers connect at the crowd's pace, so that they are spread
 // through the order the gateway sends in, and the last connections of all are watchers: the
 // spread among them is the spread among everyone to within a tenth. Prints
-// `<name> <value> <unit>` lines for scripts/check-budgets.py.
+// `<name> <value> <unit>` lines for tests/bench/run.sh.
 
 #include <arpa/inet.h>
 #include <netdb.h>

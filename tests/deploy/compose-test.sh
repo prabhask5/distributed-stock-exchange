@@ -53,6 +53,6 @@ for attempt in $(seq 1 30); do
   ((attempt < 30)) || { echo "compose-test: no logon through the restarted data service" >&2; exit 1; }
   sleep 1
 done
-"${compose[@]}" logs data-service 2>&1 | grep -c "database .*: 3 markets" |
-  grep -qx 2 || { echo "compose-test: the data service did not start twice on one database" >&2; exit 1; }
+starts=$("${compose[@]}" logs data-service 2>&1 | grep -c "database .*: 3 markets" || true)
+[[ "$starts" == 2 ]] || { echo "compose-test: the data service did not start twice on one database" >&2; exit 1; }
 echo "compose-test: deploy/compose.yml runs the exchange"

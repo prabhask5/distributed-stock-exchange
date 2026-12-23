@@ -1,0 +1,30 @@
+# What the image must be (docs/spec/12-deployment.md), asked by standards. An engine needs a discovery server to start, so it is only asked who it is.
+context = ".."
+max-mb = 100
+start = false
+
+[config]
+user = "10001:10001"
+healthcheck = "dse-matching-engine healthcheck"
+
+[[check]]
+name = "it says its version"
+entrypoint = "dse-matching-engine"
+run = "version"
+exit = 0
+
+[[check]]
+name = "nothing to build or install with is left inside, and its data can be written"
+entrypoint = "/bin/sh"
+run = '''
+-ec '
+for tool in cc gcc g++ clang clang++ ld make cmake ninja git curl wget python3 pip; do
+  if command -v "$tool" >/dev/null; then echo "has $tool"; exit 1; fi
+done
+for leftover in /var/lib/apt/lists/* /var/cache/apt /root/.cache /src /opt/dse; do
+  if [ -e "$leftover" ]; then echo "has $leftover"; exit 1; fi
+done
+[ -w /var/lib/dse ] || { echo "cannot write its data directory"; exit 1; }
+'
+'''
+exit = 0

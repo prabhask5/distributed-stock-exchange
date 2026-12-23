@@ -3,13 +3,30 @@
 # compatibility): every topic written by build A is read by build B, and the
 # other way round, through A's discovery server and then through B's.
 #
-#   tests/compat/run.sh <build directory A> <build directory B>
+#   tests/compat/run.sh [<build directory A> <build directory B>]
 #
-# A build directory is what a CMake preset wrote (build/dev). The two may be
-# the same, which only shows that the harness works.
+# A build directory is what a CMake preset wrote (build/dev). Without them it is this checkout's
+# against the last release's, which is built here; before the first release there is nothing
+# older, and this build runs against itself, which only shows that the harness works.
 set -euo pipefail
 
-usage="usage: run.sh <build directory A> <build directory B>"
+if (($# == 0)); then
+  git fetch --quiet --tags --depth 1 origin 2>/dev/null || true
+  previous=$(git tag --list 'v[0-9]*' --sort=-version:refname | head -n 1)
+  if [[ -z "$previous" ]]; then
+    echo "compat: no release yet: this build against itself"
+    set -- build/dev build/dev
+  else
+    echo "compat: this build against $previous"
+    source=build/compat/$previous
+    git worktree prune
+    [[ -d "$source" ]] || git worktree add --detach "$source" "$previous" >/dev/null
+    (cd "$source" && cmake --preset dev >/dev/null && cmake --build --preset dev)
+    set -- build/dev "$source/build/dev"
+  fi
+fi
+
+usage="usage: run.sh [<build directory A> <build directory B>]"
 a=${1:?$usage}/tests/dse-dds-probe
 b=${2:?$usage}/tests/dse-dds-probe
 for probe in "$a" "$b"; do

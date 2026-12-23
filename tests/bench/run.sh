@@ -1,22 +1,17 @@
 #!/usr/bin/env bash
-# Runs the benchmarks of tests/bench on the release build and holds them to
-# budgets.toml (docs/spec/11-performance.md).
+# Runs the benchmarks of tests/bench on the release build and prints what each measured,
+# `<name> <value> <unit>`, the median of its runs (docs/spec/11-performance.md). `standards run
+# budgets` runs it in the toolchain image and holds the numbers to budgets.toml, as CI does.
 #
-#   scripts/bench.sh            run and compare with the budgets
-#   scripts/bench.sh --report   run and print; do not fail on a budget
-#
-# Run it inside the toolchain image (`scripts/ci.sh budgets` does). Each
-# budgeted benchmark runs DSE_BENCH_RUNS times (default 5) and its median
-# counts, because a shared machine is noisy.
+# A benchmark of the engine runs DSE_BENCH_RUNS times (default 5), the longer ones three times,
+# because a shared machine is noisy.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 
-report=0
-[[ "${1:-}" == "--report" ]] && report=1
 runs=${DSE_BENCH_RUNS:-5}
 
 cmake --preset release >/dev/null
-cmake --build --preset release --target dse-bench-engine dse-bench-bitmap dse-bench-record dse-matching-engine \
+cmake --build --preset release >&2 --target dse-bench-engine dse-bench-record dse-matching-engine \
   dse-data-service dse-fix-gateway dse-loadgen dse-ws-fanout
 
 results=build/release/bench-results.txt
@@ -56,11 +51,15 @@ for run in 1 2 3; do
   tests/bench/ws_fanout.sh build/release >>"$results" || true
 done
 
-echo
-build/release/tests/dse-bench-bitmap --benchmark_min_time=0.2s
-echo
-if ((report == 1)); then
-  scripts/check-budgets.py --except image. "$results" || true
-else
-  scripts/check-budgets.py --except image. "$results"
-fi
+# The median of each, by name.
+sort -k1,1 -k2,2g "$results" | awk '
+  # The clock steps by some nanoseconds, and a time that short is known to one step.
+  function flush(  middle) {
+    if (!n) return
+    middle = value[int((n + 1) / 2)]
+    if (name == "clock.resolution") { step = middle; return }
+    print name, (unit == "ns" && middle > step ? middle - step : middle), unit
+  }
+  $1 != name { flush(); name = $1; n = 0 }
+  NF >= 2 { value[++n] = $2; unit = $3 }
+  END { flush() }'

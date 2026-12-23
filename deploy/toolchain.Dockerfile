@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # The toolchain image: compiler, build tools, Node and every C++ dependency of
-# vcpkg.json. Built by scripts/build-toolchain.sh, which supplies the arguments.
+# vcpkg.json. Built by deploy/toolchain.sh, which supplies the arguments.
 ARG NODE_VERSION
 FROM node:${NODE_VERSION}-trixie-slim AS node
 
