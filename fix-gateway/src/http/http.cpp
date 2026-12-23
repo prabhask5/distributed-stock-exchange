@@ -549,7 +549,7 @@ std::expected<std::unique_ptr<HttpServer>, std::string> HttpServer::start(
 
   // The listener is this file's own: uSockets does not let several loops listen on one port,
   // and the hook uWebSockets 20.80 hands connections between loops with is not the one
-  // uSockets 0.8.8 has (CLAUDE.md, outside programs).
+  // uSockets 0.8.8 has (ARCHITECTURE.md, outside programs).
   addrinfo hints{};
   hints.ai_family = AF_UNSPEC;
   hints.ai_socktype = SOCK_STREAM;

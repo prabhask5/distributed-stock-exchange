@@ -1040,7 +1040,7 @@ TEST(DataServiceProcess, KilledWithTheDiscoveryServerItHostsItIsDroppedByThoseIt
   const std::string discovery = "127.0.0.1:" + std::to_string(port);
   // A domain of its own: a participant that is killed leaves ports behind that the next
   // participant on the host's domain is given, and with them what its peers still send
-  // (CLAUDE.md, outside programs). Other tests run beside this one.
+  // (ARCHITECTURE.md, outside programs). Other tests run beside this one.
   const std::map<std::string, std::string> settings{
       {"DSE_DISCOVERY_SERVER", discovery},
       {"DSE_DISCOVERY", discovery},
