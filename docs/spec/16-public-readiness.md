@@ -36,7 +36,7 @@ Squash merge only, delete branches on merge, a ruleset on `main` requiring the `
 
 ## Acceptance criteria
 
-- [ ] `check-hygiene.sh --release` implements every rule above and is tested against a fixture repository that breaks each rule once; it passes on the release commit.
+- [ ] Every rule above is held by `hygiene` or by `[hygiene]` in `tests/ci.toml`; both pass on the release commit.
 - [x] Every link in the docs resolves (the `hygiene` suite): links between tracked Markdown files and to their headings; other sites are not fetched.
 - [ ] A fresh clone builds and passes `standards run` for every suite with only Docker and Python installed.
 - [ ] `v1.0.0` tagged, images published, release notes written.

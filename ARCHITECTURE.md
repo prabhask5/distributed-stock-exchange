@@ -71,7 +71,7 @@ Everything compiles inside one image, `deploy/toolchain.Dockerfile`: the compile
 
 - CI, and `standards run <suite>` on a computer with Docker, run every suite that needs the code compiled inside the image `deploy/toolchain.ref` pins.
 - `.github/workflows/toolchain.yml` runs when an input changes: if no image for the new hash is published, it builds it natively on an amd64 and an arm64 runner, publishes a multi-architecture image to GHCR, and **commits the new pin** (`image:<hash>@sha256:<digest>`) to the branch. A push with the workflow's token starts no workflow, so it then starts CI on the new commit itself.
-- `static` runs `build-toolchain.sh --check-ref`, so a pin that doesn't match the inputs fails CI: the build can never silently use an image made from other inputs.
+- The `toolchain-pin` suite runs `deploy/toolchain.sh --check`, so a pin that doesn't match the inputs fails CI: the build can never silently use an image made from other inputs.
 
 ## The service runtime
 

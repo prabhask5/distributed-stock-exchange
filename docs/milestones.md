@@ -162,5 +162,5 @@ Specs: 11, 13, 03 (zero-copy decision)
 Specs: 16
 - [ ] Remove everything spec 16 lists as gone; specs rewritten in the present tense with every box naming its test
 - [ ] README with screenshots, architecture diagram and numbers; every guide in `docs/` complete
-- [ ] `check-hygiene.sh --release` green; fresh-clone check
+- [ ] `hygiene` green with the rules of spec 16 that wait for the release; fresh-clone check
 - [ ] `v1.0.0`: multi-arch images, attestations, release notes

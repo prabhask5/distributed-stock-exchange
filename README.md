@@ -32,7 +32,7 @@ curl -s http://localhost:8080/api/v1/instruments
 
 To work on it:
 
-Docker is the only requirement. The compiler, build tools and every dependency live in a toolchain image.
+Docker and [the `standards` command](https://github.com/prabhask5/standards#on-your-computer) are the only requirements. The compiler, build tools and every dependency live in a toolchain image.
 
 ```bash
 standards check              # what a change can affect: format, lint, tests
