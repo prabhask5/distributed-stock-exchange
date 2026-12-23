@@ -218,9 +218,9 @@ gtest_discover_tests(
   PROPERTIES LABELS unit
   TIMEOUT 300)
 
-# Benchmarks (spec 11): tests/bench/run.sh runs them on the release build against budgets.toml. Not in
-# a sanitizer build: the engine benchmark replaces operator new to count allocations, which is the
-# sanitizers' to replace, and nothing is measured there anyway.
+# Benchmarks (spec 11): tests/bench/run.sh runs them on the release build against budgets.toml. Not
+# in a sanitizer build: the engine benchmark replaces operator new to count allocations, which is
+# the sanitizers' to replace, and nothing is measured there anyway.
 if(NOT DSE_SANITIZER)
   find_package(benchmark CONFIG REQUIRED)
   find_package(hdr_histogram CONFIG REQUIRED)
