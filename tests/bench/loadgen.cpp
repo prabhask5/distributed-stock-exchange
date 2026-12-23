@@ -16,7 +16,7 @@
 // due at fixed times whatever became of the ones before, and an order's time
 // is counted from when it was due, so a stall shows in every order it delays
 // (no coordinated omission). Prints `<name> <value> <unit>` lines for
-// scripts/check-budgets.py: the median, the 99th percentile, and the rate
+// tests/bench/run.sh: the median, the 99th percentile, and the rate
 // that was kept.
 
 #include <arpa/inet.h>

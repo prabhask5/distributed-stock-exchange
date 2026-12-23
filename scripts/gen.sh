@@ -1,31 +1,19 @@
 #!/usr/bin/env bash
 # Regenerates every committed file that is generated from the code.
 #
-#   scripts/gen.sh           write the files
-#   scripts/gen.sh --check   fail if a committed file differs from what would be written
+#   scripts/gen.sh
 #
-# Run it inside the toolchain image (scripts/ci.sh does); it builds what it needs
-# with the dev preset.
+# Run it inside the toolchain image (`standards run generated` does, and CI fails when it changes
+# something); it builds what it needs with the dev preset.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-
-check=0
-status=0
-[[ "${1:-}" == "--check" ]] && check=1
 
 emit() {
   local path=$1 generated
   generated=$(mktemp)
   cat >"$generated"
-  if ((check == 1)); then
-    if ! diff -u "$path" "$generated"; then
-      echo "check-generated: $path is out of date; run scripts/gen.sh" >&2
-      status=1
-    fi
-  else
-    cp "$generated" "$path"
-    chmod 644 "$path"
-  fi
+  cp "$generated" "$path"
+  chmod 644 "$path"
   rm -f "$generated"
 }
 
@@ -42,16 +30,9 @@ generate_idl() {
     exit 1
   fi
   rm "$output/log"
-  if ((check == 1)); then
-    if ! diff -r -q idl/generated "$output"; then
-      echo "check-generated: idl/generated is out of date; run scripts/gen.sh" >&2
-      status=1
-    fi
-  else
-    rm -rf idl/generated
-    cp -r "$output" idl/generated
-    chmod -R u+rwX,go+rX idl/generated
-  fi
+  rm -rf idl/generated
+  cp -R "$output" idl/generated
+  chmod -R u+rwX,go+rX idl/generated
   rm -rf "$output"
 }
 
@@ -89,5 +70,3 @@ scripts/gen-api.py http-examples tests/contract/http-examples.json |
   emit web/packages/api/src/http-examples.ts
 scripts/gen-api.py http-docs "$api_schema" tests/contract/http-examples.json | emit docs/http-api.md
 rm -f "$api_schema"
-
-exit "$status"

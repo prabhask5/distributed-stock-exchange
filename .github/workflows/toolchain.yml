@@ -1,7 +1,7 @@
 # Resolves the toolchain image for the current inputs (spec 12): reuses the
 # published one, or builds it for both architectures, publishes it to GHCR and
 # pins it in deploy/toolchain.ref on the branch. It runs when an input of the
-# image's hash changes (scripts/build-toolchain.sh --print-hash); CI itself is
+# image's hash changes (deploy/toolchain.sh --print-hash); CI itself is
 # the shared pipeline (ci.yml), whose `static` stage fails until the pin matches.
 name: Toolchain
 
@@ -14,7 +14,7 @@ on:
       - vcpkg-configuration.json
       - .node-version
       - web/package.json
-      - scripts/build-toolchain.sh
+      - deploy/toolchain.sh
   push:
     branches: [main]
     paths: *inputs
@@ -46,7 +46,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: resolve
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/dse-toolchain:$(scripts/build-toolchain.sh --print-hash)"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/dse-toolchain:$(deploy/toolchain.sh --print-hash)"
           if docker manifest inspect "$image" >/dev/null 2>&1; then
             echo "published=true" >>"$GITHUB_OUTPUT"
           else
@@ -85,7 +85,7 @@ jobs:
           build_args=()
           while IFS= read -r arg; do
             build_args+=(--build-arg "$arg")
-          done < <(scripts/build-toolchain.sh --print-args)
+          done < <(deploy/toolchain.sh --print-args)
           docker buildx build --file deploy/toolchain.Dockerfile "${build_args[@]}" \
             --platform "linux/$ARCH" --provenance=false \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
@@ -124,7 +124,7 @@ jobs:
           digest=$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')
           echo "$IMAGE@$digest" >deploy/toolchain.ref
           # The components' Dockerfiles build in the same image.
-          scripts/pin-images.sh
+          deploy/toolchain.sh --pin
           if [[ -z "$(git status --porcelain deploy/toolchain.ref '*/Dockerfile')" ]]; then
             exit 0
           fi

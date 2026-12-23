@@ -31,15 +31,6 @@ add_executable(dse_unit_dds unit/dds/follower_test.cpp unit/dds/sequence_test.cp
 target_link_libraries(dse_unit_dds PRIVATE dse_dds dse_warnings GTest::gmock GTest::gtest_main)
 gtest_discover_tests(dse_unit_dds PROPERTIES LABELS unit)
 
-# Tests of the repository's own scripts, also label `unit`.
-add_test(NAME scripts.check_hygiene
-         COMMAND ${PROJECT_SOURCE_DIR}/tests/scripts/check-hygiene-test.sh)
-add_test(NAME scripts.check_tests_location
-         COMMAND ${PROJECT_SOURCE_DIR}/tests/scripts/check-tests-location-test.sh)
-add_test(NAME scripts.check_links COMMAND ${PROJECT_SOURCE_DIR}/tests/scripts/check-links-test.sh)
-set_tests_properties(scripts.check_hygiene scripts.check_tests_location scripts.check_links
-                     PROPERTIES LABELS unit)
-
 # Integration tests: real binaries started as processes, label `integration`. A private DDS domain
 # on loopback (real Fast DDS) for the tests that need one.
 add_library(dse_test_dds STATIC fakes/dds_loopback.cpp)
@@ -227,7 +218,7 @@ gtest_discover_tests(
   PROPERTIES LABELS unit
   TIMEOUT 300)
 
-# Benchmarks (spec 11): scripts/bench.sh runs them on the release build against budgets.toml. Not in
+# Benchmarks (spec 11): tests/bench/run.sh runs them on the release build against budgets.toml. Not in
 # a sanitizer build: the engine benchmark replaces operator new to count allocations, which is the
 # sanitizers' to replace, and nothing is measured there anyway.
 if(NOT DSE_SANITIZER)

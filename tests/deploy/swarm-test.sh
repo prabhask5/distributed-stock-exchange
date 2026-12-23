@@ -12,7 +12,7 @@
 #
 #   tests/deploy/swarm-test.sh <toolchain image> <dse-test-desk binary>
 #
-# Needs the images `scripts/check-image.sh` builds (`dse-<component>:check`). Uses the Docker
+# Needs the images `tests/deploy/run.sh` builds (`dse-<component>:check`). Uses the Docker
 # daemon it is pointed at: a single-node swarm (left again if this script made it), services,
 # volumes, a network and a config. Meant for the `images` stage on a throwaway runner.
 set -euo pipefail
@@ -141,21 +141,24 @@ docker service update --detach=false --env-add DSE_MODE=everything "$prefix-gate
 state=$(docker service inspect "$prefix-gateway" --format '{{.UpdateStatus.State}}')
 [[ "$state" == rollback_completed ]] ||
   { cat "$context/update.log" >&2; fail "the failed update ended as '$state'"; }
-docker service inspect "$prefix-gateway" --format '{{json .Spec.TaskTemplate.ContainerSpec.Env}}' |
-  grep -q '"DSE_MODE=gateway"' || fail "the gateway's settings were not rolled back"
+settings=$(docker service inspect "$prefix-gateway" --format '{{json .Spec.TaskTemplate.ContainerSpec.Env}}')
+[[ "$settings" == *'"DSE_MODE=gateway"'* ]] || fail "the gateway's settings were not rolled back"
 [[ "$(running)" == 3 ]] || fail "a service is down after the rollback"
 probe
+
+# Whether the client has written a line that matches. (Read whole: `grep -q` would end the pipe early.)
+said() { grep -q "$1" <<<"$(docker logs "$prefix-scenario" 2>&1)"; }
 
 log "the gateway is replaced, start-first, under a client that trades"
 docker run -d --name "$prefix-scenario" --network "$network" --entrypoint python3 "$client" \
   /scenario/swarm_scenario.py "$prefix-data" "$prefix-gateway" >/dev/null
 for _ in $(seq 1 120); do
-  docker logs "$prefix-scenario" 2>&1 | grep -q '^trading$' && break
+  said '^trading$' && break
   [[ "$(docker inspect "$prefix-scenario" --format '{{.State.Running}}')" == true ]] ||
     fail "the client ended before it traded"
   sleep 1
 done
-docker logs "$prefix-scenario" 2>&1 | grep -q '^trading$' || fail "the client never traded"
+said '^trading$' || fail "the client never traded"
 before=$(docker service ps -q --filter desired-state=running "$prefix-gateway")
 docker service update --detach=false --force "$prefix-gateway" >"$context/update.log" 2>&1 ||
   { cat "$context/update.log" >&2; fail "the gateway's update failed"; }
@@ -166,7 +169,7 @@ after=$(docker service ps -q --filter desired-state=running "$prefix-gateway")
 status=$(docker wait "$prefix-scenario")
 docker logs "$prefix-scenario"
 [[ "$status" == 0 ]] || fail "the client ended with $status"
-docker logs "$prefix-scenario" 2>&1 | grep -q '^logged out: gateway restarting$' ||
+said '^logged out: gateway restarting$' ||
   fail "the client was not told that the gateway was restarting"
 
 echo "swarm-test: deployed, rolled back, and replaced under load without a lost order"

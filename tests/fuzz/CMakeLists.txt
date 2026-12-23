@@ -1,4 +1,4 @@
-# One libFuzzer executable per target; scripts/ci.sh fuzz runs each from its committed corpus in
+# One libFuzzer executable per target; `standards run fuzz` runs each from its committed corpus in
 # tests/fuzz/corpus/<target>/.
 foreach(target http_request config_toml wire_decode)
   add_executable(fuzz_${target} ${target}_fuzz.cpp)

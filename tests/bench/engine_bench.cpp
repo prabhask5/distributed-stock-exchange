@@ -1,7 +1,7 @@
 // dse-bench-engine: the matching core on the mixed workload of spec 11 (add
 // 60 %, cancel 30 %, replace 5 %, marketable 5 %), in process, with nothing
 // around it. Prints one measurement per line, `<name> <value> <unit>`, which
-// scripts/bench.sh collects and scripts/check-budgets.py holds to
+// tests/bench/run.sh collects and CI holds to
 // budgets.toml.
 //
 // The book is steady: 16 symbols first filled with about 20,000 resting

@@ -11,7 +11,7 @@ The repository ends as a public, solo-maintained open-source project that a stra
 - **Gone at release:** `reference/`, `docs/milestones.md`, `docs/agent-workflow.md`, `.claude/`, the `docs/spec/` milestone wording (specs stay, in the present tense, with every acceptance box ticked and naming the test that holds it), every to-do marker.
 - No personal data or host-specific detail anywhere: examples use `exchange.example.com`; the real domain appears only in the README's link to the live instance.
 
-## Hygiene rules (`scripts/check-hygiene.sh`)
+## Hygiene rules (standards' `hygiene`, and `[hygiene]` in `tests/ci.toml`)
 
 Checked on the tracked files of every commit, each violation printed as `<rule>: <path>[:<line>]: <detail>`. `reference/` is exempt from the content rules until it is deleted.
 
@@ -37,6 +37,6 @@ Squash merge only, delete branches on merge, a ruleset on `main` requiring the `
 ## Acceptance criteria
 
 - [ ] `check-hygiene.sh --release` implements every rule above and is tested against a fixture repository that breaks each rule once; it passes on the release commit.
-- [x] Every link in the docs resolves (link check in `static`): links between tracked Markdown files and to their headings; other sites are not fetched. Tests: `scripts/check-links.py` in the `static` stage, itself tested by `scripts.check_links`.
-- [ ] A fresh clone builds and passes `scripts/ci.sh` with only Docker installed.
+- [x] Every link in the docs resolves (the `hygiene` suite): links between tracked Markdown files and to their headings; other sites are not fetched.
+- [ ] A fresh clone builds and passes `standards run` for every suite with only Docker and Python installed.
 - [ ] `v1.0.0` tagged, images published, release notes written.
