@@ -72,6 +72,8 @@ const test = base.extend<{ real: Real }>({
           DSE_HTTP_ADDR: `127.0.0.1:${http}`,
           DSE_WEB_DIR: join(kRoot, 'web/app/dist'),
           DSE_JOURNAL_SYNC: 'none',
+          // What is tested here is one visitor's order seen by another: no bots in the book.
+          DSE_SIM: 'off',
           DSE_MAX_ORDERS: '10000',
           DSE_JOURNAL_SEGMENT_RECORDS: '4096',
         },

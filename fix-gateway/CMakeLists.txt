@@ -7,6 +7,20 @@ target_link_libraries(
   PUBLIC dse_idl
   PRIVATE dse_common dse_warnings)
 
+# The simulator (spec 10): the fair values and the bots, which know nothing of DDS or sessions: the
+# gateway gives them its sessions, and a test the engine itself.
+add_library(dse_gateway_sim STATIC src/sim/simulator.cpp)
+target_include_directories(dse_gateway_sim PUBLIC include)
+target_link_libraries(dse_gateway_sim PRIVATE dse_warnings)
+
+# The simulator in a gateway: the bots' accounts and sessions, and the books they see.
+add_library(dse_gateway_bots STATIC src/sim/bots.cpp)
+target_include_directories(dse_gateway_bots PUBLIC include)
+target_link_libraries(
+  dse_gateway_bots
+  PUBLIC dse_gateway dse_gateway_sim dse_idl
+  PRIVATE dse_warnings)
+
 # The sessions on DDS (orders out, reports and the data service's answers in), the clients' TCP
 # connections, with TLS (OpenSSL) when the gateway is given a certificate, and the gateway's own
 # requests to other servers (GitHub's, for sign-in).
@@ -64,6 +78,13 @@ target_link_libraries(
 
 if(NOT DSE_FUZZ)
   add_executable(dse-fix-gateway src/main.cpp src/process.cpp)
-  target_link_libraries(dse-fix-gateway PRIVATE dse_common dse_gateway_api dse_gateway_fix
-                                                dse_gateway_http dse_gateway_io dse_warnings)
+  target_link_libraries(
+    dse-fix-gateway
+    PRIVATE dse_common
+            dse_gateway_api
+            dse_gateway_bots
+            dse_gateway_fix
+            dse_gateway_http
+            dse_gateway_io
+            dse_warnings)
 endif()

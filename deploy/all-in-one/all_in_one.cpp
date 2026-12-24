@@ -2,7 +2,8 @@
 // the matching engine and the gateway as an exchange of their own (a DDS domain chosen at
 // random, a discovery server on loopback, nothing on any other interface) and is gone when
 // any of them is. This is what a preview deployment runs, and what `docker run` of the
-// gateway's image gives. With `DSE_MODE=gateway` it is the gateway and nothing else.
+// gateway's image gives, with the simulator on (`DSE_SIM=off` to have none). With
+// `DSE_MODE=gateway` it is the gateway and nothing else.
 //
 //   dse-all-in-one [<data service> <matching engine> <gateway>]
 //
@@ -289,6 +290,8 @@ int run(std::span<char*> arguments) {
   services[1].variables.insert_or_assign("DSE_DATA_DIR", state + "/matching-engine");
   services[1].variables.insert_or_assign("DSE_NODE_NAME", node + "-matching-engine");
   services[2].variables.insert_or_assign("DSE_NODE_NAME", node + "-fix-gateway");
+  // A whole exchange in one place has its market made (spec 10), unless it is told not to.
+  services[2].variables.try_emplace("DSE_SIM", "on");
 
   say(std::format("domain {}, discovery on {}", domain, server));
   return supervise(services);
