@@ -14,6 +14,13 @@ namespace dse::test {
 /// A UDP port on loopback that was free a moment ago.
 [[nodiscard]] std::uint16_t free_udp_port();
 
+/// A DDS domain that no other test on this machine has while this process lives. A participant's
+/// ports follow from its domain, and a participant that was killed leaves its ports to the next one
+/// of the domain, with what its peers still send there (ARCHITECTURE.md, outside programs): with
+/// two tests in one domain, one of them can then wait for ever for what went to the other. The
+/// ports of the domains given out are below those of `free_port` and of the kernel.
+[[nodiscard]] std::uint32_t own_domain();
+
 /// Polls `condition` until it holds; false if it does not within `timeout`.
 [[nodiscard]] bool eventually(const std::function<bool()>& condition,
                               std::chrono::milliseconds timeout = std::chrono::seconds(20));
@@ -40,6 +47,7 @@ class DdsLoopback {
 
  private:
   DdsTransport transport_;
+  std::uint32_t domain_ = own_domain();
   SocketAddress address_;
   std::unique_ptr<dds::DiscoveryServer> server_;
 };

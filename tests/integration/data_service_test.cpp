@@ -911,6 +911,7 @@ struct Running {
       : health_port(dse::test::free_port()) {
     settings.try_emplace("DSE_DISCOVERY", "127.0.0.1:" + std::to_string(dse::test::free_port()));
     const std::string discovery = settings.at("DSE_DISCOVERY");
+    settings.try_emplace("DSE_DOMAIN_ID", std::to_string(dse::test::own_domain()));
     settings.try_emplace("DSE_DATA_DIR", scratch.directory().string());
     settings.try_emplace("DSE_SEED_DIR", DSE_SOURCE_DIR "/deploy/seed");
     settings.try_emplace("DSE_DISCOVERY_SERVER", discovery);
@@ -919,9 +920,7 @@ struct Running {
                                                    std::vector<std::string>{}, settings);
     dds::ParticipantOptions options;
     options.name = "gateway";
-    if (const auto domain = settings.find("DSE_DOMAIN_ID"); domain != settings.end()) {
-      options.domain_id = static_cast<std::uint32_t>(std::stoul(domain->second));
-    }
+    options.domain_id = static_cast<std::uint32_t>(std::stoul(settings.at("DSE_DOMAIN_ID")));
     options.discovery = {SocketAddress{
         .host = "127.0.0.1",
         .port = static_cast<std::uint16_t>(std::stoi(discovery.substr(discovery.find(':') + 1)))}};
@@ -1044,7 +1043,7 @@ TEST(DataServiceProcess, KilledWithTheDiscoveryServerItHostsItIsDroppedByThoseIt
   const std::map<std::string, std::string> settings{
       {"DSE_DISCOVERY_SERVER", discovery},
       {"DSE_DISCOVERY", discovery},
-      {"DSE_DOMAIN_ID", std::to_string(1 + (port % 200))}};
+      {"DSE_DOMAIN_ID", std::to_string(dse::test::own_domain())}};
   const Running service(scratch, settings);
   ASSERT_TRUE(service.ready()) << service.process->standard_error();
   const std::vector<std::string> partition{dds::shard_partition(0)};

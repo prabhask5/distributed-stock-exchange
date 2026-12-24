@@ -8,6 +8,7 @@
 #include <string>
 #include <thread>
 
+#include "dds_loopback.hpp"
 #include "dse/common/config.hpp"
 #include "dse/common/health.hpp"
 #include "dse/common/http.hpp"
@@ -23,7 +24,13 @@ namespace {
 using ::testing::HasSubstr;
 using ::testing::MatchesRegex;
 
+// A start waits for the data service beside it, which starts at the same time. Under a sanitizer
+// both take several times as long.
+#ifdef DSE_SANITIZED
+constexpr std::chrono::seconds kStartTimeout{60};
+#else
 constexpr std::chrono::seconds kStartTimeout{20};
+#endif
 constexpr std::chrono::seconds kExitTimeout{10};
 constexpr std::chrono::seconds kRequestTimeout{5};
 
@@ -37,6 +44,12 @@ void PrintTo(const Binary& binary, std::ostream* stream) { *stream << binary.nam
 SocketAddress loopback(std::uint16_t port) { return {.host = "127.0.0.1", .port = port}; }
 
 std::string address_text(std::uint16_t port) { return to_string(loopback(port)); }
+
+/// Said with what it answered: `starting: waiting for reference data` is another failure than none.
+MATCHER(Healthy, "is healthy") {
+  *result_listener << "it answered " << arg.status << " " << arg.body;
+  return arg.status == 200;
+}
 
 /// Waits until /health answers 200: a service listens before it is ready and
 /// says `starting` in between. Returns the last answer; status 0 if there was none.
@@ -77,10 +90,9 @@ class Service : public ::testing::TestWithParam<Binary> {
       std::map<std::string, std::string> settings) {
     if (directory_.empty()) {
       directory_ = make_temporary_directory();
-      const std::uint16_t discovery_port = free_port();
-      discovery_ = address_text(discovery_port);
+      discovery_ = address_text(free_port());
       // With a domain of its own, the ports of its participants are its own too.
-      domain_ = std::to_string(1 + (discovery_port % 200));
+      domain_ = std::to_string(own_domain());
       if (binary_name() != "dse-data-service") {
         beside_ =
             std::make_unique<Process>(DSE_DATA_SERVICE_BINARY, std::vector<std::string>{},
@@ -131,7 +143,7 @@ TEST_P(Service, StartsServesHealthAndMetricsAndStopsOnSigterm) {
   Process process(GetParam().path, {}, with_own({{"DSE_HEALTH_ADDR", address_text(port)}}));
 
   const HttpResponse health = wait_for_health(port);
-  ASSERT_EQ(health.status, 200) << process.standard_error() << process.standard_output();
+  ASSERT_THAT(health, Healthy()) << process.standard_error() << process.standard_output();
   EXPECT_EQ(health.body, "ok\n");
 
   const auto metrics = http_get(loopback(port), "/metrics", kRequestTimeout);
@@ -151,7 +163,8 @@ TEST_P(Service, StartsServesHealthAndMetricsAndStopsOnSigterm) {
 TEST_P(Service, StopsOnSigint) {
   const std::uint16_t port = free_port();
   Process process(GetParam().path, {}, with_own({{"DSE_HEALTH_ADDR", address_text(port)}}));
-  ASSERT_EQ(wait_for_health(port).status, 200) << process.standard_error();
+  ASSERT_THAT(wait_for_health(port), Healthy())
+      << process.standard_error() << process.standard_output();
 
   process.send_signal(SIGINT);
   EXPECT_EQ(process.wait_for_exit(kExitTimeout), 0);
@@ -181,7 +194,8 @@ TEST_P(Service, ConfigurationFileIsReadAndTheEnvironmentWinsOverIt) {
 
   {
     Process process(GetParam().path, {}, with_own({{"DSE_CONFIG", file.string()}}));
-    ASSERT_EQ(wait_for_health(file_port).status, 200) << process.standard_error();
+    ASSERT_THAT(wait_for_health(file_port), Healthy())
+        << process.standard_error() << process.standard_output();
     process.send_signal(SIGTERM);
     EXPECT_EQ(process.wait_for_exit(kExitTimeout), 0);
     EXPECT_THAT(process.standard_output(), HasSubstr("node from-file"));
@@ -191,7 +205,8 @@ TEST_P(Service, ConfigurationFileIsReadAndTheEnvironmentWinsOverIt) {
     Process process(GetParam().path, {},
                     with_own({{"DSE_CONFIG", file.string()},
                               {"DSE_HEALTH_ADDR", address_text(environment_port)}}));
-    ASSERT_EQ(wait_for_health(environment_port).status, 200) << process.standard_error();
+    ASSERT_THAT(wait_for_health(environment_port), Healthy())
+        << process.standard_error() << process.standard_output();
     EXPECT_FALSE(http_get(loopback(file_port), "/health", kRequestTimeout).has_value());
     process.send_signal(SIGTERM);
     EXPECT_EQ(process.wait_for_exit(kExitTimeout), 0);
@@ -215,7 +230,8 @@ TEST_P(Service, UnknownDseVariableIsLoggedAsAWarningAndIgnored) {
   const std::uint16_t port = free_port();
   Process process(GetParam().path, {},
                   with_own({{"DSE_HEALTH_ADDR", address_text(port)}, {"DSE_HEALTH_ADR", "x"}}));
-  ASSERT_EQ(wait_for_health(port).status, 200) << process.standard_error();
+  ASSERT_THAT(wait_for_health(port), Healthy())
+      << process.standard_error() << process.standard_output();
 
   process.send_signal(SIGTERM);
   EXPECT_EQ(process.wait_for_exit(kExitTimeout), 0);
@@ -228,7 +244,8 @@ TEST_P(Service, LogLevelFiltersOutput) {
   const std::uint16_t port = free_port();
   Process process(GetParam().path, {},
                   with_own({{"DSE_HEALTH_ADDR", address_text(port)}, {"DSE_LOG_LEVEL", "error"}}));
-  ASSERT_EQ(wait_for_health(port).status, 200) << process.standard_error();
+  ASSERT_THAT(wait_for_health(port), Healthy())
+      << process.standard_error() << process.standard_output();
 
   process.send_signal(SIGTERM);
   EXPECT_EQ(process.wait_for_exit(kExitTimeout), 0);
@@ -251,7 +268,8 @@ TEST_P(Service, HealthcheckSucceedsAgainstAReadyInstance) {
   const std::map<std::string, std::string> environment =
       with_own({{"DSE_HEALTH_ADDR", address_text(port)}});
   Process process(GetParam().path, {}, environment);
-  ASSERT_EQ(wait_for_health(port).status, 200) << process.standard_error();
+  ASSERT_THAT(wait_for_health(port), Healthy())
+      << process.standard_error() << process.standard_output();
 
   Process check(GetParam().path, {"healthcheck"}, environment);
   EXPECT_EQ(check.wait_for_exit(kExitTimeout), 0);
@@ -263,7 +281,8 @@ TEST_P(Service, HealthcheckReachesAWildcardListenerThroughLoopback) {
   const std::map<std::string, std::string> environment =
       with_own({{"DSE_HEALTH_ADDR", "0.0.0.0:" + std::to_string(port)}});
   Process process(GetParam().path, {}, environment);
-  ASSERT_EQ(wait_for_health(port).status, 200) << process.standard_error();
+  ASSERT_THAT(wait_for_health(port), Healthy())
+      << process.standard_error() << process.standard_output();
 
   Process check(GetParam().path, {"healthcheck"}, environment);
   EXPECT_EQ(check.wait_for_exit(kExitTimeout), 0);

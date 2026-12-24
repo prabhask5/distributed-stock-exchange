@@ -83,7 +83,7 @@ reference_price = "100.00"
 volatility = 2000
 )";
     const std::string discovery = "127.0.0.1:" + std::to_string(discovery_port);
-    const std::string domain = std::to_string(1 + (discovery_port % 200));
+    const std::string domain = std::to_string(dse::test::own_domain());
     data_service = std::make_unique<Process>(
         DSE_DATA_SERVICE_BINARY, std::vector<std::string>{},
         std::map<std::string, std::string>{

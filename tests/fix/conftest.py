@@ -2,8 +2,10 @@
 domain of their own, one market that trades all day, and FIX credentials made
 as the web API will make them (spec 07, spec 14)."""
 
+import fcntl
 import os
 import pathlib
+import random
 import shutil
 import socket
 import sqlite3
@@ -57,6 +59,26 @@ def free_port():
         return probe.getsockname()[1]
 
 
+DOMAINS = {}  # those this process has, each with the file that says so
+
+
+def own_domain():
+    """A DDS domain no other test on this machine has while this process lives, as the C++ tests take
+    theirs, from the same files (tests/fakes/dds_loopback.cpp says why)."""
+    for number in random.sample(range(1, 50), 49):
+        if number in DOMAINS:
+            continue
+        held = open(os.path.join(tempfile.gettempdir(), f"dse-test-domain-{number}"), "a")
+        try:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            held.close()
+            continue
+        DOMAINS[number] = held
+        return number
+    return random.choice(list(DOMAINS))
+
+
 def healthy(port):
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as answer:
@@ -87,7 +109,7 @@ class Exchange:
             "PATH": os.environ.get("PATH", ""),
             "DSE_DISCOVERY": f"127.0.0.1:{discovery}",
             # With a domain of its own, the ports of its participants are its own too.
-            "DSE_DOMAIN_ID": str(1 + discovery % 200),
+            "DSE_DOMAIN_ID": str(own_domain()),
         }
         self.processes = []
         self.health = []
