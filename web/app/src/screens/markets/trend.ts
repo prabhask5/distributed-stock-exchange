@@ -69,7 +69,7 @@ export interface Move {
 export function movers(all: readonly Move[], count: number): { up: Move[]; down: Move[] } {
   const share = (one: Move) => Number(one.last) / Number(one.previous) - 1;
   const moved = all.filter((one) => Number(one.previous) > 0 && share(one) !== 0);
-  const most = moved.toSorted((a, b) => share(b) - share(a));
+  const most = [...moved].sort((a, b) => share(b) - share(a));
   return {
     up: most.filter((one) => share(one) > 0).slice(0, count),
     down: most
