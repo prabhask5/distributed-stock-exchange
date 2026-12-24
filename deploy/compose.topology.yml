@@ -1,0 +1,112 @@
+# The exchange in several parts, on one host: three gateways, three matching engines that own a
+# market each, and one data service. It shows that any number of gateways and engines make one
+# exchange (spec 02); deploy/compose.yml is the one to run for real.
+#
+#   docker compose -f deploy/compose.topology.yml up -d --build
+#
+# The gateways are on http://localhost:8080, :8180 and :8280, and take FIX 4.4 on 9878, 9978 and
+# 10078: an order sent to one trades with an order sent to another. "How it works" lists the
+# seven programs. Stop one engine and its market alone stops; stop a gateway and the other two go on.
+name: dse-topology
+
+x-service: &service
+  # Hardened as spec 13 asks: nothing written outside the volume and /tmp, no capabilities, no
+  # way to gain privileges.
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+x-engine: &engine
+  <<: *service
+  image: dse-topology-matching-engine
+  build:
+    context: ..
+    dockerfile: matching-engine/Dockerfile
+    args: &args
+      # Only to build in another toolchain image than the pinned one (CI's local copy).
+      - TOOLCHAIN
+
+x-gateway: &gateway
+  <<: *service
+  image: dse-topology-fix-gateway
+  build:
+    context: ..
+    dockerfile: fix-gateway/Dockerfile
+    args: *args
+  # Told to stop, a gateway logs its clients out, which can take eight seconds.
+  stop_grace_period: 15s
+
+x-gateway-environment: &gateway-environment
+  DSE_MODE: gateway
+  DSE_DISCOVERY: data-service:11811
+  # The same on every gateway, so that a visitor's session is good at each. One of your own, of 32
+  # characters or more, for anything but a demonstration.
+  DSE_SESSION_SECRET: ${SESSION_SECRET:-for-a-demonstration-on-one-host-only}
+
+services:
+  data-service:
+    <<: *service
+    image: dse-topology-data-service
+    build:
+      context: ..
+      dockerfile: data-service/Dockerfile
+      args: *args
+    environment:
+      DSE_DISCOVERY: data-service:11811
+      DSE_NODE_NAME: data-service
+    volumes: ["database:/var/lib/dse"]
+
+  engine-main:
+    <<: *engine
+    environment:
+      DSE_DISCOVERY: data-service:11811
+      DSE_NODE_NAME: engine-main
+      DSE_MARKETS: main
+    volumes: ["journal-main:/var/lib/dse"]
+
+  engine-growth:
+    <<: *engine
+    environment:
+      DSE_DISCOVERY: data-service:11811
+      DSE_NODE_NAME: engine-growth
+      DSE_MARKETS: growth
+    volumes: ["journal-growth:/var/lib/dse"]
+
+  engine-micro:
+    <<: *engine
+    environment:
+      DSE_DISCOVERY: data-service:11811
+      DSE_NODE_NAME: engine-micro
+      DSE_MARKETS: micro
+    volumes: ["journal-micro:/var/lib/dse"]
+
+  gateway-a:
+    <<: *gateway
+    environment:
+      <<: *gateway-environment
+      DSE_NODE_NAME: gateway-a
+      # The bots that make the market: on in exactly one gateway of a deployment (spec 10).
+      DSE_SIM: "on"
+    ports: ["${PUBLISH_HTTP_A:-8080}:8080", "${PUBLISH_FIX_A:-9878}:9878"]
+
+  gateway-b:
+    <<: *gateway
+    environment:
+      <<: *gateway-environment
+      DSE_NODE_NAME: gateway-b
+    ports: ["${PUBLISH_HTTP_B:-8180}:8080", "${PUBLISH_FIX_B:-9978}:9878"]
+
+  gateway-c:
+    <<: *gateway
+    environment:
+      <<: *gateway-environment
+      DSE_NODE_NAME: gateway-c
+    ports: ["${PUBLISH_HTTP_C:-8280}:8080", "${PUBLISH_FIX_C:-10078}:9878"]
+
+volumes:
+  database:
+  journal-main:
+  journal-growth:
+  journal-micro:

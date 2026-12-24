@@ -78,7 +78,6 @@ deploy/       the toolchain image, the all-in-one entrypoint, compose and Traefi
 tests/        every test, benchmark and fuzz target
 scripts/      the generators of what is committed
 docs/         the specification and guides
-reference/    the previous implementation, kept while it is ported
 ```
 
 ## Development

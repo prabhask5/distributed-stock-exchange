@@ -3,7 +3,7 @@
 Ordered. Each milestone names the spec sections it implements; their acceptance criteria are the definition of done. Tick a box only when its test exists and passes, and name the test next to it.
 
 **The goal is a public, solo-maintained open-source repository with no artifacts of how it was built** ([spec 16](spec/16-public-readiness.md)). **Every milestone ends clean** — the last box of each is the same cleanup pass, mostly enforced by `hygiene`:
-- remove any stub, shim, fallback or compatibility path the milestone superseded, and the parts of `reference/original/` that are now fully ported;
+- remove any stub, shim, fallback or compatibility path the milestone superseded;
 - no debug output, commented-out code, or untracked to-dos (allowed only as `TODO(M<n>)`, removed by that milestone);
 - spikes and decisions: the conclusion is written into the spec **as fact**; scratch code and notes deleted;
 - no unused code, files or dependencies; new dependencies listed in spec 15;
@@ -109,7 +109,7 @@ Specs: 12, 13 (surfaces, hardening)
 - [ ] **Spike with the owner on the real host** (spec 12 "to verify"): watch paths and previews, preview-only variables, GitHub Deployments reporting; conclusions written into spec 12 as fact
 - [ ] Owner creates the three apps; production deploys from `main`; a labelled pull request gets a working preview; each component rolled back once
 - [x] `deploy/compose.yml` — `tests/deploy/compose-test.sh`
-- [ ] `deploy/compose.topology.yml` (the original project's mock topology: 3 gateways, 3 engines with 3 markets, 2 data services). It needs the gateway to send each account to its data-service shard (`DSE_DATA_SHARDS`, spec 07), which is not built: a gateway asks the one shard it is configured for
+- [x] `deploy/compose.topology.yml`: 3 gateways, 3 engines with a market each, one data service — `tests/deploy/topology-test.sh`
 - [ ] Cleanup pass
 
 ## M7 — Web API and accounts

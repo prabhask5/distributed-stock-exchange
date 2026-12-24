@@ -67,7 +67,6 @@ The rules for changing the code are in [CLAUDE.md](CLAUDE.md); the commands in [
 | `web/`            | The pnpm workspace for the terminal (skeleton)                                                                 |
 | `deploy/`         | `toolchain.Dockerfile`, `toolchain.ref`, vcpkg overlay ports                                                   |
 | `tests/`          | Every test, fake, fixture, benchmark and fuzz target                                                           |
-| `reference/original/` | The pre-overhaul code, for porting only; deleted at release                                                |
 
 **Presets** (`CMakePresets.json`): `dev` (optimized, assertions, debug info: the everyday build), `debug`, `release` (`-O3`, link-time optimization: what images ship), `asan` (AddressSanitizer + UBSan), `tsan`, and `fuzz` (libFuzzer targets only). Sanitizer findings abort, so they fail the test that hit them.
 

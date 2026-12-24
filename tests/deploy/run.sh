@@ -20,6 +20,8 @@ for component in fix-gateway matching-engine data-service; do
 done
 echo "==> deploy/compose.yml"
 tests/deploy/compose-test.sh "$toolchain"
+echo "==> deploy/compose.topology.yml"
+tests/deploy/topology-test.sh "$toolchain"
 echo "==> three Swarm services: a failed update rolled back, the gateway replaced under load"
 tests/deploy/swarm-test.sh "$toolchain" build/dev/tests/dse-test-desk
 echo "==> FIX over TLS through Traefik"

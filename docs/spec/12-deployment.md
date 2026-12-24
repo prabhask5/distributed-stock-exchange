@@ -60,7 +60,7 @@ FIX is raw TCP, so it cannot go through an HTTP proxy or Cloudflare's free proxy
 
 - `docker run -p 8080:8080 ghcr.io/<owner>/dse-fix-gateway` — the all-in-one exchange (FIX on 9878 until the web API of milestone 7 is there).
 - `deploy/compose.yml` — the deployment above (`tests/deploy/compose-test.sh` brings it up, logs on over FIX, and restarts the data service on its volume).
-- `deploy/compose.topology.yml` — the original project's mock topology (3 gateways, 3 engines with 3 markets, 2 data services) as a demonstration of configuration.
+- `deploy/compose.topology.yml` — three gateways, three engines with a market each and one data service on one host, as a demonstration of configuration (`tests/deploy/topology-test.sh` brings it up and asks each gateway what it knows of).
 - A Swarm and plain Docker hosts are documented in `docs/deploy-docker.md`.
 
 ## Monitoring

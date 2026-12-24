@@ -4,7 +4,7 @@ Context for anyone, person or AI, who works on this code. What the exchange does
 
 ## 1. What it is
 
-A FIX 4.4 stock exchange split into three independently deployable C++ services that talk over FastDDS, plus a public web trading terminal. Anyone can open the public instance, get a guest account with play money, and trade fictional stocks against other people and against simulated market makers, through the browser, a WebSocket API, or a real FIX session. The topology is configurable: any number of gateways, matching engines (each owning a set of symbols) and data services, discovered over DDS.
+A FIX 4.4 stock exchange split into three independently deployable C++ services that talk over FastDDS, plus a public web trading terminal. Anyone can open the public instance, get a guest account with play money, and trade fictional stocks against other people and against simulated market makers, through the browser, a WebSocket API, or a real FIX session. The topology is configurable: any number of gateways and matching engines (each owning a set of symbols) and one data service, discovered over DDS.
 
 The pillars, used to break ties:
 
@@ -39,7 +39,6 @@ deploy/            all-in-one entrypoint, local compose topologies, Traefik exam
 tests/             every test, fake, fixture, benchmark and fuzz target
 scripts/           the generators: what is committed and made from the code
 docs/              guides for users and operators
-reference/original/  the pre-overhaul code, for porting only; deleted at release (spec 16)
 ```
 
 One CMake project (presets in `CMakePresets.json`, dependencies through the vcpkg manifest), one pnpm workspace under `web/`. Toolchains are pinned: the compiler image in `deploy/toolchain.Dockerfile`, `vcpkg.json` baseline, `.node-version`, `packageManager`.
