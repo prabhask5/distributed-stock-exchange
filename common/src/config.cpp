@@ -478,7 +478,30 @@ Error apply_allowed_origins(Config& config, std::string_view text) {
 }
 
 Error apply_trusted_proxies(Config& config, std::string_view text) {
-  return apply_words(config.trusted_proxies, text, "an address");
+  if (auto refused = apply_words(config.trusted_proxies, text, "an address")) {
+    return refused;
+  }
+  for (const std::string& proxy : config.trusted_proxies) {
+    if (!Network::parse(proxy)) {
+      return std::format("'{}' is not an address or a network (10.0.0.2, 10.0.0.0/8)", proxy);
+    }
+  }
+  return std::nullopt;
+}
+
+Error apply_address_header(Config& config, std::string_view text) {
+  const auto valid = [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-';
+  };
+  if (text.empty() || text.size() > 64 || !std::ranges::all_of(text, valid)) {
+    return std::format("'{}' is not the name of a header", text);
+  }
+  config.address_header = text;
+  // What the listener looks a header up by.
+  std::ranges::transform(config.address_header, config.address_header.begin(), [](char c) {
+    return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c;
+  });
+  return std::nullopt;
 }
 
 Error apply_guest_idle_days(Config& config, std::string_view text) {
@@ -847,15 +870,26 @@ constexpr std::array<Option, 51> kOptions{{
      .apply = apply_allowed_origins,
      .only = Component::fix_gateway},
     {.variable = "DSE_TRUSTED_PROXIES",
-     .meaning = "Addresses of the reverse proxies whose `X-Forwarded-For` says where a request "
-                "comes from (comma-separated); from anyone else the header is ignored",
+     .meaning =
+         "The reverse proxies that are believed about where a request comes from: addresses and "
+         "networks (`10.0.0.0/8,172.16.0.0/12`), comma-separated. Containers get other "
+         "addresses when they restart, so name their networks. From anyone else the "
+         "header is ignored",
      .default_for = [](Component) -> std::string_view { return ""; },
      .computed_default = "none",
      .apply = apply_trusted_proxies,
      .only = Component::fix_gateway},
+    {.variable = "DSE_CLIENT_ADDRESS_HEADER",
+     .meaning =
+         "The header in which the proxies say it: the visitor's address, or a list to which each "
+         "proxy adds whom it saw. `CF-Connecting-IP` behind a Cloudflare tunnel",
+     .default_for = [](Component) -> std::string_view { return "X-Forwarded-For"; },
+     .computed_default = {},
+     .apply = apply_address_header,
+     .only = Component::fix_gateway},
     {.variable = "DSE_GUESTS_PER_HOUR",
-     .meaning = "Guest accounts one address may make in an hour; its /24 may make ten times as "
-                "many",
+     .meaning = "Guest accounts one address (of IPv6, one /64) may make in an hour; its /24 (/48) "
+                "may make ten times as many",
      .default_for = [](Component) -> std::string_view { return "5"; },
      .computed_default = {},
      .apply = apply_guests_per_hour,

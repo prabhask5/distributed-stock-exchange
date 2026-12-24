@@ -202,6 +202,7 @@ add_executable(
   gateway/fix_server_test.cpp
   gateway/http_test.cpp
   gateway/rate_limit_test.cpp
+  gateway/source_address_test.cpp
   gateway/sim_test.cpp
   gateway/risk_test.cpp
   gateway/sessions_test.cpp

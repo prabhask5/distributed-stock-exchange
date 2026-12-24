@@ -11,6 +11,8 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
+- Behind a reverse proxy whose address changes, as a container's does, all visitors shared the limits of one address: the sixth person in an hour got no guest account. `DSE_TRUSTED_PROXIES` now takes networks (`10.0.0.0/8`), any number of trusted proxies is looked through, `DSE_CLIENT_ADDRESS_HEADER` names another header (`CF-Connecting-IP` behind a Cloudflare tunnel), and the gateway's log says when visitors cannot be told apart. IPv6 visitors are counted by their /64.
+- The guide to a platform with one app per component did not say that the gateway needs `DSE_SIM=on`: without it nobody trades.
 - A data service that stood still for longer than five seconds could be let go of by the engines and gateways for good: nothing was recorded any more and the simulated traders stopped, while it said it was ready. It notices that it is not answered and joins anew. `dse_data_rejoined_total` and `dse_data_held_messages` show it.
 - After some hours the data service began to drop answers to the gateways, in bursts, and its memory grew by a hundred megabytes: each engine kept the reader open that it had asked for its first prices with, and never read it again. It closes it now. `dse_data_refused_answers` says when an answer had to be dropped.
 - A gateway with more WebSocket clients than its processors can serve at the pace of the market fell further behind with every update. Books and candles now wait for the event loops and go out merged, as they stand.

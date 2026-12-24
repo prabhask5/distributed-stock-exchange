@@ -35,6 +35,7 @@ struct ApiRequest {
   std::string host;
   std::string cookie;
   std::string authorization;
+  /// `HttpOptions::address_header`, as it was sent.
   std::string forwarded_for;
   /// Where the connection comes from, as text (`203.0.113.7`, `2001:db8::1`).
   std::string address;
@@ -91,6 +92,7 @@ struct WsOpened {
   std::string host;
   std::string cookie;
   std::string authorization;
+  /// `HttpOptions::address_header`, as it was sent.
   std::string forwarded_for;
   std::string address;
 };
@@ -133,6 +135,8 @@ struct HttpOptions {
   std::vector<std::string> documents;
   /// The terminal's pages may show Turnstile's widget.
   bool turnstile = false;
+  /// The header in which a reverse proxy says who the visitor is, in lower case.
+  std::string address_header = "x-forwarded-for";
   /// Who answers the rest of the API; without one it is `404`.
   ApiHandler api;
   /// Who is told of the WebSocket; without `opened` there is none.

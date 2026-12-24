@@ -26,7 +26,7 @@ The public instance invites anonymous, possibly hostile visitors. There is no re
 | Message size | FIX 4 KB, WebSocket 16 KB, HTTP body 64 KB |
 | Idle WebSocket | closed after 2 minutes without a ping |
 
-Source addresses come from `X-Forwarded-For` only when the request comes from a trusted proxy (`DSE_TRUSTED_PROXIES`, the proxies' addresses), never otherwise; of the addresses in the header it is the last, the one the proxy itself saw. Display names are generated for guests; GitHub logins are shown as-is; there is no free-text user content anywhere, which removes most moderation and XSS risk.
+**Whose address counts** (`source_address.hpp`). What a header says is believed only of a trusted proxy (`DSE_TRUSTED_PROXIES`: addresses and networks, for containers get other addresses when they restart). The header is `X-Forwarded-For` or the one that `DSE_CLIENT_ADDRESS_HEADER` names (`CF-Connecting-IP` behind a Cloudflare tunnel, whose container is all that the proxy after it sees). It is read from its end for as long as the speaker is trusted, so the first address that is no proxy of ours is the visitor's, through any number of proxies, and what a visitor wrote before it counts for nothing. An IPv6 visitor is counted by the /64, which is one customer's to choose addresses from, and its neighbourhood is the /48. The gateway says once in its log when a header comes from a proxy that is not trusted, and when trusted ones name no visitor: in both cases all visitors would share the limits of one address. Display names are generated for guests; GitHub logins are shown as-is; there is no free-text user content anywhere, which removes most moderation and XSS risk.
 
 ## Hardening
 

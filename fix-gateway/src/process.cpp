@@ -24,6 +24,7 @@
 #include "dse/gateway/fix_server.hpp"
 #include "dse/gateway/http.hpp"
 #include "dse/gateway/sim/bots.hpp"
+#include "dse/gateway/source_address.hpp"
 #include "dse/gateway/tcp.hpp"
 
 namespace dse::gateway {
@@ -168,6 +169,7 @@ class Gateway final : public RunningService,
         return std::unexpected(
             "DSE_TURNSTILE_SECRET and DSE_TURNSTILE_SITE_KEY are set together or not at all");
       }
+      proxies_ = SourceAddress{config_->trusted_proxies};
       api::WebOptions web{.session_secret = config_->session_secret,
                           .allowed_origins = config_->allowed_origins,
                           .github_client_id = config_->github_client_id,
@@ -222,11 +224,13 @@ class Gateway final : public RunningService,
            .documents = {std::string{kMarketsPath}, std::string{kInstrumentsPath},
                          std::string{kConfigPath}, std::string{kTopologyPath}},
            .turnstile = !config_->turnstile_site_key.empty(),
+           .address_header = config_->address_header,
            // On a thread of the listener: the request waits for the gateway's own thread,
            // which is woken for it.
            .api =
                [this](ApiRequest request, ApiRespond respond) {
                  hand_over([this, request = std::move(request), respond = std::move(respond)] {
+                   check_proxy(request);
                    web_->handle(request, respond, now_);
                  });
                },
@@ -349,6 +353,30 @@ class Gateway final : public RunningService,
     }
     web_->tick(now_);
     return tasks.size();
+  }
+
+  /// Says once, for each, what makes visitors share one address's limits (spec 13): a proxy
+  /// that is not trusted, and trusted ones that say nothing of the visitor.
+  void check_proxy(const ApiRequest& request) {
+    if (request.forwarded_for.empty()) {
+      return;
+    }
+    if (!proxies_.trusts(request.address)) {
+      if (!std::exchange(warned_untrusted_, true)) {
+        LOG_WARNING(log::logger(),
+                    "a request from {} says whom it is for ({}), and {} is not in "
+                    "DSE_TRUSTED_PROXIES: if it is your reverse proxy, all its visitors share the "
+                    "limits of one address",
+                    request.address, config_->address_header, request.address);
+      }
+    } else if (const auto visitor = proxies_.visitor(request.address, request.forwarded_for);
+               proxies_.trusts(visitor) && !std::exchange(warned_no_visitor_, true)) {
+      LOG_WARNING(log::logger(),
+                  "the proxy at {} says that its visitor is {}, a trusted proxy itself ({}): if "
+                  "every visitor looks like that, set DSE_CLIENT_ADDRESS_HEADER to the header "
+                  "that has the visitor's address",
+                  request.address, visitor, config_->address_header);
+    }
   }
 
   /// The markets and the instruments, with their phases and bands, for the HTTP listener to
@@ -595,6 +623,9 @@ class Gateway final : public RunningService,
   /// The simulator's bots, when this gateway runs them (`DSE_SIM`).
   std::unique_ptr<sim::Bots> bots_;
   std::unique_ptr<api::WebApi> web_;
+  SourceAddress proxies_{{}};
+  bool warned_untrusted_ = false;
+  bool warned_no_visitor_ = false;
   std::unique_ptr<HttpServer> http_;
   /// What was last published of the reference data, and when it was last looked at.
   std::string markets_json_;
