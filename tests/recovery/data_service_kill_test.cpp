@@ -6,6 +6,7 @@
 #include <random>
 #include <thread>
 
+#include "dds_loopback.hpp"
 #include "dse/common/http.hpp"
 #include "dse/data/database.hpp"
 #include "dse/data/ledger.hpp"
@@ -46,6 +47,12 @@ constexpr std::int64_t kTrades = 40'000;
 constexpr const char* kTradesPerSecond = "1000";
 #endif
 
+/// The end of what a process said: enough of it to see what it was doing.
+std::string last_of(const std::string& text) {
+  constexpr std::size_t kShown = 6000;
+  return text.size() <= kShown ? text : "…" + text.substr(text.size() - kShown);
+}
+
 std::int64_t number(Database& database, const std::string& sql) {
   auto rows = database.prepare(sql);
   if (!rows || !rows->step().value_or(false)) {
@@ -57,14 +64,18 @@ std::int64_t number(Database& database, const std::string& sql) {
 TEST(DataServiceRecovery, KilledAgainAndAgainUnderLoadItKeepsEveryExecutionExactlyOnce) {
   const Scratch scratch;
   const std::string discovery = "127.0.0.1:" + std::to_string(dse::test::free_port());
+  const std::string domain = std::to_string(dse::test::own_domain());
   const std::uint16_t health_port = dse::test::free_port();
   const Process server(DSE_DDS_PROBE_BINARY, {"server"},
-                       {{"DSE_DISCOVERY_SERVER", discovery}, {"DSE_DISCOVERY", discovery}});
+                       {{"DSE_DISCOVERY_SERVER", discovery},
+                        {"DSE_DISCOVERY", discovery},
+                        {"DSE_DOMAIN_ID", domain}});
   const std::map<std::string, std::string> service_environment{
       {"DSE_DATA_DIR", scratch.directory().string()},
       {"DSE_SEED_DIR", DSE_SOURCE_DIR "/deploy/seed"},
       {"DSE_DISCOVERY_SERVER", "off"},
       {"DSE_DISCOVERY", discovery},
+      {"DSE_DOMAIN_ID", domain},
       {"DSE_HEALTH_ADDR", "127.0.0.1:" + std::to_string(health_port)}};
   const auto start_service = [&] {
     auto process = std::make_unique<Process>(DSE_DATA_SERVICE_BINARY, std::vector<std::string>{},
@@ -96,7 +107,7 @@ TEST(DataServiceRecovery, KilledAgainAndAgainUnderLoadItKeepsEveryExecutionExact
 
   auto service = start_service();
   const Process feeder(DSE_EXEC_FEEDER_BINARY, {std::to_string(kTrades), kTradesPerSecond},
-                       {{"DSE_DISCOVERY", discovery}});
+                       {{"DSE_DISCOVERY", discovery}, {"DSE_DOMAIN_ID", domain}});
 
   std::mt19937 random(23);
   std::int64_t killed_with_work_under_way = 0;
@@ -104,11 +115,11 @@ TEST(DataServiceRecovery, KilledAgainAndAgainUnderLoadItKeepsEveryExecutionExact
     // Let it record something of this life first, then kill it somewhere in the next second.
     const std::int64_t before = recorded();
     ASSERT_TRUE(wait_for(before + 200, std::chrono::seconds(60)))
-        << "life " << kill << " recorded nothing: "
-        << service->standard_error()
-        // what the feeder said each second: trades published, writes refused, and how many
+        << "life " << kill << " recorded nothing: " << service->standard_error()
+        << last_of(service->standard_output())
+        // what the feeder says each second: trades published, writes refused, and how many
         // readers it has; whether the stall is the writer's or the new life's
-        << "\nthe feeder: " << feeder.standard_error();
+        << "\nthe feeder: " << feeder.standard_error() << last_of(feeder.standard_output());
     std::this_thread::sleep_for(std::chrono::milliseconds(random() % 1000));
     service->send_signal(SIGKILL);
     ASSERT_EQ(service->wait_for_exit(std::chrono::seconds(20)), 128 + SIGKILL);
@@ -120,7 +131,8 @@ TEST(DataServiceRecovery, KilledAgainAndAgainUnderLoadItKeepsEveryExecutionExact
   // The feeder finishes; the last life catches up with everything it and its predecessors missed.
   ASSERT_TRUE(wait_for(2 * kTrades, std::chrono::seconds(300)))
       << recorded() << " of " << 2 * kTrades << " reports; " << service->standard_error()
-      << "\nthe feeder: " << feeder.standard_error();
+      << last_of(service->standard_output()) << "\nthe feeder: " << feeder.standard_error()
+      << last_of(feeder.standard_output());
   {
     auto database = Database::open(scratch.file("dse.db"), Database::Access::read_only);
     ASSERT_TRUE(database.has_value());

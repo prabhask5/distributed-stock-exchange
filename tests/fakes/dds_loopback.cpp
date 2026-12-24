@@ -1,12 +1,17 @@
 #include "dds_loopback.hpp"
 
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
+#include <sys/file.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <filesystem>
+#include <format>
 #include <stdexcept>
 #include <thread>
+#include <vector>
 
 #include <fastdds/LibrarySettings.hpp>
 #include <fastdds/dds/domain/DomainParticipantFactory.hpp>
@@ -25,6 +30,32 @@ std::uint16_t free_udp_port() {
   }
   close(fd);
   return ntohs(address.sin_port);
+}
+
+std::uint32_t own_domain() {
+  constexpr std::uint32_t kDomains = 49;  // the last one's ports begin at 7400 + 250 * 49 = 19650
+  static std::vector<std::uint32_t> held;
+  static auto next = static_cast<std::uint32_t>(::getpid());
+  for (std::uint32_t tries = 0; tries < kDomains; ++tries) {
+    const std::uint32_t domain = 1 + (next++ % kDomains);
+    const auto path =
+        std::filesystem::temp_directory_path() / std::format("dse-test-domain-{}", domain);
+    // Held until this process ends, and by no program it starts.
+    const int fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0666);
+    if (fd < 0) {
+      continue;
+    }
+    if (::flock(fd, LOCK_EX | LOCK_NB) == 0) {
+      held.push_back(domain);
+      return domain;
+    }
+    ::close(fd);
+  }
+  if (held.empty()) {
+    throw std::runtime_error("no DDS domain is free");
+  }
+  // A process that had them all, a whole test program in one, begins again with its own.
+  return held[next++ % held.size()];
 }
 
 bool eventually(const std::function<bool()>& condition, std::chrono::milliseconds timeout) {
@@ -60,6 +91,7 @@ DdsLoopback::DdsLoopback(DdsTransport transport)
 
 dds::ParticipantOptions DdsLoopback::options(const std::string& name) const {
   dds::ParticipantOptions options;
+  options.domain_id = domain_;
   options.discovery = {address_};
   options.name = name;
   options.transport = transport_;
@@ -81,7 +113,7 @@ std::unique_ptr<dds::Participant> DdsLoopback::join(dds::ParticipantOptions opti
 std::unique_ptr<dds::DiscoveryServer> DdsLoopback::start_server(
     const SocketAddress& address) const {
   auto server = dds::DiscoveryServer::start(
-      {.listen = address, .name = "discovery", .transport = transport_});
+      {.domain_id = domain_, .listen = address, .name = "discovery", .transport = transport_});
   if (!server) {
     throw std::runtime_error(server.error());
   }

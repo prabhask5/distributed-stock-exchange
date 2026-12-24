@@ -78,7 +78,7 @@ struct Exchange {
   // A DDS domain of its own as well as a discovery server (spec 03): the
   // exchanges of the tests running beside this one are then on other ports.
   Exchange()
-      : discovery_port(dse::test::free_port()), domain(std::to_string(1 + (discovery_port % 200))) {
+      : discovery_port(dse::test::free_port()), domain(std::to_string(dse::test::own_domain())) {
     write_seed(scratch.directory() / "seed");
     const std::string discovery = "127.0.0.1:" + std::to_string(discovery_port);
     const std::uint16_t health = dse::test::free_port();
