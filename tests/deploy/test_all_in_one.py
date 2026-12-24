@@ -16,17 +16,17 @@ import urllib.request
 import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "fix"))
-from fixclient import Client, has  # noqa: E402
+from fixclient import Client, has, open_day  # noqa: E402
 
 BUILD = pathlib.Path(os.environ.get("DSE_BUILD_DIR", "build/dev")).resolve()
 PASSWORD = "FAKEPASSWORD-all-in-one"
-SEED = """
+SEED = f"""
 [[market]]
 id = 1
 name = "main"
 closed_seconds = 1
 pre_open_seconds = 1
-continuous_seconds = 86400
+continuous_seconds = {open_day()}
 closing_call_seconds = 1
 closing_cutoff_seconds = 0
 

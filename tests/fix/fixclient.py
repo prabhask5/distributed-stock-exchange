@@ -2,10 +2,18 @@
 and gives what it receives as a dictionary of tag to text."""
 
 import socket
+import time
 
 import simplefix
 
 SOH = b"\x01"
+
+
+def open_day():
+    """The `continuous_seconds` of a market that is open for as long as a test runs: its day is half
+    over now (tests/fakes/open-day.sh says why one of 24 hours will not do)."""
+    now = int(time.time())
+    return 2 * now // (2 * (now // 86000) + 1) - 3
 
 
 class Message(dict):
