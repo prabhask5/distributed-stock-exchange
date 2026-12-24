@@ -658,6 +658,30 @@ std::expected<fdds::Topic*, std::string> find_topic(
 
 }  // namespace
 
+// Each writer and reader has a publisher or a subscriber of its own (`make_writer`, `make_reader`),
+// which goes with it. Fast DDS hands it out as const, and takes it back as not.
+
+void Participant::end(fdds::DataWriter* writer) {
+  if (writer == nullptr) {
+    return;
+  }
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+  auto* const publisher = const_cast<fdds::Publisher*>(writer->get_publisher());
+  publisher->delete_datawriter(writer);
+  state_->participant->delete_publisher(publisher);
+}
+
+void Participant::end(fdds::DataReader* reader) {
+  if (reader == nullptr) {
+    return;
+  }
+  reader->set_listener(nullptr);
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+  auto* const subscriber = const_cast<fdds::Subscriber*>(reader->get_subscriber());
+  subscriber->delete_datareader(reader);
+  state_->participant->delete_subscriber(subscriber);
+}
+
 std::expected<fdds::DataWriter*, std::string> Participant::make_writer(
     const TopicDescription& topic, fdds::TypeSupport type, std::string_view partition) {
   if (std::string error = partition_error(topic, !partition.empty()); !error.empty()) {

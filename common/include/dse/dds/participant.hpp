@@ -136,6 +136,9 @@ class Writer {
            eprosima::fastdds::dds::RETCODE_OK;
   }
 
+  /// Fast DDS's own writer, for `Participant::close`.
+  [[nodiscard]] eprosima::fastdds::dds::DataWriter* native() const noexcept { return writer_; }
+
  private:
   eprosima::fastdds::dds::DataWriter* writer_ = nullptr;
 };
@@ -203,7 +206,7 @@ class Reader {
     return status.current_count;
   }
 
-  /// Fast DDS's own reader, for `Participant::wake_on_data`.
+  /// Fast DDS's own reader, for `Participant::wake_on_data` and `close`.
   [[nodiscard]] eprosima::fastdds::dds::DataReader* native() const noexcept { return reader_; }
 
  private:
@@ -247,6 +250,20 @@ class Participant {
         .transform([](auto* made) { return Reader<typename Support::type>(made); });
   }
 
+  /// Ends a writer or a reader before the participant does. A reader of a
+  /// keep-all topic that nobody takes from any more has to be closed: once it
+  /// is full its writers keep every sample for it, and then refuse new ones.
+  template <class T>
+  void close(Writer<T>& writer) {
+    end(writer.native());
+    writer = {};
+  }
+  template <class T>
+  void close(Reader<T>& reader) {
+    end(reader.native());
+    reader = {};
+  }
+
   /// `waker` is woken whenever a sample arrives at `reader`, from then on
   /// and for as long as the participant lives: it must outlive the
   /// participant. A sample that came before is not announced: the waiter
@@ -270,6 +287,8 @@ class Participant {
       const TopicDescription& topic, eprosima::fastdds::dds::TypeSupport type,
       std::string_view partition);
   void watch(eprosima::fastdds::dds::DataReader* reader, Waker& waker);
+  void end(eprosima::fastdds::dds::DataWriter* writer);
+  void end(eprosima::fastdds::dds::DataReader* reader);
   [[nodiscard]] std::expected<eprosima::fastdds::dds::DataReader*, std::string> make_reader(
       const TopicDescription& topic, eprosima::fastdds::dds::TypeSupport type,
       std::span<const std::string> partitions, const ContentFilter* filter);

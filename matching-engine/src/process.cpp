@@ -605,6 +605,16 @@ class Engine final : public RunningService {
     if (!requests || !replies) {
       return Failure(!requests ? requests.error() : replies.error());
     }
+    auto read = ask_starting_prices(*requests, *replies);
+    // Every answer to a gateway comes to this reader too. Left open and never read, it filled:
+    // the data service then kept each answer for it, and in the end refused them (spec 03).
+    participant_->close(*replies);
+    participant_->close(*requests);
+    return read;
+  }
+
+  [[nodiscard]] std::expected<void, ServiceFailure> ask_starting_prices(
+      dds::Writer<wire::ServiceRequest>& requests, dds::Reader<wire::ServiceReply>& replies) {
     std::uint64_t correlation = 0;
     for (MarketSetup& setup : setups_) {
       std::string after;
@@ -621,11 +631,11 @@ class Engine final : public RunningService {
         // Asked again with the same id until it is answered: the data service may not be up yet.
         std::optional<wire::ServiceReply> answer;
         while (!answer && !stopping_) {
-          [[maybe_unused]] const bool written = requests->write(request);
+          [[maybe_unused]] const bool written = requests.write(request);
           const auto until = std::chrono::steady_clock::now() + kRpcTimeout;
           while (!answer && !stopping_ && std::chrono::steady_clock::now() < until) {
-            if (replies->wait(std::chrono::milliseconds(20))) {
-              replies->take([&](const wire::ServiceReply& reply) {
+            if (replies.wait(std::chrono::milliseconds(20))) {
+              replies.take([&](const wire::ServiceReply& reply) {
                 if (reply.requester_id() == engine_id_ && reply.correlation_id() == correlation) {
                   answer = reply;
                 }

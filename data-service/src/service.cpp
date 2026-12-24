@@ -102,9 +102,13 @@ class DataService final : public RunningService {
                                 "Times the service joined the exchange anew, its engines there "
                                 "but not answering");
 
+    Gauge& refused = context.metrics.gauge(
+        "dse_data_refused_answers",
+        "Answers that were not sent because a reader of them has stopped taking any");
+
     rpc_thread_ = std::thread([this, health = &context.health, held = &held, rejoined = &rejoined,
-                               config = &context.config, metrics = &context.metrics,
-                               stop = &context.stop] {
+                               refused = &refused, config = &context.config,
+                               metrics = &context.metrics, stop = &context.stop] {
       std::uint64_t lost = 0;
       std::int64_t rejoin_after = 0;
       // The events a crash kept back, then those of each change as it is made.
@@ -150,6 +154,7 @@ class DataService final : public RunningService {
         const std::int64_t turn = std::chrono::steady_clock::now().time_since_epoch().count();
         recorder_->poll(turn);
         held->set(static_cast<std::int64_t>(recorder_->held()));
+        refused->set(static_cast<std::int64_t>(rpc_->refused_replies()));
         if (turn >= rejoin_after && recorder_->unheard(turn, kUnheardFor)) {
           // This process stood still for longer than its lease, or the network did: the others
           // have let go of it, and it does not know (spec 03).
