@@ -275,12 +275,14 @@ NOTES = {
     "error": "The request `id` was refused, or (without an `id`) a message could not be read at all."
     " `code` is fixed and meant for programs: `bad_message`, `unknown_type`, `unsupported_version`,"
     " `too_large`, `unknown_channel`, `too_many_subscriptions`, `too_many_connections`,"
-    " `not_signed_in`, `read_only`, `rate_limit`. `text` is for people. An order the exchange refuses is told with `exec`, not"
-    " with this.",
+    " `not_signed_in`, `read_only`, `rate_limit`; for an order's request also `duplicate_client_order_id`,"
+    " `unknown_order` and `unknown_symbol`. `text` is for people. An order the exchange refuses is"
+    " told with `exec`, not with this.",
     "pong": "The answer to `ping`.",
     "book.snapshot": "The book of a symbol, best price first on each side: to the depth subscribed"
     " to when a subscription starts, and to 50 levels when it is sent again to everyone because the"
-    " updates cannot go on from the last. Its `seq` is that of the last update it includes.",
+    " updates cannot go on from the last. Its `seq` is that of the last update it includes. It may"
+    " have newer levels already: the next update then says the same of them again.",
     "book.update": "The levels that changed since the message whose `seq` is one less; a quantity of"
     " 0 says the price is gone. A client that sees another `seq` than the next has lost updates and"
     " subscribes again.",
