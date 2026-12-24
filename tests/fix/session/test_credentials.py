@@ -1,4 +1,4 @@
-"""Spec 08: the Developers page's credentials and the account's reset, against the real
+"""Spec 08: an account's credentials and its reset, against the real
 exchange: a FIX credential made over the web API logs on over FIX, a token is who it says,
 and neither is good for anything once revoked."""
 

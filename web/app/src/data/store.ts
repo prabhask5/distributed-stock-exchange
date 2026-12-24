@@ -1,0 +1,283 @@
+// What the terminal knows, as signals (spec 09). The worker's frames are applied here once
+// per animation frame, so a screen redraws at most that often however fast the exchange speaks.
+
+import type {
+  Account,
+  AccountView,
+  Candle,
+  Error as ApiFault,
+  Exec,
+  Imbalance,
+  Instruments,
+  Kick,
+  Markets,
+  Phase,
+  SiteConfig,
+  Stats,
+  Trade,
+} from '@dse/api';
+import { batch, signal } from '@preact/signals';
+import { api } from './http';
+import type { Book, Frame, Link, Request, ToWorker } from './protocol';
+
+export type Instrument = Instruments['instruments'][number];
+export type Market = Markets['markets'][number];
+
+/** An order of the account's that is open, as its last report left it. */
+export type OpenOrder = Exec;
+
+/** Prints kept of a symbol: what a tape shows and a little more. */
+const kTape = 200;
+const kFills = 200;
+
+export const link = signal<Link>('connecting');
+export const books = signal<Readonly<Record<string, Book>>>({});
+export const tapes = signal<Readonly<Record<string, readonly Trade[]>>>({});
+export const stats = signal<Readonly<Record<string, Stats>>>({});
+/** What an auction would do now, by symbol (during a call). */
+export const imbalances = signal<Readonly<Record<string, Imbalance>>>({});
+/** A market's phase by its name, and a symbol's own (a pause, a halt) by `market/symbol`. */
+export const phases = signal<Readonly<Record<string, Phase>>>({});
+/** The candle being made, by `symbol:interval`. */
+export const candles = signal<Readonly<Record<string, Candle>>>({});
+export const balances = signal<Account | undefined>(undefined);
+/** Open orders by the exchange's id, newest last. */
+export const orders = signal<ReadonlyMap<string, OpenOrder>>(new Map());
+/** The account's fills, newest first. */
+export const fills = signal<readonly Exec[]>([]);
+/** The last thing the exchange refused, for the ticket to show. */
+export const refusal = signal<Exec | undefined>(undefined);
+export const kicked = signal<Kick['reason'] | undefined>(undefined);
+
+/** Who the browser is: `undefined` until asked, `null` when it has no session. */
+export const me = signal<AccountView | null | undefined>(undefined);
+export const instruments = signal<readonly Instrument[]>([]);
+export const markets = signal<readonly Market[]>([]);
+/** What this exchange offers: sign-in with GitHub, Turnstile. */
+export const site = signal<SiteConfig | undefined>(undefined);
+/**
+ * What the sign-in with GitHub came back with (spec 08 sends the browser to `/?auth=…`):
+ * signed in, a guest account to decide about, or a sign-in that failed.
+ */
+export const signIn = signal<'github' | 'merge' | 'failed' | undefined>(undefined);
+
+let worker: Worker | undefined;
+let queued: Frame[] = [];
+let drawing = false;
+const waiting = new Map<string, (fault: ApiFault | undefined) => void>();
+const wants = new Map<number, readonly string[]>();
+let nextWant = 0;
+let nextRequest = 0;
+
+function tell(message: ToWorker): void {
+  worker?.postMessage(message);
+}
+
+function isOpen(report: Exec): boolean {
+  return report.status === 'open' || report.status === 'partially_filled';
+}
+
+function applyExecs(reports: readonly Exec[]): void {
+  const open = new Map(orders.value);
+  let filled = fills.value;
+  for (const report of reports) {
+    if (report.exec_type === 'trade') {
+      filled = [report, ...filled].slice(0, kFills);
+    }
+    if (report.exec_type === 'rejected' || report.exec_type === 'cancel_rejected') {
+      refusal.value = report;
+    }
+    if (
+      report.order_id === undefined ||
+      report.exec_type === 'cancel_rejected' ||
+      report.exec_type === 'mass_cancel_done'
+    ) {
+      continue;
+    }
+    if (isOpen(report)) {
+      open.set(report.order_id, report);
+    } else {
+      open.delete(report.order_id);
+    }
+  }
+  orders.value = open;
+  fills.value = filled;
+}
+
+function apply(frame: Frame): void {
+  if (frame.link !== undefined) {
+    link.value = frame.link;
+  }
+  if (frame.books !== undefined) {
+    const next = { ...books.value };
+    for (const book of frame.books) {
+      next[book.symbol] = book;
+    }
+    books.value = next;
+  }
+  if (frame.trades !== undefined) {
+    const next: Record<string, readonly Trade[]> = { ...tapes.value };
+    for (const trade of frame.trades) {
+      next[trade.symbol] = [trade, ...(next[trade.symbol] ?? [])].slice(0, kTape);
+    }
+    tapes.value = next;
+  }
+  if (frame.stats !== undefined) {
+    stats.value = {
+      ...stats.value,
+      ...Object.fromEntries(frame.stats.map((one) => [one.symbol, one])),
+    };
+  }
+  if (frame.imbalances !== undefined) {
+    imbalances.value = {
+      ...imbalances.value,
+      ...Object.fromEntries(frame.imbalances.map((one) => [one.symbol, one])),
+    };
+  }
+  if (frame.phases !== undefined) {
+    const next = { ...phases.value };
+    for (const phase of frame.phases) {
+      next[phase.symbol === undefined ? phase.market : `${phase.market}/${phase.symbol}`] = phase;
+    }
+    phases.value = next;
+  }
+  if (frame.candles !== undefined) {
+    candles.value = {
+      ...candles.value,
+      ...Object.fromEntries(frame.candles.map((one) => [`${one.symbol}:${one.interval}`, one])),
+    };
+  }
+  if (frame.account !== undefined) {
+    balances.value = frame.account;
+  }
+  if (frame.execs !== undefined) {
+    applyExecs(frame.execs);
+  }
+  if (frame.kick !== undefined) {
+    kicked.value = frame.kick;
+  }
+  for (const answer of frame.answers ?? []) {
+    waiting.get(answer.id)?.(answer.error);
+    waiting.delete(answer.id);
+  }
+}
+
+function draw(): void {
+  drawing = false;
+  const frames = queued;
+  queued = [];
+  batch(() => frames.forEach(apply));
+}
+
+function wantNow(): void {
+  tell({ to: 'want', channels: [...new Set([...wants.values()].flat())] });
+}
+
+/** Asks for channels for as long as the returned function has not been called. */
+export function want(channels: readonly string[]): () => void {
+  const key = (nextWant += 1);
+  wants.set(key, channels);
+  wantNow();
+  return () => {
+    wants.delete(key);
+    wantNow();
+  };
+}
+
+/** Sends a request; resolves when the exchange took it, rejects with what it said if not. */
+export function request(
+  body: Request extends infer R ? (R extends { id: string } ? Omit<R, 'id'> : never) : never,
+): Promise<void> {
+  const id = `r${(nextRequest += 1)}`;
+  return new Promise((resolve, reject) => {
+    waiting.set(id, (fault) => (fault === undefined ? resolve() : reject(new Error(fault.text))));
+    tell({ to: 'send', request: { ...body, id } as Request });
+  });
+}
+
+/** Loads who the browser is and what the account has open. */
+async function identify(): Promise<void> {
+  const account = await api.account();
+  me.value = account ?? null;
+  if (account !== undefined) {
+    const open = await api.openOrders();
+    const known = new Map(orders.value);
+    for (const order of open.orders) {
+      // What the connection has said since is newer than what the data service had.
+      if (order.order_id !== undefined && !known.has(order.order_id)) {
+        known.set(order.order_id, { ...order, type: 'exec' });
+      }
+    }
+    orders.value = known;
+  }
+}
+
+/** Who the browser is has changed: asked anew, and the connection made the new one's. */
+async function changed(): Promise<void> {
+  orders.value = new Map();
+  fills.value = [];
+  balances.value = undefined;
+  kicked.value = undefined;
+  await identify();
+  tell({ to: 'again' });
+}
+
+/** Back to the starting balance (spec 08): open orders cancelled first, positions gone. */
+export async function reset(): Promise<void> {
+  await api.reset();
+  await changed();
+}
+
+export async function setSelfTrade(selfTrade: AccountView['self_trade']): Promise<void> {
+  me.value = await api.settings({ self_trade: selfTrade });
+}
+
+/** What becomes of the guest account this browser had: kept apart, moved in, or dropped. */
+export async function merge(keep: 'both' | 'guest' | 'github'): Promise<void> {
+  await api.merge(keep);
+  signIn.value = undefined;
+  await changed();
+}
+
+export async function logout(): Promise<void> {
+  await api.logout();
+  await changed();
+}
+
+/** Makes the browser a guest, and the connection the guest's. */
+export async function becomeGuest(turnstile?: string): Promise<void> {
+  me.value = await api.guest(turnstile);
+  kicked.value = undefined;
+  tell({ to: 'again' });
+}
+
+/** Connects again after a kick. */
+export function reconnect(): void {
+  kicked.value = undefined;
+  tell({ to: 'again' });
+}
+
+/** Starts the terminal's data: the worker, the reference data, who the browser is. */
+export function start(): void {
+  worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  worker.onmessage = (event: MessageEvent<Frame>) => {
+    queued.push(event.data);
+    if (!drawing) {
+      drawing = true;
+      requestAnimationFrame(draw);
+    }
+  };
+  const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  tell({ to: 'open', url: `${scheme}//${location.host}/api/v1/ws` });
+  wantNow();
+  void api.instruments().then((answer) => (instruments.value = answer.instruments));
+  void api.markets().then((answer) => (markets.value = answer.markets));
+  void api.config().then((answer) => (site.value = answer));
+  // Back from GitHub: what it came to, said once and taken out of the address.
+  const said = new URLSearchParams(location.search).get('auth');
+  if (said === 'github' || said === 'merge' || said === 'failed') {
+    signIn.value = said;
+    history.replaceState(null, '', location.pathname);
+  }
+  void identify();
+}

@@ -13,6 +13,10 @@ RUN --mount=type=cache,target=/root/.cache/ccache,sharing=locked \
  && cmake --build --preset release --target dse-fix-gateway dse-matching-engine dse-data-service dse-all-in-one \
  && mkdir /out \
  && cp build/release/fix-gateway/dse-fix-gateway build/release/matching-engine/dse-matching-engine build/release/data-service/dse-data-service build/release/deploy/all-in-one/dse-all-in-one /out/
+# The web terminal: static files, each text file with its Brotli and gzip variants beside it.
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store,sharing=locked \
+    pnpm -C web install --frozen-lockfile \
+ && pnpm -C web build
 
 # What runs: Debian with tini and the program, as a user that is not root. No compiler, no
 # package lists, no shell scripts of ours.
@@ -25,6 +29,7 @@ RUN apt-get update \
  && install -d -o dse -g dse /var/lib/dse
 COPY --from=build /out/ /usr/local/bin/
 COPY deploy/seed /usr/share/dse/seed
+COPY --from=build /src/web/app/dist /usr/share/dse/web
 USER 10001:10001
 # `all-in-one` (the default: `docker run` of this image is an exchange, and so is a preview)
 # runs the three services with a DDS domain of their own on loopback; `gateway` is the

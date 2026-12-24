@@ -20,6 +20,7 @@ export interface Unsubscribe {
 export interface OrderNew {
   type: 'order.new';
   v: number;
+  all_or_none?: boolean;
   client_id?: string;
   expire_time?: string;
   id: string;

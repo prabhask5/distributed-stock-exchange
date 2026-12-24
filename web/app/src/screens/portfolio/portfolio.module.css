@@ -1,0 +1,157 @@
+/* The portfolio and the leaderboard: one column of ruled parts, as wide as reads well. */
+
+.portfolio {
+  max-width: 64rem;
+  padding-bottom: var(--gap-8);
+}
+
+.summary {
+  padding: var(--gap-6) var(--gap-4);
+  border-bottom: 1px solid var(--rule);
+}
+
+.who {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap-3);
+  margin-bottom: var(--gap-4);
+}
+
+.who h1 {
+  font-size: var(--size-5);
+  font-weight: 700;
+  font-stretch: var(--width-display);
+}
+
+.who span {
+  color: var(--chalk-dim);
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: var(--gap-4) var(--gap-6);
+  margin: 0;
+}
+
+.figure dt {
+  color: var(--chalk-faint);
+  font-size: var(--size-1);
+}
+
+.figure dd {
+  margin: 0;
+  font-size: var(--size-4);
+  font-stretch: var(--width-dense);
+}
+
+.part {
+  border-bottom: 1px solid var(--rule);
+}
+
+.partHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--gap-4) var(--gap-4) var(--gap-2);
+}
+
+.partHead h2 {
+  font-size: var(--size-3);
+  font-weight: var(--weight-strong);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-stretch: var(--width-dense);
+}
+
+.table th,
+.table td {
+  height: calc(var(--row) + var(--gap-1));
+  padding: 0 var(--gap-4);
+  border-top: 1px solid var(--rule);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table thead th {
+  height: var(--row);
+  border-top: 0;
+  color: var(--chalk-faint);
+  font-size: var(--size-1);
+  font-weight: var(--weight-text);
+}
+
+.table .number {
+  text-align: right;
+}
+
+.table tbody th a {
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 3px;
+}
+
+.table tr.own {
+  background: var(--brass-wash);
+}
+
+.table tr.own td:first-child {
+  box-shadow: inset 3px 0 var(--brass);
+}
+
+.up {
+  color: var(--up);
+}
+
+.down {
+  color: var(--down);
+}
+
+.settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--gap-6);
+  padding: var(--gap-2) var(--gap-4) var(--gap-6);
+}
+
+.settings > div {
+  width: min(20rem, 100%);
+}
+
+.ask h2 {
+  font-size: var(--size-4);
+  font-weight: 700;
+}
+
+.ask p {
+  margin: var(--gap-3) 0 var(--gap-6);
+  color: var(--chalk-dim);
+}
+
+.choices {
+  display: flex;
+  gap: var(--gap-3);
+}
+
+.period {
+  width: 12rem;
+}
+
+.note {
+  padding: var(--gap-3) var(--gap-4);
+  color: var(--chalk-dim);
+}
+
+@media (width < 700px) {
+  .wide {
+    display: none;
+  }
+
+  .table th,
+  .table td {
+    padding: 0 var(--gap-3);
+  }
+}

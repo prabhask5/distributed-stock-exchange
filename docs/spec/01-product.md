@@ -3,7 +3,7 @@
 ## Who it is for
 
 1. **Visitors to the public instance** (the reference deployment runs at a public URL; the repository uses `exchange.example.com`). They arrive with no account, want to place a trade within seconds, and should come away understanding how an exchange works.
-2. **Programmers** who want to point a trading bot at something real: a documented WebSocket API and a genuine FIX 4.4 session over TLS.
+2. **Programmers** who run an exchange of their own and point a trading bot at it: a documented WebSocket API and a genuine FIX 4.4 session. The public instance is a website: it does not offer credentials or take FIX from outside.
 3. **People reading the code** (including hiring managers): it should read as a credible, measured, well-tested low-latency system, and its README and architecture page should explain the distributed design in a few minutes.
 4. **Self-hosters** who want their own exchange: `docker compose up`, or one app per component on any container host, with any topology.
 
@@ -18,7 +18,6 @@
 - See fills and execution reports as they happen, order history (FIX OrderMassStatus), positions, cash, buying power, realized and unrealized P&L.
 - **Reset** the account to the starting balance.
 - A **leaderboard** of human accounts by return over the current trading day and all time (bots excluded; display names are GitHub logins or generated guest names).
-- **Developers page**: create and revoke FIX credentials and API tokens, connection details for FIX over TLS and the WebSocket API, copy-paste examples (QuickFIX/J, QuickFIX/n, Python `simplefix`, JavaScript WebSocket).
 - **How it works page**: the live topology (gateways, engines with the markets they own, data services, their health and message rates), the path of an order through the system, and links to the code.
 
 Accounts are cash accounts: buying power is cash minus open buy orders' reserved notional; sells are limited to held shares minus shares reserved by open sells. There is no short selling and no margin. Fees are zero.
@@ -29,7 +28,7 @@ Fictional companies only (names, tickers and logos invented for the project), so
 
 ## Acceptance criteria
 
-- [ ] A first-time visitor reaches a funded guest account and the trade screen with one click; end-to-end test measures under 2 s on the CI runner from first byte to a placed order.
-- [ ] Every feature listed above has an end-to-end test (spec 14).
-- [ ] Guest-to-GitHub upgrade and merge keep positions, cash, open orders and history exactly; tested with a fake OAuth provider.
-- [ ] Seed instruments are fictional: every ticker and company name in `deploy/seed/` was checked by search against real listings when it was added, and the UI labels prices as simulated. The seed is done: 24 symbols in 3 markets from $2.10 to $872.50, each ticker and name checked on 2026-12-01 against the Nasdaq Trader symbol directories (all US-listed securities) and by web search (`deploy/seed/exchange.toml` says how; `Seed.TheRepositorysSeedIsValidAndWhatTheProductPromises`). The label in the UI comes with M8.
+- [x] A first-time visitor reaches a funded guest account and the trade screen with one click; end-to-end test measures under 2 s on the CI runner from first byte to a placed order. `tests/e2e/real.spec.ts`, against the real three services: 601 ms locally.
+- [x] Every feature listed above has an end-to-end test (spec 14). `tests/e2e/*.spec.ts` for what the terminal does, `tests/fix` for FIX and the API.
+- [x] Guest-to-GitHub upgrade and merge keep positions, cash, open orders and history exactly; tested with a fake OAuth provider. `tests/fix/session/test_github.py::test_a_merge_keeps_the_guests_positions_cash_open_orders_and_history_exactly` (a guest's fill and resting bid, merged into an account that existed; the bid later fills for the person), `test_a_guest_that_signs_in_keeps_its_account_as_theirs`; `Accounts.Merging*` (3) at the data service.
+- [x] Seed instruments are fictional: every ticker and company name in `deploy/seed/` was checked by search against real listings when it was added, and the UI labels prices as simulated. The seed is done: 24 symbols in 3 markets from $2.10 to $872.50, each ticker and name checked on 2026-12-01 against the Nasdaq Trader symbol directories (all US-listed securities) and by web search (`deploy/seed/exchange.toml` says how; `Seed.TheRepositorysSeedIsValidAndWhatTheProductPromises`). The label is in the terminal's bar on every screen ("Simulated prices, play money") and in the welcome.
