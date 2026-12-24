@@ -20,7 +20,7 @@ enum class Component : std::uint8_t { matching_engine, data_service, fix_gateway
 
 enum class LogLevel : std::uint8_t { trace, debug, info, warn, error };
 
-/// What carries DDS between processes (spec 03).
+/// What carries DDS between hosts (spec 03); shared memory is used within one.
 enum class DdsTransport : std::uint8_t { udp, tcp };
 
 /// The configuration every component shares (spec 02).
@@ -36,9 +36,8 @@ struct Config {
   std::vector<std::string> dds_interfaces;
   std::uint32_t dds_max_message = 0;
   DdsTransport dds_transport = DdsTransport::udp;
-  /// Whether processes on one host reach each other through shared memory: for processes that
-  /// start and end together, as the all-in-one's do.
-  bool dds_shared_memory = false;
+  /// Whether processes on one host reach each other through shared memory.
+  bool dds_shared_memory = true;
 
   // The matching engine's own (spec 04).
   /// The names of the markets this engine owns; empty is every market there is.

@@ -27,8 +27,6 @@ build=$1
 mode=$2
 sync=none
 variant=
-# As in the all-in-one, whose processes talk through shared memory.
-export DSE_DDS_SHARED_MEMORY=on
 case "$mode" in
   session-batch)
     mode=session sync=batch variant=session_batch

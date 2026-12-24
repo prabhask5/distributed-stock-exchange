@@ -73,7 +73,7 @@ struct Network {
   std::vector<std::string> interfaces;
   std::uint32_t max_message = 0;
   DdsTransport transport = DdsTransport::udp;
-  bool shared_memory = false;
+  bool shared_memory = true;
   std::uint8_t drop_percent = 0;
   /// The port a TCP transport listens on; 0 lets the system choose.
   std::uint16_t tcp_port = 0;

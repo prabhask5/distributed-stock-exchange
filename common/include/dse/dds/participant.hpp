@@ -78,7 +78,7 @@ struct ParticipantOptions {
   MetricsRegistry* metrics = nullptr;
   /// Shared memory carries traffic between participants on one host; tests
   /// turn it off to put that traffic on the network transport.
-  bool shared_memory = false;
+  bool shared_memory = true;
   /// For tests of the reliability settings: the share of the UDP datagrams
   /// this participant sends that are dropped instead, whatever they carry.
   std::uint8_t drop_percent = 0;

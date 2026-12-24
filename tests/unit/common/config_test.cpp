@@ -172,7 +172,7 @@ TEST(Config, ReadsEveryVariableFromTheEnvironment) {
                                    {"DSE_DATA_DIR", "/data"},
                                    {"DSE_DDS_INTERFACES", "eth0, 10.0.1.5"},
                                    {"DSE_DDS_MAX_MESSAGE", "9000"},
-                                   {"DSE_DDS_SHARED_MEMORY", "on"},
+                                   {"DSE_DDS_SHARED_MEMORY", "off"},
                                    {"DSE_DDS_TRANSPORT", "tcp"}});
   ASSERT_TRUE(loaded.has_value());
   const Config& config = loaded->config;
@@ -187,7 +187,7 @@ TEST(Config, ReadsEveryVariableFromTheEnvironment) {
   EXPECT_THAT(config.dds_interfaces, ElementsAre("eth0", "10.0.1.5"));
   EXPECT_EQ(config.dds_max_message, 9000U);
   EXPECT_EQ(config.dds_transport, DdsTransport::tcp);
-  EXPECT_TRUE(config.dds_shared_memory);
+  EXPECT_FALSE(config.dds_shared_memory);
 }
 
 TEST(Config, ReportsEveryErrorAtOnce) {

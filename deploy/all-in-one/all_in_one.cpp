@@ -272,8 +272,6 @@ int run(std::span<char*> arguments) {
   base.insert_or_assign("DSE_DISCOVERY", server);
   base.insert_or_assign("DSE_DDS_INTERFACES", "127.0.0.1");
   base.insert_or_assign("DSE_DISCOVERY_SERVER", "off");
-  // The three end together, so none is left writing to what a killed one had (spec 03).
-  base.insert_or_assign("DSE_DDS_SHARED_MEMORY", "on");
 
   std::array<Service, 3> services{
       Service{.name = "dse-data-service", .path = paths[0], .variables = base},
