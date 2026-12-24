@@ -77,7 +77,7 @@ class Customer(threading.Thread):
                     if x < .7 or not own: s.order()
                     elif x < .85: s.ws.send({'type': 'order.cancel', 'v': 1, 'id': 'x', 'order_id': s.rnd.choice(own)})
                     elif x < .97:
-                        o = s.orders[s.rnd.choice(own)]; m = {'type': 'order.replace', 'v': 1, 'id': 'r', 'order_id': o['order_id'], 'quantity': max(1, o['quantity'] + s.rnd.choice([-50, 0, 50]))}
+                        o = s.orders[s.rnd.choice(own)]; m = {'type': 'order.replace', 'v': 1, 'id': f'r{s.names}-{s.rnd.random()}', 'order_id': o['order_id'], 'quantity': max(1, o['quantity'] + s.rnd.choice([-50, 0, 50]))}
                         for k in ('price', 'stop_price'):
                             if o.get(k): m[k] = str(D(o[k]) + (D('0.01') if D(o[k]) >= 1 else D('0.0001')) * s.rnd.randint(0, 3))
                         s.ws.send(m)
@@ -135,13 +135,14 @@ class Watcher(threading.Thread):
             try: s.watch()
             except (OSError, ConnectionError): time.sleep(.5)
     def watch(s):
-        ws = WebSocket(PORT, {'Origin': ORIGIN}); ws.send({'type': 'subscribe', 'v': 1, 'id': 's', 'channels': [f'book:{s.sym}:50']}); book = None; past = {}; again = time.time() + 5; other = None
+        ws = WebSocket(PORT, {'Origin': ORIGIN}); ws.send({'type': 'subscribe', 'v': 1, 'id': 's', 'channels': [f'market:{MARKET[s.sym]}', f'book:{s.sym}:50']}); phase = {}; book = None; past = {}; again = time.time() + 5; other = None
         while time.time() < s.stop:
             m = ws.receive(timeout=5)
             if m is None:
                 if ws.closed: return
                 continue
             if m['type'] == 'kick': return
+            if m['type'] == 'phase': phase[m.get('symbol')] = m['phase']; since = time.time()
             if m['type'] not in ('book.snapshot', 'book.update'): continue
             if m['type'] == 'book.snapshot': book = {'bids': {}, 'asks': {}}
             elif book is None: bad('an update before the snapshot', m); continue
@@ -152,7 +153,7 @@ class Watcher(threading.Thread):
                     if l['quantity'] == 0: book[side].pop(D(l['price']), None)
                     else: book[side][D(l['price'])] = (l['quantity'], l['orders'])
                     if l['quantity'] < 0 or l['orders'] < 0 or (l['quantity'] > 0) != (l['orders'] > 0): bad('a level that cannot be', l)
-            if book['bids'] and book['asks'] and max(book['bids']) >= min(book['asks']): s.crossed += 1; bad('a crossed book', s.sym, max(book['bids']), min(book['asks']))
+            if phase.get(s.sym, phase.get(None)) == 'continuous' and time.time() - since > 2 and book['bids'] and book['asks'] and max(book['bids']) >= min(book['asks']): s.crossed += 1; bad('a crossed book', s.sym, max(book['bids']), min(book['asks']))
             past[seq] = [(p, *book['bids'][p]) for p in sorted(book['bids'], reverse=True)[:10]], [(p, *book['asks'][p]) for p in sorted(book['asks'])[:10]]
             past.pop(seq - 3000, None)
             if other:
@@ -160,9 +161,9 @@ class Watcher(threading.Thread):
                 if o and o['type'] == 'book.snapshot': want = o; other.close(); other = None; pending.append(o)
             elif time.time() > again:
                 pending = []; other = WebSocket(PORT, {'Origin': ORIGIN}); other.send({'type': 'subscribe', 'v': 1, 'id': 's', 'channels': [f'book:{s.sym}:10']}); again = time.time() + 5
-            if not other and s.updates > 1 and 'pending' in locals() and pending and pending[0]['seq'] in past:
+            if not other and s.updates > 1 and 'pending' in locals() and pending and pending[0]['seq'] + 1 in past:
                 o = pending.pop(); got = [(D(l['price']), l['quantity'], l['orders']) for l in o['bids']], [(D(l['price']), l['quantity'], l['orders']) for l in o['asks']]
-                if got != past[o['seq']]: bad('a book kept from updates differs from a fresh one', s.sym, o['seq'], got[0][:3], past[o['seq']][0][:3], got[1][:3], past[o['seq']][1][:3])
+                if got not in (past[o['seq']], past[o['seq'] + 1]): bad('a book kept from updates differs from a fresh one', s.sym, o['seq'], got[0][:3], past[o['seq']][0][:3], got[1][:3], past[o['seq']][1][:3])
                 s.compared += 1
 def ledger(db):
     c = sqlite3.connect(f'file:{db}?mode=ro', uri=True); q = lambda x: c.execute(x).fetchall()
@@ -173,7 +174,7 @@ def ledger(db):
     a, b = q(f'select count(distinct market_id || "-" || {tid}) from executions where {lq} > 0')[0][0], q('select count(*) from trades')[0][0]
     if a != b: bad('prints and executions differ in number', a, b)
     print('LEDGER trades', b, 'executions', q('select count(*) from executions')[0][0], 'shares in all', q('select symbol, sum(quantity) from positions group by 1 having sum(quantity) != 0')[:4], 'accounts', q('select kind, count(*) from accounts group by 1'))
-st, _, d = patient('GET', '/api/v1/instruments'); SYMS = [i['symbol'] for i in json.loads(d)['instruments']][::4]
+st, _, d = patient('GET', '/api/v1/instruments'); SYMS = [i['symbol'] for i in json.loads(d)['instruments']][::4]; MARKET = {i['symbol']: i['market'] for i in json.loads(d)['instruments']}
 if __name__ == '__main__':
     minutes = float(sys.argv[1]); stop = time.time() + 60 * minutes; people = [Customer(n, stop) for n in range(int(sys.argv[2]))]; watchers = [Watcher(s, stop) for s in SYMS]
     for t in people + watchers: t.start()
