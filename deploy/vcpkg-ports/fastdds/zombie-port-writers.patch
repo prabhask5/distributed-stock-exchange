@@ -1,0 +1,47 @@
+diff --git a/src/cpp/rtps/transport/shared_mem/SharedMemGlobal.hpp b/src/cpp/rtps/transport/shared_mem/SharedMemGlobal.hpp
+index 7bbc90e..e886bc1 100644
+--- a/src/cpp/rtps/transport/shared_mem/SharedMemGlobal.hpp
++++ b/src/cpp/rtps/transport/shared_mem/SharedMemGlobal.hpp
+@@ -1044,6 +1044,31 @@ private:
+ 
+     std::string domain_name_;
+ 
++    /// Marks the port of an existing segment as not OK, so that whoever has it open opens it again.
++    static void mark_port_not_ok(
++            const std::string& port_segment_name)
++    {
++        try
++        {
++            SharedMemSegment port_segment(boost::interprocess::open_only, port_segment_name.c_str());
++
++            if (port_segment.check_sanity())
++            {
++                auto port_node = port_segment.get().find<PortNode>(
++                    ("port_node_abi" + std::to_string(CURRENT_ABI_VERSION)).c_str()).first;
++
++                if (port_node)
++                {
++                    port_node->is_port_ok = false;
++                }
++            }
++        }
++        catch (const std::exception&)
++        {
++            // There is no segment, or nothing in it that can be used: nobody writes to it.
++        }
++    }
++
+     std::shared_ptr<Port> open_port_internal(
+             uint32_t port_id,
+             uint32_t max_buffer_descriptors,
+@@ -1084,6 +1109,10 @@ private:
+                 EPROSIMA_LOG_WARNING(RTPS_TRANSPORT_SHM, THREADID << "Port "
+                                                                   << port_id << " Zombie. Reset the port");
+ 
++                // Processes that write to the dead port keep its segment mapped after it is removed.
++                // Unless it is marked they go on writing to it, and what now reads the port hears nothing.
++                mark_port_not_ok(port_segment_name);
++
+                 SharedMemSegment::remove(port_segment_name.c_str());
+ 
+                 throw std::runtime_error("zombie port");

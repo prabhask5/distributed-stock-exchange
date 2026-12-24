@@ -54,6 +54,7 @@ add_executable(
   integration/service_test.cpp
   integration/sim_week_test.cpp
   recovery/data_service_kill_test.cpp
+  recovery/dds_kill_test.cpp
   recovery/journal_kill_test.cpp)
 
 # What the data service's recovery test records: an engine's publisher fed by a loop.

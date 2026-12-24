@@ -11,6 +11,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
+- A service that was killed while it was reading and started again on the same host could be matched with its peers and hear nothing from them; a restarted data service then recorded no more trades. It was the shared memory of Fast DDS, which now carries a patch.
 - The first change of a book that had been quiet since before a gateway started made the gateway wait for the book's next snapshot: its clients saw the change up to a snapshot interval late. The gateway now follows a quiet stream from the snapshot on.
 - `DELETE /credentials/fix?id=` revoked an API token of the account, and either path the session the request came with: a path now revokes only what it lists.
 - The WebSocket counted an address's connections by the connection's own address: behind a reverse proxy, every visitor's. It now takes the address a trusted proxy says (`DSE_TRUSTED_PROXIES`), as the HTTP API does.
