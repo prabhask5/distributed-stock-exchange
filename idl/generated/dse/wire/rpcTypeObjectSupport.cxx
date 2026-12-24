@@ -2389,6 +2389,16 @@ void register_AccountPage_type_identifier(
             CompleteEnumeratedLiteral literal_SET_SELF_TRADE_PREVENTION = TypeObjectUtils::build_complete_enumerated_literal(common_SET_SELF_TRADE_PREVENTION, detail_SET_SELF_TRADE_PREVENTION);
             TypeObjectUtils::add_complete_enumerated_literal(literal_seq_AccountAction, literal_SET_SELF_TRADE_PREVENTION);
         }
+        {
+            EnumeratedLiteralFlag flags_CREATE_BOT = TypeObjectUtils::build_enumerated_literal_flag(false);
+            CommonEnumeratedLiteral common_CREATE_BOT = TypeObjectUtils::build_common_enumerated_literal(5, flags_CREATE_BOT);
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_CREATE_BOT;
+            ann_custom_AccountAction.reset();
+            MemberName name_CREATE_BOT = "CREATE_BOT";
+            CompleteMemberDetail detail_CREATE_BOT = TypeObjectUtils::build_complete_member_detail(name_CREATE_BOT, member_ann_builtin_CREATE_BOT, ann_custom_AccountAction);
+            CompleteEnumeratedLiteral literal_CREATE_BOT = TypeObjectUtils::build_complete_enumerated_literal(common_CREATE_BOT, detail_CREATE_BOT);
+            TypeObjectUtils::add_complete_enumerated_literal(literal_seq_AccountAction, literal_CREATE_BOT);
+        }
         CompleteEnumeratedType enumerated_type_AccountAction = TypeObjectUtils::build_complete_enumerated_type(enum_flags_AccountAction, header_AccountAction,
                 literal_seq_AccountAction);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
@@ -2723,6 +2733,44 @@ void register_AccountChangeRequest_type_identifier(
             CompleteMemberDetail detail_self_trade_prevention = TypeObjectUtils::build_complete_member_detail(name_self_trade_prevention, member_ann_builtin_self_trade_prevention, ann_custom_AccountChangeRequest);
             CompleteStructMember member_self_trade_prevention = TypeObjectUtils::build_complete_struct_member(common_self_trade_prevention, detail_self_trade_prevention);
             TypeObjectUtils::add_complete_struct_member(member_seq_AccountChangeRequest, member_self_trade_prevention);
+        }
+        {
+            TypeIdentifierPair type_ids_bot_name;
+            ReturnCode_t return_code_bot_name {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_bot_name =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "anonymous_string_32", type_ids_bot_name);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_bot_name)
+            {
+                {
+                    SBound bound = static_cast<SBound>(32);
+                    StringSTypeDefn string_sdefn = TypeObjectUtils::build_string_s_type_defn(bound);
+                    if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                            TypeObjectUtils::build_and_register_s_string_type_identifier(string_sdefn,
+                            "anonymous_string_32", type_ids_bot_name))
+                    {
+                        EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                            "anonymous_string_32 already registered in TypeObjectRegistry for a different type.");
+                    }
+                }
+            }
+            StructMemberFlag member_flags_bot_name = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_bot_name = 0x00000008;
+            bool common_bot_name_ec {false};
+            CommonStructMember common_bot_name {TypeObjectUtils::build_common_struct_member(member_id_bot_name, member_flags_bot_name, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_bot_name, common_bot_name_ec))};
+            if (!common_bot_name_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure bot_name member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_bot_name = "bot_name";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_bot_name;
+            ann_custom_AccountChangeRequest.reset();
+            CompleteMemberDetail detail_bot_name = TypeObjectUtils::build_complete_member_detail(name_bot_name, member_ann_builtin_bot_name, ann_custom_AccountChangeRequest);
+            CompleteStructMember member_bot_name = TypeObjectUtils::build_complete_struct_member(common_bot_name, detail_bot_name);
+            TypeObjectUtils::add_complete_struct_member(member_seq_AccountChangeRequest, member_bot_name);
         }
         CompleteStructType struct_type_AccountChangeRequest = TypeObjectUtils::build_complete_struct_type(struct_flags_AccountChangeRequest, header_AccountChangeRequest, member_seq_AccountChangeRequest);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==

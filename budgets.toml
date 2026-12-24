@@ -96,3 +96,15 @@ name = "data.behind"
 unit = "reports"
 max = 2000
 what = "Reports the data service has yet to record when 10 s of 10,000 orders a second (20,000 reports a second) end: a tenth of a second's worth at most, so its queue does not grow"
+
+[[budget]]
+name = "deployment.sim.cpu"
+unit = "permille"
+max = 1000
+what = "The whole exchange (the all-in-one, 24 symbols, every market open) with the simulator at its default rate: thousandths of one processor, over a minute"
+
+[[budget]]
+name = "deployment.sim.memory"
+unit = "MB"
+max = 1024
+what = "The same exchange's resident memory, its three services together"

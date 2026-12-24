@@ -518,6 +518,9 @@ wire::RpcStatus account_change(Store& store, const wire::AccountChangeRequest& r
     case wire::AccountAction::SET_SELF_TRADE_PREVENTION:
       change.action = AccountAction::set_self_trade_prevention;
       break;
+    case wire::AccountAction::CREATE_BOT:
+      change.action = AccountAction::create_bot;
+      break;
     default:
       // An action of a later version of the contract.
       return wire::RpcStatus::RPC_INVALID;
@@ -540,6 +543,7 @@ wire::RpcStatus account_change(Store& store, const wire::AccountChangeRequest& r
   change.other_account_id = static_cast<std::int64_t>(request.other_account_id());
   change.github_id = static_cast<std::int64_t>(request.github_id());
   change.github_login = request.github_login().c_str();
+  change.bot_name = request.bot_name().c_str();
   change.self_trade_prevention =
       static_cast<std::int64_t>(static_cast<std::uint32_t>(request.self_trade_prevention()));
 

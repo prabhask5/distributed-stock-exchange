@@ -1,6 +1,7 @@
 """Spec 12: `dse-all-in-one` runs the three services as one exchange of its own, and is gone
 when any of them is."""
 
+import json
 import os
 import pathlib
 import random
@@ -54,7 +55,7 @@ def free_port():
 
 
 class AllInOne:
-    def __init__(self, mode=None):
+    def __init__(self, mode=None, settings=None):
         self.directory = pathlib.Path(tempfile.mkdtemp(prefix="dse-aio-"))
         (self.directory / "seed").mkdir()
         (self.directory / "seed" / "exchange.toml").write_text(SEED)
@@ -74,6 +75,7 @@ class AllInOne:
         }
         if mode is not None:
             self.environment["DSE_MODE"] = mode
+        self.environment.update(settings or {})
         self.log = open(self.directory / "log", "w")
         self.process = subprocess.Popen(
             [
@@ -182,6 +184,33 @@ def test_when_one_service_dies_the_others_are_stopped_and_the_status_says_so(exc
     for pid in children.values():
         with pytest.raises(ProcessLookupError):
             os.kill(pid, 0)
+
+
+def prints(exchange):
+    with urllib.request.urlopen(f"http://127.0.0.1:{exchange.http}/api/v1/trades?symbol=TESTA", timeout=5) as answer:
+        return json.loads(answer.read())["trades"]
+
+
+def test_its_market_is_made_unless_it_is_told_not_to():
+    """Spec 10: what `docker run` gives has the simulator's bots trading; `DSE_SIM=off` has none."""
+    made = AllInOne()
+    try:
+        assert made.ready(), made.output()
+        deadline = time.monotonic() + 60
+        while not prints(made) and time.monotonic() < deadline:
+            time.sleep(0.5)
+        assert prints(made), made.output()
+        assert "simulator on" in made.output()
+    finally:
+        made.stop()
+    quiet = AllInOne(settings={"DSE_SIM": "off"})
+    try:
+        assert quiet.ready(), quiet.output()
+        time.sleep(5)
+        assert prints(quiet) == []
+        assert "simulator on" not in quiet.output()
+    finally:
+        quiet.stop()
 
 
 def test_two_of_them_on_one_host_are_two_exchanges():

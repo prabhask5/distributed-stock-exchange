@@ -3458,7 +3458,8 @@ enum class AccountAction : int32_t
     SIGN_IN_GITHUB,
     RESET,
     MERGE,
-    SET_SELF_TRADE_PREVENTION
+    SET_SELF_TRADE_PREVENTION,
+    CREATE_BOT
 };
 /*!
  * @brief This class represents the enumeration MergeKeep defined by the user in the IDL file.
@@ -3515,6 +3516,8 @@ public:
 
                     m_self_trade_prevention = x.m_self_trade_prevention;
 
+                    m_bot_name = x.m_bot_name;
+
     }
 
     /*!
@@ -3532,6 +3535,7 @@ public:
         m_github_login = std::move(x.m_github_login);
         m_keep = x.m_keep;
         m_self_trade_prevention = x.m_self_trade_prevention;
+        m_bot_name = std::move(x.m_bot_name);
     }
 
     /*!
@@ -3558,6 +3562,8 @@ public:
 
                     m_self_trade_prevention = x.m_self_trade_prevention;
 
+                    m_bot_name = x.m_bot_name;
+
         return *this;
     }
 
@@ -3577,6 +3583,7 @@ public:
         m_github_login = std::move(x.m_github_login);
         m_keep = x.m_keep;
         m_self_trade_prevention = x.m_self_trade_prevention;
+        m_bot_name = std::move(x.m_bot_name);
         return *this;
     }
 
@@ -3594,7 +3601,8 @@ public:
            m_github_id == x.m_github_id &&
            m_github_login == x.m_github_login &&
            m_keep == x.m_keep &&
-           m_self_trade_prevention == x.m_self_trade_prevention);
+           m_self_trade_prevention == x.m_self_trade_prevention &&
+           m_bot_name == x.m_bot_name);
     }
 
     /*!
@@ -3849,6 +3857,45 @@ public:
     }
 
 
+    /*!
+     * @brief This function copies the value in member bot_name
+     * @param _bot_name New value to be copied in member bot_name
+     */
+    eProsima_user_DllExport void bot_name(
+            const eprosima::fastcdr::fixed_string<32>& _bot_name)
+    {
+        m_bot_name = _bot_name;
+    }
+
+    /*!
+     * @brief This function moves the value in member bot_name
+     * @param _bot_name New value to be moved in member bot_name
+     */
+    eProsima_user_DllExport void bot_name(
+            eprosima::fastcdr::fixed_string<32>&& _bot_name)
+    {
+        m_bot_name = std::move(_bot_name);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member bot_name
+     * @return Constant reference to member bot_name
+     */
+    eProsima_user_DllExport const eprosima::fastcdr::fixed_string<32>& bot_name() const
+    {
+        return m_bot_name;
+    }
+
+    /*!
+     * @brief This function returns a reference to member bot_name
+     * @return Reference to member bot_name
+     */
+    eProsima_user_DllExport eprosima::fastcdr::fixed_string<32>& bot_name()
+    {
+        return m_bot_name;
+    }
+
+
 
 private:
 
@@ -3860,6 +3907,7 @@ private:
     eprosima::fastcdr::fixed_string<39> m_github_login;
     MergeKeep m_keep{MergeKeep::KEEP_GUEST};
     SelfTradePrevention m_self_trade_prevention{SelfTradePrevention::ACCOUNT_DEFAULT};
+    eprosima::fastcdr::fixed_string<32> m_bot_name;
 
 };
 /*!

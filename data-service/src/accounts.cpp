@@ -426,6 +426,82 @@ std::expected<void, std::string> remember_key(Database& database, std::uint64_t 
               std::int64_t{std::to_underlying(outcome.status)}});
 }
 
+namespace {
+
+/// A bot's name: 1 to 32 lower-case letters, digits and hyphens.
+bool is_bot_name(std::string_view name) {
+  constexpr std::size_t kLongest = 32;
+  return !name.empty() && name.size() <= kLongest && std::ranges::all_of(name, [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
+  });
+}
+
+/// The bot of that name, made the first time: kind `bot`, `kBotCash`, and `kBotShares` of
+/// every instrument as a credit at its reference price. Made again for a name that is there,
+/// it is that account (`existed`); an instrument added since is credited then.
+std::expected<AccountChanged, std::string> create_bot(Database& database,
+                                                      const AccountChange& change,
+                                                      std::int64_t now) {
+  if (!is_bot_name(change.bot_name)) {
+    return AccountChanged{.status = ChangeStatus::invalid};
+  }
+  auto found =
+      database.prepare("SELECT account_id FROM accounts WHERE kind = 'bot' AND display_name = ?");
+  if (!found) {
+    return Error(std::move(found.error()));
+  }
+  found->bind(1, change.bot_name);
+  const auto row = found->step();
+  if (!row) {
+    return Error(row.error());
+  }
+  const bool existed = *row;
+  std::int64_t account_id = existed ? found->integer(0) : 0;
+  if (!existed) {
+    const auto made = insert_account(database, "bot", change.bot_name, 0, "", now);
+    if (!made) {
+      return Error(made.error());
+    }
+    account_id = *made;
+    if (auto rich = run(database, "UPDATE accounts SET starting_balance = ?2 WHERE account_id = ?1",
+                        {account_id, kBotCash});
+        !rich) {
+      return Error(std::move(rich.error()));
+    }
+    if (auto cash = run(database, "UPDATE balances SET cash = ?2 WHERE account_id = ?1",
+                        {account_id, kBotCash});
+        !cash) {
+      return Error(std::move(cash.error()));
+    }
+  }
+  // Shares of each instrument it has never been credited with: the position first, then the
+  // credit that says why it is there (what `rebuild` counts it from).
+  if (auto held = run(database,
+                      "INSERT INTO positions (account_id, symbol, quantity, cost)"
+                      " SELECT ?1, i.symbol, ?2, ?2 * i.reference_price FROM instruments i"
+                      " WHERE NOT EXISTS (SELECT 1 FROM adjustments j WHERE j.account_id = ?1"
+                      "  AND j.reason = 'credit' AND j.symbol = i.symbol)"
+                      " ON CONFLICT (account_id, symbol) DO UPDATE"
+                      " SET quantity = quantity + excluded.quantity, cost = cost + excluded.cost",
+                      {account_id, kBotShares});
+      !held) {
+    return Error(std::move(held.error()));
+  }
+  if (auto credited =
+          run(database,
+              "INSERT INTO adjustments (account_id, time, reason, cash, symbol, quantity)"
+              " SELECT ?1, ?2, 'credit', 0, i.symbol, ?3 FROM instruments i"
+              " WHERE NOT EXISTS (SELECT 1 FROM adjustments j WHERE j.account_id = ?1"
+              "  AND j.reason = 'credit' AND j.symbol = i.symbol)",
+              {account_id, now, kBotShares});
+      !credited) {
+    return Error(std::move(credited.error()));
+  }
+  return AccountChanged{.account_id = account_id, .existed = existed};
+}
+
+}  // namespace
+
 std::expected<AccountChanged, std::string> change_account(Database& database,
                                                           const AccountChange& change,
                                                           std::int64_t now) {
@@ -464,6 +540,9 @@ std::expected<AccountChanged, std::string> change_account(Database& database,
       break;
     case AccountAction::set_self_trade_prevention:
       changed = set_self_trade_prevention(database, change);
+      break;
+    case AccountAction::create_bot:
+      changed = create_bot(database, change, now);
       break;
   }
   if (!changed) {
