@@ -17,8 +17,8 @@ Efficiency is the first tie-breaker after correctness. Everything below is measu
 | Engine, in process, mixed workload (add 60 %, cancel 30 %, replace 5 %, marketable 5 %), per operation | p50 ≤ 120 ns, p99 ≤ 900 ns |
 | Engine throughput, single thread, journal `none` | ≥ 6,000,000 operations/s |
 | Engine throughput, journal `batch` | ≥ 1,200,000 operations/s |
-| Order to acknowledgement, session API → engine → session, shared memory, journal `none`, 10,000 orders/s | p50 ≤ 200 µs, p99 ≤ 5 ms, no order refused |
-| Same over UDP (`DSE_DDS_SHARED_MEMORY=off`) | p50 ≤ 250 µs, p99 ≤ 8 ms |
+| Order to acknowledgement, session API → engine → session, shared memory (as in the all-in-one), journal `none`, 10,000 orders/s | p50 ≤ 200 µs, p99 ≤ 5 ms, no order refused |
+| Same over UDP (the default) | p50 ≤ 250 µs, p99 ≤ 8 ms |
 | Same with journal `batch` | p99 ≤ 10 ms |
 | FIX `D` to `8` round trip, loopback, journal `none` | p50 ≤ 500 µs, p99 ≤ 800 µs |
 | Journal replay | ≥ 5,000,000 records/s |

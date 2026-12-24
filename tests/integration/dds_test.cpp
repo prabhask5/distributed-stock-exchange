@@ -228,6 +228,28 @@ TEST(Dds, AWriteIsNotRefusedBecauseOfAReaderThatIsAHistoryBehindButCostsMore) {
                    << " ms with one a history behind";
 }
 
+// What the all-in-one's processes talk through.
+TEST(Dds, SharedMemoryCarriesAStreamWithinAHost) {
+  constexpr std::uint64_t kReports = 1000;
+  const DdsLoopback loopback;
+  dds::ParticipantOptions options = loopback.options("engine");
+  options.shared_memory = true;
+  const auto engine = DdsLoopback::join(options);
+  options.name = "gateway";
+  const auto gateway = DdsLoopback::join(options);
+  const std::vector<std::string> market{market_partition(1)};
+  auto writer = engine->writer(kExecutionReports, market.front()).value();
+  auto reader = gateway->reader(kExecutionReports, market).value();
+  ASSERT_TRUE(eventually([&] { return writer.matched() == 1; }));
+  for (std::uint64_t seq = 1; seq <= kReports; ++seq) {
+    ASSERT_TRUE(writer.write(report(7, seq)));
+  }
+  const auto received = collect(reader, kReports);
+  ASSERT_EQ(received.size(), kReports);
+  EXPECT_EQ(received.front().stream_seq(), 1U);
+  EXPECT_EQ(received.back().stream_seq(), kReports);
+}
+
 // A reader that nobody takes from any more holds its writers up once it is full: they keep
 // every sample for it, and then refuse new ones. Closed, it does not.
 TEST(Dds, AReaderThatIsClosedHoldsNothingUp) {
@@ -268,7 +290,6 @@ TEST(Dds, AReaderThatIsClosedHoldsNothingUp) {
 TEST(Dds, AReplyLargerThanADatagramArrivesWhole) {
   const DdsLoopback loopback;
   dds::ParticipantOptions network_only = loopback.options("data-service");
-  network_only.shared_memory = false;
   const auto data_service = DdsLoopback::join(network_only);
   network_only.name = "gateway";
   const auto gateway = DdsLoopback::join(network_only);
@@ -425,7 +446,6 @@ TEST(Dds, PeersThatAlreadyMatchedKeepTalkingWithoutTheDiscoveryServer) {
 TEST(Dds, TcpCarriesDiscoveryAndTraffic) {
   const DdsLoopback loopback(DdsTransport::tcp);
   ParticipantOptions network_only = loopback.options("gateway");
-  network_only.shared_memory = false;
   const auto gateway = DdsLoopback::join(network_only);
   network_only.name = "engine";
   const auto engine = DdsLoopback::join(network_only);
