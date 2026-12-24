@@ -176,8 +176,15 @@ struct Connection::State final : Ports {
           break;
       }
     });
-    taken +=
-        link.snapshots.take([this](const wire::BookSnapshot& chunk) { books.snapshot(chunk); });
+    taken += link.snapshots.take([&](const wire::BookSnapshot& chunk) {
+      if (!link.stream.joined()) {
+        // Nothing of the stream has been seen (it was quiet since before the gateway read it):
+        // it is joined where the snapshot stands, and the next update leads on from the book.
+        link.stream.join_at(chunk.md_stream_seq() + 1);
+        books.resume(link.market_id, chunk.md_stream_seq() + 1);
+      }
+      books.snapshot(chunk);
+    });
     // The engine's status says how far the stream has come. What is on its way arrives by
     // itself; what has not after a while is asked for like any other gap.
     std::uint64_t known_last = 0;
