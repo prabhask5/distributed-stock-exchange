@@ -423,6 +423,24 @@ TEST(ApiWeb, TheAddressAProxySaysIsBelievedOnlyOfATrustedProxy) {
   EXPECT_EQ(desk.got().status, "429 Too Many Requests");
 }
 
+// One IPv6 customer has a /64 to choose addresses from.
+TEST(ApiWeb, AnIpv6VisitorIsCountedByItsNetwork) {
+  Desk desk;
+  for (int i = 0; i < 6; ++i) {
+    ApiRequest request = Desk::request("POST", "/api/v1/auth/guest");
+    request.address = "2001:db8:1:2::" + std::to_string(i + 1);
+    desk.send(request);
+    if (i < 5) {
+      ASSERT_FALSE(desk.answer.has_value()) << i;
+      desk.account_made();
+      desk.credential_kept();
+      desk.account_loaded();
+    }
+  }
+  ASSERT_TRUE(desk.answer.has_value());
+  EXPECT_EQ(desk.got().status, "429 Too Many Requests");
+}
+
 TEST(ApiWeb, WhenTheDataServiceDoesNotAnswerTheExchangeIsBusy) {
   Desk desk;
   desk.send(Desk::request("POST", "/api/v1/auth/guest"));

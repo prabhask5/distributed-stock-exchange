@@ -93,8 +93,10 @@ struct Config {
   std::string turnstile_url;
   /// The origins a browser's state-changing request may come from.
   std::vector<std::string> allowed_origins;
-  /// Proxies whose `X-Forwarded-For` is believed.
+  /// Proxies that are believed about who the visitor is: addresses and networks.
   std::vector<std::string> trusted_proxies;
+  /// The header they say it in, in lower case.
+  std::string address_header;
   /// Guest accounts one address may make in an hour.
   std::uint32_t guests_per_hour = 0;
   /// WebSocket connections one address may have.

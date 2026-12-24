@@ -162,9 +162,9 @@ struct WebOptions {
   /// a visitor whose token Turnstile says is good. Needs a `Fetch`.
   std::string turnstile_secret;
   std::string turnstile_url = "https://challenges.cloudflare.com";
-  /// Proxies whose `X-Forwarded-For` is believed, as addresses.
+  /// Proxies that are believed about where a request comes from (`SourceAddress`).
   std::vector<std::string> trusted_proxies;
-  /// Guests one address, and one /24, may make in an hour (spec 13).
+  /// Guests one address, and its network, may make in an hour (`limit_key`, `network_key`).
   std::uint32_t guests_per_address = 5;
   std::uint32_t guests_per_network = 50;
   /// Requests one address may send in a second, and twice as many at once (spec 13).

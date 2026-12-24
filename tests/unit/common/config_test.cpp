@@ -148,6 +148,26 @@ TEST(Config, TheSimulatorIsOffUnlessAskedForAndItsSeedAndRateAreNumbers) {
                            HasSubstr("DSE_SIM_RATE: '0' is not a number of messages a second")));
 }
 
+TEST(Config, TrustedProxiesAreAddressesOrNetworksAndTheirHeaderIsAName) {
+  const auto defaults = load_config(Component::fix_gateway, {});
+  ASSERT_TRUE(defaults.has_value());
+  EXPECT_TRUE(defaults->config.trusted_proxies.empty());
+  EXPECT_EQ(defaults->config.address_header, "x-forwarded-for");
+  const auto set = load_config(Component::fix_gateway,
+                               {{"DSE_TRUSTED_PROXIES", "10.0.0.0/8, 192.0.2.7,fd00::/8"},
+                                {"DSE_CLIENT_ADDRESS_HEADER", "CF-Connecting-IP"}});
+  ASSERT_TRUE(set.has_value());
+  EXPECT_THAT(set->config.trusted_proxies, ElementsAre("10.0.0.0/8", "192.0.2.7", "fd00::/8"));
+  EXPECT_EQ(set->config.address_header, "cf-connecting-ip");
+  const auto wrong = load_config(Component::fix_gateway, {{"DSE_TRUSTED_PROXIES", "traefik"},
+                                                          {"DSE_CLIENT_ADDRESS_HEADER", "a b"}});
+  ASSERT_FALSE(wrong.has_value());
+  EXPECT_THAT(wrong.error(),
+              UnorderedElementsAre(
+                  HasSubstr("DSE_TRUSTED_PROXIES: 'traefik' is not an address or a network"),
+                  "DSE_CLIENT_ADDRESS_HEADER: 'a b' is not the name of a header"));
+}
+
 // In the all-in-one image the three components share one environment: what
 // is another component's is neither applied, nor checked, nor warned about.
 TEST(Config, AnotherComponentsOptionIsPassedOverInSilence) {

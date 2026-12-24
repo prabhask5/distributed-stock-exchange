@@ -88,8 +88,9 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_TURNSTILE_SITE_KEY` | The widget's site key, which the terminal shows it with | none |
 | `DSE_TURNSTILE_URL` | Where Turnstile's verification is; another only for a test | `https://challenges.cloudflare.com` |
 | `DSE_ALLOWED_ORIGINS` | The origins a browser's requests that change something may come from (`https://exchange.example.com`, comma-separated); from any other they are refused. With none named, the origin of the address the request itself was sent to (its `Host`): the pages this gateway serves, and no other site's | none |
-| `DSE_TRUSTED_PROXIES` | Addresses of the reverse proxies whose `X-Forwarded-For` says where a request comes from (comma-separated); from anyone else the header is ignored | none |
-| `DSE_GUESTS_PER_HOUR` | Guest accounts one address may make in an hour; its /24 may make ten times as many | `5` |
+| `DSE_TRUSTED_PROXIES` | The reverse proxies that are believed about where a request comes from: addresses and networks (`10.0.0.0/8,172.16.0.0/12`), comma-separated. Containers get other addresses when they restart, so name their networks. From anyone else the header is ignored | none |
+| `DSE_CLIENT_ADDRESS_HEADER` | The header in which the proxies say it: the visitor's address, or a list to which each proxy adds whom it saw. `CF-Connecting-IP` behind a Cloudflare tunnel | `X-Forwarded-For` |
+| `DSE_GUESTS_PER_HOUR` | Guest accounts one address (of IPv6, one /64) may make in an hour; its /24 (/48) may make ten times as many | `5` |
 | `DSE_WS_CONNECTIONS_PER_ADDRESS` | WebSocket connections one address may have at a time; one more is told `too_many_connections` and closed. Behind a proxy that is not in `DSE_TRUSTED_PROXIES`, every client has the proxy's address | `20` |
 | `DSE_SIM` | `on` runs the simulator's bots in this gateway (spec 10): market makers, noise traders and momentum traders, so that every symbol has a two-sided market. On in exactly one gateway of a deployment | `off` |
 | `DSE_SIM_SEED` | The simulator's seed: the same seed, given the same market, makes the same orders. `random` takes one from the clock at start | `random` |

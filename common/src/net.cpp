@@ -1,8 +1,11 @@
 #include "dse/common/net.hpp"
 
+#include <arpa/inet.h>
+
 #include <algorithm>
 #include <charconv>
 #include <format>
+#include <span>
 #include <system_error>
 
 namespace dse {
@@ -74,6 +77,75 @@ SocketAddress loopback_for(const SocketAddress& address) {
     return {.host = "::1", .port = address.port};
   }
   return address;
+}
+
+namespace {
+
+/// What an IPv4 address has before it as an IPv6 address (`::ffff:0:0/96`).
+constexpr std::array<std::uint8_t, 12> kIpv4Prefix{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff};
+constexpr unsigned kIpv4Offset = 96;
+
+/// The first `bits` of an address, and zeros.
+std::array<std::uint8_t, 16> first_bits(std::array<std::uint8_t, 16> bytes, unsigned bits) {
+  for (std::uint8_t& byte : bytes) {
+    const unsigned kept = std::min(bits, 8U);
+    byte &= static_cast<std::uint8_t>(0xff00U >> kept);
+    bits -= kept;
+  }
+  return bytes;
+}
+
+}  // namespace
+
+std::optional<Network> Network::parse(std::string_view text) {
+  const auto slash = text.find('/');
+  const std::string address{text.substr(0, slash)};
+  Network network;
+  const bool ipv4 = !address.contains(':');
+  if (ipv4) {
+    std::ranges::copy(kIpv4Prefix, network.bytes_.begin());
+    if (inet_pton(AF_INET, address.c_str(), &network.bytes_[kIpv4Prefix.size()]) != 1) {
+      return std::nullopt;
+    }
+  } else if (inet_pton(AF_INET6, address.c_str(), network.bytes_.data()) != 1) {
+    return std::nullopt;
+  }
+  if (slash == std::string_view::npos) {
+    return network;
+  }
+  const std::string_view length = text.substr(slash + 1);
+  const unsigned most = ipv4 ? kBits - kIpv4Offset : kBits;
+  unsigned bits = 0;
+  const auto [end, error] = std::from_chars(length.data(), length.data() + length.size(), bits);
+  if (length.empty() || error != std::errc{} || end != length.data() + length.size() ||
+      bits > most) {
+    return std::nullopt;
+  }
+  return network.within(bits, bits);
+}
+
+bool Network::is_ipv4() const {
+  return bits_ >= kIpv4Offset && std::ranges::equal(kIpv4Prefix, std::span{bytes_}.first(12));
+}
+
+Network Network::within(unsigned ipv4, unsigned ipv6) const {
+  Network wider = *this;
+  wider.bits_ = std::min(bits_, is_ipv4() ? kIpv4Offset + ipv4 : ipv6);
+  wider.bytes_ = first_bits(bytes_, wider.bits_);
+  return wider;
+}
+
+bool Network::holds(const Network& other) const {
+  return other.bits_ >= bits_ && first_bits(other.bytes_, bits_) == bytes_;
+}
+
+std::string Network::text() const {
+  std::array<char, INET6_ADDRSTRLEN> written{};
+  const bool ipv4 = is_ipv4();
+  inet_ntop(ipv4 ? AF_INET : AF_INET6, ipv4 ? &bytes_[kIpv4Prefix.size()] : bytes_.data(),
+            written.data(), written.size());
+  return bits_ == kBits ? std::string{written.data()}
+                        : std::format("{}/{}", written.data(), ipv4 ? bits_ - kIpv4Offset : bits_);
 }
 
 std::string error_text(int error_number) { return std::generic_category().message(error_number); }

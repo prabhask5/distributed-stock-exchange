@@ -19,6 +19,7 @@
 #include "dse/gateway/rate_limit.hpp"
 #include "dse/gateway/reasons.hpp"
 #include "dse/gateway/risk.hpp"
+#include "dse/gateway/source_address.hpp"
 
 namespace dse::gateway::api {
 namespace {
@@ -339,26 +340,6 @@ struct WebSocketApi::State {
       snapshot.asks.push_back(level_of(book.asks[i]));
     }
     return snapshot;
-  }
-
-  /// Where the connection comes from: what a trusted proxy says (the last address of its
-  /// `X-Forwarded-For`, the one it saw itself), or the connection's own address.
-  [[nodiscard]] std::string source(const WsOpened& opened) const {
-    if (!opened.forwarded_for.empty() &&
-        std::ranges::find(accounts.trusted_proxies, opened.address) !=
-            accounts.trusted_proxies.end()) {
-      std::string_view said = opened.forwarded_for;
-      if (const auto comma = said.rfind(','); comma != std::string_view::npos) {
-        said.remove_prefix(comma + 1);
-      }
-      while (said.starts_with(' ')) {
-        said.remove_prefix(1);
-      }
-      if (!said.empty()) {
-        return std::string{said};
-      }
-    }
-    return opened.address;
   }
 
   [[nodiscard]] Connection* find(WsId id) {
@@ -1016,6 +997,7 @@ struct WebSocketApi::State {
   WsSender* sender;
   const WsMarket* market;
   WsAccounts accounts;
+  SourceAddress proxies{accounts.trusted_proxies};
   std::int64_t now = 0;
   bool draining = false;
   std::unordered_map<WsId, Connection> connections;
@@ -1109,7 +1091,8 @@ void WebSocketApi::opened(const WsOpened& connection) {
                         write(ServerMessage{Kick{.v = kVersion, .reason = KickReason::reconnect}}));
     return;
   }
-  const std::string address = state.source(connection);
+  const std::string address =
+      limit_key(state.proxies.visitor(connection.address, connection.forwarded_for));
   std::size_t& from_address = state.by_address[address];
   if (from_address >= state.accounts.connections_per_address) {
     state.sender->close(
