@@ -10,43 +10,43 @@
 [[budget]]
 name = "engine.mixed.p50"
 unit = "ns"
-max = 150
+max = 120
 what = "Engine, in process, mixed workload (add 60 %, cancel 30 %, replace 5 %, marketable 5 %), per operation, median"
 
 [[budget]]
 name = "engine.mixed.p99"
 unit = "ns"
-max = 1000
+max = 900
 what = "The same, 99th percentile"
 
 [[budget]]
 name = "engine.throughput"
 unit = "ops/s"
-min = 5000000
+min = 6000000
 what = "Engine throughput, single thread, no journal"
 
 [[budget]]
 name = "engine.journal.throughput"
 unit = "ops/s"
-min = 1000000
+min = 1200000
 what = "Engine throughput with the journal: every batch on disk (fdatasync) before it is matched"
 
 [[budget]]
 name = "engine.replay"
 unit = "records/s"
-min = 2000000
+min = 5000000
 what = "Journal replay into a fresh market"
 
 [[budget]]
 name = "engine.idle.cpu"
 unit = "permille"
-max = 10
+max = 5
 what = "The engine process with every seeded market and no orders, `DSE_IDLE=adaptive`: thousandths of one processor over 10 s"
 
 [[budget]]
 name = "data.record.throughput"
 unit = "messages/s"
-min = 30000
+min = 50000
 what = "The data service's store: for each trade two execution reports, a print and the symbol's statistics, queued as the recorder queues them and committed in batches"
 
 [[budget]]
@@ -58,19 +58,19 @@ what = "Allocations by the engine while it is measured (spec 04: none on the hot
 [[budget]]
 name = "data.idle.memory"
 unit = "MB"
-max = 100
+max = 35
 what = "The data service with the seed and nothing to do: resident memory"
 
 [[budget]]
 name = "engine.idle.memory"
 unit = "MB"
-max = 150
+max = 70
 what = "An engine with the seed's three markets, room for 1,000,000 orders in each, and no order: resident memory"
 
 [[budget]]
 name = "gateway.idle.memory"
 unit = "MB"
-max = 150
+max = 100
 what = "The gateway with no client and its default room for 65,536 open orders: resident memory"
 
 [[budget]]
@@ -82,37 +82,37 @@ what = "WebSocket clients of one gateway, each following a book, that the measur
 [[budget]]
 name = "gateway.ws.memory"
 unit = "MB"
-max = 400
+max = 125
 what = "The gateway's resident memory with those clients connected and the book changing forty times a second"
 
 [[budget]]
 name = "gateway.ws.fanout.p99"
 unit = "ms"
-max = 30
+max = 120
 what = "A book update to all of them: from the first of the timed clients having it to the last, 99th percentile over 30 s, four event loops, the engine, the load and the 10,000 clients on the same host"
 
 [[budget]]
 name = "data.behind"
 unit = "reports"
-max = 2000
-what = "Reports the data service has yet to record when 10 s of 10,000 orders a second (20,000 reports a second) end: a tenth of a second's worth at most, so its queue does not grow"
+max = 500
+what = "Reports the data service has yet to record when 10 s of 10,000 orders a second (20,000 reports a second) end: a fortieth of a second's worth at most, so its queue does not grow"
 
 [[budget]]
 name = "deployment.sim.cpu"
 unit = "permille"
-max = 1000
+max = 100
 what = "The whole exchange (the all-in-one, 24 symbols, every market open) with the simulator at its default rate: thousandths of one processor, over a minute"
 
 [[budget]]
 name = "deployment.sim.memory"
 unit = "MB"
-max = 1024
+max = 250
 what = "The same exchange's resident memory, its three services together"
 
 [[budget]]
 name = "e2e.session.p50"
 unit = "us"
-max = 300
+max = 200
 what = "Order to acknowledgement, session API -> engine -> session over shared memory, journal none, 10,000 orders a second, the first second a warm-up: median"
 
 [[budget]]
@@ -130,7 +130,7 @@ what = "Orders of that run refused by the gateway: a run that refused some measu
 [[budget]]
 name = "e2e.session_udp.p50"
 unit = "us"
-max = 400
+max = 250
 what = "The same over UDP (the three on one host, DSE_DDS_SHARED_MEMORY=off): median"
 
 [[budget]]
@@ -148,7 +148,7 @@ what = "The session row with the journal made durable before each acknowledgemen
 [[budget]]
 name = "engine.start.ready"
 unit = "ms"
-max = 2000
+max = 1900
 what = "From the engine's start to ready, its journal empty and the data service running"
 
 [[budget]]
@@ -160,6 +160,6 @@ what = "FIX D to 8, loopback, journal none, 40 a second: median"
 [[budget]]
 name = "e2e.fix.p99"
 unit = "us"
-max = 2000
+max = 800
 what = "The same: 99th percentile"
 

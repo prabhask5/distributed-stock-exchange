@@ -48,8 +48,8 @@ flowchart LR
 |---|---|
 | Matching one order, in the engine | 40 to 100 ns, median |
 | Orders one engine thread matches | 6 to 12 million a second |
-| Order to acknowledgement through gateway and engine, 10,000 a second | 70 to 160 µs, median |
-| The same from a FIX client | 0.2 to 0.35 ms, median |
+| Order to acknowledgement through gateway and engine, 10,000 a second | 70 to 175 µs, median |
+| The same from a FIX client | 0.2 to 0.5 ms, median |
 | The whole exchange with its simulated traders | about 5 % of a processor, 190 MB |
 
 Measured by CI on GitHub's four-processor runners, and held there by [`budgets.toml`](budgets.toml). [docs/performance.md](docs/performance.md) has every number and how to measure it.
