@@ -190,6 +190,41 @@ TEST(GatewayStreams, ReportsPutOutBeforeTheGatewayReadTheMarketAreAskedForAndHad
   EXPECT_EQ(exchange.connection->report_resyncs(), 0U);
 }
 
+// What a web client of a quiet book is told by: an update for an update, not the book anew.
+TEST(GatewayStreams, AfterAStreamThatWasQuietSinceBeforeTheGatewayReadItAnUpdateIsAnUpdate) {
+  struct Told final : BookEvents {
+    void updated(const Book& /*book*/, const wire::MarketDataUpdate& /*update*/) override {
+      ++updates;
+    }
+    void replaced(const Book& /*book*/) override { ++anew; }
+    int updates = 0;
+    int anew = 0;
+  };
+  Told told;
+  Exchange exchange;
+  exchange.connection->book_events(&told);
+  // The engine has put out three updates before the gateway hears of the market.
+  exchange.updates_unseen(3);
+  exchange.announce();
+  ASSERT_TRUE(eventually([&] {
+    exchange.turn();
+    return exchange.book_is_right();
+  }));
+  EXPECT_EQ(told.anew, 1);
+  EXPECT_EQ(told.updates, 0);
+  EXPECT_EQ(exchange.connection->market_data_stream(kMarket).next, 4U);
+  exchange.level(true, 980'000, 10);
+  ASSERT_TRUE(eventually([&] {
+    exchange.turn();
+    return exchange.connection->market_data_stream(kMarket).next == 5;
+  }));
+  EXPECT_TRUE(exchange.book_is_right());
+  EXPECT_EQ(told.updates, 1);
+  EXPECT_EQ(told.anew, 1);
+  EXPECT_EQ(exchange.connection->asked_again(), 0U);
+  exchange.connection->book_events(nullptr);
+}
+
 TEST(GatewayStreams, MarketDataTheGatewayFellBehindOnIsAskedForAndTheBookIsTheEngines) {
   Exchange exchange;
   exchange.announce();
