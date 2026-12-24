@@ -1,6 +1,6 @@
 # 10 — Simulator
 
-Bots give every symbol a live, two-sided market so the exchange never looks empty, without any outside data. They run inside a gateway (`DSE_SIM=on`, on exactly one gateway per deployment) as in-process sessions on the internal session API (spec 07), with bot accounts (`kind = bot`, large balances, excluded from the leaderboard and marked "bot" wherever an account name shows).
+Bots give every symbol a live, two-sided market so the exchange never looks empty, without any outside data. They run inside a gateway (`DSE_SIM=on`, on exactly one gateway per deployment) as in-process sessions on the internal session API (spec 07), with bot accounts (`kind = bot`, a trillion dollars and a hundred million shares of each instrument, excluded from the leaderboard and marked "bot" wherever an account name shows).
 
 ## Price model
 

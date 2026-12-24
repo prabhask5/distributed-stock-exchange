@@ -16,10 +16,12 @@ namespace dse::data {
 inline constexpr std::int64_t kStartingBalance = 100'000 * 10'000LL;
 /// The first id given to an account made here; the ids below are for bots and seeds.
 inline constexpr std::int64_t kFirstAccountId = 1'000'000;
-/// What a bot of the simulator starts with (spec 10: large balances): cash, and shares of each
-/// instrument for its market makers to quote from.
-inline constexpr std::int64_t kBotCash = 50'000'000 * 10'000LL;
-inline constexpr std::int64_t kBotShares = 1'000'000;
+/// What a bot of the simulator starts with (spec 10): cash, and shares of each instrument for its
+/// market makers to quote from. More than it can run out of: what a bot holds wanders by tens of
+/// thousands of shares a symbol and millions of dollars a day, and one that can no longer buy or
+/// sell leaves a book with one side.
+inline constexpr std::int64_t kBotCash = 1'000'000'000'000 * 10'000LL;
+inline constexpr std::int64_t kBotShares = 100'000'000;
 
 enum class AccountAction : std::uint8_t {
   create_guest,
