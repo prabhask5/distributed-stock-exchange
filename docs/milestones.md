@@ -161,6 +161,6 @@ Specs: 11, 13, 03 (zero-copy decision)
 ## M12 — Release
 Specs: 16
 - [ ] Remove everything spec 16 lists as gone; specs rewritten in the present tense with every box naming its test
-- [ ] README with screenshots, architecture diagram and numbers; every guide in `docs/` complete
+- [x] README with screenshots, architecture diagram and numbers; every guide in `docs/` complete — `README.md`, `docs/images/`, `docs/market-rules.md`, `docs/fix-api.md`
 - [ ] `hygiene` green with the rules of spec 16 that wait for the release; fresh-clone check
 - [ ] `v1.0.0`: multi-arch images, attestations, release notes

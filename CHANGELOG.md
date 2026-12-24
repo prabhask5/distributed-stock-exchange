@@ -20,6 +20,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Guides to the market rules ([docs/market-rules.md](docs/market-rules.md)) and to trading over FIX ([docs/fix-api.md](docs/fix-api.md)).
 - A gateway names an engine or data service that speaks another version of the internal protocol, in its log and in `/health` (`degraded`).
 - The terminal's look is Graphite: near-black and neutral, with one amber. A mark for every company of the seed, a quick tour of the trade screen, a countdown while a market is closed; a phone opens on the chart, and the side pages stand in the middle of the screen.
 - The markets page shows the biggest movers, a line of the last hours for each symbol, and when each market's next phase begins. How it works draws the exchange as it runs and follows an order through it, and says how long each engine takes to answer (`ack_p50_us` and `ack_p99_us` in `GET /api/v1/topology`).
