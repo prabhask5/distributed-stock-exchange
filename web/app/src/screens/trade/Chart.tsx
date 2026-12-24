@@ -7,7 +7,7 @@ import type { Trade } from '@dse/api';
 import type { CandlestickData, HistogramData, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api } from '../../data/http';
-import { candles, stats, tapes } from '../../data/store';
+import { candles, returns, stats, tapes } from '../../data/store';
 import { Choice } from '../../ui';
 import { instrument } from './state';
 import css from './trade.module.css';
@@ -109,6 +109,8 @@ export function Chart({
   const box = useRef<HTMLDivElement>(null);
   const drawn = useRef<Drawn | undefined>(undefined);
   const [state, setState] = useState<'loading' | 'ready' | 'empty' | 'failed'>('loading');
+  // The candles made while the connection was away are in the history.
+  const connection = returns.value;
 
   useEffect(() => {
     const element = box.current;
@@ -205,7 +207,7 @@ export function Chart({
       drawn.current?.remove();
       drawn.current = undefined;
     };
-  }, [symbol, interval]);
+  }, [symbol, interval, connection]);
 
   // The candle being made.
   useSignalEffect(() => {
