@@ -65,12 +65,19 @@ Gauge& MetricsRegistry::gauge(std::string_view name, std::string_view help,
 MetricsRegistry::Entry& MetricsRegistry::add(Kind kind, std::string_view name,
                                              std::string_view help, const MetricLabels& labels) {
   assert(valid_metric_name(name));
+  std::string rendered = render_labels(labels);
   const std::scoped_lock lock(mutex_);
+  // Asked for again, by a part of the service that was made anew: it goes on with the same one.
+  for (Entry& known : entries_) {
+    if (known.kind == kind && known.name == name && known.labels == rendered) {
+      return known;
+    }
+  }
   Entry& entry = entries_.emplace_back();
   entry.kind = kind;
   entry.name = name;
   entry.help = escape(help, false);
-  entry.labels = render_labels(labels);
+  entry.labels = std::move(rendered);
   return entry;
 }
 

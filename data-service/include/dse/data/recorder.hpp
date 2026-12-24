@@ -72,6 +72,13 @@ class Recorder {
   /// Whether every market's engine is matched: its writers and the reader of this one's requests.
   [[nodiscard]] bool connected() const;
 
+  /// Whether an engine that is matched has not answered a request for `within`, however often it
+  /// was asked: then it is not there as this side believes, and no asking will change it.
+  [[nodiscard]] bool unheard(std::int64_t now, std::chrono::nanoseconds within) const;
+
+  /// Messages kept aside behind a gap, in all streams.
+  [[nodiscard]] std::size_t held() const noexcept;
+
  private:
   struct State;
   explicit Recorder(std::unique_ptr<State> state);

@@ -271,6 +271,34 @@ TEST(Recorder, TheEndOfAStreamThatNothingFollowedIsFoundByAskingNowAndThen) {
   exchange.expect_exactly(10);
 }
 
+// An engine that is there and answers nothing for a while is one that does not know this reader.
+TEST(Recorder, KnowsThatAnEngineItIsMatchedWithHasNotAnsweredForAWhile) {
+  Exchange exchange;
+  exchange.start_recorder();
+  exchange.trade(4);
+  ASSERT_TRUE(exchange.settle(8));
+  constexpr std::chrono::seconds kAWhile{15};
+  EXPECT_FALSE(exchange.recorder->unheard(exchange.now, kAWhile));
+  // The recorder goes on asking now and then; the engine's publisher does not get a turn.
+  const std::int64_t began = exchange.now;
+  while (exchange.now - began < std::chrono::nanoseconds(kAWhile).count()) {
+    EXPECT_FALSE(exchange.recorder->unheard(exchange.now, kAWhile));
+    exchange.now += 1'000'000'000;
+    exchange.recorder->poll(exchange.now);
+  }
+  exchange.now += 6'000'000'000;
+  exchange.recorder->poll(exchange.now);
+  EXPECT_TRUE(exchange.recorder->unheard(exchange.now, kAWhile));
+  // One answer, and all is well.
+  exchange.trade(1);
+  ASSERT_TRUE(exchange.settle(10));
+  EXPECT_TRUE(eventually([&] {
+    exchange.publisher->poll();
+    exchange.recorder->poll(exchange.now);
+    return !exchange.recorder->unheard(exchange.now, kAWhile);
+  }));
+}
+
 TEST(Recorder, MoreThanOneAnswerHoldsIsFetchedAnswerByAnswer) {
   Exchange exchange;
   exchange.trade_unseen(5'000);  // 10,000 reports; an answer is at most 4,096
