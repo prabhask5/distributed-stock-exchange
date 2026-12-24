@@ -11,6 +11,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
+- On a phone on its side the first visit's popup was taller than the screen and did not scroll: its buttons could not be reached. On a tablet held upright the bar was wider than the screen and the account's button ran off it. On a narrow phone the menu now shows the screen the visitor is on.
 - A data service that stood still for longer than five seconds could be let go of by the engines and gateways for good: nothing was recorded any more and the simulated traders stopped, while it said it was ready. It notices that it is not answered and joins anew. `dse_data_rejoined_total` and `dse_data_held_messages` show it.
 - After some hours the data service began to drop answers to the gateways, in bursts, and its memory grew by a hundred megabytes: each engine kept the reader open that it had asked for its first prices with, and never read it again. It closes it now. `dse_data_refused_answers` says when an answer had to be dropped.
 - A gateway with more WebSocket clients than its processors can serve at the pace of the market fell further behind with every update. Books and candles now wait for the event loops and go out merged, as they stand.
