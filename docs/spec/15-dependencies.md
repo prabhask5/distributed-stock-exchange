@@ -6,7 +6,7 @@ Every dependency has a line here saying why; adding one means adding its line in
 
 | Dependency | Why | Replaces |
 |---|---|---|
-| Fast DDS 3.x, Fast CDR, `fastddsgen` | Inter-node messaging (spec 03). Fast CDR comes from an overlay port, `deploy/vcpkg-ports/fastcdr`: the vcpkg port plus two patches (spec 03, hostile lengths and hostile padding), to be dropped when a release contains the checks | same, upgraded and configured for Discovery Server |
+| Fast DDS 3.x, Fast CDR, `fastddsgen` | Inter-node messaging (spec 03). Both come from overlay ports in `deploy/vcpkg-ports`, the vcpkg ports plus our patches: two for Fast CDR (spec 03, hostile lengths and hostile padding), one for Fast DDS (spec 03, the port of a killed process), each to be dropped when a release contains its fix | same, upgraded and configured for Discovery Server |
 | QuickFIX (C++) 1.16.0 | FIX 4.4 session layer (spec 07) | same; file logs and stores replaced |
 | uWebSockets 20.80.0 (+ uSockets 0.8.8) | HTTP and WebSocket server on an event loop, among the fastest available | new |
 | glaze 9.0.0 | JSON (de)serialization and JSON Schema from C++ structs | new |
@@ -24,7 +24,7 @@ Removed: Boost (program options and property tree no longer needed), log4cxx, AP
 
 ## Web (`web/`)
 
-Preact, `@preact/signals`, Vite with `@preact/preset-vite` (JSX transform and fast refresh for Preact), TypeScript, TradingView Lightweight Charts, Vitest, Playwright, `@axe-core/playwright`, eslint with `@eslint/js` and `typescript-eslint` (its rule sets and the TypeScript parser), prettier, knip, `@types/node` (the browser tests start a process), `@fontsource-variable/archivo` (the terminal's one typeface, OFL-1.1, served from the gateway like every other file: nothing is fetched from anyone else). The API's TypeScript types are written by `scripts/gen-api.py` from the gateway's JSON Schema, with no package for it. Nothing else without a line here.
+Preact, `@preact/signals`, Vite with `@preact/preset-vite` (JSX transform and fast refresh for Preact), TypeScript, TradingView Lightweight Charts, Vitest, Playwright, `@axe-core/playwright`, eslint with `@eslint/js` and `typescript-eslint` (its rule sets and the TypeScript parser), prettier, knip, `@types/node` (the browser tests start a process), `@fontsource/ibm-plex-sans` (the terminal's one typeface, OFL-1.1, served from the gateway like every other file: nothing is fetched from anyone else). The API's TypeScript types are written by `scripts/gen-api.py` from the gateway's JSON Schema, with no package for it. Nothing else without a line here.
 
 ## Toolchain image
 

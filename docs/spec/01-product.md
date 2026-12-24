@@ -9,7 +9,7 @@
 
 ## What a visitor can do
 
-- Open the site and start trading immediately as a **guest** with $100,000 of play money (one click, no form). The guest account lives in a signed cookie and in the data service.
+- Open the site and start trading immediately as a **guest** with $100,000 of play money (one click, no form), or first take a **quick tour** of the trade screen and what is behind it. The guest account lives in a signed cookie and in the data service.
 - **Sign in with GitHub** at any time to keep the account across devices; the guest's portfolio and history move to the GitHub account. Signing in on a new device with an existing GitHub account offers to merge or discard the guest account.
 - See every **market** and symbol, the session phase of each market (pre-open, opening auction, continuous, closing auction, closed, halted), price bands, and the indicative auction price during calls.
 - For a symbol: candlestick chart with volume (1 s, 1 m, 5 m, 1 h, 1 trading day), level-2 depth, trade tape, statistics (open, high, low, last, change, volume, VWAP).

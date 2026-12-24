@@ -188,8 +188,9 @@ HTTP_NOTES = {
     " answered with the account), need the session of the exchange's own pages or a token of scope"
     " `trade` (`403` for one that only reads).",
     "Topology": "The programs of the exchange that are running, as the gateway that answers hears"
-    " of them: engines (with the markets each owns), then gateways (with their FIX sessions and"
-    " WebSocket connections; `self` marks the one that answers), then data services, each kind by"
+    " of them: engines (with the markets each owns, and how many microseconds each took to"
+    " acknowledge the last orders of the gateway that answers: the median, `ack_p50_us`, and what 99"
+    " in 100 were within, `ack_p99_us`), then gateways (with their FIX sessions and WebSocket connections; `self` marks the one that answers), then data services, each kind by"
     " name. `messages_per_second` is what the program handled between the last two times it"
     " said how it is, about a second apart. One that has not been heard for five seconds is not"
     " listed. For the terminal's *How it works* page.",

@@ -13,11 +13,11 @@ The repository ends as a public, solo-maintained open-source project that a stra
 
 ## Hygiene rules (standards' `hygiene`, and `[hygiene]` in `tests/ci.toml`)
 
-Checked on the tracked files of every commit, each violation printed as `<rule>: <path>[:<line>]: <detail>`. `reference/` is exempt from the content rules until it is deleted.
+Checked on the tracked files of every commit, each violation printed as `<rule>: <path>[:<line>]: <detail>`.
 
 | Rule | Fails on |
 |---|---|
-| `top-level` | A top-level path not in the list above (before release, `reference/` and `.claude/` are also allowed) |
+| `top-level` | A top-level path not in the list above (before release, `.claude/` is also allowed) |
 | `stray-file` | Editor, merge and run leftovers (`.DS_Store`, `*.orig`, `*.rej`, `*.swp`, `*~`, `*.bak`, `*.tmp`, `*.log`), `node_modules`, `__pycache__`, `build/` |
 | `large-file` | A file over 512 KB (the pnpm lock file excepted) |
 | `binary` | Databases, objects, libraries and executables by extension anywhere; any other non-text file except images (`.png`, `.ico`), fonts (`.woff2`) and fuzz corpora |
@@ -33,6 +33,10 @@ Checked on the tracked files of every commit, each violation printed as `<rule>:
 ## Repository settings (owner)
 
 Squash merge only, delete branches on merge, a ruleset on `main` requiring the `required` check and linear history, private vulnerability reporting, the `preview` label, topics and description.
+
+## Before each release
+
+The vcpkg baseline is moved forward to the newest that passes every suite (vcpkg has no advisory database, spec 13), and the toolchain image rebuilt with it.
 
 ## Acceptance criteria
 

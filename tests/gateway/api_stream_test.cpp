@@ -41,10 +41,12 @@ struct Wire : WsSender {
   void broadcast(std::string topic, std::string text) override {
     did.push_back("broadcast " + topic + " " + text);
   }
+  [[nodiscard]] bool behind() const override { return late; }
   /// What was done since the last look.
   std::vector<std::string> take() { return std::exchange(did, {}); }
 
   std::vector<std::string> did;
+  bool late = false;
 };
 
 struct Desk : WsMarket {
@@ -498,6 +500,31 @@ TEST(ApiStream, WhatABookDidInOneTurnIsOneUpdateWithEachPriceAsItIsAtTheEnd) {
   EXPECT_THAT(sent[0],
               ::testing::HasSubstr(R"("type":"book.snapshot","v":1,"symbol":"QUILO","seq":4,)"));
   EXPECT_THAT(sent[1], ::testing::StartsWith("broadcast stats:QUILO "));
+}
+
+// Spec 08: while the listener has yet to send what it was given, a book's changes wait and
+// become one update; nobody is told of a number that never comes.
+TEST(ApiStream, WhileTheListenerIsBehindABooksChangesWaitAndAreOneUpdate) {
+  Desk desk;
+  desk.snapshot({{.price = 482'000, .quantity = 300, .orders = 2}}, {});
+  desk.connect(kOne);
+  desk.api.message(kOne, R"({"type":"subscribe","v":1,"id":"s1","channels":["book:QUILO"]})");
+  desk.wire.take();
+  desk.wire.late = true;
+  desk.level(wire::Side::BUY, 482'000, 200, 2);
+  desk.api.flush();
+  desk.level(wire::Side::BUY, 482'000, 150, 1);
+  desk.api.flush();
+  desk.level(wire::Side::SELL, 482'500, 100, 1);
+  desk.api.flush();
+  EXPECT_THAT(desk.wire.take(), IsEmpty());
+  desk.wire.late = false;
+  desk.api.flush();
+  EXPECT_THAT(
+      desk.wire.take(),
+      ElementsAre(R"(broadcast book:QUILO {"type":"book.update","v":1,"symbol":"QUILO","seq":2,)"
+                  R"("bids":[{"price":"48.20","quantity":150,"orders":1}],)"
+                  R"("asks":[{"price":"48.25","quantity":100,"orders":1}]})"));
 }
 
 TEST(ApiStream, ACandlesChannelIsTheCandleBeingMadeSentWhenAPrintChangesIt) {

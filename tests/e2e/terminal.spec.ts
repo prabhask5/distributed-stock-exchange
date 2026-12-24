@@ -11,7 +11,8 @@ test.describe('a first visit', () => {
     await page.goto('/');
     const welcome = page.getByRole('dialog', { name: 'Welcome' });
     await expect(welcome.getByRole('heading')).toHaveText('You have $100,000 of play money.');
-    await expect(welcome).toContainText('Prices are simulated');
+    await expect(welcome).toContainText('prices are simulated');
+    await expect(welcome).toContainText('Whoever grows their account the most leads the board.');
     await expect(page).toHaveScreenshot('welcome.png');
 
     await welcome.getByRole('button', { name: 'Start trading' }).click();
@@ -42,9 +43,56 @@ test.describe('a first visit', () => {
   });
 });
 
+test('the quick tour shows what is where, part by part, and ends on the trade screen', async ({
+  page,
+}, info) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Take a quick tour first' }).click();
+  const tour = page.getByRole('dialog', { name: 'Quick tour' });
+  await expect(tour.getByRole('heading')).toHaveText('What it trades at');
+  // It made the account too.
+  await expect(page.getByText('swift-otter-4821')).toBeVisible();
+  await tour.getByRole('button', { name: 'Next' }).click();
+  await expect(tour.getByRole('heading')).toHaveText('Who wants what');
+  // A phone turns to the part it speaks of; and the card does not stand on it.
+  const book = page.getByRole('region', { name: 'Order book' });
+  await expect(book).toBeVisible();
+  if (desk(info.project.name)) {
+    const [about, card] = [await book.boundingBox(), await tour.boundingBox()];
+    const gap = (about?.x ?? 0) - (card?.x ?? 0) - (card?.width ?? 0);
+    expect(gap).toBeGreaterThan(0);
+    expect(gap).toBeLessThan(24);
+  }
+  await expect(page).toHaveScreenshot('tour.png');
+  await tour.getByRole('button', { name: 'Back' }).click();
+  await expect(tour.getByRole('heading')).toHaveText('What it trades at');
+  for (const title of [
+    'Who wants what',
+    'Your move',
+    'What you have going',
+    'Behind the page',
+    'The game',
+  ]) {
+    await tour.getByRole('button', { name: 'Next' }).click();
+    await expect(tour.getByRole('heading')).toHaveText(title);
+  }
+  await tour.getByRole('button', { name: 'Start trading' }).click();
+  await expect(tour).toHaveCount(0);
+  // Again from the account menu, wherever one is; Escape ends it.
+  await page.goto('/markets');
+  await page.getByRole('button', { name: /swift-otter-4821/ }).click();
+  await page.getByRole('menuitem', { name: 'Take the tour' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(tour).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tour).toHaveCount(0);
+});
+
 test.describe('the trade screen', () => {
   test('shows the symbol, its book, its tape and its chart', async ({ page, visit }, info) => {
     await visit('/s/QUILO');
+    // A phone opens on the chart.
+    await expect(page.getByRole('img', { name: 'Candles of QUILO' })).toBeVisible();
     await settled(page);
     await expect(page).toHaveTitle('QUILO on the Distributed Stock Exchange');
     await expect(page.getByTestId('last')).toHaveText('48.62');
@@ -66,6 +114,7 @@ test.describe('the trade screen', () => {
       await expect(ticket.getByLabel('Limit price', { exact: true })).toHaveValue('48.61');
       await ticket.getByRole('radio', { name: 'Buy' }).click();
     }
+    await settled(page, 'Chart');
     await expect(page).toHaveScreenshot('trade.png');
   });
 
@@ -385,6 +434,28 @@ test.describe('the header', () => {
     await expect(page.getByRole('status').filter({ hasText: 'halted' })).toHaveCount(0);
   });
 
+  test('counts down to when a closed market takes orders again', async ({
+    page,
+    visit,
+    exchange,
+  }) => {
+    await visit('/s/TALLO');
+    await settled(page);
+    await exchange.say({
+      type: 'phase',
+      v: 1,
+      market: 'micro',
+      phase: 'closed',
+      until: '2026-12-02T14:42:05.000000Z',
+    });
+    const closed = page.getByRole('timer');
+    await expect(closed).toContainText('The market is closed.');
+    await expect(closed).toContainText('12:05');
+    await expect(page).toHaveScreenshot('trade-closed.png');
+    await page.clock.setFixedTime(new Date('2026-12-02T14:42:04Z'));
+    await expect(closed).toContainText('0:01');
+  });
+
   test('says during an auction what it would do now', async ({ page, visit, exchange }) => {
     await visit('/s/QUILO');
     await settled(page);
@@ -689,6 +760,17 @@ test.describe('the markets', () => {
     await expect(main.getByRole('row', { name: /KORVI/ })).toContainText('0.00%');
     if (desk(info.project.name)) {
       await expect(quilo).toContainText('Quillon Logistics');
+    }
+    // What moved most, over every market; and a line of the last hours beside each symbol.
+    const moved = page.getByRole('region', { name: 'Biggest movers' });
+    await expect(moved.getByRole('listitem').first()).toContainText('NIMBQ');
+    await expect(moved.getByRole('listitem').first()).toContainText('▲ +3.62%');
+    await expect(moved.getByRole('listitem').filter({ hasText: 'WYNDL' })).toContainText(
+      '▼ −1.38%',
+    );
+    await expect(page.locator('[data-testid^="line-"] polyline')).toHaveCount(8);
+    if (desk(info.project.name)) {
+      await expect(main).toContainText('Closing auction at 21:00, in 6 h 30 min');
     }
     await expect(page).toHaveScreenshot('markets.png');
 

@@ -191,6 +191,8 @@ export interface NewCredential {
 export interface Topology {
   v: number;
   nodes: {
+    ack_p50_us?: number;
+    ack_p99_us?: number;
     fix_sessions?: number;
     health: string;
     kind: string;

@@ -2301,6 +2301,26 @@
           "items": {
             "type": "object",
             "properties": {
+              "ack_p50_us": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/uint32_t"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ack_p99_us": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/uint32_t"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "fix_sessions": {
                 "anyOf": [
                   {

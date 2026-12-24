@@ -6,8 +6,10 @@
 //   dse-dds-probe server               run the discovery server of DSE_DISCOVERY_SERVER
 //   dse-dds-probe publish              write a sample on every topic five times a second
 //   dse-dds-probe subscribe <seconds>  exit 0 once a sample of every topic has arrived
+//   dse-dds-probe flood                write execution reports as fast as it can
+//   dse-dds-probe drink                take execution reports; says `heard` at the first
 //
-// publish and server run until SIGTERM.
+// publish, flood, drink and server run until SIGTERM.
 
 #include <charconv>
 #include <chrono>
@@ -191,6 +193,31 @@ int run_publish(dds::Participant& participant) {
   return 0;
 }
 
+int run_flood(dds::Participant& participant) {
+  auto reports = participant.writer(dds::kExecutionReports, dds::market_partition(kMarket)).value();
+  say("flooding");
+  for (std::uint64_t count = 1; g_stop == 0; ++count) {
+    // The oldest gives way when a reader is behind, or gone: nothing here waits for one.
+    [[maybe_unused]] const bool written = reports.write(report(kGateway, count));
+  }
+  return 0;
+}
+
+int run_drink(dds::Participant& participant) {
+  const std::vector<std::string> market{dds::market_partition(kMarket)};
+  auto reports = participant.reader(dds::kExecutionReports, market).value();
+  bool heard = false;
+  while (g_stop == 0) {
+    const std::size_t taken = reports.take([](const wire::ExecutionReport& /*report*/) {});
+    if (taken > 0 && !heard) {
+      heard = true;
+      say("heard");
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  return 0;
+}
+
 /// One topic of the subscriber: its reader and whether a valid sample has come.
 struct Expectation {
   std::string_view topic;
@@ -305,8 +332,11 @@ int run(int argc, char** argv) {
       command == "subscribe" && arguments.size() == 2 &&
       std::from_chars(arguments[1].data(), arguments[1].data() + arguments[1].size(), seconds).ec ==
           std::errc{};
-  if (!subscribe && (arguments.size() != 1 || (command != "server" && command != "publish"))) {
-    std::fputs("usage: dse-dds-probe server | publish | subscribe <seconds>\n", stderr);
+  const bool alone = arguments.size() == 1 && (command == "server" || command == "publish" ||
+                                               command == "flood" || command == "drink");
+  if (!subscribe && !alone) {
+    std::fputs("usage: dse-dds-probe server | publish | flood | drink | subscribe <seconds>\n",
+               stderr);
     return 2;
   }
 
@@ -326,6 +356,12 @@ int run(int argc, char** argv) {
   const auto participant = dds::Participant::create(dds::ParticipantOptions::from(loaded->config));
   if (!participant) {
     return fail(participant.error());
+  }
+  if (command == "flood") {
+    return run_flood(**participant);
+  }
+  if (command == "drink") {
+    return run_drink(**participant);
   }
   return subscribe ? run_subscribe(**participant, std::chrono::seconds(seconds))
                    : run_publish(**participant);

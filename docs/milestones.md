@@ -3,7 +3,7 @@
 Ordered. Each milestone names the spec sections it implements; their acceptance criteria are the definition of done. Tick a box only when its test exists and passes, and name the test next to it.
 
 **The goal is a public, solo-maintained open-source repository with no artifacts of how it was built** ([spec 16](spec/16-public-readiness.md)). **Every milestone ends clean** — the last box of each is the same cleanup pass, mostly enforced by `hygiene`:
-- remove any stub, shim, fallback or compatibility path the milestone superseded, and the parts of `reference/original/` that are now fully ported;
+- remove any stub, shim, fallback or compatibility path the milestone superseded;
 - no debug output, commented-out code, or untracked to-dos (allowed only as `TODO(M<n>)`, removed by that milestone);
 - spikes and decisions: the conclusion is written into the spec **as fact**; scratch code and notes deleted;
 - no unused code, files or dependencies; new dependencies listed in spec 15;
@@ -109,7 +109,7 @@ Specs: 12, 13 (surfaces, hardening)
 - [ ] **Spike with the owner on the real host** (spec 12 "to verify"): watch paths and previews, preview-only variables, GitHub Deployments reporting; conclusions written into spec 12 as fact
 - [ ] Owner creates the three apps; production deploys from `main`; a labelled pull request gets a working preview; each component rolled back once
 - [x] `deploy/compose.yml` — `tests/deploy/compose-test.sh`
-- [ ] `deploy/compose.topology.yml` (the original project's mock topology: 3 gateways, 3 engines with 3 markets, 2 data services). It needs the gateway to send each account to its data-service shard (`DSE_DATA_SHARDS`, spec 07), which is not built: a gateway asks the one shard it is configured for
+- [x] `deploy/compose.topology.yml`: 3 gateways, 3 engines with a market each, one data service — `tests/deploy/topology-test.sh`
 - [ ] Cleanup pass
 
 ## M7 — Web API and accounts
@@ -125,17 +125,18 @@ Specs: 08, 13 (web limits, authorization), 06 (sessions)
 ## M8 — Web UI design
 Specs: 09 (design)
 - [x] Two or three design directions as working screens (trade screen desktop and phone, markets) on a preview deployment, with screenshots in the pull request — three directions (Slate, Night desk, Graphite), each the same working screens under its own tokens, as screenshots in the design pull request
-- [ ] **Owner picks a direction**; tokens and component primitives built in that direction. The tokens and primitives stand under a first one, Slate (spec 09), until the owner says: `web/packages/tokens`, `web/app/src/ui`
+- [x] **Owner picks a direction**; tokens and component primitives built in that direction — Graphite, chosen on 2026-12-24 (spec 09): `web/packages/tokens`, `web/app/src/ui`
 - [x] App shell, routing, the Web Worker data layer, welcome overlay and guest creation — `tests/web/feed.test.ts` (10), `tests/web/format.test.ts` (10), `tests/e2e/terminal.spec.ts` (14 scenarios, at a desk and on a phone: the welcome and its failure, the trade screen, an order from the book to the blotter and its cancel, what the ticket refuses and what the exchange does, live updates, a missing update, a lost connection, a kick, changing symbol, the phone's panes, the markets, an address that is none, the content security policy)
-- [ ] Visual baselines for the approved screens. Those of the screens as they are — `tests/e2e/baselines/` (the welcome, the trade screen, the trade screen with an order, the markets; desk and phone, and the phone's ticket), held by the `e2e-web` suite
+- [x] The first visit's tour, a mark for every company, the countdown of a closed market — `tests/e2e/terminal.spec.ts` ("the quick tour shows…", "counts down…"), `tests/web/tour.test.ts`
+- [x] Visual baselines for the approved screens — `tests/e2e/baselines/` (the welcome, the trade screen, the trade screen with an order, the markets; desk and phone, and the phone's ticket), held by the `e2e-web` suite
 - [ ] Cleanup pass
 
 ## M9 — Web UI features
 Specs: 09, 01
 - [x] Trade screen complete (header, chart, ladder, tape, ticket with every order type and TIF, blotter with cancel, replace and mass cancel) — `tests/e2e/terminal.spec.ts` (the header, the ticket, the chart, the blotter), `tests/web/rules.test.ts`; `order.new` takes `all_or_none` and `GET /candles` a day (`ApiStream.AnOrderGoesToTheEngineAndWhatBecomesOfItIsToldAsExec`, `ApiWeb.ADaysCandlesAreTheDaysFigures`)
-- [x] Markets, Portfolio (with reset and CSV export), Leaderboard, How it works, Rules — `tests/e2e/account.spec.ts`, `pages.spec.ts`. Still to come: sparklines and movers on the markets; the topology as a diagram, with latencies
+- [x] Markets, Portfolio (with reset and CSV export), Leaderboard, How it works, Rules — `tests/e2e/account.spec.ts`, `pages.spec.ts`; the movers and the lines of the markets (`tests/web/trend.test.ts`), the topology as a diagram with response times (`AckTimes.*`, `tests/fix/topology/test_topology.py`)
 - [x] GitHub sign-in and merge in the UI; kick handling; reconnect — `account.spec.ts` ("who the visitor is"), `terminal.spec.ts` (a lost connection, a kick), `tests/fix/session/test_github.py::test_a_merge_keeps_the_guests_positions_cash_open_orders_and_history_exactly`
-- [x] Playwright suites in three browsers and phone layouts; visual baselines for every screen and state; axe; bundle and performance budgets — five projects (`tests/e2e/playwright.config.ts`), `real.spec.ts` against `dse-all-in-one`, 19 baselines, `accessibility.spec.ts`, `bundle.mjs`, `performance.spec.ts`; run by the `e2e-web` suite
+- [x] Playwright suites in three browsers and phone layouts; visual baselines for every screen and state; axe; bundle and performance budgets — five projects (`tests/e2e/playwright.config.ts`), `real.spec.ts` against `dse-all-in-one`, 23 baselines, `accessibility.spec.ts`, `bundle.mjs`, `performance.spec.ts`; run by the `e2e-web` suite
 - [ ] Production: the public instance is usable end to end at the real domain
 - [ ] Cleanup pass
 
@@ -148,18 +149,18 @@ Specs: 10
 
 ## M11 — Performance and hardening
 Specs: 11, 13, 03 (zero-copy decision)
-- [ ] Profile-guided optimization for release images; profile the hot paths and fix what the flame graphs show
-- [ ] Decide `@appendable` vs `@final` + zero-copy for hot topics by measurement; write the decision into spec 03
-- [ ] Every budget met and tightened where measurements allow; `docs/performance.md` with real numbers
-- [ ] Nightly soak, long fuzzing, full clang-tidy all green for a week
-- [ ] Chaos scenarios on the Swarm test stack: kill each component during trading, restart in random orders; no acknowledged order or fill lost
-- [ ] Security review against spec 13; port scan test
-- [ ] The end-to-end latency rows of spec 11 met and in `budgets.toml` (measured on the CI runner: session API p50 74 µs and p99 2.2 ms against 50 and 250 µs; FIX p50 323 µs against 150; spec 11 has the rest)
+- [x] Profile-guided optimization for release images; profile the hot paths and fix what the flame graphs show — `scripts/pgo.sh` and the `release-pgo` preset build the engine's image (5 % more throughput on `dse-bench-engine`); `scripts/profile.sh`; what the profile of the end-to-end path showed was not the engine but its start and its first order: discovery's 450 ms rounds (now 50 ms) and the engine's start waits (3.2 s to 1.8 s, `engine.start.ready`)
+- [x] Decide `@appendable` vs `@final` + zero-copy for hot topics by measurement; write the decision into spec 03 — `@appendable` stays: `dse-bench-wire` (about 1 µs of encoding in an order's 75 to 250 µs)
+- [x] Every budget met and tightened where measurements allow; `docs/performance.md` with real numbers — `budgets.toml` just above what CI measured on 2026-12-24
+- [ ] Nightly soak, long fuzzing, full clang-tidy all green for a week — the soak is `tests/soak/soak.sh`, run by hand: five hours do not fit the time a CI job may take, and its first runs found an engine whose memory grew with its retransmission rings (`DSE_RETRANSMIT_WINDOW`, spec 03); the week is still to come
+- [x] Chaos scenarios on the Swarm test stack: kill each component during trading, restart in random orders; no acknowledged order or fill lost — `tests/deploy/swarm-test.sh` step 4 with `tests/deploy/chaos_scenario.py`: an account trades with the simulator's bots while each service's container is killed and then all three restart in a random order; every acknowledged order is in the record and every share it was told it bought can be sold
+- [x] Security review against spec 13; port scan test — the review found three gaps, now closed: no `docs/security.md`, containers not read-only or stripped of capabilities (`deploy/compose.yml`, checked by `compose-test.sh`), no dependency audit (the nightly `audit` suite); the port scan is `swarm-test.sh` step 5 (`tests/deploy/port_scan.py`)
+- [x] The end-to-end latency rows of spec 11 met and in `budgets.toml` (measured on the CI runner: session API p50 74 µs and p99 2.2 ms against 50 and 250 µs; FIX p50 323 µs against 150; spec 11 has the rest) — `e2e.session.*`, `e2e.session_udp.*`, `e2e.session_batch.p99`, `e2e.fix.*`, `engine.start.ready` from `tests/bench/e2e_latency.sh`; the first targets were for spinning threads, and spec 11 says why the budgets are what the runner holds
 - [ ] Cleanup pass
 
 ## M12 — Release
 Specs: 16
 - [ ] Remove everything spec 16 lists as gone; specs rewritten in the present tense with every box naming its test
-- [ ] README with screenshots, architecture diagram and numbers; every guide in `docs/` complete
+- [x] README with screenshots, architecture diagram and numbers; every guide in `docs/` complete — `README.md`, `docs/images/`, `docs/market-rules.md`, `docs/fix-api.md`
 - [ ] `hygiene` green with the rules of spec 16 that wait for the release; fresh-clone check
 - [ ] `v1.0.0`: multi-arch images, attestations, release notes

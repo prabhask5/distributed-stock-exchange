@@ -36,6 +36,8 @@ struct Config {
   std::vector<std::string> dds_interfaces;
   std::uint32_t dds_max_message = 0;
   DdsTransport dds_transport = DdsTransport::udp;
+  /// Whether processes on one host reach each other through shared memory.
+  bool dds_shared_memory = true;
 
   // The matching engine's own (spec 04).
   /// The names of the markets this engine owns; empty is every market there is.

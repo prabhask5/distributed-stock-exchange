@@ -10,6 +10,7 @@ import { balances, fills, me, reset, setSelfTrade, stats, want } from '../../dat
 import { clock, money, price, quantity } from '../../format';
 import { follow } from '../../router';
 import { Button, Dialog, Empty, Select, tone } from '../../ui';
+import { Logo } from '../../ui/Logo';
 import css from './portfolio.module.css';
 
 /** What every account starts with (spec 01). */
@@ -338,7 +339,7 @@ export function Portfolio() {
               <tr>
                 <th>Symbol</th>
                 <th class={css.number}>Shares</th>
-                <th class={css.number}>Average cost</th>
+                <th class={`${css.number} ${css.wide}`}>Average cost</th>
                 <th class={css.number}>Last</th>
                 <th class={css.number}>Value</th>
                 <th class={css.number}>Gain</th>
@@ -356,6 +357,7 @@ export function Portfolio() {
                 return (
                   <tr key={position.symbol}>
                     <th scope="row">
+                      <Logo symbol={position.symbol} />{' '}
                       <a
                         href={`/s/${position.symbol}`}
                         onClick={(event) => follow(event, `/s/${position.symbol}`)}
@@ -364,7 +366,7 @@ export function Portfolio() {
                       </a>
                     </th>
                     <td class={css.number}>{quantity(position.quantity)}</td>
-                    <td class={css.number}>{price(position.average_cost)}</td>
+                    <td class={`${css.number} ${css.wide}`}>{price(position.average_cost)}</td>
                     <td class={css.number}>{price(last)}</td>
                     <td class={css.number}>{money(worth)}</td>
                     <td class={`${css.number} ${tone(direction(gain))}`}>

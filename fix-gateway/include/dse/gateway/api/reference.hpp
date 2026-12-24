@@ -83,6 +83,10 @@ struct TopologyNode {
   std::uint64_t messages_per_second = 0;
   /// Of an engine: the markets it owns, by name.
   std::optional<std::vector<std::string>> markets;
+  /// Of an engine: how long it took to acknowledge the last orders of the gateway that answers,
+  /// in microseconds: the median, and what 99 in 100 were within. Left out while there are none.
+  std::optional<std::uint32_t> ack_p50_us;
+  std::optional<std::uint32_t> ack_p99_us;
   /// Of a gateway: FIX sessions logged on, and WebSocket connections.
   std::optional<std::uint32_t> fix_sessions;
   std::optional<std::uint32_t> web_connections;

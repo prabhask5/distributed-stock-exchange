@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # deploy/compose.yml as a self-hoster runs it (spec 12): the three containers come up healthy,
 # find one another by service name, and a FIX logon is answered through the published port's
-# gateway. Then they are stopped and everything of the run is removed.
+# gateway, each with a read-only root, no capabilities and no way to gain privileges (spec 13).
+# Then they are stopped and everything of the run is removed.
 #
 #   tests/deploy/compose-test.sh <toolchain image>
 #
-# Uses the Docker daemon it is pointed at. Meant for the `images` stage on a throwaway runner.
+# Uses the Docker daemon it is pointed at. Meant for the `deploy` suite on a throwaway runner.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -30,6 +31,12 @@ if ! "${compose[@]}" up --build --detach --wait --wait-timeout 300 >/dev/null 2>
   exit 1
 fi
 gateway=$("${compose[@]}" ps -q fix-gateway)
+for container in $("${compose[@]}" ps -q); do
+  hardened=$(docker inspect "$container" \
+    --format '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}')
+  [[ "$hardened" == "true [ALL] [no-new-privileges:true]" ]] ||
+    { echo "compose-test: a container is not hardened: $hardened" >&2; exit 1; }
+done
 docker run --rm -i --network "container:$gateway" --entrypoint python3 "$toolchain" - \
   <tests/deploy/logon_probe.py
 

@@ -4,7 +4,7 @@ The overhaul is built milestone by milestone by an AI coding agent (Claude Code)
 
 ## Every session
 
-1. Read `CLAUDE.md`, `docs/milestones.md`, and the spec files the current milestone names. Read `reference/original/` only for the parts you are porting; it shows which features existed, not how they must behave (the spec decides that).
+1. Read `CLAUDE.md`, `docs/milestones.md`, and the spec files the current milestone names.
 2. Work on **one milestone (or one coherent part of it) per branch**: `m<N>-<short-name>`.
 3. **Tests first:** turn the acceptance criteria into failing tests in `tests/`, then implement until they pass. Keep the end-to-end and benchmark suites growing with each milestone.
 4. If the spec is wrong, ambiguous or missing something: decide, then update the spec (and `CLAUDE.md` if architecture changes) **in the same pull request**, and say so in its description. For market behaviour, follow what a major US equities venue does and cite it in the spec.

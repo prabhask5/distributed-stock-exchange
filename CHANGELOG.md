@@ -11,12 +11,20 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
+- A gateway with more WebSocket clients than its processors can serve at the pace of the market fell further behind with every update. Books and candles now wait for the event loops and go out merged, as they stand.
+- A service that was killed while it was reading and started again on the same host could be matched with its peers and hear nothing from them; a restarted data service then recorded no more trades. It was the shared memory of Fast DDS, which now carries a patch.
+- The first change of a book that had been quiet since before a gateway started made the gateway wait for the book's next snapshot: its clients saw the change up to a snapshot interval late. The gateway now follows a quiet stream from the snapshot on.
 - `DELETE /credentials/fix?id=` revoked an API token of the account, and either path the session the request came with: a path now revokes only what it lists.
 - The WebSocket counted an address's connections by the connection's own address: behind a reverse proxy, every visitor's. It now takes the address a trusted proxy says (`DSE_TRUSTED_PROXIES`), as the HTTP API does.
 - The WebSocket's `error` for a message it could not read quoted a piece of the message, which need not be text; a message that is not UTF-8, or that names something with a control character, is now refused in fixed words. Found by fuzzing, with a read past the end of a message cut short and an overflow on a time far in the future.
 
 ### Added
 
+- Guides to the market rules ([docs/market-rules.md](docs/market-rules.md)) and to trading over FIX ([docs/fix-api.md](docs/fix-api.md)).
+- A gateway names an engine or data service that speaks another version of the internal protocol, in its log and in `/health` (`degraded`).
+- The terminal's look is Graphite: near-black and neutral, with one amber. A mark for every company of the seed, a quick tour of the trade screen, a countdown while a market is closed; a phone opens on the chart, and the side pages stand in the middle of the screen.
+- The markets page shows the biggest movers, a line of the last hours for each symbol, and when each market's next phase begins. How it works draws the exchange as it runs and follows an order through it, and says how long each engine takes to answer (`ack_p50_us` and `ack_p99_us` in `GET /api/v1/topology`).
+- `deploy/compose.topology.yml`: three gateways, three engines with a market each and one data service on one host, to look at.
 - The simulator (spec 10): `DSE_SIM`, `DSE_SIM_SEED`, `DSE_SIM_RATE`. Market makers, noise traders and momentum traders as bot accounts (`CREATE_BOT`), in the gateway that runs them; on in the all-in-one and in `deploy/compose.yml`. `Instrument` carries the seed's `volatility`.
 - The rest of the terminal: the portfolio (equity, gains, positions, every execution with a CSV, the reset, the default for meeting one's own orders), the leaderboard, how it works (what is running, the path of an order), the rules; sign-in with GitHub and the choice of what becomes of a guest; an account menu.
 - `order.new` over the WebSocket takes `all_or_none`; `GET /candles` takes `interval=86400`, a candle a trading day.

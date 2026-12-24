@@ -40,6 +40,7 @@ struct Wire : api::WsSender {
   void subscribe(gateway::WsId /*connection*/, std::string /*topic*/) override {}
   void unsubscribe(gateway::WsId /*connection*/, std::string /*topic*/) override {}
   void broadcast(std::string /*topic*/, std::string text) override { check(text); }
+  [[nodiscard]] bool behind() const override { return false; }
   bool closed = false;
 };
 

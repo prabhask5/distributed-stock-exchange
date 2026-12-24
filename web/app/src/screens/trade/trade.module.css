@@ -39,18 +39,20 @@
 }
 
 .switch {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
   padding: 0 var(--gap-6) 0 0;
   border: 0;
   border-bottom: 1px dashed var(--rule-strong);
   background: none;
   font-size: var(--size-4);
-  font-weight: 700;
-  font-stretch: var(--width-display);
+  font-weight: var(--weight-strong);
   cursor: pointer;
   /* The mark that says it opens. */
   background-image:
-    linear-gradient(45deg, transparent 50%, var(--chalk-dim) 50%),
-    linear-gradient(135deg, var(--chalk-dim) 50%, transparent 50%);
+    linear-gradient(45deg, transparent 50%, var(--text-dim) 50%),
+    linear-gradient(135deg, var(--text-dim) 50%, transparent 50%);
   background-position:
     calc(100% - 9px) 55%,
     calc(100% - 4px) 55%;
@@ -68,7 +70,7 @@
   width: min(26rem, calc(100vw - 2 * var(--gap-3)));
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius);
-  background: var(--board);
+  background: var(--panel);
 }
 
 .found input {
@@ -95,7 +97,7 @@
 
 .found li {
   display: grid;
-  grid-template-columns: 4.5rem minmax(0, 1fr) auto 5rem;
+  grid-template-columns: auto 4rem minmax(0, 1fr) auto 5rem;
   gap: var(--gap-3);
   align-items: center;
   min-height: var(--control);
@@ -104,10 +106,10 @@
   white-space: nowrap;
 }
 
-.found li > span:nth-child(2) {
+.found li > span:nth-of-type(1) {
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--chalk-dim);
+  color: var(--text-dim);
 }
 
 .found li > span:last-child {
@@ -116,13 +118,13 @@
 
 .found li[aria-selected='true'],
 .found li[role='option']:hover {
-  background: var(--board-raised);
+  background: var(--panel-raised);
 }
 
 .found li.none {
   display: block;
   padding: var(--gap-3);
-  color: var(--chalk-dim);
+  color: var(--text-dim);
   cursor: default;
   white-space: normal;
 }
@@ -134,7 +136,7 @@
 }
 
 .next {
-  color: var(--chalk-dim);
+  color: var(--text-dim);
 }
 
 .condition,
@@ -149,12 +151,34 @@
 }
 
 .auction {
-  border-left: 3px solid var(--chalk-dim);
-  background: var(--board);
+  border-left: 3px solid var(--text-dim);
+  background: var(--panel);
+}
+
+.closed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--gap-1) var(--gap-4);
+  padding: var(--gap-3) var(--gap-4);
+  border-bottom: 1px solid var(--rule);
+  background: var(--panel);
+  color: var(--text-dim);
+}
+
+.closed strong {
+  color: var(--text);
+}
+
+.countdown {
+  color: var(--text);
+  font-size: var(--size-5);
+  font-weight: var(--weight-strong);
+  line-height: 1;
 }
 
 .company {
-  color: var(--chalk-dim);
+  color: var(--text-dim);
 }
 
 .last {
@@ -163,11 +187,10 @@
   gap: var(--gap-3);
 }
 
-/* The price is the point of the screen: the widest, largest thing on it. */
+/* The price is the point of the screen: the largest thing on it. */
 .price {
   font-size: var(--size-6);
-  font-weight: 640;
-  font-stretch: var(--width-display);
+  font-weight: var(--weight-strong);
   line-height: 1;
 }
 
@@ -178,13 +201,12 @@
 }
 
 .figure dt {
-  color: var(--chalk-faint);
+  color: var(--text-faint);
   font-size: var(--size-1);
 }
 
 .figure dd {
   margin: 0;
-  font-stretch: var(--width-dense);
 }
 
 /* --- Ticket ------------------------------------------------------------------------- */
@@ -192,7 +214,7 @@
 .ticket {
   grid-area: ticket;
   border-right: 1px solid var(--rule);
-  background: var(--board);
+  background: var(--panel);
   overflow: hidden auto;
 }
 
@@ -212,7 +234,7 @@
 }
 
 .more summary {
-  color: var(--chalk-dim);
+  color: var(--text-dim);
   cursor: pointer;
 }
 
@@ -230,11 +252,11 @@
 .check input {
   width: 1rem;
   height: 1rem;
-  accent-color: var(--brass);
+  accent-color: var(--own);
 }
 
 .keys {
-  color: var(--chalk-faint);
+  color: var(--text-faint);
   font-size: var(--size-1);
 }
 
@@ -259,7 +281,7 @@
 }
 
 .sums dt {
-  color: var(--chalk-dim);
+  color: var(--text-dim);
 }
 
 .sums dd {
@@ -268,7 +290,7 @@
 
 .ticketSays {
   min-height: 2.8em;
-  color: var(--chalk-dim);
+  color: var(--text-dim);
 }
 
 .refused {
@@ -297,13 +319,13 @@
 .credit {
   margin-left: auto;
   align-self: center;
-  color: var(--chalk-faint);
+  color: var(--text-faint);
   font-size: var(--size-1);
   text-decoration: none;
 }
 
 .credit:hover {
-  color: var(--chalk-dim);
+  color: var(--text-dim);
   text-decoration: underline;
 }
 
@@ -315,7 +337,7 @@
   position: absolute;
   inset: 40% 0 auto;
   text-align: center;
-  color: var(--chalk-dim);
+  color: var(--text-dim);
 }
 
 /* --- Blotter ------------------------------------------------------------------------ */
@@ -335,15 +357,14 @@
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-stretch: var(--width-dense);
 }
 
 .table th {
   position: sticky;
   top: 0;
   padding: var(--gap-1) var(--gap-3);
-  background: var(--slate);
-  color: var(--chalk-faint);
+  background: var(--ground);
+  color: var(--text-faint);
   font-size: var(--size-1);
   font-weight: var(--weight-text);
   text-align: left;
@@ -369,14 +390,14 @@
 }
 
 .stopAt {
-  color: var(--chalk-dim);
+  color: var(--text-dim);
 }
 
 .changing td {
   height: auto;
   padding: var(--gap-3);
-  background: var(--board);
-  border-left: 3px solid var(--brass);
+  background: var(--panel);
+  border-left: 3px solid var(--own);
 }
 
 .change {
@@ -393,7 +414,7 @@
 .place {
   flex: 1 1 14rem;
   align-self: center;
-  color: var(--chalk-dim);
+  color: var(--text-dim);
   white-space: normal;
 }
 
@@ -426,7 +447,6 @@
 }
 
 .ladder {
-  font-stretch: var(--width-dense);
 }
 
 .ladderHead,
@@ -443,7 +463,7 @@
 .ladderHead,
 .tapeHead {
   height: var(--row);
-  color: var(--chalk-faint);
+  color: var(--text-faint);
   font-size: var(--size-1);
 }
 
@@ -457,10 +477,10 @@
 }
 
 .level:hover {
-  background: var(--board-raised);
+  background: var(--panel-raised);
 }
 
-/* How much rests from the best price to this one, as a smear of chalk from the right. */
+/* How much rests from the best price to this one, as a wash from the right. */
 .depth {
   position: absolute;
   inset: 1px 0 1px auto;
@@ -488,10 +508,10 @@
 }
 
 .levelOrders {
-  color: var(--chalk-dim);
+  color: var(--text-dim);
 }
 
-/* The visitor's own order at this price: a brass mark on the board's edge. */
+/* The visitor's own order at this price: an amber mark on the book's edge. */
 .mine {
   position: absolute !important;
   inset: 3px auto 3px 0;
@@ -499,7 +519,7 @@
 }
 
 .mine[data-mine='true'] {
-  background: var(--brass);
+  background: var(--own);
 }
 
 .spread {
@@ -509,8 +529,8 @@
   height: calc(var(--row) + var(--gap-1));
   padding: 0 var(--gap-3);
   border-block: 1px solid var(--rule);
-  background: var(--board);
-  color: var(--chalk-dim);
+  background: var(--panel);
+  color: var(--text-dim);
 }
 
 .asks,
@@ -530,7 +550,6 @@
   grid-template-rows: auto minmax(0, 1fr);
   min-height: 0;
   border-top: 1px solid var(--rule);
-  font-stretch: var(--width-dense);
 }
 
 .tapeHead,
@@ -555,11 +574,11 @@
 }
 
 .print time {
-  color: var(--chalk-dim);
+  color: var(--text-dim);
 }
 
 .cross {
-  color: var(--brass);
+  color: var(--own);
   font-size: var(--size-1);
 }
 
@@ -567,6 +586,13 @@
 
 .panes {
   display: none;
+}
+
+/* What only a keyboard does is not said to a finger. */
+@media (hover: none) {
+  .keys {
+    display: none;
+  }
 }
 
 @media (width < 900px) {
@@ -637,7 +663,7 @@
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
     border-top: 1px solid var(--rule);
-    background: var(--board);
+    background: var(--panel);
     padding-bottom: env(safe-area-inset-bottom);
   }
 
@@ -646,12 +672,12 @@
     border: 0;
     border-top: 2px solid transparent;
     background: none;
-    color: var(--chalk-dim);
+    color: var(--text-dim);
   }
 
   .panes button[aria-pressed='true'] {
-    border-top-color: var(--chalk);
-    color: var(--chalk);
+    border-top-color: var(--text);
+    color: var(--text);
     font-weight: var(--weight-strong);
   }
 }

@@ -1,3 +1,5 @@
 * text=auto eol=lf
 web/pnpm-lock.yaml linguist-generated
 idl/generated/** linguist-generated
+# Patches are applied as they are: some change files with CRLF line ends.
+deploy/vcpkg-ports/**/*.patch -text

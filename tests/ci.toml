@@ -54,6 +54,11 @@ needs = "build:dev"
 run = "tests/bench/run.sh"
 budgets = "budgets.toml"
 
+# Known vulnerabilities in what the terminal ships (spec 13): new ones appear without a change here.
+[suite.audit]
+run = "pnpm -C web audit --prod --audit-level high"
+nightly = "only"
+
 # Docker itself: discovery on its networks, Compose, Swarm, FIX over TLS through Traefik.
 [suite.deploy]
 run = "tests/deploy/run.sh"
@@ -68,7 +73,7 @@ container = false
 forbid = [
   # common/src/service.cpp is the one place that writes a command's output and configuration errors; the
   # probe and the benchmarks are commands whose output other programs read.
-  { match = 'std::(cout|cerr|clog|print|println)\b|\b(printf|fprintf|puts|fputs|perror)\s*\(|\bstd(out|err)\b', why = "writes to a standard stream; log through dse::log", in = ["**/*.cpp", "**/*.hpp"], not-in = ["common/src/service.cpp", "tests/probe/**", "tests/bench/**", "reference/**", "idl/generated/**"] },
-  { match = '[A-Za-z0-9._%+-]@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}', why = "an address that is not at example.com", unless = '@([A-Za-z0-9-]+\.)*example\.(com|org|net)\b|git@github\.com|noreply', not-in = ["reference/**", "web/pnpm-lock.yaml"] },
-  { match = '(/Users|/home)/[A-Za-z0-9._-]+/', why = "a path inside somebody's home directory", unless = '/home/(dse|runner)/', not-in = ["reference/**"] },
+  { match = 'std::(cout|cerr|clog|print|println)\b|\b(printf|fprintf|puts|fputs|perror)\s*\(|\bstd(out|err)\b', why = "writes to a standard stream; log through dse::log", in = ["**/*.cpp", "**/*.hpp"], not-in = ["common/src/service.cpp", "tests/probe/**", "tests/bench/**", "idl/generated/**"] },
+  { match = '[A-Za-z0-9._%+-]@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}', why = "an address that is not at example.com", unless = '@([A-Za-z0-9-]+\.)*example\.(com|org|net)\b|git@github\.com|noreply', not-in = ["web/pnpm-lock.yaml"] },
+  { match = '(/Users|/home)/[A-Za-z0-9._-]+/', why = "a path inside somebody's home directory", unless = '/home/(dse|runner)/' },
 ]

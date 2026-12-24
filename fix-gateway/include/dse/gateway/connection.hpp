@@ -123,13 +123,22 @@ class Connection {
     std::uint64_t rate = 0;
     /// Of an engine: the markets it owns.
     std::vector<std::uint16_t> markets;
+    /// Of an engine: how long it took to acknowledge this gateway's last orders, in microseconds,
+    /// the median and the 99th percentile; 0 while the gateway has sent it none.
+    std::uint32_t ack_p50_us = 0;
+    std::uint32_t ack_p99_us = 0;
     /// Of a gateway.
     std::uint32_t fix_sessions = 0;
     std::uint32_t web_connections = 0;
+    /// The version of the protocol it speaks.
+    std::uint32_t protocol_version = 0;
   };
   /// Those heard within the last five seconds before `now`, engines first,
   /// then gateways, then data services, each kind by name.
   [[nodiscard]] std::vector<Node> nodes(std::int64_t now) const;
+  /// The first engine or data service among them that speaks another version of the
+  /// protocol than this gateway (spec 03), in words; empty when all speak the same.
+  [[nodiscard]] std::string stranger(std::int64_t now) const;
 
  private:
   struct State;

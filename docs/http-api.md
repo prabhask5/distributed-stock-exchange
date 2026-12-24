@@ -143,14 +143,14 @@ Whose the session cookie or the `Authorization: Bearer dse_…` token is: the ac
 
 ## `GET /api/v1/topology`
 
-The programs of the exchange that are running, as the gateway that answers hears of them: engines (with the markets each owns), then gateways (with their FIX sessions and WebSocket connections; `self` marks the one that answers), then data services, each kind by name. `messages_per_second` is what the program handled between the last two times it said how it is, about a second apart. One that has not been heard for five seconds is not listed. For the terminal's *How it works* page.
+The programs of the exchange that are running, as the gateway that answers hears of them: engines (with the markets each owns, and how many microseconds each took to acknowledge the last orders of the gateway that answers: the median, `ack_p50_us`, and what 99 in 100 were within, `ack_p99_us`), then gateways (with their FIX sessions and WebSocket connections; `self` marks the one that answers), then data services, each kind by name. `messages_per_second` is what the program handled between the last two times it said how it is, about a second apart. One that has not been heard for five seconds is not listed. For the terminal's *How it works* page.
 
 | Member | Type | |
 |---|---|---|
-| `nodes` | list of object: `fix_sessions` (integer), `health` (string), `kind` (string), `markets` (list of string), `messages_per_second` (integer), `name` (string), `self` (boolean), `web_connections` (integer) |  |
+| `nodes` | list of object: `ack_p50_us` (integer), `ack_p99_us` (integer), `fix_sessions` (integer), `health` (string), `kind` (string), `markets` (list of string), `messages_per_second` (integer), `name` (string), `self` (boolean), `web_connections` (integer) |  |
 
 ```json
-{"v": 1, "nodes": [{"kind": "engine", "name": "engine-1", "health": "ready", "messages_per_second": 1840, "markets": ["growth", "main"]}, {"kind": "gateway", "name": "gateway-1", "health": "ready", "messages_per_second": 912, "fix_sessions": 3, "web_connections": 41, "self": true}, {"kind": "data-service", "name": "data-1", "health": "degraded", "messages_per_second": 0}]}
+{"v": 1, "nodes": [{"kind": "engine", "name": "engine-1", "health": "ready", "messages_per_second": 1840, "markets": ["growth", "main"], "ack_p50_us": 74, "ack_p99_us": 2200}, {"kind": "gateway", "name": "gateway-1", "health": "ready", "messages_per_second": 912, "fix_sessions": 3, "web_connections": 41, "self": true}, {"kind": "data-service", "name": "data-1", "health": "degraded", "messages_per_second": 0}]}
 ```
 
 ## `GET /api/v1/config`

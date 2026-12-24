@@ -1,6 +1,6 @@
 // The trade screen (spec 09). At a desk: the ticket to the left, the chart in the middle
 // with the blotter under it, the book and the tape to the right. On a phone: one of them at
-// a time, chosen at the bottom where a thumb is.
+// a time, the chart first, chosen at the bottom where a thumb is.
 
 import { useEffect, useState } from 'preact/hooks';
 import { me, want } from '../../data/store';
@@ -8,26 +8,23 @@ import { Blotter } from './Blotter';
 import { Chart, type Interval } from './Chart';
 import { Header } from './Header';
 import { Ladder } from './Ladder';
-import { instrument, remember } from './state';
+import { instrument, pane, remember, type Pane } from './state';
 import { Tape } from './Tape';
 import { Ticket } from './Ticket';
 import css from './trade.module.css';
 
-const kPanes = [
+const kPanes: readonly { id: Pane; name: string }[] = [
   { id: 'chart', name: 'Chart' },
   { id: 'book', name: 'Book' },
   { id: 'ticket', name: 'Trade' },
   { id: 'blotter', name: 'Orders' },
-] as const;
-
-type Pane = (typeof kPanes)[number]['id'];
+];
 
 export function Trade() {
   const one = instrument.value;
   const who = me.value;
   const signedIn = who !== null && who !== undefined;
   const [interval, setInterval] = useState<Interval>('60');
-  const [pane, setPane] = useState<Pane>('book');
 
   useEffect(() => {
     if (one === undefined) {
@@ -47,7 +44,7 @@ export function Trade() {
   }, [one?.symbol, one?.market, interval, signedIn]);
 
   return (
-    <div class={css.trade} data-pane={pane}>
+    <div class={css.trade} data-pane={pane.value}>
       <Header />
       <Ticket />
       <Chart interval={interval} onInterval={setInterval} />
@@ -61,8 +58,8 @@ export function Trade() {
           <button
             key={each.id}
             type="button"
-            aria-pressed={each.id === pane}
-            onClick={() => setPane(each.id)}
+            aria-pressed={each.id === pane.value}
+            onClick={() => (pane.value = each.id)}
           >
             {each.name}
           </button>

@@ -3,7 +3,16 @@
 // is something to say, that trading is paused or halted, or what an auction would do now.
 
 import { imbalances, stats } from '../../data/store';
-import { change, clock, phaseName, price, quantity, until } from '../../format';
+import {
+  change,
+  clock,
+  countdown,
+  nextName,
+  phaseName,
+  price,
+  quantity,
+  until,
+} from '../../format';
 import { Badge, Moved, tone } from '../../ui';
 import { instrument, nowMs, session } from './state';
 import { Switcher } from './Switcher';
@@ -17,14 +26,6 @@ function Figure({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
-
-const kNext: Record<string, string> = {
-  closed: 'Opens',
-  pre_open: 'Opening auction',
-  continuous: 'Closing auction',
-  closing_call: 'Closes',
-  paused: 'Reopens',
-};
 
 /** What stands between the header and the screen when trading is not simply going on. */
 function Condition() {
@@ -49,6 +50,21 @@ function Condition() {
         {left === undefined
           ? 'It reopens with an auction.'
           : `It reopens with an auction in ${left}.`}
+      </p>
+    );
+  }
+  if (state.phase === 'closed') {
+    return (
+      <p class={css.closed} role="timer">
+        <strong>The market is closed.</strong>
+        {state.until === undefined ? (
+          <span>Orders are taken again when it opens.</span>
+        ) : (
+          <>
+            <span class={css.countdown}>{countdown(state.until, nowMs.value)}</span>
+            <span>until it takes orders again. Trading then opens with an auction.</span>
+          </>
+        )}
       </p>
     );
   }
@@ -84,7 +100,7 @@ export function Header() {
   const moved = change(last, day?.previous_close ?? one.previous_close);
   const state = session.value;
   const now = state?.phase ?? one.phase;
-  const next = kNext[now];
+  const next = nextName(now);
   return (
     <div class={css.top}>
       <header class={css.header}>
@@ -92,7 +108,7 @@ export function Header() {
           <Switcher current={one} />
           <span class={css.company}>{one.name}</span>
         </div>
-        <div class={css.last}>
+        <div class={css.last} data-tour="price">
           <span class={`${css.price} ${tone(moved?.direction)}`} data-testid="last">
             {price(last)}
           </span>

@@ -1,5 +1,5 @@
 // The book (spec 09): asks above, bids below, the spread between them. Each row's bar is
-// how much rests from the best price to that one; a brass mark says the visitor has an
+// how much rests from the best price to that one; an amber mark says the visitor has an
 // order there. A click on a price hands it to the ticket.
 
 import { books, orders } from '../../data/store';
@@ -95,7 +95,7 @@ export function Ladder() {
     (ask?.price.split('.')[1] ?? '').length,
   );
   return (
-    <section class={css.ladder} aria-label="Order book">
+    <section class={css.ladder} data-tour="book" aria-label="Order book">
       <div class={css.ladderHead} aria-hidden="true">
         <span>Price</span>
         <span>Shares</span>

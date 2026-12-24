@@ -14,12 +14,11 @@ body,
 
 body {
   margin: 0;
-  background: var(--slate);
-  color: var(--chalk);
+  background: var(--ground);
+  color: var(--text);
   font-family: var(--font);
   font-size: var(--size-2);
   font-weight: var(--weight-text);
-  font-stretch: var(--width-text);
   /* A figure keeps its place when it changes. */
   font-variant-numeric: tabular-nums;
   line-height: 1.4;

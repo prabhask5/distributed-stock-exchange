@@ -1,14 +1,14 @@
 /* How it works and the rules: reading pages, one column. */
 
 .page {
-  max-width: 64rem;
+  max-width: 72rem;
+  margin-inline: auto;
   padding: var(--gap-6) var(--gap-4) var(--gap-8);
 }
 
 .page h1 {
   font-size: var(--size-5);
-  font-weight: 700;
-  font-stretch: var(--width-display);
+  font-weight: var(--weight-strong);
 }
 
 .part {
@@ -31,7 +31,7 @@
 .part > p {
   max-width: 68ch;
   margin: var(--gap-3) 0;
-  color: var(--chalk-dim);
+  color: var(--text-dim);
   line-height: 1.55;
 }
 
@@ -39,7 +39,7 @@
 .part ol {
   max-width: 68ch;
   padding-left: var(--gap-6);
-  color: var(--chalk-dim);
+  color: var(--text-dim);
   line-height: 1.55;
 }
 
@@ -48,31 +48,91 @@
 }
 
 .part strong {
-  color: var(--chalk);
+  color: var(--text);
 }
 
 /* --- How it works ------------------------------------------------------------------ */
 
-.topology {
+/* The programs in columns, the way an order goes; the ways between them are drawn behind. */
+.diagram {
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--gap-4);
+  grid-template-columns: minmax(0, 3fr) repeat(3, minmax(0, 4fr));
+  gap: var(--gap-8);
   margin-top: var(--gap-3);
 }
 
-.tier h3 {
-  margin: 0 0 var(--gap-2);
-  color: var(--chalk-dim);
+.ways {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.ways path {
+  fill: none;
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+}
+
+.ways path[data-lit] {
+  stroke: var(--own);
+  stroke-width: 2.5;
+  stroke-dasharray: 8 6;
+  animation: along 700ms linear infinite;
+}
+
+.ways path[data-lit='back'] {
+  animation-direction: reverse;
+}
+
+@keyframes along {
+  to {
+    stroke-dashoffset: -14;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ways path[data-lit] {
+    animation: none;
+  }
+}
+
+.tier {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.part .tier h3 {
+  margin: 0;
   font-size: var(--size-2);
-  font-weight: var(--weight-text);
+}
+
+.tier p {
+  min-height: 3em;
+  margin: 0 0 var(--gap-2);
+  color: var(--text-dim);
+  font-size: var(--size-1);
+  line-height: 1.5;
+}
+
+.boxes {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--gap-3);
 }
 
 .node {
-  margin-bottom: var(--gap-2);
+  position: relative;
   padding: var(--gap-2) var(--gap-3);
   border: 1px solid var(--rule-strong);
   border-left: 3px solid var(--up);
   border-radius: var(--radius);
+  background: var(--ground);
 }
 
 .node[data-health='degraded'],
@@ -88,12 +148,14 @@
 
 .node span {
   display: block;
-  color: var(--chalk-dim);
+  color: var(--text-dim);
   font-size: var(--size-1);
 }
 
-.node[data-self='true'] {
-  background: var(--brass-wash);
+/* Amber is the visitor's: their page, their gateway, and where their order is. */
+.node[data-lit='true'] {
+  border-color: var(--own);
+  box-shadow: 0 0 0 1px var(--own);
 }
 
 .part .path {
@@ -111,16 +173,16 @@
   gap: var(--gap-3);
   padding: var(--gap-2) 0;
   border-top: 1px solid var(--rule);
-  color: var(--chalk-dim);
+  color: var(--text-dim);
 }
 
 .path li[aria-current='step'] {
-  color: var(--chalk);
+  color: var(--text);
 }
 
 .path li[aria-current='step'] .step {
-  background: var(--brass);
-  color: var(--brass-ink);
+  background: var(--own);
+  color: var(--own-ink);
 }
 
 .step {
@@ -143,7 +205,29 @@
 }
 
 @media (width < 700px) {
-  .topology {
+  .diagram {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tier p {
+    min-height: 0;
+  }
+
+  /* The ways run down the page here, behind the words. */
+  .part .tier h3,
+  .tier p {
+    position: relative;
+    width: fit-content;
+    padding-right: var(--gap-2);
+    background: var(--ground);
+  }
+
+  .ways path:not([data-lit]) {
+    display: none;
+  }
+
+  .boxes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   }
 }

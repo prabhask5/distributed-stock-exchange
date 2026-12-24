@@ -20,8 +20,13 @@ test.describe('the portfolio', () => {
     await expect(account).toContainText('Return+14.59%');
     await expect(account).toContainText('Unrealized+$156.00');
     const positions = page.getByRole('region', { name: 'Positions' });
+    // A phone has no room for what it cost.
     await expect(
-      positions.getByRole('row', { name: /QUILO 300 48\.10 48\.62 \$14,586\.00 \+\$156\.00/ }),
+      positions.getByRole('row', {
+        name: desk(info.project.name)
+          ? /QUILO 300 48\.10 48\.62 \$14,586\.00 \+\$156\.00/
+          : /QUILO 300 48\.62 \$14,586\.00 \+\$156\.00/,
+      }),
     ).toBeVisible();
     const executions = page.getByRole('region', { name: 'Executions' });
     await expect(executions.getByRole('row', { name: /QUILO Buy Fill 48\.10 300/ })).toBeVisible();

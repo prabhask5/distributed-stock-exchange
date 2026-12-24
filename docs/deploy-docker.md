@@ -41,6 +41,8 @@ One data service, one matching engine that owns every market, one gateway, with 
 
 The gateway's image is told `DSE_MODE=gateway` here: it is the gateway of this exchange, not an exchange of its own. Its first log line says which it is: `dse-all-in-one: domain …, discovery on 127.0.0.1:…` means it is not.
 
+`deploy/compose.topology.yml` runs the same exchange in more parts, to look at: three gateways (web on 8080, 8180 and 8280), three engines that own a market each, and one data service. An order sent to one gateway trades with one sent to another.
+
 ### Settings on a plain server
 
 - **Where it listens.** `PUBLISH_HTTP` and `PUBLISH_FIX` (in the shell, or in `deploy/.env`) say where the two ports are published. Behind a reverse proxy on the same host, `PUBLISH_HTTP=127.0.0.1:8080` keeps the web off the network; route the web name (`exchange.example.com`) to it with TLS.

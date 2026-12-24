@@ -117,15 +117,20 @@ export const test = base.extend<Fixtures>({
   },
 });
 
-/** Waits until the trade screen has its book, its tape and its chart. */
-export async function settled(page: Page): Promise<void> {
+/** A part of the trade screen, which a phone shows one at a time and opens on the chart. */
+export type Part = 'Chart' | 'Book' | 'Trade' | 'Orders';
+
+/** Waits until the trade screen has its book, its tape and its chart; a phone is then on `part`. */
+export async function settled(page: Page, part: Part = 'Book'): Promise<void> {
   await expect(
-    page.getByRole('region', { name: 'Order book' }).getByRole('button').first(),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('region', { name: 'Trades' }).getByRole('listitem').first(),
+    page.locator('section[aria-label="Order book"], [aria-label="Order book"]').first(),
   ).toBeAttached();
+  await expect(page.locator('[aria-label="Trades"] li').first()).toBeAttached();
   await expect(page.getByText('Loading the chart…')).toHaveCount(0);
+  const parts = page.getByRole('navigation', { name: 'Parts of the trade screen' });
+  if (await parts.isVisible()) {
+    await parts.getByRole('button', { name: part }).click();
+  }
 }
 
 export { expect };

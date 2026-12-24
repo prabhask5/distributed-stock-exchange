@@ -191,7 +191,7 @@ export function Ticket() {
   };
 
   return (
-    <section class={css.ticket} aria-label="Order ticket">
+    <section class={css.ticket} data-tour="ticket" aria-label="Order ticket">
       <form class={css.form} ref={form} onSubmit={send}>
         <Choice
           label="Side"

@@ -298,8 +298,27 @@ class Gateway final : public RunningService,
         health_->set_ready();
         LOG_INFO(log::logger(), "ready: {} markets", connection_->markets());
       }
+      if (ready) {
+        mind_versions();
+      }
     }
     drain();
+  }
+
+  /// A peer that speaks another version of the protocol (spec 03) is said once and shown in
+  /// the health for as long as it is there: nothing it is asked would be answered.
+  void mind_versions() {
+    std::string stranger = connection_->stranger(now_);
+    if (stranger == stranger_) {
+      return;
+    }
+    stranger_ = std::move(stranger);
+    if (stranger_.empty()) {
+      health_->set_ready();
+    } else {
+      LOG_ERROR(log::logger(), "{}", stranger_);
+      health_->set_degraded(stranger_);
+    }
   }
 
   /// From a thread of the listener: `task` is for the gateway's own thread, which is woken
@@ -373,6 +392,8 @@ class Gateway final : public RunningService,
                                                                         : "starting",
           .messages_per_second = node.rate,
           .markets = std::nullopt,
+          .ack_p50_us = std::nullopt,
+          .ack_p99_us = std::nullopt,
           .fix_sessions = std::nullopt,
           .web_connections = std::nullopt,
           .self = std::nullopt};
@@ -384,6 +405,10 @@ class Gateway final : public RunningService,
         }
         std::ranges::sort(owned);
         shown.markets = std::move(owned);
+        if (node.ack_p99_us > 0) {
+          shown.ack_p50_us = node.ack_p50_us;
+          shown.ack_p99_us = node.ack_p99_us;
+        }
       } else if (node.kind == Connection::Node::Kind::gateway) {
         shown.fix_sessions = node.fix_sessions;
         shown.web_connections = node.web_connections;
@@ -545,9 +570,11 @@ class Gateway final : public RunningService,
         (*http)->broadcast(std::move(topic), std::move(text));
       }
     }
+    [[nodiscard]] bool behind() const override { return *http && (*http)->behind(); }
     std::unique_ptr<HttpServer>* http = nullptr;
   };
   WsOut ws_out_;
+  std::string stranger_;
   /// GitHub is asked on a thread of the fetcher's own; its answer is handed to the gateway's.
   struct CoreFetch final : Fetch {
     explicit CoreFetch(Gateway& owner) : gateway(&owner) {}

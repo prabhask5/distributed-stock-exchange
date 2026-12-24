@@ -1,37 +1,85 @@
 # Distributed Stock Exchange
 
-A FIX 4.4 stock exchange built as three independently deployable C++ services that talk over FastDDS, with a public web trading terminal: a matching engine, a data service and a FIX gateway, in any topology.
+A stock exchange you can play. It is a real FIX 4.4 exchange with an order book, auctions, price bands and halts, built as three C++ services that talk over FastDDS, and a website where anyone gets $100,000 of play money and trades invented companies against other visitors and simulated traders.
 
-**The exchange is being rebuilt from a written specification. The three services run, can be traded on over FIX, over the web API and from the web terminal, and simulated traders make a market in every symbol.** This page describes what is in the repository today; [docs/spec/](docs/spec/README.md) describes what it is becoming.
+![The trade screen: the order form, the chart, the book and the tape](docs/images/trade.png)
 
-## What exists
+<p>
+  <img src="docs/images/phone-chart.png" width="32%" alt="On a phone: the chart" />
+  <img src="docs/images/phone-tour.png" width="32%" alt="On a phone: the quick tour, at the order book" />
+  <img src="docs/images/phone-markets.png" width="32%" alt="On a phone: the markets" />
+</p>
 
-- **The matching engine** ([matching-engine/](matching-engine/README.md), `dse-matching-engine`): price-time priority books with limit, market, stop and stop-limit orders, time in force, all-or-none, cancel/replace and self-trade prevention; a trading day with opening and closing crosses; price bands, pauses and halts ([the rules](docs/spec/05-market-rules.md)). Every order is journaled before it is acknowledged, and a restarted engine replays to the same state. It is checked against a reference model on over a million random inputs and held to performance budgets. It takes orders and publishes execution reports and market data over DDS.
-- **The data service** ([data-service/](data-service/README.md), `dse-data-service`): the system of record, on SQLite. Markets and instruments (24 invented companies in three markets), every execution, order and trade with the balances and positions that follow, candles and day statistics, guest and GitHub accounts with reset and merge, FIX credentials and API tokens, the lease that gives an account to one gateway at a time, and a leaderboard.
-- **The FIX gateway** ([fix-gateway/](fix-gateway/README.md), `dse-fix-gateway`) is the way in. It takes FIX 4.4 clients on `DSE_FIX_ADDR`: they log on with a credential of their account, and their orders are checked against the account's cash and shares and matched by the engine; they can ask for the security list and for market data. On `DSE_HTTP_ADDR` it serves the web API: guest accounts with play money, sign-in with GitHub, FIX credentials and API tokens, the markets, candles, prints, an account's orders and executions, a leaderboard ([docs/http-api.md](docs/http-api.md)), and a WebSocket with the books, the tape and the account as they change, over which orders are placed, replaced and cancelled ([docs/websocket-api.md](docs/websocket-api.md)).
-- **The simulator**, in the gateway (`DSE_SIM=on`, and on in the single container): market makers, noise traders and momentum traders around a hidden fair value per symbol, as accounts of their own trading under the same rules as people, so every symbol has a live two-sided market ([spec 10](docs/spec/10-simulator.md)).
-- The messages between the services ([idl/](idl/)) and the messaging layer under them: Fast DDS with a Discovery Server instead of multicast, so it works on Docker bridge and Swarm overlay networks, with every topic's quality of service set in code.
-- A pinned toolchain image and one command that runs everything CI runs.
-- **The web terminal** ([web/](web/)): a guest account in one press, or sign-in with GitHub; the trade screen (the book, the tape, candles from a second to a day, a ticket for every order type and time in force, open orders to change or cancel, fills, history, positions), the markets, the portfolio, a leaderboard, how the exchange works and its rules. At a desk and on a phone; tested in Chromium, Firefox and WebKit. The gateway's image serves it on port 8080.
+## What it does
 
-## Build and run
+- **Trades like a US exchange.** Price-time priority; limit, market, stop and stop-limit orders; day, GTC, GTD, IOC, FOK, at the open and at the close; all or none; cancel/replace; no trading with yourself. A trading day with opening and closing auctions, price bands, pauses and halts ([the rules](docs/market-rules.md)).
+- **Never loses an accepted order.** Every order is written to a journal before it is acknowledged. A service that is killed starts again in the state it was in, and whoever missed a message asks for it by number.
+- **A website for people** ([web/](web/)): one press for an account, or sign-in with GitHub. A quick tour, live charts and books, every order type, a portfolio, a leaderboard, and a page that shows the exchange as it runs. At a desk and on a phone.
+- **Interfaces for programs**: [FIX 4.4](docs/fix-api.md), a [WebSocket](docs/websocket-api.md) and an [HTTP API](docs/http-api.md).
+- **Always someone to trade with.** Market makers and other simulated traders keep a price in all 24 symbols, under the same rules as people ([how](docs/spec/10-simulator.md)).
+- **Any topology.** One container, one for each service, or several gateways and engines, found over DDS.
 
-To run the exchange itself, in one container or one for each component, see [docs/deploy-docker.md](docs/deploy-docker.md):
+## How it is built
+
+```mermaid
+flowchart LR
+  people["Browsers"] -- "HTTP, WebSocket" --> gateway
+  bots["FIX clients"] -- "FIX 4.4" --> gateway
+  gateway["FIX gateway<br/>accounts, risk, website, simulator"]
+  engine["Matching engine<br/>books, auctions, journal"]
+  data["Data service<br/>accounts, history, prices"]
+  gateway -- "orders" --> engine
+  engine -- "reports, market data" --> gateway
+  engine -- "reports, trades" --> data
+  gateway <-- "accounts, history" --> data
+```
+
+| Service | What it owns |
+|---|---|
+| [FIX gateway](fix-gateway/README.md) | The only way in: FIX, the web API, the website, the checks before an order is sent, and the simulated traders |
+| [Matching engine](matching-engine/README.md) | One or more markets: puts orders in sequence, journals them, matches them |
+| [Data service](data-service/README.md) | The record: accounts, executions, trades, candles, in SQLite |
+
+[ARCHITECTURE.md](ARCHITECTURE.md) explains how each part works.
+
+## How fast it is
+
+| What | Measured |
+|---|---|
+| Matching one order, in the engine | 40 to 100 ns, median |
+| Orders one engine thread matches | 6 to 12 million a second |
+| Order to acknowledgement through gateway and engine, 10,000 a second | 70 to 175 µs, median |
+| The same from a FIX client | 0.2 to 0.5 ms, median |
+| The whole exchange with its simulated traders | about 5 % of a processor, 190 MB |
+
+Measured by CI on GitHub's four-processor runners, and held there by [`budgets.toml`](budgets.toml). [docs/performance.md](docs/performance.md) has every number and how to measure it.
+
+## Run it
 
 ```bash
 docker build -f fix-gateway/Dockerfile -t dse-fix-gateway . && docker run --rm -p 8080:8080 -p 9878:9878 dse-fix-gateway
 ```
 
-Then open `http://localhost:8080`. A FIX credential is made by hand (the secret is shown once):
+That is the whole exchange in one container. Open `http://localhost:8080`. For one container for each service:
+
+```bash
+docker compose -f deploy/compose.yml up --build
+```
+
+[docs/deploy-docker.md](docs/deploy-docker.md) covers both, several gateways and engines, and a reverse proxy with TLS. Read [docs/security.md](docs/security.md) before it faces the internet. [docs/configuration.md](docs/configuration.md) lists every setting.
+
+### A FIX credential
+
+Made over the web API; the secret is shown once:
 
 ```bash
 json=(-H 'Origin: http://localhost:8080' -H 'Content-Type: application/json')
 session=$(curl -si -X POST "${json[@]}" -d '{}' http://localhost:8080/api/v1/auth/guest | sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\).*/\1/p')
 curl -s -X POST "${json[@]}" -H "Cookie: $session" -d '{"label":"my bot"}' http://localhost:8080/api/v1/credentials/fix
-curl -s http://localhost:8080/api/v1/instruments
 ```
 
-To work on it:
+## Work on it
+
 
 Docker and [the `standards` command](https://github.com/prabhask5/standards#on-your-computer) are the only requirements. The compiler, build tools and every dependency live in a toolchain image.
 
@@ -78,12 +126,11 @@ deploy/       the toolchain image, the all-in-one entrypoint, compose and Traefi
 tests/        every test, benchmark and fuzz target
 scripts/      the generators of what is committed
 docs/         the specification and guides
-reference/    the previous implementation, kept while it is ported
 ```
 
 ## Development
 
-[docs/development.md](docs/development.md) has every command; [ARCHITECTURE.md](ARCHITECTURE.md) explains how what is built works; [CLAUDE.md](CLAUDE.md) holds the rules; [docs/spec/](docs/spec/README.md) is the required behaviour, and [docs/milestones.md](docs/milestones.md) the order of work. Every change comes with its tests, and `standards check` is green before it is pushed.
+[docs/development.md](docs/development.md) has every command; [ARCHITECTURE.md](ARCHITECTURE.md) explains how it works; [CLAUDE.md](CLAUDE.md) holds the rules; [docs/spec/](docs/spec/README.md) is the required behaviour, and [docs/milestones.md](docs/milestones.md) the order of work. Every change comes with its tests, and `standards check` is green before it is pushed.
 
 Vulnerabilities: see [SECURITY.md](SECURITY.md).
 

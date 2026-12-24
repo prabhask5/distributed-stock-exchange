@@ -13,10 +13,13 @@ runs=${DSE_BENCH_RUNS:-5}
 cmake --preset release >/dev/null
 cmake --build --preset release >&2 --target dse-bench-engine dse-bench-record dse-matching-engine \
   dse-data-service dse-fix-gateway dse-loadgen dse-ws-fanout \
-  dse-all-in-one
+  dse-all-in-one dse-bench-wire
 
 results=build/release/bench-results.txt
 : >"$results"
+# The machine, said first: runners of one image differ, and a slow one explains a bad run.
+echo "host: $(nproc) processors, $(awk -F': ' '/^model name/ { print $2; exit }' /proc/cpuinfo 2>/dev/null || true)" >&2
+steal_before=$(awk '/^cpu / { print $9 }' /proc/stat)
 for run in $(seq 1 "$runs"); do
   echo "engine benchmark, run $run of $runs" >&2
   build/release/tests/dse-bench-engine >>"$results"
@@ -42,6 +45,14 @@ for run in 1 2 3; do
   tests/bench/e2e_latency.sh build/release session >>"$results" || true
 done
 for run in 1 2 3; do
+  echo "the same over UDP, run $run of 3" >&2
+  tests/bench/e2e_latency.sh build/release session-udp >>"$results" || true
+done
+for run in 1 2 3; do
+  echo "the same with the journal made durable, run $run of 3" >&2
+  tests/bench/e2e_latency.sh build/release session-batch >>"$results" || true
+done
+for run in 1 2 3; do
   echo "FIX round trip, run $run of 3" >&2
   tests/bench/e2e_latency.sh build/release fix >>"$results" || true
 done
@@ -51,6 +62,9 @@ for run in 1 2 3; do
   echo "10,000 WebSocket clients on a book, run $run of 3" >&2
   tests/bench/ws_fanout.sh build/release >>"$results" || true
 done
+
+# Time the hypervisor gave other machines while ours wanted to run, over the runs so far.
+echo "host: $(($(awk '/^cpu / { print $9 }' /proc/stat) - steal_before)) ticks stolen" >&2
 
 # The whole exchange with the simulator at its default rate (spec 11).
 echo "the exchange with the simulator on" >&2
