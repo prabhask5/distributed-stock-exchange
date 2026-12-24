@@ -16,7 +16,7 @@ import urllib.request
 
 import pytest
 
-from fixclient import Client
+from fixclient import Client, open_day
 
 BUILD = pathlib.Path(os.environ.get("DSE_BUILD_DIR", "build/dev")).resolve()
 PASSWORD = "FAKEPASSWORD-fix-suite"
@@ -36,7 +36,7 @@ id = {number}
 name = "{name}"
 closed_seconds = 1
 pre_open_seconds = 1
-continuous_seconds = 86400
+continuous_seconds = {open_day()}
 closing_call_seconds = 1
 closing_cutoff_seconds = 0
 """

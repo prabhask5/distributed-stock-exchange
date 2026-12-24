@@ -25,13 +25,13 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir "$work/seed"
-cat >"$work/seed/exchange.toml" <<'SEED'
+cat >"$work/seed/exchange.toml" <<SEED
 [[market]]
 id = 1
 name = "main"
 closed_seconds = 1
 pre_open_seconds = 1
-continuous_seconds = 86400
+continuous_seconds = $(tests/fakes/open-day.sh)
 closing_call_seconds = 1
 closing_cutoff_seconds = 0
 

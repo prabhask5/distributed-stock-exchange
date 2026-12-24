@@ -13,6 +13,7 @@
 #include "dse/dds/topics.hpp"
 #include "dse/engine/process.hpp"
 #include "dse/engine/snapshot.hpp"
+#include "open_day.hpp"
 #include "process.hpp"
 #include "support.hpp"
 
@@ -31,21 +32,16 @@ using ::testing::HasSubstr;
 constexpr std::uint64_t kGateway = 7;
 constexpr std::int64_t kPrice = 1'000'000;  // $100.00
 
-/// Two markets of one symbol each. `main` trades all day but for three
-/// seconds, so an order sent at any moment is taken; `night` has a trading
-/// day of six seconds, so one closes while a test watches.
+/// Two markets of one symbol each. `main` is open for as long as a test
+/// runs, so an order sent at any moment is taken; `night` has a trading day
+/// of six seconds, so one closes while a test watches.
 void write_seed(const std::filesystem::path& directory) {
   std::filesystem::create_directories(directory);
   std::ofstream(directory / "exchange.toml") << R"(
 [[market]]
 id = 1
 name = "main"
-closed_seconds = 1
-pre_open_seconds = 1
-continuous_seconds = 86400
-closing_call_seconds = 1
-closing_cutoff_seconds = 0
-
+)" << dse::test::open_all_day() << R"(
 [[market]]
 id = 2
 name = "night"

@@ -19,6 +19,7 @@
 #include "dse/dds/topics.hpp"
 #include "dse/gateway/connection.hpp"
 #include "dse/gateway/fix_messages.hpp"
+#include "open_day.hpp"
 #include "process.hpp"
 #include "support.hpp"
 
@@ -68,12 +69,7 @@ struct Exchange {
 [[market]]
 id = 1
 name = "main"
-closed_seconds = 1
-pre_open_seconds = 1
-continuous_seconds = 86400
-closing_call_seconds = 1
-closing_cutoff_seconds = 0
-
+)" << dse::test::open_all_day() << R"(
 [[instrument]]
 symbol = "TESTA"
 market = 1

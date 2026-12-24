@@ -26,13 +26,13 @@ trap cleanup EXIT
 
 # The seed, with every market open all day.
 mkdir -p "$work/seed"
-python3 - "$PWD/deploy/seed/exchange.toml" "$work/seed/exchange.toml" <<'PYTHON'
+python3 - "$PWD/deploy/seed/exchange.toml" "$work/seed/exchange.toml" "$(tests/fakes/open-day.sh)" <<'PYTHON'
 import re
 import sys
 
 text = open(sys.argv[1]).read()
 always = (
-    "closed_seconds = 1\npre_open_seconds = 1\ncontinuous_seconds = 86400\n"
+    f"closed_seconds = 1\npre_open_seconds = 1\ncontinuous_seconds = {sys.argv[3]}\n"
     "closing_call_seconds = 1\nclosing_cutoff_seconds = 0\n"
 )
 text = re.sub(r'(\[\[market\]\]\nid = \d+\nname = "[^"]+"\n)', lambda found: found.group(1) + always, text)

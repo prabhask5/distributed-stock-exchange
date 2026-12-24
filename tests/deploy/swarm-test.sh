@@ -77,15 +77,15 @@ if [[ "$(docker info --format '{{.Swarm.LocalNodeState}}')" != active ]]; then
 fi
 docker network create --driver overlay --attachable "$network" >/dev/null
 
-# One market that trades all day, whenever the test runs: the seed of the images has the
+# One market that is open for as long as the test runs: the seed of the images has the
 # compressed day, which is closed for twenty minutes of every four hours.
-cat >"$context/exchange.toml" <<'SEED'
+cat >"$context/exchange.toml" <<SEED
 [[market]]
 id = 1
 name = "main"
 closed_seconds = 1
 pre_open_seconds = 1
-continuous_seconds = 86400
+continuous_seconds = $(tests/fakes/open-day.sh)
 closing_call_seconds = 1
 closing_cutoff_seconds = 0
 

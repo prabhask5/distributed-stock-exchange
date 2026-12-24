@@ -12,6 +12,14 @@ import { test as base, expect, type Page } from '@playwright/test';
 const kRoot = resolve(__dirname, '../..');
 const kBuild = join(kRoot, process.env.DSE_BUILD_DIR ?? 'build/dev');
 
+/**
+ * The seconds of continuous trading of a market that is open for as long as a test runs: its day is
+ * half over now (tests/fakes/open-day.sh says why one of 24 hours will not do).
+ */
+function openDay(now: number): number {
+  return Math.floor((2 * now) / (2 * Math.floor(now / 86000) + 1)) - 3;
+}
+
 /** One market, open all day, one symbol. */
 const kSeed = `
 [[market]]
@@ -19,7 +27,7 @@ id = 1
 name = "main"
 closed_seconds = 1
 pre_open_seconds = 1
-continuous_seconds = 86400
+continuous_seconds = ${openDay(Math.floor(Date.now() / 1000))}
 closing_call_seconds = 1
 closing_cutoff_seconds = 0
 
