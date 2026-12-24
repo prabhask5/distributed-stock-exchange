@@ -489,6 +489,15 @@ Error apply_retention_days(Config& config, std::string_view text) {
   return apply_number<std::uint32_t>(config.retention_days, text, 2, 36'500, "a number of days");
 }
 
+Error apply_print_days(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.print_days, text, 1, 36'500, "a number of days");
+}
+
+Error apply_bot_history_hours(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.bot_history_hours, text, 1, 876'000,
+                                     "a number of hours");
+}
+
 Error apply_guests_per_hour(Config& config, std::string_view text) {
   return apply_number<std::uint32_t>(config.guests_per_hour, text, 1, 1'000'000,
                                      "a number of guest accounts");
@@ -556,7 +565,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 51> kOptions{{
+constexpr std::array<Option, 53> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -717,12 +726,27 @@ constexpr std::array<Option, 51> kOptions{{
      .apply = apply_guest_idle_days,
      .only = Component::data_service},
     {.variable = "DSE_RETENTION_DAYS",
-     .meaning = "Days of prints, candles and day statistics that are kept; candles of one "
-                "second are kept two days. Orders and executions of accounts that are there "
+     .meaning = "Days of candles and day statistics that are kept; candles of one second are "
+                "kept two days. Orders and executions of people's accounts that are there "
                 "are always kept",
      .default_for = [](Component) -> std::string_view { return "365"; },
      .computed_default = {},
      .apply = apply_retention_days,
+     .only = Component::data_service},
+    {.variable = "DSE_PRINT_DAYS",
+     .meaning = "Days of prints (every single trade) that are kept: about 150 MB a day with "
+                "the seed's companies. The candles made of them are kept longer",
+     .default_for = [](Component) -> std::string_view { return "7"; },
+     .computed_default = {},
+     .apply = apply_print_days,
+     .only = Component::data_service},
+    {.variable = "DSE_BOT_HISTORY_HOURS",
+     .meaning = "Hours of the simulated traders' executions, and of their orders that are "
+                "over, that are kept: about 100 MB an hour with the seed's companies. Their "
+                "balances add up all the same",
+     .default_for = [](Component) -> std::string_view { return "6"; },
+     .computed_default = {},
+     .apply = apply_bot_history_hours,
      .only = Component::data_service},
     {.variable = "DSE_FIX_ADDR",
      .meaning = "Where FIX 4.4 clients connect: plain TCP, or TLS when `DSE_FIX_TLS_CERT` and "

@@ -43,6 +43,10 @@ TEST(Config, TheDataServiceHasOptionsOfItsOwn) {
   EXPECT_EQ(defaults->config.seed_dir, "/usr/share/dse/seed");
   EXPECT_FALSE(defaults->config.seed_reset);
   EXPECT_EQ(defaults->config.shard, 0U);
+  EXPECT_EQ(defaults->config.guest_idle_days, 30U);
+  EXPECT_EQ(defaults->config.retention_days, 365U);
+  EXPECT_EQ(defaults->config.print_days, 7U);
+  EXPECT_EQ(defaults->config.bot_history_hours, 6U);
 
   const auto set =
       load_config(Component::data_service,

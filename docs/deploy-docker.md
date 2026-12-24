@@ -106,7 +106,7 @@ The gateway's defaults suit a few hundred people at once. For thousands: `DSE_HT
 
 ## Web sessions
 
-On the gateway, as a secret (its app's environment, or `deploy/fix-gateway.env`): `DSE_SESSION_SECRET` (any 32 characters or more of your own making, kept: changing it signs everyone out). Without it a gateway makes one each time it starts, so every deploy signs everyone out, and two gateways do not take each other's sessions. `DSE_ALLOWED_ORIGINS=https://exchange.example.com` names the pages whose requests may change things; without it the gateway takes the origin of the address a request was sent to, which is right as long as the proxy passes the `Host` on. On the data service, `DSE_GUEST_IDLE_DAYS` (30) and `DSE_RETENTION_DAYS` (365) say how long an idle guest and the history of prints and candles are kept.
+On the gateway, as a secret (its app's environment, or `deploy/fix-gateway.env`): `DSE_SESSION_SECRET` (any 32 characters or more of your own making, kept: changing it signs everyone out). Without it a gateway makes one each time it starts, so every deploy signs everyone out, and two gateways do not take each other's sessions. `DSE_ALLOWED_ORIGINS=https://exchange.example.com` names the pages whose requests may change things; without it the gateway takes the origin of the address a request was sent to, which is right as long as the proxy passes the `Host` on. On the data service, `DSE_GUEST_IDLE_DAYS` (30), `DSE_RETENTION_DAYS` (365), `DSE_PRINT_DAYS` (7) and `DSE_BOT_HISTORY_HOURS` (6) say how long an idle guest, candles, single prints and what the simulated traders did are kept: plan for 3 GB of disk for the database and 1 GB for the journal.
 
 ## Sign-in with GitHub
 

@@ -11,6 +11,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
+- The database grew by 2.6 GB a day with the simulated traders on, for good. Their executions are now kept for six hours (`DSE_BOT_HISTORY_HOURS`) and prints for a week (`DSE_PRINT_DAYS`), let go of a little at a time; balances still add up.
 - A data service that stood still for longer than five seconds could be let go of by the engines and gateways for good: nothing was recorded any more and the simulated traders stopped, while it said it was ready. It notices that it is not answered and joins anew. `dse_data_rejoined_total` and `dse_data_held_messages` show it.
 - After some hours the data service began to drop answers to the gateways, in bursts, and its memory grew by a hundred megabytes: each engine kept the reader open that it had asked for its first prices with, and never read it again. It closes it now. `dse_data_refused_answers` says when an answer had to be dropped.
 - A gateway with more WebSocket clients than its processors can serve at the pace of the market fell further behind with every update. Books and candles now wait for the event loops and go out merged, as they stand.

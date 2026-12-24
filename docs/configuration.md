@@ -53,7 +53,9 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_SEED_DIR` | The directory of seed files (`*.toml`: markets and instruments) | `/usr/share/dse/seed` |
 | `DSE_SHARD` | Which shard of the data services this one is; gateways and engines reach it in the DDS partition `s<shard>` | `0` |
 | `DSE_GUEST_IDLE_DAYS` | Days a guest account may go unused before it is deleted, with its orders, executions and credentials. One with an order still open is left | `30` |
-| `DSE_RETENTION_DAYS` | Days of prints, candles and day statistics that are kept; candles of one second are kept two days. Orders and executions of accounts that are there are always kept | `365` |
+| `DSE_RETENTION_DAYS` | Days of candles and day statistics that are kept; candles of one second are kept two days. Orders and executions of people's accounts that are there are always kept | `365` |
+| `DSE_PRINT_DAYS` | Days of prints (every single trade) that are kept: about 150 MB a day with the seed's companies. The candles made of them are kept longer | `7` |
+| `DSE_BOT_HISTORY_HOURS` | Hours of the simulated traders' executions, and of their orders that are over, that are kept: about 100 MB an hour with the seed's companies. Their balances add up all the same | `6` |
 
 ## dse-fix-gateway
 
