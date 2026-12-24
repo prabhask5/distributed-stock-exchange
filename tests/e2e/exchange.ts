@@ -32,7 +32,7 @@ export class Exchange {
     return this.post('say', { messages });
   }
 
-  set(what: { guests?: boolean; github?: boolean }): Promise<void> {
+  set(what: { guests?: boolean; github?: boolean; silent?: boolean }): Promise<void> {
     return this.post('set', what);
   }
 
@@ -41,9 +41,9 @@ export class Exchange {
     return this.post('stream', { symbol, rate, seconds });
   }
 
-  /** Closes every WebSocket, as a network that went away does. */
-  drop(): Promise<void> {
-    return this.post('drop', {});
+  /** Closes every WebSocket, as a network that went away does; the open orders may end meanwhile. */
+  drop(orders?: 'end'): Promise<void> {
+    return this.post('drop', { orders });
   }
 
   /** Every message clients have sent, oldest first. */
