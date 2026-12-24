@@ -207,7 +207,7 @@ function Merge() {
           Your GitHub account already has its own money and shares. What should become of the
           guest's?
         </p>
-        <div class={css.merge}>
+        <div class={css.begin}>
           <Button kind="primary" wide disabled={busy} onClick={() => choose('both')}>
             Add the guest's to my account
           </Button>

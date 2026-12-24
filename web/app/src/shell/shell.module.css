@@ -146,11 +146,6 @@
   text-align: center;
 }
 
-.merge {
-  display: grid;
-  gap: var(--gap-3);
-}
-
 .who span:first-of-type {
   overflow: hidden;
   text-overflow: ellipsis;
