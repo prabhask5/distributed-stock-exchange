@@ -17,6 +17,10 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- The rest of the terminal: the portfolio (equity, gains, positions, every execution with a CSV, the reset, the default for meeting one's own orders), the leaderboard, how it works (what is running, the path of an order), the rules; sign-in with GitHub and the choice of what becomes of a guest; an account menu.
+- `order.new` over the WebSocket takes `all_or_none`; `GET /candles` takes `interval=86400`, a candle a trading day.
+- The trade screen in full: stop and stop-limit orders, every time in force with the reason one is not to be had now, all-or-none, a search of symbols, the session's clock, what a pause, a halt or an auction means now, changing an order in place with what it does to its place in the queue, cancelling many, the history of orders, candles from a second to a day.
+- The web terminal's first screens, in the gateway's image at port 8080: a guest account in one press, the trade screen (book, tape, chart, a ticket for limit and market orders, open orders, fills, positions) at a desk and on a phone, and the markets.
 - `DSE_WS_CONNECTIONS_PER_ADDRESS`, and a measurement of the gateway with 10,000 WebSocket clients on a book (`tests/bench/ws_fanout.sh`, three new budgets).
 - The data service lets go of guest accounts not used for 30 days (`DSE_GUEST_IDLE_DAYS`), of prints and candles older than `DSE_RETENTION_DAYS`, and of web sessions not used for 90 days; a session's cookie is renewed whenever it is used.
 - `GET /api/v1/topology`: the engines, gateways and data services that are running, with their health and message rates. Gateways and data services say how they are on a new topic, `dse.node.v1`.
@@ -26,7 +30,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 - What a position cost: `average_cost` in the WebSocket's `account` and in `GET /api/v1/account`, kept by the data service with every trade.
 - Cloudflare Turnstile on guest accounts (`DSE_TURNSTILE_SECRET`, `DSE_TURNSTILE_SITE_KEY`), and `GET /api/v1/config`, which tells a terminal whether there is GitHub sign-in and which Turnstile widget to show.
 - Sign-in with GitHub (`DSE_GITHUB_CLIENT_ID`, `DSE_GITHUB_CLIENT_SECRET`): `GET /api/v1/auth/github`, its callback, and `POST /api/v1/auth/merge` for a guest account that meets a GitHub account that was there already.
-- The Developers page's endpoints: `GET`, `POST` and `DELETE` of `/api/v1/credentials/fix` and `/api/v1/credentials/tokens`, and `POST /api/v1/account/reset`.
+- FIX credentials and API tokens over HTTP: `GET`, `POST` and `DELETE` of `/api/v1/credentials/fix` and `/api/v1/credentials/tokens`, and `POST /api/v1/account/reset`.
 - History over HTTP: `GET /api/v1/candles`, `/trades`, `/leaderboard`, `/orders` and `/executions` ([docs/http-api.md](docs/http-api.md)); the API's requests are limited to 20 a second for an address.
 - Trading over the WebSocket: a connection that shows a session cookie or an API token is a session of its account; `order.new`, `order.cancel`, `order.replace` and `order.mass_cancel`, every execution report as `exec`, the `account` channel, and `kick` when the account is taken elsewhere.
 - The WebSocket at `/api/v1/ws` with the public market data: `book`, `trades`, `stats` and `market` channels ([docs/websocket-api.md](docs/websocket-api.md)).

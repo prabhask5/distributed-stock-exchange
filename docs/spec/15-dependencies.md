@@ -24,7 +24,7 @@ Removed: Boost (program options and property tree no longer needed), log4cxx, AP
 
 ## Web (`web/`)
 
-Preact, `@preact/signals`, Vite with `@preact/preset-vite` (JSX transform and fast refresh for Preact), TypeScript, TradingView Lightweight Charts, Vitest, Playwright, `@axe-core/playwright`, eslint with `@eslint/js` and `typescript-eslint` (its rule sets and the TypeScript parser), prettier, knip. The API's TypeScript types are written by `scripts/gen-api.py` from the gateway's JSON Schema, with no package for it. Nothing else without a line here.
+Preact, `@preact/signals`, Vite with `@preact/preset-vite` (JSX transform and fast refresh for Preact), TypeScript, TradingView Lightweight Charts, Vitest, Playwright, `@axe-core/playwright`, eslint with `@eslint/js` and `typescript-eslint` (its rule sets and the TypeScript parser), prettier, knip, `@types/node` (the browser tests start a process), `@fontsource-variable/archivo` (the terminal's one typeface, OFL-1.1, served from the gateway like every other file: nothing is fetched from anyone else). The API's TypeScript types are written by `scripts/gen-api.py` from the gateway's JSON Schema, with no package for it. Nothing else without a line here.
 
 ## Toolchain image
 

@@ -67,6 +67,12 @@
       {
         "type": "object",
         "properties": {
+          "all_or_none": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "client_id": {
             "type": [
               "string",

@@ -32,6 +32,13 @@ python3 -m pytest tests/fix           # the FIX suites, against build/dev (DSE_B
 pnpm -C web install && pnpm -C web test && pnpm -C web lint
 ```
 
+The terminal's browser tests run beside the image, on a machine with Node and the browsers (`npx playwright install` in `web/`):
+
+```bash
+pnpm -C web e2e                          # against tests/fakes/exchange, and build/dev's services
+pnpm -C web e2e --update-snapshots=all   # after a change of the design: the screenshots anew
+```
+
 ## CI
 
 CI is [standards](https://github.com/prabhask5/standards), which finds this repository's suites; what it cannot see is in [`tests/ci.toml`](../tests/ci.toml). After a push, `standards wait` prints each failure as soon as it is known, with the command that runs it alone.

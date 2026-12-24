@@ -34,3 +34,21 @@ exit = 0
 name = "the public status says ok"
 path = "/api/v1/status"
 body = "ok"
+
+[[check]]
+name = "the terminal is a page at any path, under a content policy"
+path = "/markets"
+says = 'id="app"'
+header-matches = { Content-Security-Policy = "script-src" }
+
+[[check]]
+name = "the terminal is served compressed"
+path = "/"
+send = { Accept-Encoding = "br" }
+headers = { Content-Encoding = "br" }
+
+[[check]]
+name = "its scripts are kept for good"
+path = "/"
+follow = '/assets/[^"]+\.js'
+header-matches = { Cache-Control = "immutable" }

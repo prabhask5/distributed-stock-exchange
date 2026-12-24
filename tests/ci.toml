@@ -8,7 +8,7 @@ container = "deploy/toolchain.ref"
 
 [build.dev]
 script = "cmake --preset dev && cmake --build --preset dev"
-files = ["build/dev/tests/dse-dds-probe", "build/dev/fix-gateway/dse-fix-gateway"]
+files = ["build/dev/tests/dse-dds-probe", "build/dev/fix-gateway/dse-fix-gateway", "build/dev/deploy/all-in-one/dse-all-in-one"]
 
 [generated]
 run = "scripts/gen.sh"
@@ -21,6 +21,12 @@ tests = "unit"
 runner = "ctest"
 preset = "dev"
 tests = "integration"
+
+# The terminal in a browser (tests/e2e): against the fake exchange, and against the three services
+# as the build leaves them. web/package.json's `e2e` builds the terminal and holds its size.
+[suite.e2e-web]
+needs = "build:dev"
+devices = ["browser:chromium", "browser:firefox", "browser:webkit"]
 
 [suite.asan]
 runner = "ctest"

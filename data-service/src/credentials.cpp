@@ -336,7 +336,7 @@ std::expected<CredentialChecker::Checked, std::string> CredentialChecker::api_to
     return Checked{};
   }
   // A session slides: every use gives it ninety days more, and one left alone that long
-  // is over (spec 08). A token its owner made on the Developers page does not run out.
+  // is over (spec 08). A token its owner made does not run out.
   if (credential->label == kSessionLabel &&
       now - std::max(credential->created_at, credential->last_used_at) > kSessionIdle) {
     return Checked{};

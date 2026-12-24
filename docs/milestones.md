@@ -108,7 +108,6 @@ Specs: 12, 13 (surfaces, hardening)
 - [x] `docs/deploy-docker.md`, `deploy/traefik/dse-fix.yml` — the Docker guide and the Traefik template are what `tests/deploy/` runs (`compose-test.sh`, `traefik-test.sh`, `swarm-test.sh`); the guide covers one app per component and `deploy/compose.yml` (spec 12)
 - [ ] **Spike with the owner on the real host** (spec 12 "to verify"): watch paths and previews, preview-only variables, GitHub Deployments reporting; conclusions written into spec 12 as fact
 - [ ] Owner creates the three apps; production deploys from `main`; a labelled pull request gets a working preview; each component rolled back once
-- [ ] FIX over TLS through Traefik works from outside
 - [x] `deploy/compose.yml` — `tests/deploy/compose-test.sh`
 - [ ] `deploy/compose.topology.yml` (the original project's mock topology: 3 gateways, 3 engines with 3 markets, 2 data services). It needs the gateway to send each account to its data-service shard (`DSE_DATA_SHARDS`, spec 07), which is not built: a gateway asks the one shard it is configured for
 - [ ] Cleanup pass
@@ -125,18 +124,18 @@ Specs: 08, 13 (web limits, authorization), 06 (sessions)
 
 ## M8 — Web UI design
 Specs: 09 (design)
-- [ ] Two or three design directions as working screens (trade screen desktop and phone, markets) on a preview deployment, with screenshots in the pull request
-- [ ] **Owner picks a direction**; tokens and component primitives built in that direction
-- [ ] App shell, routing, the Web Worker data layer, welcome overlay and guest creation
-- [ ] Visual baselines for the approved screens
+- [x] Two or three design directions as working screens (trade screen desktop and phone, markets) on a preview deployment, with screenshots in the pull request — three directions (Slate, Night desk, Graphite), each the same working screens under its own tokens, as screenshots in the design pull request
+- [ ] **Owner picks a direction**; tokens and component primitives built in that direction. The tokens and primitives stand under a first one, Slate (spec 09), until the owner says: `web/packages/tokens`, `web/app/src/ui`
+- [x] App shell, routing, the Web Worker data layer, welcome overlay and guest creation — `tests/web/feed.test.ts` (10), `tests/web/format.test.ts` (10), `tests/e2e/terminal.spec.ts` (14 scenarios, at a desk and on a phone: the welcome and its failure, the trade screen, an order from the book to the blotter and its cancel, what the ticket refuses and what the exchange does, live updates, a missing update, a lost connection, a kick, changing symbol, the phone's panes, the markets, an address that is none, the content security policy)
+- [ ] Visual baselines for the approved screens. Those of the screens as they are — `tests/e2e/baselines/` (the welcome, the trade screen, the trade screen with an order, the markets; desk and phone, and the phone's ticket), held by the `e2e-web` suite
 - [ ] Cleanup pass
 
 ## M9 — Web UI features
 Specs: 09, 01
-- [ ] Trade screen complete (header, chart, ladder, tape, ticket with every order type and TIF, blotter with cancel, replace and mass cancel)
-- [ ] Markets, Portfolio (with reset and CSV export), Leaderboard, Developers, How it works, Rules
-- [ ] GitHub sign-in and merge in the UI; kick handling; reconnect
-- [ ] Playwright suites in three browsers and phone layouts; visual baselines for every screen and state; axe; bundle and performance budgets
+- [x] Trade screen complete (header, chart, ladder, tape, ticket with every order type and TIF, blotter with cancel, replace and mass cancel) — `tests/e2e/terminal.spec.ts` (the header, the ticket, the chart, the blotter), `tests/web/rules.test.ts`; `order.new` takes `all_or_none` and `GET /candles` a day (`ApiStream.AnOrderGoesToTheEngineAndWhatBecomesOfItIsToldAsExec`, `ApiWeb.ADaysCandlesAreTheDaysFigures`)
+- [x] Markets, Portfolio (with reset and CSV export), Leaderboard, How it works, Rules — `tests/e2e/account.spec.ts`, `pages.spec.ts`. Still to come: sparklines and movers on the markets; the topology as a diagram, with latencies
+- [x] GitHub sign-in and merge in the UI; kick handling; reconnect — `account.spec.ts` ("who the visitor is"), `terminal.spec.ts` (a lost connection, a kick), `tests/fix/session/test_github.py::test_a_merge_keeps_the_guests_positions_cash_open_orders_and_history_exactly`
+- [x] Playwright suites in three browsers and phone layouts; visual baselines for every screen and state; axe; bundle and performance budgets — five projects (`tests/e2e/playwright.config.ts`), `real.spec.ts` against `dse-all-in-one`, 19 baselines, `accessibility.spec.ts`, `bundle.mjs`, `performance.spec.ts`; run by the `e2e-web` suite
 - [ ] Production: the public instance is usable end to end at the real domain
 - [ ] Cleanup pass
 

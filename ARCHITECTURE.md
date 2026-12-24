@@ -2,7 +2,7 @@
 
 A FIX 4.4 stock exchange split into three independently deployable C++ services that talk over Fast DDS, with a public web trading terminal: guests trade fictional stocks with play money against each other and against simulated market makers. It must behave like a real US equities venue, never allocate, lock or touch a string on the matching path, never lose an acknowledged order, and let each service deploy alone.
 
-**This document describes what is built.** The exchange is being built in milestones ([`docs/milestones.md`](docs/milestones.md)); the full design, including what is not built yet, is the specification in [`docs/spec/`](docs/spec/README.md), which this document links into rather than repeats. Built today (M0 to M7): the toolchain and build, the shared service runtime, the messaging layer and its contracts, the matching engine and its process, the data service, the gateway with FIX and with the web API, and the images and deployment. Not built: the web terminal (a skeleton under `web/`), the simulator, and several data-service shards behind one gateway.
+**This document describes what is built.** The exchange is being built in milestones ([`docs/milestones.md`](docs/milestones.md)); the full design, including what is not built yet, is the specification in [`docs/spec/`](docs/spec/README.md), which this document links into rather than repeats. Built today (M0 to M9): the toolchain and build, the shared service runtime, the messaging layer and its contracts, the matching engine and its process, the data service, the gateway with FIX and with the web API, the web terminal, and the images and deployment. Not built: the simulator, and several data-service shards behind one gateway.
 
 The rules for changing the code are in [CLAUDE.md](CLAUDE.md); the commands in [docs/development.md](docs/development.md).
 
@@ -18,6 +18,10 @@ The rules for changing the code are in [CLAUDE.md](CLAUDE.md); the commands in [
 - [Journal, snapshots and recovery](#journal-snapshots-and-recovery)
 - [The publisher and market data](#the-publisher-and-market-data)
 - [The data service](#the-data-service)
+- [The gateway](#the-gateway)
+- [The gateway's HTTP listener](#the-gateways-http-listener)
+- [The web terminal](#the-web-terminal)
+- [Images and the all-in-one](#images-and-the-all-in-one)
 - [Performance](#performance)
 - [Testing](#testing)
 - [CI](#ci)
@@ -192,6 +196,20 @@ The **WebSocket** is split the same way. The listener (`http.cpp`) has the conne
 
 A connection whose upgrade request showed a session cookie or an API token is also a **session of its account**, opened at the same `Sessions` a FIX logon opens one at, as kind `web` or `guest`: `WebSocketApi` asks the data service whose the credential is and what kind of account it has, opens the session, and from `ready` on turns `order.*` messages into the session API's calls and the session's execution reports into `exec`. It keeps, per connection, what `fix::Server` keeps per FIX session: the client's names for its orders against the numbers `Sessions` knows them by. Nothing about risk, leases or rates is decided there. The `account` message is read out of the account's `AccountRisk` after every report the connection is given, and sent when it is not what was last sent. What a client sends about its account before the data service has answered waits (sixteen messages at most), so a client need not know when it has been recognised. `Sessions` ending the session (the lease taken by another gateway, the account merged, the rate exceeded) becomes `kick` and a close; the gateway draining becomes `kick` with `reconnect`.
 
+## The web terminal
+
+`web/` is a pnpm workspace: `packages/api` (the API's types, generated), `packages/tokens` (the design tokens, one CSS file) and `app` (Preact, signals, Vite). It is built to static files, each text file with Brotli and gzip variants beside it (a small Vite plugin), which the gateway's image carries and the gateway serves; it uses the public API of spec 08 and nothing else.
+
+**Two threads.** A worker (`data/worker.ts`) holds the WebSocket. Its logic is `data/feed.ts`, which takes the exchange's messages and gives frames and knows nothing of sockets or timers: it keeps each book from its snapshot and numbered updates, gives a book up and subscribes again when a number is missing, reconciles the channels the page wants with those it has, and collects what changed. The worker posts a frame at most every 16 ms; the page (`data/store.ts`) queues frames and applies them in an animation frame inside one `batch`, into signals that the screens read. So a screen redraws at most once a frame however fast the market is, and the thread that draws never parses a message. A request (an order, a cancel) is a promise that the frame with its `ack` or `error` settles.
+
+**Screens are functions of signals.** The address bar is a signal (`router.ts`), the routes a table. A screen says which channels it needs while it is shown (`want`, which returns the function that stops wanting). Prices stay the decimal strings the exchange sent until they are drawn (`format.ts`).
+
+**The look is the tokens.** `packages/tokens/src/tokens.css` names every colour, size, width and gap; components are CSS modules that use only those names. Spec 09 has the state of the design.
+
+**Tested** by Vitest for what is pure (`tests/web`: the feed, the figures, the routes, the ticket's rules) and by Playwright for the rest (`tests/e2e`), in Chromium, Firefox and WebKit at a desk and as phones: against `tests/fakes/exchange`, a small real server that serves the built terminal with the gateway's headers and speaks the API with a market that never changes (its screenshots hold the look), and against `dse-all-in-one` for what only the whole shows. Every screen is checked by axe; the first visit's JavaScript is held to 150 KB and the trade screen to its paint and frame budgets with the processor slowed.
+
+**Screens**: trade (`screens/trade`: header with the search and the session's clock, ticket, chart, book, tape, blotter), markets, portfolio, leaderboard, and the reading pages (`screens/about`: How it works, Rules). The ticket's knowledge of spec 05 is `rules.ts`, a courtesy that saves a round trip: the exchange decides.
+
 ## Images and the all-in-one
 
 Each component has a Dockerfile of its own (spec 12) that builds the `release` preset in the pinned toolchain image and copies one program into Debian with `tini` and a user that is not root; the program's `healthcheck` subcommand is the container's health check. The `image.toml` beside each has CI build them and hold them to that, and to a size.
@@ -219,7 +237,7 @@ The gateway's image holds all three programs and **`dse-all-in-one`** (`deploy/a
 | Compatibility  | `tests/compat/run.sh`                                     | Any two builds against each other (this build against itself until a release exists)             |
 | Deployment     | `tests/deploy/discovery-test.sh`                          | Discovery on a Docker bridge and a single-node Swarm overlay, by virtual address and by DNS round robin |
 | Benchmarks     | `tests/bench/`                                            | The numbers of `budgets.toml`                                                                    |
-| Web            | `tests/web/`                                              | The terminal skeleton                                                                             |
+| Web            | `tests/web/` (Vitest), `tests/e2e/` (Playwright)          | The terminal's data layer and figures; the terminal in a browser against the fake exchange, with screenshots as visual baselines |
 
 **What an outside program does is checked against that program** and recorded in [Outside programs](#outside-programs) with its version (Fast DDS's behaviour in-process versus over a transport, its drop simulation, Docker Swarm's routing).
 
@@ -240,11 +258,11 @@ The full list with reasons is in CLAUDE.md §4. The ones that shape what is buil
 
 ## What comes next
 
-In order ([`docs/milestones.md`](docs/milestones.md)): the web terminal's design and then its screens (M8, M9), the simulator (M10), a performance pass (M11), and hardening and release (M12). This document gains a section for each as it ships.
+In order ([`docs/milestones.md`](docs/milestones.md)): the simulator (M10), a performance pass (M11), and hardening and release (M12). This document gains a section for each as it ships.
 
 ## Outside programs
 
-Filled in as behaviour is verified: uWebSockets, SQLite, Docker, Traefik, Chromium/Firefox/WebKit for the UI.
+Filled in as behaviour is verified.
 
 - **Fast DDS 3.6.2, Fast CDR 2.3.6, fastddsgen 4.3.0** (the generator that Fast DDS release pairs with). `fastddsgen` needs `-cs` for our names, has no preprocessor of its own (we give it clang through `scripts/idl-preprocess.sh`), and needs include guards in IDL files that include each other. Generated types encode as XCDR2 through their `…PubSubType`. Fast CDR's XCDR2 decoding of a sequence of structures trusts the encoded length, and its reading of the encapsulation header trusts the padding count, which can put the end of the buffer before the read position so that decoding reads past the message (both found by the `wire_decode` fuzz target); we build it with two patches from `deploy/vcpkg-ports/fastcdr`.
 - **Fast DDS 3.6.2 as used by `common/` `dse_dds`** (checked by `Dds.*`, `OrderStream.*` and `tests/deploy/discovery-test.sh`; read in its source where marked):
@@ -293,6 +311,11 @@ Filled in as behaviour is verified: uWebSockets, SQLite, Docker, Traefik, Chromi
 - **QuickFIX/J 3.0.2** (with MINA 2.2.9; checked by `tests/fix/quickfixj`): an initiator made with it and its stock `FIX44.xml` accepts what the gateway sends for logon, security list, execution reports (new, replaced, cancelled, rejected, and the status reports with `584`, `911`, `912`), and logout, with validation on. `UseDataDictionary=Y` with `DataDictionary=FIX44.xml` takes the dictionary from the `quickfixj-messages-fix44` jar. The logon's `553`/`554` are set in `toAdmin`. With no SLF4J provider on the class path it says so on the error output and goes on; its session log goes to the standard output (`ScreenLogFactory` is the default of the four-argument `SocketInitiator`).
 - **OpenSSL 3.6.5** (the vcpkg baseline's; checked by `TcpTls.*` and `tests/fix/session/test_tls.py`, whose client is Python's `ssl` on Debian's OpenSSL 3.5): an `SSL` on two memory BIOs never touches the socket, so its writes cannot raise `SIGPIPE` (a socket BIO writes with `write`, not `send(MSG_NOSIGNAL)`); a write to a memory BIO takes all or nothing; `SSL_write` before the handshake is over fails wanting a read. `SSL_CTX_use_PrivateKey_file` itself refuses a key that is not the loaded certificate's (`key values mismatch`), so the certificate is loaded first. With `SSL_CTX_set_min_proto_version(TLS1_2_VERSION)` a client offering only TLS 1.1 is refused (the same client is taken by `openssl s_server` at security level 0, so the refusal is ours).
 - **Quill** (the version of the vcpkg baseline): the backend thread wakes every 100 µs by default (`BackendOptions::sleep_duration`), measured at 6 % of a processor for a service with nothing to say. The services let it sleep 25 ms (`kBackendSleep` in `common/src/log.cpp`).
+- **Lightweight Charts 5.3.0** (checked by `tests/e2e`, whose fixture fails a test when the browser reports an error): with `layout.attributionLogo` on (the default) it adds a `<style>` element to the page, which `style-src 'self'` refuses (the chart still draws). It is off, and the attribution is a link. Everything else it does to style goes through the CSSOM, which the policy does not concern.
+- **axe-core 4.14.1** through `@axe-core/playwright` (checked by `tests/e2e/accessibility.spec.ts`): `label-content-name-mismatch` holds an `aria-label` to the visible text, so a button whose cells are figures is named by hidden text inside it; an element taken out of the flow (`position: absolute`, as `.quiet` is) is a block to the accessible name, which puts a space before what follows it ("48.72 ,"), so each spoken phrase is one hidden span. A region that scrolls needs a way in from the keyboard (`tabindex="0"`).
+- **WebKit** (Playwright's, iPhone 14 at 390 × 664): a grid item whose content is taller than its row overflows onto the rows after it and takes their clicks; a pane that may be taller than the screen is `min-height: 0; overflow-y: auto`.
+- **Chromium and WebKit send a `Secure` cookie over plain HTTP to `127.0.0.1`** (a potentially trustworthy origin), which is how the terminal signs in against a local exchange (checked by `tests/e2e/real.spec.ts`).
+- **Playwright 1.65.2** (checked by `tests/e2e`): `--update-snapshots` leaves a screenshot that differs by less than the allowed ratio as it was, so a small design change keeps its old baseline; `--update-snapshots=all` writes every one. A test file outside the workspace finds `@playwright/test` through `NODE_PATH` (it is loaded as CommonJS there).
 
 ## Glossary
 

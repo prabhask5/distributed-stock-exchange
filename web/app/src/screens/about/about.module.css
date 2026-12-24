@@ -1,0 +1,149 @@
+/* How it works and the rules: reading pages, one column. */
+
+.page {
+  max-width: 64rem;
+  padding: var(--gap-6) var(--gap-4) var(--gap-8);
+}
+
+.page h1 {
+  font-size: var(--size-5);
+  font-weight: 700;
+  font-stretch: var(--width-display);
+}
+
+.part {
+  margin-top: var(--gap-8);
+}
+
+.part h2 {
+  margin-bottom: var(--gap-3);
+  font-size: var(--size-4);
+  font-weight: var(--weight-strong);
+}
+
+.part h3 {
+  margin: var(--gap-6) 0 var(--gap-2);
+  font-size: var(--size-3);
+  font-weight: var(--weight-strong);
+}
+
+.lead,
+.part > p {
+  max-width: 68ch;
+  margin: var(--gap-3) 0;
+  color: var(--chalk-dim);
+  line-height: 1.55;
+}
+
+.part ul,
+.part ol {
+  max-width: 68ch;
+  padding-left: var(--gap-6);
+  color: var(--chalk-dim);
+  line-height: 1.55;
+}
+
+.part li + li {
+  margin-top: var(--gap-1);
+}
+
+.part strong {
+  color: var(--chalk);
+}
+
+/* --- How it works ------------------------------------------------------------------ */
+
+.topology {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap-4);
+  margin-top: var(--gap-3);
+}
+
+.tier h3 {
+  margin: 0 0 var(--gap-2);
+  color: var(--chalk-dim);
+  font-size: var(--size-2);
+  font-weight: var(--weight-text);
+}
+
+.node {
+  margin-bottom: var(--gap-2);
+  padding: var(--gap-2) var(--gap-3);
+  border: 1px solid var(--rule-strong);
+  border-left: 3px solid var(--up);
+  border-radius: var(--radius);
+}
+
+.node[data-health='degraded'],
+.node[data-health='starting'] {
+  border-left-color: var(--alarm);
+}
+
+.node strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.node span {
+  display: block;
+  color: var(--chalk-dim);
+  font-size: var(--size-1);
+}
+
+.node[data-self='true'] {
+  background: var(--brass-wash);
+}
+
+.part .path {
+  display: grid;
+  gap: 0;
+  max-width: 48rem;
+  margin: var(--gap-3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.path li {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  gap: var(--gap-3);
+  padding: var(--gap-2) 0;
+  border-top: 1px solid var(--rule);
+  color: var(--chalk-dim);
+}
+
+.path li[aria-current='step'] {
+  color: var(--chalk);
+}
+
+.path li[aria-current='step'] .step {
+  background: var(--brass);
+  color: var(--brass-ink);
+}
+
+.step {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 50%;
+  font-size: var(--size-1);
+}
+
+.path strong {
+  display: block;
+}
+
+.walk {
+  display: flex;
+  gap: var(--gap-2);
+}
+
+@media (width < 700px) {
+  .topology {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
