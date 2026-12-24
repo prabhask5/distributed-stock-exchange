@@ -41,6 +41,12 @@ TEST(SocketAddress, LoopbackReplacesOnlyWildcards) {
   EXPECT_EQ(loopback_for({"10.0.0.5", 8081}), (SocketAddress{"10.0.0.5", 8081}));
 }
 
+/// What `text` names, which the test knows to be an address or a network.
+Network network(const char* text) {
+  const auto parsed = Network::parse(text);
+  return parsed ? *parsed : Network{};
+}
+
 TEST(Network, ReadsAddressesAndNetworksAndWritesThemTheShortWay) {
   const std::map<std::string, std::string> texts{
       {"10.0.0.2", "10.0.0.2"},           {"10.1.2.3/8", "10.0.0.0/8"},
@@ -50,9 +56,9 @@ TEST(Network, ReadsAddressesAndNetworksAndWritesThemTheShortWay) {
       {"2001:db8::1/128", "2001:db8::1"}, {"::/0", "::/0"},
   };
   for (const auto& [text, wanted] : texts) {
-    const auto network = Network::parse(text);
-    ASSERT_TRUE(network.has_value()) << text;
-    EXPECT_EQ(network->text(), wanted) << text;
+    const auto parsed = Network::parse(text);
+    ASSERT_TRUE(parsed.has_value()) << text;
+    EXPECT_EQ(parsed->text(), wanted) << text;
   }
   for (const char* text :
        {"", "proxy", "10.0.0", "10.0.0.256", "10.0.0.0/33", "10.0.0.0/", "/8", "10.0.0.0/8 ",
@@ -62,7 +68,6 @@ TEST(Network, ReadsAddressesAndNetworksAndWritesThemTheShortWay) {
 }
 
 TEST(Network, HoldsWhatBeginsWithItsBits) {
-  const auto network = [](const char* text) { return Network::parse(text).value(); };
   EXPECT_TRUE(network("10.0.0.0/8").holds(network("10.255.0.1")));
   EXPECT_FALSE(network("10.0.0.0/8").holds(network("11.0.0.1")));
   EXPECT_TRUE(network("172.16.0.0/12").holds(network("172.31.255.255")));
@@ -75,9 +80,9 @@ TEST(Network, HoldsWhatBeginsWithItsBits) {
 }
 
 TEST(Network, AnAddressIsWithinItsNetworks) {
-  EXPECT_EQ(Network::parse("203.0.113.7")->within(24, 64).text(), "203.0.113.0/24");
-  EXPECT_EQ(Network::parse("2001:db8:1:2:3:4:5:6")->within(24, 64).text(), "2001:db8:1:2::/64");
-  EXPECT_EQ(Network::parse("203.0.113.7")->within(32, 64).text(), "203.0.113.7");
+  EXPECT_EQ(network("203.0.113.7").within(24, 64).text(), "203.0.113.0/24");
+  EXPECT_EQ(network("2001:db8:1:2:3:4:5:6").within(24, 64).text(), "2001:db8:1:2::/64");
+  EXPECT_EQ(network("203.0.113.7").within(32, 64).text(), "203.0.113.7");
 }
 
 }  // namespace
