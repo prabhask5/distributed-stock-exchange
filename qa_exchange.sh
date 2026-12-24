@@ -12,7 +12,7 @@ export DSE_DISCOVERY=127.0.0.1:28931 DSE_DOMAIN_ID=131 HTTP=28946
 keep() { ( while [ ! -e $W/end ]; do "$2" >>$W/$1.log 2>&1 & p=$!; echo $p >$W/$1.pid; wait $p; echo "ENDED $1 $?" >>$W/ends; sleep 1; done ) & }
 DSE_DATA_DIR=$W/d DSE_SEED_DIR=$W/seed DSE_DISCOVERY_SERVER=127.0.0.1:28931 DSE_HEALTH_ADDR=127.0.0.1:28932 keep data $B/data-service/dse-data-service
 DSE_DATA_DIR=$W/e DSE_HEALTH_ADDR=127.0.0.1:28933 keep engine $B/matching-engine/dse-matching-engine
-DSE_SESSION_SECRET=FAKE-session-secret-of-the-qa-run-0123456789 DSE_WS_CONNECTIONS_PER_ADDRESS=1000 DSE_GUESTS_PER_HOUR=1000 DSE_API_REQUESTS_PER_SECOND=100000 DSE_SIM=on DSE_HEALTH_ADDR=127.0.0.1:28934 DSE_FIX_ADDR=127.0.0.1:28945 DSE_HTTP_ADDR=127.0.0.1:28946 keep gateway $B/fix-gateway/dse-fix-gateway
+DSE_SESSION_SECRET=FAKE-session-secret-of-the-qa-run-0123456789 DSE_WS_CONNECTIONS_PER_ADDRESS=1000 DSE_GUESTS_PER_HOUR=100000 DSE_API_REQUESTS_PER_SECOND=100000 DSE_SIM=on DSE_HEALTH_ADDR=127.0.0.1:28934 DSE_FIX_ADDR=127.0.0.1:28945 DSE_HTTP_ADDR=127.0.0.1:28946 keep gateway $B/fix-gateway/dse-fix-gateway
 sleep 10
 timeout -k 5 $((m*60+900)) python3 ${SCRIPT:-qa_trade.py} $m $n $W "$@"; s=$?
 echo "ENDS $(cat $W/ends 2>/dev/null | tr '\n' ' ')"; for x in data engine gateway; do echo "-- $x"; grep -E "WARN|ERROR|CRIT" $W/$x.log | cut -c1-260 | sort | uniq -c | sort -rn | head -12; done

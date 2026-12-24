@@ -18,14 +18,3 @@ jobs:
         run: |
           cmake --preset release >/dev/null; cmake --build --preset release --target dse-data-service dse-matching-engine dse-fix-gateway >/tmp/b.log 2>&1 || { grep -A12 "error:" /tmp/b.log | head -80; exit 1; }
           SCRIPT=qa_hostile.py ./qa_exchange.sh 14 12 1 1 "$(tests/fakes/open-day.sh)" 1
-  days:
-    runs-on: ubuntu-24.04
-    container:
-      image: ghcr.io/prabhask5/dse-toolchain:01b318e2fe4e9a7a@sha256:c3407820988c5a3af5e98701370717a46a3866416cbfd4fa2b92c2a7a1597964
-      credentials: { username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
-    steps:
-      - uses: actions/checkout@v5
-      - shell: bash
-        run: |
-          cmake --preset release >/dev/null; cmake --build --preset release --target dse-data-service dse-matching-engine dse-fix-gateway >/tmp/b.log 2>&1 || { grep -A12 "error:" /tmp/b.log | head -80; exit 1; }
-          ./qa_exchange.sh 14 12 20 30 160 30

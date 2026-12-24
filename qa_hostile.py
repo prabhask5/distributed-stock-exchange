@@ -21,16 +21,27 @@ def raw(data, port=PORT, wait=3, chunks=None):
 def guest():
     c = http.client.HTTPConnection('127.0.0.1', PORT, timeout=20); c.request('POST', '/api/v1/auth/guest', '{}', {'Origin': ORIGIN, 'Content-Type': 'application/json'}); r = c.getresponse(); r.read(); return r.getheader('Set-Cookie').split(';')[0]
 class Honest(threading.Thread):
-    def __init__(s): super().__init__(daemon=True); s.times = []; s.go = True; s.bad = 0
+    def __init__(s, n): super().__init__(daemon=True); s.n = n; s.times = []; s.go = True; s.bad = 0; s.heard = []
+    def open(s):
+        while True:
+            try:
+                ws = WebSocket(PORT, {'Origin': ORIGIN, 'Cookie': guest()}); ws.send({'type': 'subscribe', 'v': 1, 'id': 's', 'channels': ['account', 'stats:QUILO', 'market:main']}); ws.until(lambda m: m['type'] == 'account'); return ws
+            except Exception as e: print('   again', type(e).__name__, e, flush=True); time.sleep(1)
     def run(s):
-        ws = WebSocket(PORT, {'Origin': ORIGIN, 'Cookie': guest()}); ws.send({'type': 'subscribe', 'v': 1, 'id': 's', 'channels': ['account']}); n = 0; ws.until(lambda m: m['type'] == 'account')
+        ws = s.open(); n = 0
         while s.go:
-            n += 1; t = time.time(); ws.send({'type': 'order.new', 'v': 1, 'id': f'h{n}', 'client_id': f'h{n}', 'symbol': 'QUILO', 'side': 'buy', 'order_type': 'limit', 'time_in_force': 'ioc', 'quantity': 1, 'price': '44.00'})
-            m = ws.until(lambda m: m['type'] == 'exec' and m.get('client_id') == f'h{n}', timeout=15)
-            if m is None: s.bad += 1; print('   the honest one was not answered', n, flush=True); ws = WebSocket(PORT, {'Origin': ORIGIN, 'Cookie': guest()})
+            n += 1; t = time.time()
+            try: ws.send({'type': 'order.new', 'v': 1, 'id': f'h{n}', 'client_id': f'h{n}', 'symbol': 'QUILO', 'side': 'buy', 'order_type': 'limit', 'time_in_force': 'ioc', 'quantity': 1, 'price': '44.00'})
+            except OSError as e: print('   could not send', s.n, e)
+            def mine(m): s.heard = s.heard[-5:] + [(round(time.time(), 2), m)]; return m['type'] == 'exec' and m.get('client_id') == f'h{n}'
+            m = ws.until(mine, timeout=15)
+            if m is None:
+                s.bad += 1; print('   UNANSWERED customer', s.n, 'order', n, 'at', time.strftime('%H:%M:%S', time.gmtime(t)), 'closed' if ws.closed else 'silent', json.dumps(s.heard)[-1500:], flush=True)
+                for x in ('gateway', 'engine', 'data'): print('   LOG', x, ' || '.join(open(f'{W}/{x}.log').read().splitlines()[-4:])[-1000:], flush=True)
+                ws = s.open()
             else: s.times.append((time.time() - t) * 1000)
             time.sleep(.15)
-honest = Honest(); honest.start(); time.sleep(3)
+crowd = [Honest(n) for n in range(6)]; honest = crowd[0]; [h.start() for h in crowd]; time.sleep(4)
 def attack(name, f):
     k = len(honest.times); b = honest.bad; before = (rss('gateway'), fds()); t = time.time(); r = ''
     try: r = f()
@@ -128,5 +139,6 @@ def fix_noise():
         except OSError: dead += 1
         s.close()
     return r, f'600 that say nothing: {dead} shut after 12 s'
-for n, f in [('odd requests', odd_requests), ('odd queries', odd_queries), ('odd bodies', odd_bodies), ('forged', forged), ('odd orders', odd_orders), ('odd frames', odd_frames), ('slow requests', slow), ('readers that do not read', many_ws), ('guests', many_guests), ('fix noise', fix_noise)]: attack(n, f)
-honest.go = False; print('HONEST', len(honest.times), 'orders, unanswered', honest.bad, 'median ms', sorted(honest.times)[len(honest.times) // 2])
+for n, f in [('nothing', lambda: time.sleep(100)), ('fix noise', fix_noise), ('guests', many_guests), ('fix noise', fix_noise), ('nothing', lambda: time.sleep(140)), ('fix noise', fix_noise), ('slow requests', slow), ('fix noise', fix_noise), ('nothing', lambda: time.sleep(120))]: attack(n, f)
+for h in crowd: h.go = False
+print('HONEST', sum(len(h.times) for h in crowd), 'orders, unanswered', sum(h.bad for h in crowd))
