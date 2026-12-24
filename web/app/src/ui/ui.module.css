@@ -301,7 +301,9 @@
   position: fixed;
   inset: 0;
   display: grid;
-  place-items: center;
+  /* A dialog taller than the window (a phone on its side) begins at the top and scrolls. */
+  place-items: safe center;
+  overflow-y: auto;
   padding: var(--gap-4);
   background: rgb(0 0 0 / 72%);
   z-index: 10;

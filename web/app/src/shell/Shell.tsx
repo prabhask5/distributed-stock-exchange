@@ -40,8 +40,16 @@ function To({
   tour?: string;
   children: ComponentChildren;
 }) {
+  const link = useRef<HTMLAnchorElement>(null);
+  // On a narrow phone the menu is wider than the screen: it shows where the visitor is.
+  useEffect(() => {
+    if (current) {
+      link.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }, [current]);
   return (
     <a
+      ref={link}
       class={css.to}
       href={href}
       aria-current={current ? 'page' : undefined}

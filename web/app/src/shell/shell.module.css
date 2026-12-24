@@ -205,10 +205,14 @@
     order: 1;
     flex: 1 0 100%;
     justify-content: space-between;
-    gap: var(--gap-3);
+    /* All six fit a phone 390 wide; on a narrower one the bar scrolls to where the visitor is. */
+    gap: var(--gap-2);
     min-height: var(--control);
   }
+}
 
+/* A tablet held upright, and a phone on its side: the bar's own words make room for the visitor. */
+@media (width < 900px) {
   .simulated {
     display: none;
   }

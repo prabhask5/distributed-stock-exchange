@@ -9,12 +9,18 @@ const kFrameMs = 16;
 const kPingMs = 30_000;
 const kFirstRetryMs = 500;
 const kLastRetryMs = 8_000;
+/** A connection that has said nothing for so long, a `pong` included, is gone: the computer slept,
+    or its network went without a word. */
+const kSilentMs = 75_000;
+const kLookMs = 5_000;
 
 let socket: WebSocket | undefined;
 let url: string | undefined;
 let retry = kFirstRetryMs;
 let stopped = false;
 let scheduled = false;
+let waiting: ReturnType<typeof setTimeout> | undefined;
+let heardAt = 0;
 
 const feed = new Feed((message) => socket?.send(JSON.stringify(message)));
 
@@ -38,6 +44,7 @@ function schedule(): void {
 }
 
 function connect(): void {
+  clearTimeout(waiting);
   if (url === undefined || stopped) {
     return;
   }
@@ -50,7 +57,9 @@ function connect(): void {
     feed.opened();
     schedule();
   };
+  heardAt = Date.now();
   made.onmessage = (event: MessageEvent<string>) => {
+    heardAt = Date.now();
     const message = JSON.parse(event.data) as ServerMessage;
     if (message.type === 'kick' && message.reason !== 'reconnect') {
       // The account is somewhere else, or gone, or this page sent too much: coming back
@@ -68,7 +77,7 @@ function connect(): void {
     feed.closed();
     schedule();
     if (!stopped) {
-      setTimeout(connect, retry);
+      waiting = setTimeout(connect, retry);
       retry = Math.min(retry * 2, kLastRetryMs);
     }
   };
@@ -122,3 +131,14 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
 };
 
 setInterval(() => feed.ping(), kPingMs);
+setInterval(() => {
+  if (socket !== undefined && Date.now() - heardAt > kSilentMs) {
+    again();
+  }
+}, kLookMs);
+// The network is back: at once, not when the next try would be.
+self.addEventListener('online', () => {
+  if (socket === undefined && !stopped) {
+    again();
+  }
+});

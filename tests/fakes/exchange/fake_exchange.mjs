@@ -223,6 +223,8 @@ function reader(onText, onClose) {
 
 export function start(directory, port = 0) {
   const heard = [];
+  /** Hears its clients and answers nothing, as a server on the other side of a dead network. */
+  let silent = false;
   const connections = new Set();
   const open = new Map();
   /** Every order there has been, by its id, as its last report left it. */
@@ -533,6 +535,7 @@ export function start(directory, port = 0) {
       } else if (url.pathname === '/__fake/set') {
         guests = said.guests ?? guests;
         github = said.github ?? github;
+        silent = said.silent ?? silent;
         account = said.account ?? account;
       } else if (url.pathname === '/__fake/stream') {
         // A busy book: `rate` updates a second of one symbol for `seconds`, each moving a few
@@ -579,6 +582,11 @@ export function start(directory, port = 0) {
       } else if (url.pathname === '/__fake/drop') {
         for (const connection of connections) {
           connection.socket.destroy();
+        }
+        connections.clear();
+        if (said.orders === 'end') {
+          // While nobody is connected, the orders come to their end.
+          open.clear();
         }
       }
       return json(response, 200, {});
@@ -728,6 +736,9 @@ export function start(directory, port = 0) {
         (text) => {
           const message = JSON.parse(text);
           heard.push(message);
+          if (silent) {
+            return undefined;
+          }
           if (message.type === 'ping') {
             return send({ type: 'pong', v: 1, id: message.id });
           }
