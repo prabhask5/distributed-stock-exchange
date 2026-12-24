@@ -188,7 +188,7 @@ def test_behind_a_tunnel_and_a_proxy_each_visitor_has_limits_of_their_own():
     try:
         assert [guest(exchange, visitor) for visitor in ("203.0.113.7", "198.51.100.4", "2001:db8::1")] == [200] * 3
         assert guest(exchange, "203.0.113.7") == 429
-        assert "DSE_CLIENT_ADDRESS_HEADER" not in exchange.logs()
+        assert "DSE_CLIENT_ADDRESS_HEADER" not in (exchange.directory / "gateway-0.log").read_text()
     finally:
         exchange.stop()
     # Without the header's name the proxy's word for everyone is the tunnel: the log says what to set.
@@ -196,6 +196,11 @@ def test_behind_a_tunnel_and_a_proxy_each_visitor_has_limits_of_their_own():
     try:
         assert guest(exchange, "203.0.113.7") == 200
         assert guest(exchange, "198.51.100.4") == 429
-        assert "set DSE_CLIENT_ADDRESS_HEADER" in exchange.logs()
+        # The log is written by a thread of its own, a moment later.
+        log = exchange.directory / "gateway-0.log"
+        deadline = time.monotonic() + 10
+        while "set DSE_CLIENT_ADDRESS_HEADER" not in log.read_text() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert "set DSE_CLIENT_ADDRESS_HEADER" in log.read_text()
     finally:
         exchange.stop()

@@ -2,6 +2,7 @@
 
 #include <map>
 #include <string>
+#include <string_view>
 
 #include "dse/common/net.hpp"
 
@@ -42,7 +43,7 @@ TEST(SocketAddress, LoopbackReplacesOnlyWildcards) {
 }
 
 /// What `text` names, which the test knows to be an address or a network.
-Network network(const char* text) {
+Network network(std::string_view text) {
   const auto parsed = Network::parse(text);
   return parsed ? *parsed : Network{};
 }
@@ -56,9 +57,8 @@ TEST(Network, ReadsAddressesAndNetworksAndWritesThemTheShortWay) {
       {"2001:db8::1/128", "2001:db8::1"}, {"::/0", "::/0"},
   };
   for (const auto& [text, wanted] : texts) {
-    const auto parsed = Network::parse(text);
-    ASSERT_TRUE(parsed.has_value()) << text;
-    EXPECT_EQ(parsed->text(), wanted) << text;
+    EXPECT_TRUE(Network::parse(text).has_value()) << text;
+    EXPECT_EQ(network(text).text(), wanted) << text;
   }
   for (const char* text :
        {"", "proxy", "10.0.0", "10.0.0.256", "10.0.0.0/33", "10.0.0.0/", "/8", "10.0.0.0/8 ",
