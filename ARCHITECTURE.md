@@ -204,7 +204,9 @@ A connection whose upgrade request showed a session cookie or an API token is al
 
 **Screens are functions of signals.** The address bar is a signal (`router.ts`), the routes a table. A screen says which channels it needs while it is shown (`want`, which returns the function that stops wanting). Prices stay the decimal strings the exchange sent until they are drawn (`format.ts`).
 
-**The look is the tokens.** `packages/tokens/src/tokens.css` names every colour, size, width and gap; components are CSS modules that use only those names. The look and its reasons are in spec 09.
+**The look is the tokens.** `packages/tokens/src/tokens.css` names every colour, size, width and gap; components are CSS modules that use only those names. The look and its reasons are in spec 09. The marks of the companies are a few shapes each in `ui/Logo.tsx`, keyed by symbol.
+
+**The tour** (`shell/Tour.tsx`) is a list of stops. A stop names what it is about by the `data-tour` of the element that is it, so a part of the screen that is moved or renamed keeps its stop; where the card stands is `shell/place.ts`.
 
 **Tested** by Vitest for what is pure (`tests/web`: the feed, the figures, the routes, the ticket's rules) and by Playwright for the rest (`tests/e2e`), in Chromium, Firefox and WebKit at a desk and as phones: against `tests/fakes/exchange`, a small real server that serves the built terminal with the gateway's headers and speaks the API with a market that never changes (its screenshots hold the look), and against `dse-all-in-one` for what only the whole shows. Every screen is checked by axe; the first visit's JavaScript is held to 150 KB and the trade screen to its paint and frame budgets with the processor slowed.
 

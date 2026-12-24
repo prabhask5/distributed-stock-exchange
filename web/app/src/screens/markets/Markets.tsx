@@ -7,6 +7,7 @@ import { instruments, markets, phases, stats, want } from '../../data/store';
 import { change, clock, nextName, phaseName, price, quantity, until } from '../../format';
 import { follow } from '../../router';
 import { Badge, Empty, Moved, tone } from '../../ui';
+import { Logo } from '../../ui/Logo';
 import { nowMs } from '../trade/state';
 import css from './markets.module.css';
 import { closes, followCloses, linePoints, movers, type Move } from './trend';
@@ -118,7 +119,7 @@ export function Markets() {
                 {phaseName(now)}
               </Badge>
               {said?.until !== undefined && next !== undefined && (
-                <span class={css.next}>
+                <span class={css.next} data-phase={now}>
                   {next} at <time dateTime={said.until}>{clock(said.until).slice(0, 5)}</time>, in{' '}
                   {until(said.until, nowMs.value)}
                 </span>
@@ -148,6 +149,7 @@ export function Markets() {
                   return (
                     <tr key={one.symbol}>
                       <th scope="row">
+                        <Logo symbol={one.symbol} />
                         <a
                           href={`/s/${one.symbol}`}
                           onClick={(event) => follow(event, `/s/${one.symbol}`)}

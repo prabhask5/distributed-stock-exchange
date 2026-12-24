@@ -15,14 +15,12 @@
   min-height: var(--touch);
   padding: 0 var(--gap-4);
   border-bottom: 1px solid var(--rule);
-  background: var(--board);
+  background: var(--panel);
 }
 
-/* The name, set wide: the one place the type is loud. */
 .name {
   font-size: var(--size-3);
-  font-weight: 760;
-  font-stretch: 125%;
+  font-weight: var(--weight-strong);
   letter-spacing: 0.02em;
   text-decoration: none;
 }
@@ -44,20 +42,20 @@
 .to {
   display: flex;
   align-items: center;
-  color: var(--chalk-dim);
+  color: var(--text-dim);
   text-decoration: none;
   border-bottom: 2px solid transparent;
   border-top: 2px solid transparent;
 }
 
 .to:hover {
-  color: var(--chalk);
+  color: var(--text);
 }
 
 .to[aria-current='page'] {
-  color: var(--chalk);
+  color: var(--text);
   font-weight: var(--weight-strong);
-  border-bottom-color: var(--chalk);
+  border-bottom-color: var(--text);
 }
 
 .right {
@@ -74,7 +72,7 @@
 }
 
 .simulated {
-  color: var(--chalk-faint);
+  color: var(--text-faint);
   font-size: var(--size-1);
   white-space: nowrap;
 }
@@ -117,12 +115,12 @@
   padding: var(--gap-2) 0;
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius);
-  background: var(--board);
+  background: var(--panel);
 }
 
 .menu p {
   padding: var(--gap-1) var(--gap-3) var(--gap-2);
-  color: var(--chalk-dim);
+  color: var(--text-dim);
 }
 
 .menu a,
@@ -138,13 +136,13 @@
 
 .menu a:hover,
 .menu button:hover {
-  background: var(--board-raised);
+  background: var(--panel-raised);
 }
 
 .github {
   display: block;
   margin-top: var(--gap-4);
-  color: var(--chalk-dim);
+  color: var(--text-dim);
   text-align: center;
 }
 
@@ -159,7 +157,7 @@
 }
 
 .power {
-  color: var(--chalk-dim);
+  color: var(--text-dim);
 }
 
 .screen {
@@ -178,16 +176,21 @@
 
 .welcome h1 {
   font-size: var(--size-5);
-  font-weight: 700;
-  font-stretch: var(--width-display);
+  font-weight: var(--weight-strong);
   line-height: 1.15;
 }
 
 .welcome p {
-  margin: var(--gap-4) 0 var(--gap-6);
-  max-width: 36ch;
-  color: var(--chalk-dim);
+  margin: var(--gap-4) 0 0;
+  max-width: 40ch;
+  color: var(--text-dim);
   font-size: var(--size-3);
+}
+
+.begin {
+  display: grid;
+  gap: var(--gap-3);
+  margin-top: var(--gap-6);
 }
 
 .fault {
@@ -196,17 +199,72 @@
 }
 
 @media (width < 700px) {
+  /* The name and the visitor on one line, every screen on the next. */
   .bar {
-    gap: var(--gap-4);
+    flex-wrap: wrap;
+    gap: 0 var(--gap-4);
     padding: 0 var(--gap-3);
   }
 
-  .simulated,
-  .power {
-    display: none;
+  .nav {
+    order: 1;
+    flex: 1 0 100%;
+    justify-content: space-between;
+    gap: var(--gap-3);
+    min-height: var(--control);
   }
 
-  .who span:first-of-type {
-    max-width: 6rem;
+  .simulated {
+    display: none;
   }
+}
+
+/* --- The tour ------------------------------------------------------------------------ */
+
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+}
+
+/* What a stop is about is left clear; everything else is behind a veil. */
+.spot {
+  position: fixed;
+  outline: 2px solid var(--own);
+  box-shadow: 0 0 0 200vmax rgb(0 0 0 / 72%);
+  pointer-events: none;
+}
+
+.stop {
+  position: fixed;
+  display: grid;
+  gap: var(--gap-3);
+  width: min(21rem, calc(100vw - 2 * var(--gap-3)));
+  padding: var(--gap-4);
+  border: 1px solid var(--rule-strong);
+  background: var(--panel);
+}
+
+.stop h2 {
+  font-size: var(--size-4);
+  font-weight: var(--weight-strong);
+}
+
+.stop p {
+  color: var(--text-dim);
+  line-height: 1.5;
+}
+
+.stop p.count {
+  color: var(--text-faint);
+  font-size: var(--size-1);
+}
+
+.steps {
+  display: flex;
+  gap: var(--gap-2);
+}
+
+.steps > :first-child {
+  margin-right: auto;
 }

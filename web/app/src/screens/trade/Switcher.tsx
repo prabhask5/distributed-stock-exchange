@@ -6,6 +6,7 @@ import { instruments, stats, type Instrument } from '../../data/store';
 import { change, price } from '../../format';
 import { go } from '../../router';
 import { Moved } from '../../ui';
+import { Logo } from '../../ui/Logo';
 import css from './trade.module.css';
 
 function matches(one: Instrument, typed: string): boolean {
@@ -90,6 +91,7 @@ export function Switcher({ current }: { current: Instrument }) {
         aria-label={`Symbol: ${current.symbol}. Change symbol`}
         onClick={() => (open ? close() : setOpen(true))}
       >
+        <Logo symbol={current.symbol} size={24} />
         {current.symbol}
       </button>
       {open && (
@@ -128,6 +130,7 @@ export function Switcher({ current }: { current: Instrument }) {
                     choose(one.symbol);
                   }}
                 >
+                  <Logo symbol={one.symbol} />
                   <strong>{one.symbol}</strong>
                   <span>{one.name}</span>
                   <span>{price(last)}</span>

@@ -1,4 +1,7 @@
-import '@fontsource-variable/archivo/standard.css';
+import '@fontsource/ibm-plex-sans/latin-500.css';
+import '@fontsource/ibm-plex-sans/latin-700.css';
+import '@fontsource/ibm-plex-sans/latin-ext-500.css';
+import '@fontsource/ibm-plex-sans/latin-ext-700.css';
 import '@dse/tokens/tokens.css';
 import './global.css';
 

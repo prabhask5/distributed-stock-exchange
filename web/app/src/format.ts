@@ -141,3 +141,13 @@ export function duration(microseconds: number): string {
     microseconds < 999_950 ? [microseconds / 1000, 'ms'] : [microseconds / 1_000_000, 's'];
   return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${unit}`;
 }
+
+/** What is left until an exchange's time, as a clock counts down: `12:05`, `1:02:09`, `0:00`. */
+export function countdown(time: string, nowMs: number): string {
+  const seconds = Math.max(0, Math.ceil((new Date(time).getTime() - nowMs) / 1000));
+  const two = (part: number) => String(part).padStart(2, '0');
+  const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60)];
+  return hours > 0
+    ? `${hours}:${two(minutes)}:${two(seconds % 60)}`
+    : `${minutes}:${two(seconds % 60)}`;
+}

@@ -403,7 +403,7 @@ function Positions() {
 export function Blotter() {
   const [tab, setTab] = useState<Tab>('orders');
   return (
-    <section class={css.blotter} aria-label="Your orders and positions">
+    <section data-tour="blotter" class={css.blotter} aria-label="Your orders and positions">
       <Tabs
         label="Your orders and positions"
         chosen={tab}

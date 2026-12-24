@@ -19,6 +19,7 @@ import { money } from '../format';
 import { follow, route } from '../router';
 import { Button, Dialog, Notice } from '../ui';
 import css from './shell.module.css';
+import { startTour, Tour } from './Tour';
 
 const kKicks: Record<string, string> = {
   signed_in_elsewhere: 'This account is now open in another window or on another device.',
@@ -30,10 +31,13 @@ const kKicks: Record<string, string> = {
 function To({
   href,
   current,
+  tour,
   children,
 }: {
   href: string;
   current: boolean;
+  /** What the tour calls it, for a stop that is about it. */
+  tour?: string;
   children: ComponentChildren;
 }) {
   return (
@@ -41,6 +45,7 @@ function To({
       class={css.to}
       href={href}
       aria-current={current ? 'page' : undefined}
+      data-tour={tour}
       onClick={(event) => follow(event, href)}
     >
       {children}
@@ -51,29 +56,44 @@ function To({
 function Welcome() {
   const [busy, setBusy] = useState(false);
   const [fault, setFault] = useState<string>();
-  const begin = () => {
+  const begin = (withTour: boolean) => {
     setBusy(true);
     setFault(undefined);
-    becomeGuest().catch((error: unknown) => {
-      setBusy(false);
-      setFault(
-        error instanceof Error && error.message !== ''
-          ? `The exchange did not open an account: ${error.message}.`
-          : 'The exchange did not answer. Try again in a moment.',
-      );
-    });
+    becomeGuest()
+      .then(() => {
+        if (withTour) {
+          startTour();
+        }
+      })
+      .catch((error: unknown) => {
+        setBusy(false);
+        setFault(
+          error instanceof Error && error.message !== ''
+            ? `The exchange did not open an account: ${error.message}.`
+            : 'The exchange did not answer. Try again in a moment.',
+        );
+      });
   };
   return (
     <Dialog title="Welcome">
       <div class={css.welcome}>
         <h1>You have $100,000 of play money.</h1>
         <p>
-          This is a working stock exchange with invented companies. Prices are simulated; the
-          matching, the order book and the rules are real.
+          DSE is a game played on a working stock exchange. The companies are invented and prices
+          are simulated; the order book, the matching and the rules are a real exchange’s.
         </p>
-        <Button kind="primary" wide disabled={busy} onClick={begin}>
-          {busy ? 'Opening your account…' : 'Start trading'}
-        </Button>
+        <p>
+          You trade with other visitors and with simulated traders. Whoever grows their account the
+          most leads the board.
+        </p>
+        <div class={css.begin}>
+          <Button kind="primary" wide disabled={busy} onClick={() => begin(false)}>
+            {busy ? 'Opening your account…' : 'Start trading'}
+          </Button>
+          <Button wide disabled={busy} onClick={() => begin(true)}>
+            Take a quick tour first
+          </Button>
+        </div>
         {site.value?.github === true && (
           <a class={css.github} href="/api/v1/auth/github">
             Sign in with GitHub instead
@@ -145,6 +165,9 @@ function Who() {
           >
             Portfolio and settings
           </a>
+          <button type="button" role="menuitem" onClick={() => (setOpen(false), startTour())}>
+            Take the tour
+          </button>
           <button
             type="button"
             role="menuitem"
@@ -225,10 +248,10 @@ export function Shell({ children }: { children: ComponentChildren }) {
           <To href="/portfolio" current={at === 'portfolio'}>
             Portfolio
           </To>
-          <To href="/leaderboard" current={at === 'leaderboard'}>
+          <To href="/leaderboard" tour="leaderboard" current={at === 'leaderboard'}>
             Leaderboard
           </To>
-          <To href="/how-it-works" current={at === 'how-it-works'}>
+          <To href="/how-it-works" tour="how-it-works" current={at === 'how-it-works'}>
             How it works
           </To>
           <To href="/rules" current={at === 'rules'}>
@@ -265,6 +288,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
       <main class={css.screen} tabIndex={0}>
         {children}
       </main>
+      <Tour />
       {who === null && <Welcome />}
       {signIn.value === 'merge' && who !== null && who !== undefined && <Merge />}
     </div>

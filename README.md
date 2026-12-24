@@ -12,7 +12,7 @@ A FIX 4.4 stock exchange built as three independently deployable C++ services th
 - **The simulator**, in the gateway (`DSE_SIM=on`, and on in the single container): market makers, noise traders and momentum traders around a hidden fair value per symbol, as accounts of their own trading under the same rules as people, so every symbol has a live two-sided market ([spec 10](docs/spec/10-simulator.md)).
 - The messages between the services ([idl/](idl/)) and the messaging layer under them: Fast DDS with a Discovery Server instead of multicast, so it works on Docker bridge and Swarm overlay networks, with every topic's quality of service set in code.
 - A pinned toolchain image and one command that runs everything CI runs.
-- **The web terminal** ([web/](web/)): a guest account in one press, or sign-in with GitHub; the trade screen (the book, the tape, candles from a second to a day, a ticket for every order type and time in force, open orders to change or cancel, fills, history, positions), the markets, the portfolio, a leaderboard, how the exchange works and its rules. At a desk and on a phone; tested in Chromium, Firefox and WebKit. The gateway's image serves it on port 8080.
+- **The web terminal** ([web/](web/)): a guest account in one press, or sign-in with GitHub; a quick tour; the trade screen (the book, the tape, candles from a second to a day, a ticket for every order type and time in force, open orders to change or cancel, fills, history, positions), the markets, the portfolio, a leaderboard, how the exchange works and its rules. At a desk and on a phone; tested in Chromium, Firefox and WebKit. The gateway's image serves it on port 8080.
 
 ## Build and run
 

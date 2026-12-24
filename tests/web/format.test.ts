@@ -2,6 +2,7 @@
 
 import {
   change,
+  countdown,
   duration,
   money,
   phaseName,
@@ -25,6 +26,14 @@ describe('figures', () => {
     expect(duration(2200)).toBe('2.2 ms');
     expect(duration(41_700)).toBe('42 ms');
     expect(duration(1_250_000)).toBe('1.3 s');
+  });
+
+  it('counts down as a clock does, and stops at nothing', () => {
+    const now = Date.parse('2026-12-02T14:30:00Z');
+    expect(countdown('2026-12-02T14:42:05.000000Z', now)).toBe('12:05');
+    expect(countdown('2026-12-02T15:32:09Z', now)).toBe('1:02:09');
+    expect(countdown('2026-12-02T14:30:00.400Z', now)).toBe('0:01');
+    expect(countdown('2026-12-02T14:29:00Z', now)).toBe('0:00');
   });
 
   it('writes quantities and money', () => {

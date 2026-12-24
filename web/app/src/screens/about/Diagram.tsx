@@ -40,9 +40,7 @@ function details(node: Node): string[] {
       markets === '' ? 'no markets yet' : `markets ${markets}`,
       ...(node.ack_p50_us === undefined || node.ack_p99_us === undefined
         ? []
-        : [
-            `answers an order in ${duration(node.ack_p50_us)}, 99 in 100 within ${duration(node.ack_p99_us)}`,
-          ]),
+        : [`answers in ${duration(node.ack_p50_us)}, 99 in 100 in ${duration(node.ack_p99_us)}`]),
     ];
   }
   return [];

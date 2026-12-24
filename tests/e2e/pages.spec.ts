@@ -16,7 +16,7 @@ test('how it works shows what is running and walks an order through it', async (
   await expect(running).toContainText('markets growth, main');
   await expect(running).toContainText('degraded');
   await expect(running).toContainText('2,210 messages a second');
-  await expect(running).toContainText('answers an order in 74 µs, 99 in 100 within 2.2 ms');
+  await expect(running).toContainText('answers in 74 µs, 99 in 100 in 2.2 ms');
   // Joined by the ways an order takes: this page to its gateway, two gateways to two engines,
   // both to the data service. The first step's is lit.
   await expect(running.locator('path')).toHaveCount(7);

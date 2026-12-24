@@ -128,7 +128,7 @@ export function Chart({
           autoSize: true,
           layout: {
             background: { color: 'transparent' },
-            textColor: token('chalk-dim'),
+            textColor: token('text-dim'),
             fontFamily: token('font'),
             fontSize: 11,
             // The library's logo comes with a style element it adds to the page, which the
@@ -144,8 +144,8 @@ export function Chart({
             secondsVisible: interval === '1',
           },
           crosshair: {
-            vertLine: { color: token('chalk-faint') },
-            horzLine: { color: token('chalk-faint') },
+            vertLine: { color: token('text-faint') },
+            horzLine: { color: token('text-faint') },
           },
         });
         const price = chart.addSeries(charts.CandlestickSeries, {
@@ -176,7 +176,7 @@ export function Chart({
           newest: bars.length === 0 ? 0 : seconds(bars[bars.length - 1]?.time ?? ''),
           mark: (prints) => {
             const length = Number(interval);
-            const brass = token('brass');
+            const own = token('own');
             marks.setMarkers(
               prints
                 .filter((print) => kCrosses[print.condition] !== undefined)
@@ -184,7 +184,7 @@ export function Chart({
                   time: (Math.floor(seconds(print.time) / length) * length) as UTCTimestamp,
                   position: 'belowBar' as const,
                   shape: 'circle' as const,
-                  color: brass,
+                  color: own,
                   text: kCrosses[print.condition] ?? '',
                 }))
                 .sort((a, b) => a.time - b.time),

@@ -40,12 +40,15 @@ for (const [name, path] of [
   });
 }
 
-test('the welcome, the ticket in full, the search and the menus have no accessibility violation', async ({
+test('the welcome, the tour, the ticket in full, the search and the menus have no accessibility violation', async ({
   page,
   visit,
 }, info) => {
   await page.goto('/');
   await expect(page.getByRole('dialog', { name: 'Welcome' })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Take a quick tour first' }).click();
+  await expect(page.getByRole('dialog', { name: 'Quick tour' })).toBeVisible();
   expect(await violations(page)).toEqual([]);
 
   await visit('/s/QUILO');

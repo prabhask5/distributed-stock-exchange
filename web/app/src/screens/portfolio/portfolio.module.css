@@ -1,7 +1,8 @@
-/* The portfolio and the leaderboard: one column of ruled parts, as wide as reads well. */
+/* The portfolio and the leaderboard: one column of ruled parts in the middle, as wide as reads well. */
 
 .portfolio {
   max-width: 64rem;
+  margin-inline: auto;
   padding-bottom: var(--gap-8);
 }
 
@@ -19,30 +20,28 @@
 
 .who h1 {
   font-size: var(--size-5);
-  font-weight: 700;
-  font-stretch: var(--width-display);
+  font-weight: var(--weight-strong);
 }
 
 .who span {
-  color: var(--chalk-dim);
+  color: var(--text-dim);
 }
 
 .figures {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
   gap: var(--gap-4) var(--gap-6);
   margin: 0;
 }
 
 .figure dt {
-  color: var(--chalk-faint);
+  color: var(--text-faint);
   font-size: var(--size-1);
 }
 
 .figure dd {
   margin: 0;
   font-size: var(--size-4);
-  font-stretch: var(--width-dense);
 }
 
 .part {
@@ -64,7 +63,6 @@
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-stretch: var(--width-dense);
 }
 
 .table th,
@@ -79,7 +77,7 @@
 .table thead th {
   height: var(--row);
   border-top: 0;
-  color: var(--chalk-faint);
+  color: var(--text-faint);
   font-size: var(--size-1);
   font-weight: var(--weight-text);
 }
@@ -94,11 +92,11 @@
 }
 
 .table tr.own {
-  background: var(--brass-wash);
+  background: var(--own-wash);
 }
 
 .table tr.own td:first-child {
-  box-shadow: inset 3px 0 var(--brass);
+  box-shadow: inset 3px 0 var(--own);
 }
 
 .up {
@@ -123,12 +121,12 @@
 
 .ask h2 {
   font-size: var(--size-4);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .ask p {
   margin: var(--gap-3) 0 var(--gap-6);
-  color: var(--chalk-dim);
+  color: var(--text-dim);
 }
 
 .choices {
@@ -142,7 +140,11 @@
 
 .note {
   padding: var(--gap-3) var(--gap-4);
-  color: var(--chalk-dim);
+  color: var(--text-dim);
+}
+
+.table th svg {
+  margin-right: var(--gap-1);
 }
 
 @media (width < 700px) {

@@ -18,23 +18,23 @@
 }
 
 .button:hover:not(:disabled) {
-  background: var(--board-raised);
+  background: var(--panel-raised);
 }
 
 .button:disabled {
-  color: var(--chalk-faint);
+  color: var(--text-faint);
   border-color: var(--rule);
   cursor: not-allowed;
 }
 
 .button.primary {
-  border-color: var(--brass);
-  background: var(--brass);
-  color: var(--brass-ink);
+  border-color: var(--own);
+  background: var(--own);
+  color: var(--own-ink);
 }
 
 .button.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--brass) 88%, white);
+  background: color-mix(in srgb, var(--own) 88%, white);
 }
 
 .button.buy:hover:not(:disabled) {
@@ -48,20 +48,20 @@
 .button.buy {
   border-color: var(--up);
   background: var(--up);
-  color: var(--slate);
+  color: var(--ground);
 }
 
 .button.sell {
   border-color: var(--down);
   background: var(--down);
-  color: var(--slate);
+  color: var(--ground);
 }
 
 .button.buy:disabled,
 .button.sell:disabled,
 .button.primary:disabled {
   background: transparent;
-  color: var(--chalk-faint);
+  color: var(--text-faint);
   border-color: var(--rule);
 }
 
@@ -69,13 +69,13 @@
   min-height: var(--row);
   padding: 0 var(--gap-2);
   border-color: transparent;
-  color: var(--chalk-dim);
+  color: var(--text-dim);
   font-weight: var(--weight-text);
 }
 
 .button.quiet:hover:not(:disabled) {
   background: none;
-  color: var(--chalk);
+  color: var(--text);
 }
 
 .button.wide {
@@ -99,27 +99,27 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--chalk-dim);
+  color: var(--text-dim);
   cursor: pointer;
 }
 
 .tab[aria-selected='true'] {
-  color: var(--chalk);
+  color: var(--text);
   font-weight: var(--weight-strong);
 }
 
-/* The chosen tab is underlined in chalk, as a heading on a board is. */
+/* The chosen tab is underlined, as a heading is. */
 .tab[aria-selected='true']::after {
   content: '';
   position: absolute;
   inset: auto 0 -1px;
   height: 2px;
-  background: var(--chalk);
+  background: var(--text);
 }
 
 .count {
   margin-left: var(--gap-1);
-  color: var(--chalk-faint);
+  color: var(--text-faint);
   font-weight: var(--weight-text);
 }
 
@@ -137,7 +137,7 @@
   min-height: var(--control);
   border: 0;
   background: none;
-  color: var(--chalk-dim);
+  color: var(--text-dim);
   cursor: pointer;
 }
 
@@ -159,8 +159,8 @@
 }
 
 .option[aria-checked='true'] {
-  background: var(--board-raised);
-  color: var(--chalk);
+  background: var(--panel-raised);
+  color: var(--text);
   font-weight: var(--weight-strong);
 }
 
@@ -184,7 +184,7 @@
 .label {
   display: flex;
   justify-content: space-between;
-  color: var(--chalk-dim);
+  color: var(--text-dim);
   font-size: var(--size-1);
 }
 
@@ -194,7 +194,7 @@
   min-height: var(--control);
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius);
-  background: var(--slate);
+  background: var(--ground);
 }
 
 .input:focus-within {
@@ -221,13 +221,13 @@
   border: 0;
   border-left: 1px solid var(--rule);
   background: none;
-  color: var(--chalk-dim);
+  color: var(--text-dim);
   cursor: pointer;
 }
 
 .step:hover {
-  color: var(--chalk);
-  background: var(--board-raised);
+  color: var(--text);
+  background: var(--panel-raised);
 }
 
 .select {
@@ -237,10 +237,10 @@
   padding: 0 var(--gap-6) 0 var(--gap-2);
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius);
-  background-color: var(--slate);
+  background-color: var(--ground);
   background-image:
-    linear-gradient(45deg, transparent 50%, var(--chalk-dim) 50%),
-    linear-gradient(135deg, var(--chalk-dim) 50%, transparent 50%);
+    linear-gradient(45deg, transparent 50%, var(--text-dim) 50%),
+    linear-gradient(135deg, var(--text-dim) 50%, transparent 50%);
   background-position:
     calc(100% - 14px) 55%,
     calc(100% - 9px) 55%;
@@ -252,7 +252,7 @@
 }
 
 .select option {
-  background: var(--board);
+  background: var(--panel);
 }
 
 /* --- Badge -------------------------------------------------------------------------- */
@@ -265,7 +265,7 @@
   min-height: 1.25rem;
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius);
-  color: var(--chalk-dim);
+  color: var(--text-dim);
   font-size: var(--size-1);
   white-space: nowrap;
 }
@@ -292,7 +292,7 @@
 }
 
 .flat {
-  color: var(--chalk-dim);
+  color: var(--text-dim);
 }
 
 /* --- Dialog ------------------------------------------------------------------------- */
@@ -303,7 +303,7 @@
   display: grid;
   place-items: center;
   padding: var(--gap-4);
-  background: rgb(8 14 12 / 72%);
+  background: rgb(0 0 0 / 72%);
   z-index: 10;
 }
 
@@ -312,19 +312,26 @@
   padding: var(--gap-8);
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius);
-  background: var(--board);
+  background: var(--panel);
 }
 
 /* --- Empty and notice --------------------------------------------------------------- */
 
 .empty {
   padding: var(--gap-6) var(--gap-3);
-  color: var(--chalk-dim);
+  color: var(--text-dim);
 }
 
 .notice {
   padding: var(--gap-2) var(--gap-3);
   border-left: 2px solid var(--alarm);
   background: var(--alarm-wash);
-  color: var(--chalk);
+  color: var(--text);
+}
+
+/* --- A company's mark ----------------------------------------------------------------- */
+
+.logo {
+  flex: none;
+  vertical-align: middle;
 }

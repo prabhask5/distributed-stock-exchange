@@ -51,5 +51,9 @@ export const phase = computed(() => session.value?.phase);
 export const nowMs = signal(Date.now());
 setInterval(() => (nowMs.value = Date.now()), 1000);
 
+/** The parts of the trade screen that a phone shows one at a time. */
+export type Pane = 'chart' | 'book' | 'ticket' | 'blotter';
+export const pane = signal<Pane>('chart');
+
 /** A price picked on the book, for the ticket to take. */
 export const picked = signal<{ price: string; side: 'buy' | 'sell' } | undefined>(undefined);

@@ -30,7 +30,7 @@
 
 .side h3,
 .side p {
-  color: var(--chalk-dim);
+  color: var(--text-dim);
   font-size: var(--size-2);
   font-weight: var(--weight-text);
 }
@@ -58,7 +58,6 @@
 }
 
 .side .number {
-  font-stretch: var(--width-dense);
 }
 
 .line {
@@ -79,6 +78,7 @@
 
 .head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--gap-3);
   padding: var(--gap-4) var(--gap-4) var(--gap-3);
@@ -86,17 +86,16 @@
 
 .head h2 {
   font-size: var(--size-4);
-  font-weight: 700;
-  font-stretch: var(--width-display);
+  font-weight: var(--weight-strong);
 }
 
 .listed {
   margin-left: auto;
-  color: var(--chalk-faint);
+  color: var(--text-faint);
 }
 
 .next {
-  color: var(--chalk-dim);
+  color: var(--text-dim);
 }
 
 .table {
@@ -124,13 +123,17 @@
 .table thead th {
   height: var(--row);
   border-top: 0;
-  color: var(--chalk-faint);
+  color: var(--text-faint);
   font-size: var(--size-1);
   font-weight: var(--weight-text);
 }
 
 .table tbody th {
   font-weight: var(--weight-strong);
+}
+
+.table tbody th svg {
+  margin-right: var(--gap-2);
 }
 
 .table tbody th a {
@@ -140,12 +143,11 @@
 }
 
 .table tbody tr:hover {
-  background: var(--board);
+  background: var(--panel);
 }
 
 .table .number {
   text-align: right;
-  font-stretch: var(--width-dense);
 }
 
 .table td.wide {
@@ -155,7 +157,7 @@
 }
 
 .dim {
-  color: var(--chalk-dim);
+  color: var(--text-dim);
 }
 
 @media (width < 700px) {
@@ -164,7 +166,7 @@
     grid-template-columns: 3rem 1fr;
   }
 
-  .next {
+  .next:not([data-phase='closed']) {
     display: none;
   }
 
