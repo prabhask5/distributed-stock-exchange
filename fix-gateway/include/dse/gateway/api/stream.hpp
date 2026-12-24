@@ -33,6 +33,8 @@ class WsSender {
   virtual void subscribe(WsId connection, std::string topic) = 0;
   virtual void unsubscribe(WsId connection, std::string topic) = 0;
   virtual void broadcast(std::string topic, std::string text) = 0;
+  /// Whether what was broadcast before has yet to go out: what can wait, should.
+  [[nodiscard]] virtual bool behind() const = 0;
 };
 
 /// What the core knows of the markets, for the subscriptions.
@@ -136,7 +138,8 @@ class WebSocketApi final : public BookEvents {
   /// The end of a turn of the gateway's thread: what the books did in it
   /// goes out now. A book's changes are one `book.update` for the turn, each
   /// price as it stood at the end of it, and a candle that prints changed is
-  /// sent once, as it is now.
+  /// sent once, as it is now. While the sender is behind they wait, and what
+  /// changes meanwhile joins them.
   void flush();
   /// The gateway is stopping (spec 12): every connection is told `kick`
   /// with `reconnect` and closed, as is whoever connects from now on, and

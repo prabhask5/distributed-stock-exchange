@@ -184,6 +184,10 @@ class HttpServer {
   /// Sends `text` to every connection subscribed to `topic`. It is written
   /// once and shared by them all (spec 11).
   void broadcast(std::string topic, std::string text);
+  /// Whether an event loop has two broadcasts or more that it has not finished. With
+  /// thousands of connections one takes a loop milliseconds; whoever broadcasts faster than
+  /// that without looking here fills the loop's queue for good.
+  [[nodiscard]] bool behind() const;
 
   [[nodiscard]] std::uint16_t port() const noexcept;
   /// How many files of the terminal are served.

@@ -750,6 +750,29 @@ TEST(HttpWebSocket, AClientThatDoesNotReadIsNotSentMoreAndIsToldOfWhenItHasCaugh
   EXPECT_EQ(slow.hear(), "snapshot");
 }
 
+// Spec 11: more broadcasts than a loop can send do not pile up unseen.
+TEST(HttpWebSocket, ALoopThatHasNotSentWhatWasBroadcastIsBehindUntilItHas) {
+  WsSeen seen;
+  const HealthState health;
+  const auto server = with_websocket(seen, health, 2);
+  ASSERT_NE(server, nullptr);
+  const test::WsClient client(server->port());
+  ASSERT_TRUE(client.open());
+  ASSERT_EQ(seen.ids(1).size(), 1U);
+  EXPECT_FALSE(server->behind());
+  {
+    // The client's loop stops at the lock when it tells of the message.
+    const std::scoped_lock lock(seen.mutex);
+    client.say("hello");
+    for (int i = 0; i < 1000 && !server->behind(); ++i) {
+      server->broadcast("book:QUILO", "update");
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    EXPECT_TRUE(server->behind());
+  }
+  EXPECT_TRUE(seen.eventually([&] { return !server->behind(); }));
+}
+
 TEST(Http, WithoutATerminalOnlyTheApiIsThere) {
   HealthState health;
   health.set_ready();

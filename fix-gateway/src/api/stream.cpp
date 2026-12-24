@@ -1322,6 +1322,9 @@ void WebSocketApi::updated(const Book& book, const wire::MarketDataUpdate& updat
 
 void WebSocketApi::flush() {
   State& state = *state_;
+  if (state.sender->behind()) {
+    return;
+  }
   for (auto& [symbol, changes] : state.pending) {
     state.sender->broadcast("book:" + symbol,
                             write(ServerMessage{BookUpdate{.v = kVersion,

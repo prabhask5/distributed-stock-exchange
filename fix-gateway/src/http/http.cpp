@@ -202,6 +202,8 @@ struct HttpServer::State {
     /// Who is subscribed to what. The lists are ours and not uWebSockets' topics: a message
     /// that a connection has no room for is then known to have missed that connection.
     std::unordered_map<std::string, std::vector<Socket*>> topics;
+    /// Broadcasts handed to the loop that it has not finished.
+    std::atomic<std::size_t> waiting{0};
 
     /// Sends `text` to `socket`, or notes that it could not be.
     static void deliver(Socket& socket, std::string_view text) {
@@ -645,16 +647,24 @@ void HttpServer::broadcast(std::string topic, std::string text) {
   const auto shared = std::make_shared<const std::pair<std::string, std::string>>(std::move(topic),
                                                                                   std::move(text));
   for (std::size_t index = 0; index < state_->workers.size(); ++index) {
+    state_->workers[index]->waiting.fetch_add(1, std::memory_order_relaxed);
     state_->on_loop(index, [shared](State::Worker& worker) {
-      const auto subscribed = worker.topics.find(shared->first);
-      if (subscribed == worker.topics.end()) {
-        return;
+      if (const auto subscribed = worker.topics.find(shared->first);
+          subscribed != worker.topics.end()) {
+        for (Socket* const socket : subscribed->second) {
+          State::Worker::deliver(*socket, shared->second);
+        }
       }
-      for (Socket* const socket : subscribed->second) {
-        State::Worker::deliver(*socket, shared->second);
-      }
+      worker.waiting.fetch_sub(1, std::memory_order_relaxed);
     });
   }
+}
+
+bool HttpServer::behind() const {
+  constexpr std::size_t kMany = 2;
+  return std::ranges::any_of(state_->workers, [](const auto& worker) {
+    return worker->waiting.load(std::memory_order_relaxed) >= kMany;
+  });
 }
 
 void HttpServer::publish(std::string_view path, std::string body) {

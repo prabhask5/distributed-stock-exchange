@@ -551,6 +551,7 @@ class Gateway final : public RunningService,
         (*http)->broadcast(std::move(topic), std::move(text));
       }
     }
+    [[nodiscard]] bool behind() const override { return *http && (*http)->behind(); }
     std::unique_ptr<HttpServer>* http = nullptr;
   };
   WsOut ws_out_;
