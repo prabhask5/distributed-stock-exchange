@@ -320,6 +320,22 @@ TEST(EngineProcess, StartsFromTheReferenceDataTakesOrdersAndSaysWhatItOwns) {
   engine.stop();
 }
 
+// Spec 03: the data service's answers to every gateway come to whoever reads the topic. The
+// engine asks for prices once, at its start; a reader it left open would fill, and the data
+// service would keep each answer for it and in the end refuse them.
+TEST(EngineProcess, OnceItHasItsPricesItNoLongerReadsTheAnswersOfTheDataService) {
+  Exchange exchange;
+  const Engine engine(exchange, "engine");
+  ASSERT_TRUE(engine.ready()) << engine.process->standard_error();
+  // Two writers made at the same moment: the engine is found for the one, and never for the other.
+  auto orders = exchange.gateway->writer(dds::kOrders, dds::market_partition(1)).value();
+  const auto answers = exchange.gateway->writer(dds::kRpcReplies, dds::shard_partition(0)).value();
+  ASSERT_TRUE(eventually([&] { return orders.matched() >= 1; }));
+  std::this_thread::sleep_for(std::chrono::seconds(2));
+  EXPECT_EQ(answers.matched(), 0);
+  engine.stop();
+}
+
 TEST(EngineProcess, ARequestDeliveredTwiceIsMatchedOnceAndAMissingOneIsCounted) {
   Exchange exchange;
   const Engine engine(exchange, "engine", {{"DSE_MARKETS", "main"}});

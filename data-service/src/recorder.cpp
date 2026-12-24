@@ -1,5 +1,6 @@
 #include "dse/data/recorder.hpp"
 
+#include <algorithm>
 #include <format>
 #include <map>
 
@@ -76,6 +77,8 @@ struct Following {
   std::uint64_t open_first = 0;
   std::int64_t asked_at = 0;
   bool ever_asked = false;
+  /// When the first of the requests went out that nothing has answered; 0 when none is out.
+  std::int64_t unanswered_since = 0;
   /// The last answer brought something: there may be more behind it (an
   /// answer is at most 4,096 messages), so the stream asks again at once.
   bool ask_on = false;
@@ -167,6 +170,9 @@ struct Recorder::State {
     stream.ask_on = false;
     stream.asked_at = now;
     stream.ever_asked = true;
+    if (stream.unanswered_since == 0) {
+      stream.unanswered_since = now;
+    }
     ++counters.requests;
     // A request the writer does not take is made again when its time is up.
     [[maybe_unused]] const bool written = market.requests.write(request);
@@ -296,6 +302,9 @@ std::size_t Recorder::poll(std::int64_t now) {
           reply.protocol_version() != wire::PROTOCOL_VERSION) {
         return;
       }
+      // An answer, be it a late one to a request that has been made again: the engine is there.
+      market.report_stream.unanswered_since = 0;
+      market.data_stream.unanswered_since = 0;
       switch (reply.body()._d()) {
         case wire::RetransmitKind::EXECUTION_REPORT_MESSAGE:
           state.arrive(market.report_stream, reply.body().report().report_seq(),
@@ -336,6 +345,26 @@ std::uint64_t Recorder::next_market_data(std::uint16_t market_id) const noexcept
     }
   }
   return 0;
+}
+
+bool Recorder::unheard(std::int64_t now, std::chrono::nanoseconds within) const {
+  return std::ranges::any_of(state_->markets, [&](const auto& market) {
+    const auto silent = [&](std::int64_t since) {
+      return since != 0 && std::chrono::nanoseconds(now - since) >= within;
+    };
+    return (silent(market->report_stream.unanswered_since) ||
+            silent(market->data_stream.unanswered_since)) &&
+           market->reports.matched() > 0 && market->replies.matched() > 0 &&
+           market->requests.matched() > 0;
+  });
+}
+
+std::size_t Recorder::held() const noexcept {
+  std::size_t kept = 0;
+  for (const auto& market : state_->markets) {
+    kept += market->report_stream.held.size() + market->data_stream.held.size();
+  }
+  return kept;
 }
 
 bool Recorder::connected() const {

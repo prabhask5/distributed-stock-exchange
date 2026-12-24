@@ -228,6 +228,42 @@ TEST(Dds, AWriteIsNotRefusedBecauseOfAReaderThatIsAHistoryBehindButCostsMore) {
                    << " ms with one a history behind";
 }
 
+// A reader that nobody takes from any more holds its writers up once it is full: they keep
+// every sample for it, and then refuse new ones. Closed, it does not.
+TEST(Dds, AReaderThatIsClosedHoldsNothingUp) {
+  constexpr std::uint64_t kSamples = 20'000;  // more than a reader and a writer hold together
+  const DdsLoopback loopback;
+  const auto data_service = loopback.join("data-service");
+  const auto gateway = loopback.join("gateway");
+  const auto engine = loopback.join("engine");
+  const std::vector<std::string> shard{shard_partition(0)};
+  auto writer = data_service->writer(kRpcReplies, shard.front()).value();
+  auto taking = gateway->reader(kRpcReplies, shard).value();
+  auto done = engine->reader(kRpcReplies, shard).value();
+  ASSERT_TRUE(eventually([&] { return writer.matched() == 2; }));
+  engine->close(done);
+  ASSERT_TRUE(eventually([&] { return writer.matched() == 1; }));
+
+  std::uint64_t refused = 0;
+  std::uint64_t taken = 0;
+  const auto take = [&] { taken += taking.take([](const wire::ServiceReply&) {}); };
+  wire::ServiceReply reply;
+  reply.protocol_version(wire::PROTOCOL_VERSION);
+  reply.body().lease(wire::LeaseReply{});
+  for (std::uint64_t id = 1; id <= kSamples; ++id) {
+    reply.correlation_id(id);
+    refused += writer.write(reply) ? 0 : 1;
+    if (id % 50 == 0) {
+      take();
+    }
+  }
+  EXPECT_EQ(refused, 0U);
+  EXPECT_TRUE(eventually([&] {
+    take();
+    return taken == kSamples;
+  })) << taken;
+}
+
 // A page of 64 execution reports is about nine datagrams of DSE_DDS_MAX_MESSAGE.
 TEST(Dds, AReplyLargerThanADatagramArrivesWhole) {
   const DdsLoopback loopback;

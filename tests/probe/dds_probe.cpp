@@ -6,7 +6,7 @@
 //   dse-dds-probe server               run the discovery server of DSE_DISCOVERY_SERVER
 //   dse-dds-probe publish              write a sample on every topic five times a second
 //   dse-dds-probe subscribe <seconds>  exit 0 once a sample of every topic has arrived
-//   dse-dds-probe flood                write execution reports as fast as it can
+//   dse-dds-probe flood                write execution reports, some ten thousand a second
 //   dse-dds-probe drink                take execution reports; says `heard` at the first
 //
 // publish, flood, drink and server run until SIGTERM.
@@ -31,6 +31,7 @@ constexpr std::uint16_t kMarket = 1;
 constexpr std::uint64_t kGateway = 7;
 constexpr std::uint64_t kOtherGateway = 8;
 constexpr std::chrono::milliseconds kPublishInterval{200};
+constexpr std::uint64_t kFloodBatch = 20;
 
 volatile std::sig_atomic_t g_stop = 0;
 
@@ -199,6 +200,12 @@ int run_flood(dds::Participant& participant) {
   for (std::uint64_t count = 1; g_stop == 0; ++count) {
     // The oldest gives way when a reader is behind, or gone: nothing here waits for one.
     [[maybe_unused]] const bool written = reports.write(report(kGateway, count));
+    // Without a pause the writer is locked nearly all the time, and what a new reader asks to be
+    // sent again is not sent before it has left the history: the reader waits for as long as the
+    // flood goes on. An engine that is this busy has moments between its batches.
+    if (count % kFloodBatch == 0) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
   }
   return 0;
 }

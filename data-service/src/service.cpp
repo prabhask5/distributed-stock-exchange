@@ -24,6 +24,10 @@ namespace dse::data {
 namespace {
 
 constexpr std::string_view kDatabaseFile = "dse.db";
+/// An engine that is matched and has not answered for this long does not know this service.
+constexpr std::chrono::nanoseconds kUnheardFor = std::chrono::seconds(15);
+/// Joining anew interrupts the gateways for a moment: not more often than this.
+constexpr std::int64_t kRejoinEvery = 60'000'000'000;
 
 class DataService final : public RunningService {
  public:
@@ -84,58 +88,29 @@ class DataService final : public RunningService {
     LOG_INFO(logger, "database {}: {} markets, {} instruments", file.string(),
              reference->markets.size(), reference->instruments.size());
 
-    context.health.set_starting("messaging");
-    dds::ParticipantOptions options = dds::ParticipantOptions::from(config);
-    // The discovery server it hosts is this participant and not one beside it: the others
-    // watch the lease of a server, so they notice when this process is gone (spec 03).
-    options.serve = config.discovery_server;
-    options.metrics = &context.metrics;
-    auto participant = dds::Participant::create(std::move(options));
-    if (!participant) {
-      return std::unexpected(std::move(participant.error()));
-    }
-    participant_ = std::move(*participant);
-
-    auto writer = participant_->writer(dds::kReference);
-    if (!writer) {
-      return std::unexpected(std::move(writer.error()));
-    }
-    const auto published = publish_reference_data(*writer, *reference);
-    if (!published) {
-      return std::unexpected(std::format("reference data: {}", published.error()));
-    }
-    LOG_INFO(logger, "published {} reference records", *published);
-
-    auto rpc = RpcServer::create(*participant_, *store_, config.shard);
-    if (!rpc) {
-      return std::unexpected(std::move(rpc.error()));
-    }
-    rpc_ = std::move(*rpc);
-
-    RecorderOptions recording;
-    for (const SeedMarket& market : reference->markets) {
-      recording.markets.push_back(market.market_id);
-    }
-    // Different at every start, so that the answers to an earlier life's requests are not taken.
-    recording.requester_id =
-        static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
-    auto recorder = Recorder::create(*participant_, *store_, std::move(recording));
-    if (!recorder) {
-      return std::unexpected(std::move(recorder.error()));
-    }
-    recorder_ = std::move(*recorder);
-
     retention_.guest_idle = context.config.guest_idle_days * kDay;
     retention_.history = context.config.retention_days * kDay;
-    auto announcer = dds::NodeAnnouncer::create(*participant_, wire::NodeKind::NODE_DATA_SERVICE,
-                                                context.config.node_name);
-    if (!announcer) {
-      return std::unexpected(std::move(announcer.error()));
-    }
-    announcer_ = std::make_unique<dds::NodeAnnouncer>(std::move(*announcer));
 
-    rpc_thread_ = std::thread([this, health = &context.health] {
+    context.health.set_starting("messaging");
+    if (auto joined = join(config, context.metrics); !joined) {
+      return joined;
+    }
+    Gauge& held = context.metrics.gauge(
+        "dse_data_held_messages", "Messages of the engines kept aside behind one that is missing");
+    Counter& rejoined =
+        context.metrics.counter("dse_data_rejoined_total",
+                                "Times the service joined the exchange anew, its engines there "
+                                "but not answering");
+
+    Gauge& refused = context.metrics.gauge(
+        "dse_data_refused_answers",
+        "Answers that were not sent because a reader of them has stopped taking any");
+
+    rpc_thread_ = std::thread([this, health = &context.health, held = &held, rejoined = &rejoined,
+                               refused = &refused, config = &context.config,
+                               metrics = &context.metrics, stop = &context.stop] {
       std::uint64_t lost = 0;
+      std::int64_t rejoin_after = 0;
       // The events a crash kept back, then those of each change as it is made.
       rpc_->publish_events();
       std::uint64_t changes = 0;
@@ -176,7 +151,27 @@ class DataService final : public RunningService {
           changes = now_changes;
           rpc_->publish_events();
         }
-        recorder_->poll(std::chrono::steady_clock::now().time_since_epoch().count());
+        const std::int64_t turn = std::chrono::steady_clock::now().time_since_epoch().count();
+        recorder_->poll(turn);
+        held->set(static_cast<std::int64_t>(recorder_->held()));
+        refused->set(static_cast<std::int64_t>(rpc_->refused_replies()));
+        if (turn >= rejoin_after && recorder_->unheard(turn, kUnheardFor)) {
+          // This process stood still for longer than its lease, or the network did: the others
+          // have let go of it, and it does not know (spec 03).
+          LOG_WARNING(log::logger(),
+                      "the engines are connected and have not answered for {} s: joining anew",
+                      std::chrono::duration_cast<std::chrono::seconds>(kUnheardFor).count());
+          rejoined->increment();
+          if (const auto joined = join(*config, *metrics); !joined) {
+            stop->fail(std::format("could not join the exchange anew: {}", joined.error()));
+            return;
+          }
+          rejoin_after = std::chrono::steady_clock::now().time_since_epoch().count() + kRejoinEvery;
+          lost = 0;
+          changes = 0;
+          rpc_->publish_events();
+          continue;
+        }
         // Its place among the nodes (spec 03): what it has recorded and answered.
         const Recorder::Counters counted = recorder_->counters();
         announcer_->tick(std::chrono::steady_clock::now().time_since_epoch().count(),
@@ -197,6 +192,72 @@ class DataService final : public RunningService {
   }
 
  private:
+  /// Takes this service's place among the others: its participant, with the discovery server if
+  /// it hosts one, the reference data, the answers and the recording from where the database is.
+  /// Again when it has lost that place.
+  [[nodiscard]] std::expected<void, std::string> join(const Config& config,
+                                                      MetricsRegistry& metrics) {
+    // What there was goes first: the discovery server's address is to be had once.
+    announcer_.reset();
+    rpc_.reset();
+    recorder_.reset();
+    participant_.reset();
+    // What was recorded is in the database before it is asked how far that is.
+    store_->flush();
+    const auto reference =
+        store_->read([](Database& database) { return read_reference_data(database); });
+    if (!reference) {
+      return std::unexpected(reference.error());
+    }
+    dds::ParticipantOptions options = dds::ParticipantOptions::from(config);
+    // The discovery server it hosts is this participant and not one beside it: the others
+    // watch the lease of a server, so they notice when this process is gone (spec 03).
+    options.serve = config.discovery_server;
+    options.metrics = &metrics;
+    auto participant = dds::Participant::create(std::move(options));
+    if (!participant) {
+      return std::unexpected(std::move(participant.error()));
+    }
+    participant_ = std::move(*participant);
+
+    auto writer = participant_->writer(dds::kReference);
+    if (!writer) {
+      return std::unexpected(std::move(writer.error()));
+    }
+    const auto published = publish_reference_data(*writer, *reference);
+    if (!published) {
+      return std::unexpected(std::format("reference data: {}", published.error()));
+    }
+    LOG_INFO(log::logger(), "published {} reference records", *published);
+
+    auto rpc = RpcServer::create(*participant_, *store_, config.shard);
+    if (!rpc) {
+      return std::unexpected(std::move(rpc.error()));
+    }
+    rpc_ = std::move(*rpc);
+
+    RecorderOptions recording;
+    for (const SeedMarket& market : reference->markets) {
+      recording.markets.push_back(market.market_id);
+    }
+    // Different at every start, so that the answers to an earlier life's requests are not taken.
+    recording.requester_id =
+        static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+    auto recorder = Recorder::create(*participant_, *store_, std::move(recording));
+    if (!recorder) {
+      return std::unexpected(std::move(recorder.error()));
+    }
+    recorder_ = std::move(*recorder);
+
+    auto announcer = dds::NodeAnnouncer::create(*participant_, wire::NodeKind::NODE_DATA_SERVICE,
+                                                config.node_name);
+    if (!announcer) {
+      return std::unexpected(std::move(announcer.error()));
+    }
+    announcer_ = std::make_unique<dds::NodeAnnouncer>(std::move(*announcer));
+    return {};
+  }
+
   /// The database's reference data, after loading the seed into a database that had none.
   [[nodiscard]] std::expected<Seed, std::string> seeded(const Config& config) {
     auto reference = store_->read([](Database& database) { return read_reference_data(database); });

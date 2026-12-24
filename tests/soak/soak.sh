@@ -91,7 +91,10 @@ DSE_DATA_DIR="$work/data" DSE_SEED_DIR="$work/seed" DSE_DISCOVERY_SERVER=127.0.0
   DSE_HEALTH_ADDR=127.0.0.1:28932 "$build/data-service/dse-data-service" >"$out/data.log" 2>&1 &
 pids+=($!)
 data_pid=$!
+# The engine keeps few messages for those who missed some, so that its rings are full in the first
+# days and what grows after that is something else.
 DSE_DATA_DIR="$work/engine" DSE_HEALTH_ADDR=127.0.0.1:28933 DSE_MAX_ORDERS=100000 \
+  DSE_RETRANSMIT_WINDOW=32768 \
   "$build/matching-engine/dse-matching-engine" >"$out/engine.log" 2>&1 &
 pids+=($!)
 engine_pid=$!
@@ -111,8 +114,10 @@ if ! (ready 28932 && ready 28933 && ready 28934); then
   exit 1
 fi
 
-# People: immediate-or-cancel orders below the market, all the time, whatever the phase.
-DSE_LOG_LEVEL=warn "$build/tests/dse-loadgen" session SOAKA 90 "$rate" "$seconds" \
+# People: immediate-or-cancel orders far below the market, all the time, whatever the phase. (Ten
+# dollars under it was not far enough for five hours: the price came down to them, and they had
+# spent their money after two.)
+DSE_LOG_LEVEL=warn "$build/tests/dse-loadgen" session SOAKA 10 "$rate" "$seconds" \
   >"$out/loadgen.out" 2>"$out/loadgen.log" &
 pids+=($!)
 loadgen_pid=$!
@@ -147,7 +152,7 @@ grep -q '^e2e.session.rate ' "$out/loadgen.out" || {
 }
 sed 's/^e2e\.session\./soak.people./' "$out/loadgen.out"
 python3 - "$out" "$work/data/dse.db" <<'PYTHON' || status=1
-import csv, re, sqlite3, sys, pathlib
+import csv, re, sqlite3, sys, pathlib, time
 out, database = pathlib.Path(sys.argv[1]), sys.argv[2]
 failed = False
 
@@ -179,11 +184,21 @@ for log in ("data.log", "engine.log", "gateway.log"):
 with sqlite3.connect(f"file:{database}?mode=ro", uri=True, timeout=30) as connection:
     count, = connection.execute("SELECT count(*) FROM executions").fetchone()
     trades, = connection.execute("SELECT count(*) FROM trades").fetchone()
+    # A market that stopped, or a data service that no longer hears it, is seen by the longest time
+    # without a trade: a day has a closed phase and two calls, and no more than that.
+    quiet, = connection.execute(
+        "SELECT max(gap) FROM (SELECT (lead(time, 1, ?) OVER (ORDER BY time) - time) / 1e9 AS gap"
+        " FROM trades)", (time.time_ns(),)).fetchone()
 print(f"soak.executions {count} reports")
 print(f"soak.trades {trades} trades")
 if trades == 0:
     print("soak: nothing traded: the simulator did not make a market", file=sys.stderr)
     failed = True
+else:
+    print(f"soak.longest_without_a_trade {quiet:.0f} s")
+    if quiet > 600:
+        print(f"soak: {quiet:.0f} s went by without a trade on record", file=sys.stderr)
+        failed = True
 sys.exit(1 if failed else 0)
 PYTHON
 exit "$status"

@@ -168,6 +168,51 @@ TEST(DataServiceRecovery, KilledAgainAndAgainUnderLoadItKeepsEveryExecutionExact
   EXPECT_EQ(rebuild.standard_output(), "balances and positions match the executions\n");
 }
 
+// Spec 03 and 06: a data service that stood still for longer than its lease (a host that was
+// suspended, a machine out of breath) is let go of by the others, and does not know it: it believes
+// itself matched, and nobody hears it. It joins anew, and has every report.
+TEST(DataServiceRecovery, FrozenForLongerThanItsLeaseItIsHeardAgainAndMissesNothing) {
+  const Scratch scratch;
+  // The discovery server is the data service's own, as it is deployed.
+  const std::string discovery = "127.0.0.1:" + std::to_string(dse::test::free_port());
+  const std::string domain = std::to_string(dse::test::own_domain());
+  Process service(DSE_DATA_SERVICE_BINARY, {},
+                  {{"DSE_DATA_DIR", scratch.directory().string()},
+                   {"DSE_SEED_DIR", DSE_SOURCE_DIR "/deploy/seed"},
+                   {"DSE_DISCOVERY_SERVER", discovery},
+                   {"DSE_DISCOVERY", discovery},
+                   {"DSE_DOMAIN_ID", domain},
+                   {"DSE_HEALTH_ADDR", "127.0.0.1:" + std::to_string(dse::test::free_port())}});
+  constexpr std::int64_t kSome = 8'000;
+  const Process feeder(DSE_EXEC_FEEDER_BINARY, {std::to_string(kSome), "200"},
+                       {{"DSE_DISCOVERY", discovery}, {"DSE_DOMAIN_ID", domain}});
+  const auto recorded = [&] {
+    auto database = Database::open(scratch.file("dse.db"), Database::Access::read_only);
+    return database ? number(*database, "SELECT COUNT(*) FROM executions") : -1;
+  };
+  const auto wait_for = [&](std::int64_t at_least, std::chrono::seconds within) {
+    const auto deadline = std::chrono::steady_clock::now() + within;
+    while (recorded() < at_least && std::chrono::steady_clock::now() < deadline) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    return recorded() >= at_least;
+  };
+  ASSERT_TRUE(wait_for(200, std::chrono::seconds(60))) << service.standard_output();
+  service.send_signal(SIGSTOP);
+  // Twice the lease (5 s), and the feed goes on.
+  std::this_thread::sleep_for(std::chrono::seconds(12));
+  service.send_signal(SIGCONT);
+  EXPECT_TRUE(wait_for(2 * kSome, std::chrono::seconds(180)))
+      << recorded() << " of " << 2 * kSome << " reports; " << last_of(service.standard_output())
+      << "\nthe feeder: " << last_of(feeder.standard_output());
+  service.send_signal(SIGTERM);
+  EXPECT_EQ(service.wait_for_exit(std::chrono::seconds(30)), 0) << service.standard_error();
+  Database database = std::move(*Database::open(scratch.file("dse.db")));
+  EXPECT_EQ(number(database, "SELECT COUNT(*) FROM executions"), 2 * kSome);
+  EXPECT_EQ(number(database, "SELECT MAX(report_seq) FROM executions"), 2 * kSome);
+  EXPECT_EQ(ledger_is_consistent(database), true);
+}
+
 TEST(DataServiceRecovery, RebuildMakesDamagedBalancesAndPositionsAgain) {
   const Scratch scratch;
   const std::map<std::string, std::string> environment{
