@@ -42,9 +42,13 @@ says = 'id="app"'
 header-matches = { Content-Security-Policy = "script-src" }
 
 [[check]]
-name = "its scripts are served compressed and kept for good"
+name = "the terminal is served compressed"
 path = "/"
-follow = '/assets/[^"]+\.js'
 send = { Accept-Encoding = "br" }
 headers = { Content-Encoding = "br" }
+
+[[check]]
+name = "its scripts are kept for good"
+path = "/"
+follow = '/assets/[^"]+\.js'
 header-matches = { Cache-Control = "immutable" }
