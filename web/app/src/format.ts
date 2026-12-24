@@ -118,3 +118,26 @@ const kPhases: Record<string, string> = {
 export function phaseName(phase: string): string {
   return kPhases[phase] ?? phase;
 }
+
+const kNext: Record<string, string> = {
+  closed: 'Opens',
+  pre_open: 'Opening auction',
+  continuous: 'Closing auction',
+  closing_call: 'Closes',
+  paused: 'Reopens',
+};
+
+/** What comes after a phase, as said before its time; `undefined` where no time is known. */
+export function nextName(phase: string): string | undefined {
+  return kNext[phase];
+}
+
+/** A short time given in microseconds: `74 µs`, `2.2 ms`, `1.3 s`. */
+export function duration(microseconds: number): string {
+  if (microseconds < 1000) {
+    return `${Math.round(microseconds)} µs`;
+  }
+  const [value, unit] =
+    microseconds < 999_950 ? [microseconds / 1000, 'ms'] : [microseconds / 1_000_000, 's'];
+  return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${unit}`;
+}

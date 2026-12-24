@@ -6,6 +6,70 @@
   align-items: start;
 }
 
+/* What moved most, over the whole width: the two directions side by side. */
+.movers {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--gap-2) var(--gap-8);
+  padding: var(--gap-3) var(--gap-4);
+  border-bottom: 1px solid var(--rule);
+}
+
+.movers h2 {
+  font-size: var(--size-3);
+  font-weight: var(--weight-strong);
+}
+
+.side {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap-4);
+}
+
+.side h3,
+.side p {
+  color: var(--chalk-dim);
+  font-size: var(--size-2);
+  font-weight: var(--weight-text);
+}
+
+.side ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-1) var(--gap-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.side li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap-2);
+  white-space: nowrap;
+}
+
+.side a {
+  font-weight: var(--weight-strong);
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 3px;
+}
+
+.side .number {
+  font-stretch: var(--width-dense);
+}
+
+.line {
+  display: block;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+
 .market {
   border-right: 1px solid var(--rule);
   border-bottom: 1px solid var(--rule);
@@ -31,6 +95,10 @@
   color: var(--chalk-faint);
 }
 
+.next {
+  color: var(--chalk-dim);
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -39,10 +107,18 @@
 .table th,
 .table td {
   height: calc(var(--row) + var(--gap-1));
-  padding: 0 var(--gap-4);
+  padding: 0 var(--gap-2);
   border-top: 1px solid var(--rule);
   text-align: left;
   white-space: nowrap;
+}
+
+.table tr > :first-child {
+  padding-left: var(--gap-4);
+}
+
+.table tr > :last-child {
+  padding-right: var(--gap-4);
 }
 
 .table thead th {
@@ -83,6 +159,15 @@
 }
 
 @media (width < 700px) {
+  .side {
+    display: grid;
+    grid-template-columns: 3rem 1fr;
+  }
+
+  .next {
+    display: none;
+  }
+
   .wide {
     display: none;
   }

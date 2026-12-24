@@ -123,6 +123,10 @@ class Connection {
     std::uint64_t rate = 0;
     /// Of an engine: the markets it owns.
     std::vector<std::uint16_t> markets;
+    /// Of an engine: how long it took to acknowledge this gateway's last orders, in microseconds,
+    /// the median and the 99th percentile; 0 while the gateway has sent it none.
+    std::uint32_t ack_p50_us = 0;
+    std::uint32_t ack_p99_us = 0;
     /// Of a gateway.
     std::uint32_t fix_sessions = 0;
     std::uint32_t web_connections = 0;

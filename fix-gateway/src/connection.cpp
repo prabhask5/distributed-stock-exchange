@@ -11,6 +11,7 @@
 
 #include "dse/dds/follower.hpp"
 #include "dse/dds/topics.hpp"
+#include "dse/gateway/ack_times.hpp"
 #include "dse/wire/engine.hpp"
 #include "dse/wire/retransmit.hpp"
 
@@ -35,6 +36,8 @@ struct MarketLink {
   /// when the stream has been short of it.
   std::uint64_t told_last = 0;
   std::int64_t short_since = 0;
+  /// How long the engine took to acknowledge the gateway's last orders.
+  AckTimes acks;
 };
 
 /// A stream that is still short of what its engine says it has put out after
@@ -104,7 +107,8 @@ struct Connection::State final : Ports {
                      .asks = *asks,
                      .answers = std::move(*answers),
                      .stream = {},
-                     .report_stream = {}});
+                     .report_stream = {},
+                     .acks = {}});
     // A gateway's reports are numbered from 1 for it alone, and its id is new at every start.
     links.back().report_stream.join_at(1);
     watch(links.back());
@@ -126,6 +130,11 @@ struct Connection::State final : Ports {
     const auto apply = [this](const wire::MarketDataUpdate& update) { books.update(update); };
     const auto report = [this](const wire::ExecutionReport& told) { sessions.on_report(told); };
     std::size_t reports = link.reports.take([&](const wire::ExecutionReport& told) {
+      if (told.exec_type() == wire::ExecType::ORDER_ACCEPTED) {
+        // The number the gateway gave the order is the time it sent it, in microseconds
+        // (`Sessions`, `next_id`).
+        link.acks.add(now - (static_cast<std::int64_t>(told.client_order_id()) * 1000));
+      }
       if (told.stream_seq() == 0) {
         // An answer that is in no stream (the engine had no room for the request).
         sessions.on_report(told);
@@ -369,6 +378,8 @@ std::size_t Connection::poll(std::int64_t now) {
                                                                         : Node::Health::starting,
          .rate = 0,
          .markets = {},
+         .ack_p50_us = 0,
+         .ack_p99_us = 0,
          .fix_sessions = status.fix_sessions(),
          .web_connections = status.web_connections()},
         status.messages(), now);
@@ -384,6 +395,8 @@ std::size_t Connection::poll(std::int64_t now) {
                               : Node::Health::starting,
                 .rate = 0,
                 .markets = {},
+                .ack_p50_us = 0,
+                .ack_p99_us = 0,
                 .fix_sessions = 0,
                 .web_connections = 0};
     std::uint64_t put_out = 0;
@@ -474,6 +487,17 @@ std::vector<Connection::Node> Connection::nodes(std::int64_t now) const {
   for (const auto& [key, entry] : state_->heard) {
     if (now - entry.at <= kHeardWithin) {
       nodes.push_back(entry.node);
+      Node& node = nodes.back();
+      std::vector<std::uint32_t> times;
+      for (const std::uint16_t market_id : node.markets) {
+        for (const auto& link : state_->links) {
+          if (link.market_id == market_id) {
+            times.insert(times.end(), link.acks.kept().begin(), link.acks.kept().end());
+          }
+        }
+      }
+      node.ack_p50_us = percentile(times, 50);
+      node.ack_p99_us = percentile(times, 99);
     }
   }
   const auto order = [](Node::Kind kind) {

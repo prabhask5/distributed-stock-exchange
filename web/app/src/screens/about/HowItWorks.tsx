@@ -2,85 +2,58 @@
 // markets, the data services, how each is and how busy), the path an order takes through
 // it, step by step, and where to read the code.
 
-import type { Topology } from '@dse/api';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../../data/http';
 import { follow } from '../../router';
 import { Button, Empty } from '../../ui';
 import css from './about.module.css';
+import { Diagram, type Lit, type Node } from './Diagram';
 
-type Node = Topology['nodes'][number];
-
-const kTiers: readonly { kind: string; name: string; does: string }[] = [
-  { kind: 'gateway', name: 'Gateways', does: 'FIX, the web API and this page; pre-trade risk' },
-  {
-    kind: 'engine',
-    name: 'Matching engines',
-    does: 'Each owns markets: it sequences, journals and matches',
-  },
-  {
-    kind: 'data-service',
-    name: 'Data services',
-    does: 'Accounts, history and the discovery server',
-  },
-];
-
-const kSteps: readonly { title: string; text: string }[] = [
+const kSteps: readonly { title: string; text: string; lit: Lit }[] = [
   {
     title: 'The ticket sends the order',
     text: 'Over the WebSocket, as a JSON message, to the gateway this page is connected to.',
+    lit: { from: 'page', to: 'gateway' },
   },
   {
     title: 'The gateway checks it',
     text: 'It holds the account: it sets aside the cash or the shares the order could take, and refuses it if they are not there. Nothing reaches an engine that the account cannot pay for.',
+    lit: { from: 'gateway' },
   },
   {
     title: 'Over DDS to the engine that owns the symbol',
     text: 'Each market is a DDS partition; only the engine that owns it hears its orders. No broker sits between them.',
+    lit: { from: 'gateway', to: 'engine' },
   },
   {
     title: 'The engine sequences and journals it',
     text: 'Every input is numbered and written to the journal before it is acknowledged. A restarted engine replays the journal to the same state.',
+    lit: { from: 'engine' },
   },
   {
     title: 'It matches',
     text: 'Price, then time: the best price first, and at a price the order that came first. One thread for each set of markets, and no locks, allocations or strings on the way.',
+    lit: { from: 'engine' },
   },
   {
     title: 'Reports and market data go out',
     text: 'The execution reports go back to the gateway that sent the order, numbered so that one missed is asked for again; the book and the prints go to every gateway that follows the market.',
+    lit: { from: 'engine', to: 'gateway' },
   },
   {
     title: 'The data service records it',
     text: 'Every execution once, with the balances, positions, candles and history that follow from it.',
+    lit: { from: 'engine', to: 'data-service' },
   },
   {
     title: 'The page is told',
     text: 'The gateway turns the report into an exec message on this connection, and the book changes on every screen that shows it.',
+    lit: { from: 'gateway', to: 'page' },
   },
 ];
 
-function Box({ node }: { node: Node }) {
-  const detail =
-    node.kind === 'engine'
-      ? `markets ${(node.markets ?? []).join(', ') || 'none yet'}`
-      : node.kind === 'gateway'
-        ? `${node.fix_sessions ?? 0} FIX sessions, ${node.web_connections ?? 0} web connections`
-        : '';
-  return (
-    <div class={css.node} data-health={node.health.split(':')[0]} data-self={node.self === true}>
-      <strong>{node.name}</strong>
-      <span>
-        {node.health}
-        {node.self === true ? ', this page’s' : ''}
-      </span>
-      {detail !== '' && <span>{detail}</span>}
-      <span>{node.messages_per_second.toLocaleString('en-US')} messages a second</span>
-    </div>
-  );
-}
-
-function Running() {
+/** What is running, asked every two seconds. */
+function useNodes(): { nodes: Node[] | undefined; failed: boolean } {
   const [nodes, setNodes] = useState<Node[]>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -97,33 +70,50 @@ function Running() {
       clearInterval(every);
     };
   }, []);
-  if (nodes === undefined) {
-    return (
-      <Empty>{failed ? 'What is running could not be asked.' : 'Asking what is running…'}</Empty>
-    );
-  }
-  return (
-    <div class={css.topology}>
-      {kTiers.map((tier) => (
-        <div key={tier.kind} class={css.tier}>
-          <h3>
-            {tier.name}: {tier.does}
-          </h3>
-          {nodes
-            .filter((node) => node.kind === tier.kind)
-            .map((node) => (
-              <Box key={node.name} node={node} />
-            ))}
-        </div>
-      ))}
-    </div>
-  );
+  return { nodes, failed };
 }
 
-function Walk() {
-  const [at, setAt] = useState(0);
+/** How long a step is lit while the walk goes by itself. */
+const kStepMs = 2500;
+
+function Walk({ at, onAt }: { at: number; onAt: (at: number) => void }) {
+  const [going, setGoing] = useState(false);
+  const last = kSteps.length - 1;
+  useEffect(() => {
+    if (!going) {
+      return undefined;
+    }
+    if (at === last) {
+      setGoing(false);
+      return undefined;
+    }
+    const next = setTimeout(() => onAt(at + 1), kStepMs);
+    return () => clearTimeout(next);
+  }, [going, at, last, onAt]);
+  const by = (step: number) => {
+    setGoing(false);
+    onAt(at + step);
+  };
   return (
     <>
+      <div class={css.walk}>
+        <Button
+          onClick={() => {
+            if (!going && at === last) {
+              onAt(0);
+            }
+            setGoing(!going);
+          }}
+        >
+          {going ? 'Stop' : 'Follow an order'}
+        </Button>
+        <Button kind="quiet" disabled={at === 0} onClick={() => by(-1)}>
+          Previous step
+        </Button>
+        <Button kind="quiet" disabled={at === last} onClick={() => by(1)}>
+          Next step
+        </Button>
+      </div>
       <ol class={css.path}>
         {kSteps.map((step, index) => (
           <li key={step.title} aria-current={index === at ? 'step' : undefined}>
@@ -135,19 +125,13 @@ function Walk() {
           </li>
         ))}
       </ol>
-      <div class={css.walk}>
-        <Button kind="quiet" disabled={at === 0} onClick={() => setAt(at - 1)}>
-          Previous step
-        </Button>
-        <Button kind="quiet" disabled={at === kSteps.length - 1} onClick={() => setAt(at + 1)}>
-          Next step
-        </Button>
-      </div>
     </>
   );
 }
 
 export function HowItWorks() {
+  const { nodes, failed } = useNodes();
+  const [at, setAt] = useState(0);
   useEffect(() => {
     document.title = 'How the Distributed Stock Exchange works';
   }, []);
@@ -156,15 +140,21 @@ export function HowItWorks() {
       <h1>How it works</h1>
       <p class={css.lead}>
         Three kinds of program, each deployed on its own, find each other over DDS. Any number of
-        each can run: this is the exchange as it is now, asked every two seconds.
+        gateways and engines can run: this is the exchange as it is now, asked every two seconds.
       </p>
       <section class={css.part} aria-labelledby="running">
         <h2 id="running">What is running</h2>
-        <Running />
+        {nodes === undefined ? (
+          <Empty>
+            {failed ? 'What is running could not be asked.' : 'Asking what is running…'}
+          </Empty>
+        ) : (
+          <Diagram nodes={nodes} lit={kSteps[at]?.lit} />
+        )}
       </section>
       <section class={css.part} aria-labelledby="path">
         <h2 id="path">The path of an order</h2>
-        <Walk />
+        <Walk at={at} onAt={setAt} />
       </section>
       <section class={css.part} aria-labelledby="more">
         <h2 id="more">Read more</h2>

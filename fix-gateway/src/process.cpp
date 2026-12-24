@@ -373,6 +373,8 @@ class Gateway final : public RunningService,
                                                                         : "starting",
           .messages_per_second = node.rate,
           .markets = std::nullopt,
+          .ack_p50_us = std::nullopt,
+          .ack_p99_us = std::nullopt,
           .fix_sessions = std::nullopt,
           .web_connections = std::nullopt,
           .self = std::nullopt};
@@ -384,6 +386,10 @@ class Gateway final : public RunningService,
         }
         std::ranges::sort(owned);
         shown.markets = std::move(owned);
+        if (node.ack_p99_us > 0) {
+          shown.ack_p50_us = node.ack_p50_us;
+          shown.ack_p99_us = node.ack_p99_us;
+        }
       } else if (node.kind == Connection::Node::Kind::gateway) {
         shown.fix_sessions = node.fix_sessions;
         shown.web_connections = node.web_connections;

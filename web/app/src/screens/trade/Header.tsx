@@ -3,7 +3,7 @@
 // is something to say, that trading is paused or halted, or what an auction would do now.
 
 import { imbalances, stats } from '../../data/store';
-import { change, clock, phaseName, price, quantity, until } from '../../format';
+import { change, clock, nextName, phaseName, price, quantity, until } from '../../format';
 import { Badge, Moved, tone } from '../../ui';
 import { instrument, nowMs, session } from './state';
 import { Switcher } from './Switcher';
@@ -17,14 +17,6 @@ function Figure({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
-
-const kNext: Record<string, string> = {
-  closed: 'Opens',
-  pre_open: 'Opening auction',
-  continuous: 'Closing auction',
-  closing_call: 'Closes',
-  paused: 'Reopens',
-};
 
 /** What stands between the header and the screen when trading is not simply going on. */
 function Condition() {
@@ -84,7 +76,7 @@ export function Header() {
   const moved = change(last, day?.previous_close ?? one.previous_close);
   const state = session.value;
   const now = state?.phase ?? one.phase;
-  const next = kNext[now];
+  const next = nextName(now);
   return (
     <div class={css.top}>
       <header class={css.header}>

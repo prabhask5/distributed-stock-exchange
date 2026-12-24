@@ -690,6 +690,17 @@ test.describe('the markets', () => {
     if (desk(info.project.name)) {
       await expect(quilo).toContainText('Quillon Logistics');
     }
+    // What moved most, over every market; and a line of the last hours beside each symbol.
+    const moved = page.getByRole('region', { name: 'Biggest movers' });
+    await expect(moved.getByRole('listitem').first()).toContainText('NIMBQ');
+    await expect(moved.getByRole('listitem').first()).toContainText('▲ +3.62%');
+    await expect(moved.getByRole('listitem').filter({ hasText: 'WYNDL' })).toContainText(
+      '▼ −1.38%',
+    );
+    await expect(page.locator('[data-testid^="line-"] polyline')).toHaveCount(8);
+    if (desk(info.project.name)) {
+      await expect(main).toContainText('Closing auction at 21:00, in 6 h 30 min');
+    }
     await expect(page).toHaveScreenshot('markets.png');
 
     await quilo.getByRole('link', { name: 'QUILO' }).click();

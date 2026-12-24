@@ -328,7 +328,7 @@ export function start(directory, port = 0) {
       const node = (kind, name, extra) => ({
         kind,
         name,
-        health: 'ok',
+        health: 'ready',
         messages_per_second: 0,
         ...extra,
       });
@@ -346,10 +346,15 @@ export function start(directory, port = 0) {
             web_connections: 12,
             messages_per_second: 310,
           }),
-          node('engine', 'engine-a', { markets: ['main', 'growth'], messages_per_second: 2210 }),
+          node('engine', 'engine-a', {
+            markets: ['growth', 'main'],
+            ack_p50_us: 74,
+            ack_p99_us: 2200,
+            messages_per_second: 2210,
+          }),
           node('engine', 'engine-b', {
             markets: ['micro'],
-            health: 'degraded: journal behind',
+            health: 'degraded',
             messages_per_second: 18,
           }),
           node('data-service', 'data-service', { messages_per_second: 640 }),

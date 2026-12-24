@@ -1,6 +1,14 @@
 // Spec 09: how the terminal writes figures and finds its screens.
 
-import { change, money, phaseName, price, quantity, stepPrice } from '../../web/app/src/format';
+import {
+  change,
+  duration,
+  money,
+  phaseName,
+  price,
+  quantity,
+  stepPrice,
+} from '../../web/app/src/format';
 import { parse } from '../../web/app/src/routes';
 
 describe('figures', () => {
@@ -10,6 +18,13 @@ describe('figures', () => {
     expect(price('2.1035')).toBe('2.1035');
     expect(price('100')).toBe('100.00');
     expect(price(undefined)).toBe('–');
+  });
+
+  it('writes a short time in the unit it is read in', () => {
+    expect(duration(74)).toBe('74 µs');
+    expect(duration(2200)).toBe('2.2 ms');
+    expect(duration(41_700)).toBe('42 ms');
+    expect(duration(1_250_000)).toBe('1.3 s');
   });
 
   it('writes quantities and money', () => {

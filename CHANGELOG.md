@@ -18,6 +18,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- The markets page shows the biggest movers, a line of the last hours for each symbol, and when each market's next phase begins. How it works draws the exchange as it runs and follows an order through it, and says how long each engine takes to answer (`ack_p50_us` and `ack_p99_us` in `GET /api/v1/topology`).
 - `deploy/compose.topology.yml`: three gateways, three engines with a market each and one data service on one host, to look at.
 - The simulator (spec 10): `DSE_SIM`, `DSE_SIM_SEED`, `DSE_SIM_RATE`. Market makers, noise traders and momentum traders as bot accounts (`CREATE_BOT`), in the gateway that runs them; on in the all-in-one and in `deploy/compose.yml`. `Instrument` carries the seed's `volatility`.
 - The rest of the terminal: the portfolio (equity, gains, positions, every execution with a CSV, the reset, the default for meeting one's own orders), the leaderboard, how it works (what is running, the path of an order), the rules; sign-in with GitHub and the choice of what becomes of a guest; an account menu.

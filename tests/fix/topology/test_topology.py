@@ -2,6 +2,9 @@
 whatever order they start. Each test here starts an exchange of its own."""
 
 import itertools
+import json
+import time
+import urllib.request
 
 import pytest
 
@@ -49,6 +52,17 @@ def test_two_gateways_and_three_engines_each_with_a_market_trade_every_market():
                     assert sold[880] == bought[880]
                     # The market's own engine made it: executions are numbered by market.
                     assert sold[17].startswith(f"E{market}-") and bought[17].startswith(f"E{market}-")
+        # Each gateway has timed the three engines' acknowledgements (spec 08, the topology).
+        for port in exchange.http_ports:
+            deadline = time.monotonic() + 10
+            while True:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/v1/topology", timeout=10) as answer:
+                    engines = [node for node in json.loads(answer.read())["nodes"] if node["kind"] == "engine"]
+                if len(engines) == 3 and all("ack_p99_us" in engine for engine in engines):
+                    break
+                assert time.monotonic() < deadline, engines
+                time.sleep(0.3)
+            assert all(0 < engine["ack_p50_us"] <= engine["ack_p99_us"] < 5_000_000 for engine in engines), engines
         # A mass cancel of everything goes to every market the account has orders in, and is
         # answered once, with what the three engines cancelled between them.
         for number, symbols in enumerate(MARKETS.values(), start=1):
