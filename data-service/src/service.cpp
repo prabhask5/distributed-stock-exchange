@@ -90,6 +90,8 @@ class DataService final : public RunningService {
 
     retention_.guest_idle = context.config.guest_idle_days * kDay;
     retention_.history = context.config.retention_days * kDay;
+    retention_.prints = context.config.print_days * kDay;
+    retention_.bots = context.config.bot_history_hours * kHour;
 
     context.health.set_starting("messaging");
     if (auto joined = join(config, context.metrics); !joined) {
@@ -116,6 +118,7 @@ class DataService final : public RunningService {
       std::uint64_t changes = 0;
       std::int64_t board_due = 0;
       std::int64_t prune_due = 0;
+      std::int64_t trim_due = 0;
       while (!stopping_) {
         // The leaderboard, with the next batch of writes: at the start and every 10 s.
         if (const std::int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -136,13 +139,27 @@ class DataService final : public RunningService {
                 return std::unexpected(pruned.error());
               }
               if (*pruned != Pruned{}) {
-                LOG_INFO(log::logger(),
-                         "let go of {} idle guests, {} sessions, {} prints and {} candles",
-                         pruned->guests, pruned->sessions, pruned->prints, pruned->candles);
+                LOG_INFO(log::logger(), "let go of {} idle guests and {} sessions", pruned->guests,
+                         pruned->sessions);
               }
               return {};
             });
           }
+        }
+        // What comes in all day long goes a little at a time, and sooner while there is more.
+        if (const std::int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                         std::chrono::system_clock::now().time_since_epoch())
+                                         .count();
+            now >= trim_due) {
+          trim_due = now + (trim_on_.exchange(false) ? kTrimOnAfter : kTrimEvery);
+          store_->write([this, now](Database& database) -> std::expected<void, std::string> {
+            const auto trimmed = trim(database, now, retention_);
+            if (!trimmed) {
+              return std::unexpected(trimmed.error());
+            }
+            trim_on_ = trimmed->more;
+            return {};
+          });
         }
         if (rpc_->wait(std::chrono::milliseconds(5))) {
           rpc_->poll();
@@ -286,6 +303,8 @@ class DataService final : public RunningService {
   std::unique_ptr<Recorder> recorder_;
   std::unique_ptr<dds::NodeAnnouncer> announcer_;
   RetentionOptions retention_;
+  /// The last trim left something to let go of.
+  std::atomic<bool> trim_on_{false};
   std::thread rpc_thread_;
   std::atomic<bool> stopping_{false};
 };

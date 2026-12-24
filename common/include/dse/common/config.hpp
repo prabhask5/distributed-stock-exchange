@@ -66,9 +66,12 @@ struct Config {
   /// Which shard of the data services this one is: its RPC partition is `s<shard>`.
   std::uint32_t shard = 0;
   /// Days a guest account may go unused before it is deleted, and days of
-  /// prints and candles that are kept (spec 06).
+  /// candles and of prints that are kept; hours of what the simulated
+  /// traders did (spec 06).
   std::uint32_t guest_idle_days = 0;
   std::uint32_t retention_days = 0;
+  std::uint32_t print_days = 0;
+  std::uint32_t bot_history_hours = 0;
 
   // The gateway's own (spec 07).
   /// Where FIX clients connect.
