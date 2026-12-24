@@ -34,6 +34,10 @@ Checked on the tracked files of every commit, each violation printed as `<rule>:
 
 Squash merge only, delete branches on merge, a ruleset on `main` requiring the `required` check and linear history, private vulnerability reporting, the `preview` label, topics and description.
 
+## Before each release
+
+The vcpkg baseline is moved forward to the newest that passes every suite (vcpkg has no advisory database, spec 13), and the toolchain image rebuilt with it.
+
 ## Acceptance criteria
 
 - [ ] Every rule above is held by `hygiene` or by `[hygiene]` in `tests/ci.toml`; both pass on the release commit.

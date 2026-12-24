@@ -25,6 +25,12 @@ services:
         required: false
     volumes:
       - database:/var/lib/dse
+    # Hardened as spec 13 asks: nothing written outside the volume and /tmp, no capabilities,
+    # no way to gain privileges.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
   matching-engine:
@@ -41,6 +47,12 @@ services:
         required: false
     volumes:
       - journal:/var/lib/dse
+    # Hardened as spec 13 asks: nothing written outside the volume and /tmp, no capabilities,
+    # no way to gain privileges.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
   fix-gateway:
@@ -65,6 +77,12 @@ services:
     # Told to stop, the gateway logs its clients out and lets go of their accounts, which can take
     # eight seconds; Docker's default of ten is too close.
     stop_grace_period: 15s
+    # Hardened as spec 13 asks: nothing written outside the volume and /tmp, no capabilities,
+    # no way to gain privileges.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
 volumes:

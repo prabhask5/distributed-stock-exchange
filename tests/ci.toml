@@ -54,6 +54,11 @@ needs = "build:dev"
 run = "tests/bench/run.sh"
 budgets = "budgets.toml"
 
+# Known vulnerabilities in what the terminal ships (spec 13): new ones appear without a change here.
+[suite.audit]
+run = "pnpm -C web audit --prod --audit-level high"
+nightly = "only"
+
 # Docker itself: discovery on its networks, Compose, Swarm, FIX over TLS through Traefik.
 [suite.deploy]
 run = "tests/deploy/run.sh"

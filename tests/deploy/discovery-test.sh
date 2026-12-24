@@ -8,7 +8,7 @@
 #
 # Uses the Docker daemon it is pointed at: creates networks, containers and,
 # for the overlay scenarios, a single-node swarm (left again if this script
-# made it). Meant for the `images` stage on a throwaway runner.
+# made it). Meant for the `deploy` suite on a throwaway runner.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 

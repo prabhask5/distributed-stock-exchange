@@ -7,7 +7,7 @@
 #   tests/deploy/traefik-test.sh <toolchain image>
 #
 # Needs the gateway's image of `tests/deploy/run.sh` (`dse-fix-gateway:check`). Uses the
-# Docker daemon it is pointed at. Meant for the `images` stage on a throwaway runner.
+# Docker daemon it is pointed at. Meant for the `deploy` suite on a throwaway runner.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 

@@ -64,6 +64,22 @@
         "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O1 -g",
         "DSE_FUZZ": "ON"
       }
+    },
+    {
+      "name": "pgo-generate",
+      "displayName": "The release build, counting what it runs: what scripts/pgo.sh profiles",
+      "inherits": "release",
+      "cacheVariables": {
+        "DSE_PGO": "generate"
+      }
+    },
+    {
+      "name": "release-pgo",
+      "displayName": "The release build laid out by the profile scripts/pgo.sh makes",
+      "inherits": "release",
+      "cacheVariables": {
+        "DSE_PGO": "${sourceDir}/build/pgo/dse.profdata"
+      }
     }
   ],
   "buildPresets": [
@@ -72,7 +88,9 @@
     { "name": "release", "configurePreset": "release" },
     { "name": "asan", "configurePreset": "asan" },
     { "name": "tsan", "configurePreset": "tsan" },
-    { "name": "fuzz", "configurePreset": "fuzz" }
+    { "name": "fuzz", "configurePreset": "fuzz" },
+    { "name": "pgo-generate", "configurePreset": "pgo-generate" },
+    { "name": "release-pgo", "configurePreset": "release-pgo" }
   ],
   "testPresets": [
     {
