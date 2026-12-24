@@ -11,6 +11,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
+- A data service that stood still for longer than five seconds could be let go of by the engines and gateways for good: nothing was recorded any more and the simulated traders stopped, while it said it was ready. It notices that it is not answered and joins anew. `dse_data_rejoined_total` and `dse_data_held_messages` show it.
 - A gateway with more WebSocket clients than its processors can serve at the pace of the market fell further behind with every update. Books and candles now wait for the event loops and go out merged, as they stand.
 - A service that was killed while it was reading and started again on the same host could be matched with its peers and hear nothing from them; a restarted data service then recorded no more trades. It was the shared memory of Fast DDS, which now carries a patch.
 - The first change of a book that had been quiet since before a gateway started made the gateway wait for the book's next snapshot: its clients saw the change up to a snapshot interval late. The gateway now follows a quiet stream from the snapshot on.

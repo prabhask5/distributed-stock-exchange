@@ -204,14 +204,6 @@ struct Recorder::State {
     }
   }
 
-  /// Any part of an answer to the request that is out: someone is there.
-  template <class Message>
-  static void heard(Following<Message>& stream, const wire::RetransmitReply& reply) {
-    if (reply.request_id() == stream.open_request) {
-      stream.unanswered_since = 0;
-    }
-  }
-
   /// The end of an answer: the stream may ask again.
   template <class Message>
   void answered(Following<Message>& stream, const wire::RetransmitReply& reply,
@@ -310,8 +302,9 @@ std::size_t Recorder::poll(std::int64_t now) {
           reply.protocol_version() != wire::PROTOCOL_VERSION) {
         return;
       }
-      state.heard(market.report_stream, reply);
-      state.heard(market.data_stream, reply);
+      // An answer, be it a late one to a request that has been made again: the engine is there.
+      market.report_stream.unanswered_since = 0;
+      market.data_stream.unanswered_since = 0;
       switch (reply.body()._d()) {
         case wire::RetransmitKind::EXECUTION_REPORT_MESSAGE:
           state.arrive(market.report_stream, reply.body().report().report_seq(),
