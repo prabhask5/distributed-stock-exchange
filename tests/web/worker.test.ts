@@ -1,7 +1,5 @@
 // The worker's hold on its connection (spec 09): when it takes it for gone, and when it comes back.
 
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-
 class FakeSocket {
   static made: FakeSocket[] = [];
   onopen: (() => void) | undefined;
