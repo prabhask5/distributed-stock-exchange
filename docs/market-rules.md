@@ -22,7 +22,7 @@ How this exchange trades, for whoever trades on it. It is modelled on the US sto
 |---|---|
 | **Day** | The end of the trading day. |
 | **Good till cancelled** | You cancel it, or 90 trading days pass. |
-| **Good till date** | The time you name. |
+| **Good till date** | The close of the trading day in which the time you name passes. |
 | **Immediate or cancel** | Now: what can trade does, the rest is cancelled. |
 | **Fill or kill** | Now: all of it trades, or none. |
 | **At the open** | The opening auction only. |
