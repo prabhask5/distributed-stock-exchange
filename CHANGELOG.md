@@ -11,6 +11,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
+- The simulated traders would have run out of cash or shares after some weeks and left books with one side. They now start with a trillion dollars and a hundred million shares of each company.
 - Behind a reverse proxy whose address changes, as a container's does, all visitors shared the limits of one address: the sixth person in an hour got no guest account. `DSE_TRUSTED_PROXIES` now takes networks (`10.0.0.0/8`), any number of trusted proxies is looked through, `DSE_CLIENT_ADDRESS_HEADER` names another header (`CF-Connecting-IP` behind a Cloudflare tunnel), and the gateway's log says when visitors cannot be told apart. IPv6 visitors are counted by their /64.
 - The guide to a platform with one app per component did not say that the gateway needs `DSE_SIM=on`: without it nobody trades.
 - On a phone on its side the first visit's popup was taller than the screen and did not scroll: its buttons could not be reached. On a tablet held upright the bar was wider than the screen and the account's button ran off it. On a narrow phone the menu now shows the screen the visitor is on.

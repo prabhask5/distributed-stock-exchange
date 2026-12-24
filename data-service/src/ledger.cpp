@@ -70,7 +70,7 @@ constexpr std::array<std::string_view, kStatements> kSql{
     " cost = CASE WHEN quantity + ?3 <= 0 THEN 0"
     " WHEN ?3 > 0 THEN (CASE WHEN quantity > 0 THEN cost ELSE 0 END)"
     "  + MIN(?3, quantity + ?3) * ?4"
-    " ELSE cost + (cost * ?3) / quantity END",
+    " ELSE cost + (cost / quantity) * ?3 + ((cost % quantity) * ?3) / quantity END",
     "DELETE FROM positions WHERE account_id = ?1 AND symbol = ?2 AND quantity = ?3 AND ?4 = 0",
     "INSERT OR IGNORE INTO trades (market_id, trade_id, symbol, time, price, quantity, aggressor,"
     " condition) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
