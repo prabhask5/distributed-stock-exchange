@@ -298,8 +298,27 @@ class Gateway final : public RunningService,
         health_->set_ready();
         LOG_INFO(log::logger(), "ready: {} markets", connection_->markets());
       }
+      if (ready) {
+        mind_versions();
+      }
     }
     drain();
+  }
+
+  /// A peer that speaks another version of the protocol (spec 03) is said once and shown in
+  /// the health for as long as it is there: nothing it is asked would be answered.
+  void mind_versions() {
+    std::string stranger = connection_->stranger(now_);
+    if (stranger == stranger_) {
+      return;
+    }
+    stranger_ = std::move(stranger);
+    if (stranger_.empty()) {
+      health_->set_ready();
+    } else {
+      LOG_ERROR(log::logger(), "{}", stranger_);
+      health_->set_degraded(stranger_);
+    }
   }
 
   /// From a thread of the listener: `task` is for the gateway's own thread, which is woken
@@ -555,6 +574,7 @@ class Gateway final : public RunningService,
     std::unique_ptr<HttpServer>* http = nullptr;
   };
   WsOut ws_out_;
+  std::string stranger_;
   /// GitHub is asked on a thread of the fetcher's own; its answer is handed to the gateway's.
   struct CoreFetch final : Fetch {
     explicit CoreFetch(Gateway& owner) : gateway(&owner) {}

@@ -605,6 +605,41 @@ TEST(Gateway, HearsWhoIsRunningAndWorksOutHowFastEachIs) {
   EXPECT_THAT(connection->nodes(now + (5 * kSecond) + 1), IsEmpty());
 }
 
+// Spec 03: a peer of another release that speaks another version is named, not misunderstood.
+TEST(Gateway, KnowsAnEngineThatSpeaksAnotherVersionForAsLongAsItIsThere) {
+  const DdsLoopback domain;
+  const auto mine = domain.join("gateway");
+  const auto connection =
+      std::move(Connection::create(*mine, {.sessions = {.gateway_id = 1}}).value());
+  const auto other = domain.join("others");
+  auto engines = other->writer(dds::kEngineStatus).value();
+  constexpr std::int64_t kSecond = 1'000'000'000;
+  std::int64_t now = 100 * kSecond;
+  const auto engine_says = [&](std::uint32_t version) {
+    wire::EngineStatus status;
+    status.engine_id(77);
+    status.protocol_version(version);
+    status.node_name("engine-a");
+    status.health(wire::EngineHealth::ENGINE_READY);
+    EXPECT_TRUE(engines.write(status));
+  };
+  const auto stranger = [&] {
+    connection->poll(now);
+    return connection->stranger(now);
+  };
+  engine_says(wire::PROTOCOL_VERSION + 1);
+  ASSERT_TRUE(eventually([&] { return !stranger().empty(); }));
+  EXPECT_EQ(connection->stranger(now),
+            std::format("engine engine-a speaks protocol version {}, "
+                        "this gateway {}",
+                        wire::PROTOCOL_VERSION + 1, wire::PROTOCOL_VERSION));
+  // Gone, it is not a trouble any more; and one that was brought up to date is none.
+  EXPECT_EQ(connection->stranger(now + (5 * kSecond) + 1), "");
+  now += kSecond;
+  engine_says(wire::PROTOCOL_VERSION);
+  EXPECT_TRUE(eventually([&] { return stranger().empty(); }));
+}
+
 TEST(Gateway, FixClientsTradeThroughTheGatewayProcess) {
   const Exchange exchange;
   ASSERT_TRUE(exchange.ready()) << exchange.engine->standard_error();

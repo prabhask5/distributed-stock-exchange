@@ -381,7 +381,8 @@ std::size_t Connection::poll(std::int64_t now) {
          .ack_p50_us = 0,
          .ack_p99_us = 0,
          .fix_sessions = status.fix_sessions(),
-         .web_connections = status.web_connections()},
+         .web_connections = status.web_connections(),
+         .protocol_version = status.protocol_version()},
         status.messages(), now);
   });
   taken += state.engines.take([&](const wire::EngineStatus& status) {
@@ -398,7 +399,8 @@ std::size_t Connection::poll(std::int64_t now) {
                 .ack_p50_us = 0,
                 .ack_p99_us = 0,
                 .fix_sessions = 0,
-                .web_connections = 0};
+                .web_connections = 0,
+                .protocol_version = status.protocol_version()};
     std::uint64_t put_out = 0;
     for (const wire::MarketStatus& market : status.markets()) {
       engine.markets.push_back(market.market_id());
@@ -481,8 +483,12 @@ const std::vector<wire::Market>& Connection::market_records() const noexcept {
 }
 std::uint64_t Connection::refused_orders() const noexcept { return state_->refused; }
 
+namespace {
+/// A node that has said nothing for longer is not there any more.
+constexpr std::int64_t kHeardWithin = 5'000'000'000;
+}  // namespace
+
 std::vector<Connection::Node> Connection::nodes(std::int64_t now) const {
-  constexpr std::int64_t kHeardWithin = 5'000'000'000;
   std::vector<Node> nodes;
   for (const auto& [key, entry] : state_->heard) {
     if (now - entry.at <= kHeardWithin) {
@@ -507,6 +513,21 @@ std::vector<Connection::Node> Connection::nodes(std::int64_t now) const {
     return std::tuple{order(a.kind), a.name, a.id} < std::tuple{order(b.kind), b.name, b.id};
   });
   return nodes;
+}
+
+std::string Connection::stranger(std::int64_t now) const {
+  for (const auto& [key, entry] : state_->heard) {
+    const Node& node = entry.node;
+    // Gateways have nothing to say to each other.
+    if (node.kind == Node::Kind::gateway || node.protocol_version == wire::PROTOCOL_VERSION ||
+        now - entry.at > kHeardWithin) {
+      continue;
+    }
+    return std::format("{} {} speaks protocol version {}, this gateway {}",
+                       node.kind == Node::Kind::engine ? "engine" : "data service", node.name,
+                       node.protocol_version, wire::PROTOCOL_VERSION);
+  }
+  return {};
 }
 
 }  // namespace dse::gateway
