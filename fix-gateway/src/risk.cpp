@@ -194,18 +194,24 @@ void AccountRisk::replace_refused(std::uint64_t original) {
   account_for(*order, 1);
 }
 
-void AccountRisk::filled(std::uint64_t client_order_id, std::int64_t quantity, std::int64_t price) {
+void AccountRisk::moved(SymbolKey symbol, std::int64_t shares, std::int64_t price) {
+  Position& position = position_of(symbol);
+  cash_ -= price * shares;
+  position.cost = cost_after(position.quantity, position.cost, shares, price);
+  position.quantity += shares;
+}
+
+void AccountRisk::filled(std::uint64_t client_order_id, std::int64_t quantity, std::int64_t price,
+                         bool counted) {
   Order* const order = orders_.find(client_order_id);
   if (order == nullptr || quantity <= 0) {
     return;
   }
   account_for(*order, -1);
   order->filled += quantity;
-  Position& position = position_of(order->symbol);
-  const std::int64_t moved = order->buy ? quantity : -quantity;
-  cash_ -= price * moved;
-  position.cost = cost_after(position.quantity, position.cost, moved, price);
-  position.quantity += moved;
+  if (!counted) {
+    moved(order->symbol, order->buy ? quantity : -quantity, price);
+  }
   // While a replacement is on its way the order stays, whatever is left of it:
   // the engine's answer says what it is then.
   if (leaves(order->quantity, order->filled) == 0 && !order->replacing) {

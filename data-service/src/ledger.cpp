@@ -284,6 +284,17 @@ std::expected<bool, std::string> Ledger::apply(const Execution& e) {
   if (e.report_seq <= *applied) {
     return false;
   }
+  const auto counted = [&] {
+    return statements_[kSetApplied].bind(1, e.market_id).bind(2, e.report_seq).run();
+  };
+  if (e.exec_type == code::kOrdersTaken) {
+    // That a gateway took an account is between it and the engine, and no part of the account's
+    // history: each sign-in would leave one for every market.
+    if (auto set = counted(); !set) {
+      return std::unexpected(std::move(set.error()));
+    }
+    return true;
+  }
 
   Statement& insert = statements_[kInsertExecution];
   int parameter = 0;
@@ -382,7 +393,7 @@ std::expected<bool, std::string> Ledger::apply(const Execution& e) {
     }
   }
 
-  if (auto set = statements_[kSetApplied].bind(1, e.market_id).bind(2, e.report_seq).run(); !set) {
+  if (auto set = counted(); !set) {
     return std::unexpected(std::move(set.error()));
   }
   return true;

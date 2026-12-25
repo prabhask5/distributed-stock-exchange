@@ -4,10 +4,10 @@
 ARG NODE_VERSION
 FROM node:${NODE_VERSION}-trixie-slim AS node
 
-# fastddsgen is distributed as source only. v4.3.0 is the generator that
-# Fast DDS 3.6.2 (the version at the vcpkg baseline) is released with.
+# fastddsgen is distributed as source only. v4.3.1 is the generator that
+# Fast DDS 3.6.3 (the version at the vcpkg baseline) is released with.
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS fastddsgen
-ARG FASTDDSGEN_COMMIT=cc0072b8849b35c67bd7e187990efad58e2871ae
+ARG FASTDDSGEN_COMMIT=bcbdd03090965b79fa2b992b106cd76dd9df6073
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ca-certificates git default-jdk-headless \

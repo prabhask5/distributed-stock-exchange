@@ -1,8 +1,8 @@
 diff --git a/src/cpp/Cdr.cpp b/src/cpp/Cdr.cpp
-index c1a3a5e..39a7660 100644
+index d3376c5..8c5fc1b 100644
 --- a/src/cpp/Cdr.cpp
 +++ b/src/cpp/Cdr.cpp
-@@ -283,6 +283,14 @@ Cdr& Cdr::read_encapsulation()
+@@ -285,6 +285,14 @@ Cdr& Cdr::read_encapsulation()
  
                  if (0 == alignment)
                  {

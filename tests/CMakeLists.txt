@@ -206,6 +206,7 @@ add_executable(
   gateway/sim_test.cpp
   gateway/risk_test.cpp
   gateway/sessions_test.cpp
+  gateway/takeover_test.cpp
   gateway/tcp_test.cpp)
 target_link_libraries(
   dse_gateway_tests

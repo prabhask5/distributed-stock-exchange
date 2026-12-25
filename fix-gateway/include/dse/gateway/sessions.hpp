@@ -94,6 +94,8 @@ class Ports {
   virtual bool to_engine(const wire::OrderRequest& request) = 0;
   virtual void to_data_service(const wire::ServiceRequest& request) = 0;
   [[nodiscard]] virtual std::optional<SymbolInfo> symbol(SymbolKey symbol) const = 0;
+  /// The markets whose engine is at work now.
+  [[nodiscard]] virtual std::vector<std::uint16_t> markets(std::int64_t now) const = 0;
 };
 
 struct SessionOptions {
@@ -122,6 +124,11 @@ struct SessionsOptions {
   /// A lease is taken to be lost this long before the data service says it
   /// runs out, to allow for the difference between the clocks.
   std::int64_t lease_margin = 2'000'000'000;
+  /// An account is loaded without the word of an engine that does not say within this that it has
+  /// taken the account's orders over.
+  std::int64_t taken_within = 1'000'000'000;
+  /// The data service is asked again after this while it is behind the engines.
+  std::int64_t ask_when_behind = 10'000'000;
   /// How long a session waits for its account before it ends with `lease_lost`.
   std::int64_t start_timeout = 20'000'000'000;
 };
@@ -130,9 +137,12 @@ struct SessionsOptions {
 /// calls, with `now` in Unix nanoseconds from one clock.
 ///
 /// An account is loaded when its first session opens: the lease is acquired
-/// (asked again until it is given, which tells the holder to let go), then
-/// the account and its open orders are loaded from the data service, and its
-/// sessions are ready. While it is held, every order is checked against the
+/// (asked again until it is given, which tells the holder to let go); every
+/// engine is told that the account's orders are this gateway's now; and when
+/// they have said so, the account and its open orders are loaded from the
+/// data service, once it counts what the engines had put out by then. So each
+/// fill is either in what is loaded or told to this gateway, and never both.
+/// Then its sessions are ready. While it is held, every order is checked against the
 /// account's cash and shares (`AccountRisk`) before it goes to the engine,
 /// and every execution report is applied to them. When the lease is lost the
 /// account's sessions end; its orders stay where they are.

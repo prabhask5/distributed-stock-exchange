@@ -6,15 +6,15 @@ Every dependency has a line here saying why; adding one means adding its line in
 
 | Dependency | Why | Replaces |
 |---|---|---|
-| Fast DDS 3.x, Fast CDR, `fastddsgen` | Inter-node messaging (spec 03). Both come from overlay ports in `deploy/vcpkg-ports`, the vcpkg ports plus our patches: two for Fast CDR (spec 03, hostile lengths and hostile padding), one for Fast DDS (spec 03, the port of a killed process), each to be dropped when a release contains its fix | same, upgraded and configured for Discovery Server |
+| Fast DDS 3.x, Fast CDR, `fastddsgen` | Inter-node messaging (spec 03). Both come from overlay ports in `deploy/vcpkg-ports`, the vcpkg ports plus our patches: one for Fast CDR (spec 03, hostile padding), which is also a release ahead of vcpkg's (hostile lengths), one for Fast DDS (spec 03, the port of a killed process), each to be dropped when a release contains its fix | same, upgraded and configured for Discovery Server |
 | QuickFIX (C++) 1.16.0 | FIX 4.4 session layer (spec 07) | same; file logs and stores replaced |
-| uWebSockets 20.80.0 (+ uSockets 0.8.8) | HTTP and WebSocket server on an event loop, among the fastest available | new |
-| glaze 9.0.0 | JSON (de)serialization and JSON Schema from C++ structs | new |
+| uWebSockets 20.81.0 (+ uSockets 0.8.8) | HTTP and WebSocket server on an event loop, among the fastest available | new |
+| glaze 9.1.0 | JSON (de)serialization and JSON Schema from C++ structs | new |
 | SQLite 3 | Data service storage, WAL mode | same, used on disk instead of in memory |
 | quill | Asynchronous low-latency logging; the hot path only enqueues | log4cxx (and APR) |
 | toml++ | Optional configuration file | Boost.PropertyTree INI files |
 | ankerl::unordered_dense | Fast hash maps outside the engine's custom id map | `std::unordered_map` |
-| mimalloc 3.5.3 | Allocator for the services | glibc malloc |
+| mimalloc 3.6.1 | Allocator for the services | glibc malloc |
 | libsodium | argon2id hashing of credentials (`crypto_pwhash`), and random tokens | plaintext passwords |
 | OpenSSL | TLS for the optional built-in FIX TLS and the OAuth client | new |
 | HdrHistogram_c | Latency histograms for metrics and benchmarks | new |

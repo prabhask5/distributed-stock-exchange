@@ -6,11 +6,13 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- The libraries are the newest: Fast DDS 3.6.3 and Fast CDR 2.3.8 (a dozen security fixes, and leaks and a hang in its shared memory), uWebSockets 20.81.0, SQLite 3.55.0, libsodium 1.0.23, zlib 1.4, and OpenSSL 3.5.10, the series with long-term support.
 - With no `DSE_ALLOWED_ORIGINS` the gateway takes a browser's requests from its own address (the `Origin` of the `Host` the request was sent to) instead of refusing them all: an exchange started with no configuration can make guests. With origins named, nothing changes.
 - An engine's memory follows the most orders it has held open, not its limit (`DSE_MAX_ORDERS`): an idle engine of three markets holds 57 MB where it held 495 MB with room for a million orders each.
 
 ### Fixed
 
+- An account whose order was filled in the moment a gateway was replaced could keep that order open, with its cash too high, until its next sign-in: the fill was told to the gateway that had gone. The new one now takes the orders over first and loads the account when the data service counts all that was told before. A fill during a reset, a credit or a change of settings can no longer be lost or counted twice either.
 - When the last reports of a burst of orders were lost between the engine and the gateway, nothing showed it: the orders were told `exchange busy` after five seconds though the engine had them, and an account with 500 of them could send nothing meanwhile. The gateway asks for them after half a second.
 - A symbol could be quoted and not traded for minutes: the simulated people who trade at once met the waiting orders of those who do not, which were the same account's. They have an account of their own now.
 - The simulated traders would have run out of cash or shares after some weeks and left books with one side. They now start with a trillion dollars and a hundred million shares of each company.

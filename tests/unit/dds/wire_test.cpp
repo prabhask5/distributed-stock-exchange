@@ -10,7 +10,7 @@
 #include "dse/dds/topics.hpp"
 #include "dse/dds/wire.hpp"
 
-// What Fast DDS 3.6.2 does with a union it cannot place (spec 03, contracts),
+// What Fast DDS 3.6.3 does with a union it cannot place (spec 03, contracts),
 // and that `well_formed` tells the result from a sample that is safe to read.
 
 namespace dse::dds {

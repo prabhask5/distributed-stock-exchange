@@ -1,4 +1,4 @@
-# Data races ThreadSanitizer reports inside Fast DDS 3.6.2, with no frame of
+# Data races ThreadSanitizer reports inside Fast DDS 3.6.3, with no frame of
 # ours in the racing accesses. Each entry names one function of the library;
 # nothing wider, so that a race of our own under a Fast DDS callback is still
 # reported. Remove an entry when the library is updated and the report is gone.

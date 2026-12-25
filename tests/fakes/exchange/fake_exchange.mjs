@@ -226,6 +226,9 @@ export function start(directory, port = 0) {
   let sessions = true;
   const connections = new Set();
   const open = new Map();
+  // What was printed since the start, by symbol, the newest first: history has it at once, so a page
+  // that comes back in the middle of a stream misses nothing.
+  const printed = new Map();
   /** Every order there has been, by its id, as its last report left it. */
   const every = new Map();
   let nextOrder = 7000;
@@ -347,7 +350,7 @@ export function start(directory, port = 0) {
       return json(response, 200, {
         v: 1,
         symbol: url.searchParams.get('symbol'),
-        trades: row === undefined ? [] : tapeOf(row),
+        trades: row === undefined ? [] : [...(printed.get(row[0]) ?? []), ...tapeOf(row)],
       });
     }
     if (path === '/topology') {
@@ -587,17 +590,16 @@ export function start(directory, port = 0) {
               asks: [level(1 + (sent % 10), sent), level(1 + ((sent + 5) % 10), sent)],
             });
             if (sent % 10 === 0) {
-              tell({
-                type: 'trade',
-                v: 1,
-                symbol: said.symbol,
+              const print = {
                 trade_id: String(1000 + sent),
                 price: (mid / 100).toFixed(2),
                 quantity: 100,
                 aggressor: sent % 20 === 0 ? 'buy' : 'sell',
                 condition: 'regular',
                 time: kNow,
-              });
+              };
+              printed.set(said.symbol, [print, ...(printed.get(said.symbol) ?? [])]);
+              tell({ type: 'trade', v: 1, symbol: said.symbol, ...print });
             }
           }
           if (sent >= total) {

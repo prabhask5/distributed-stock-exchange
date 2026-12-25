@@ -31,6 +31,7 @@ inline constexpr std::int64_t kRejected = 4;
 inline constexpr std::int64_t kExpired = 5;
 inline constexpr std::int64_t kRestated = 6;
 inline constexpr std::int64_t kTradeBreak = 9;
+inline constexpr std::int64_t kOrdersTaken = 10;
 /// An order is open in statuses 0 (open) and 1 (partially filled).
 inline constexpr std::int64_t kLastOpenStatus = 1;
 }  // namespace code
