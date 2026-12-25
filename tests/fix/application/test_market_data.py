@@ -1,6 +1,7 @@
 """Spec 07, the application suite: the security list and market data."""
 
 import time
+
 import pytest
 
 from fixclient import has
