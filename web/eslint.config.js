@@ -12,4 +12,19 @@ export default tseslint.config(
       eqeqeq: 'error',
     },
   },
+  {
+    // Served as it is, to a page.
+    files: ['**/app/public/*.js'],
+    languageOptions: {
+      sourceType: 'script',
+      globals: {
+        addEventListener: 'readonly',
+        HTMLLinkElement: 'readonly',
+        HTMLScriptElement: 'readonly',
+        location: 'readonly',
+        sessionStorage: 'readonly',
+        setTimeout: 'readonly',
+      },
+    },
+  },
 );

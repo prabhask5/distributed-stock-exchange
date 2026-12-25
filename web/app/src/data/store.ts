@@ -371,6 +371,12 @@ export function reconnect(): void {
 /** Starts the terminal's data: the worker, the reference data, who the browser is. */
 export function start(): void {
   worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  // Its file is not there: see public/again.js. (An error in it comes with what went wrong.)
+  worker.onerror = (event: Event) => {
+    if (!(event instanceof ErrorEvent)) {
+      dispatchEvent(new Event('dse:missing'));
+    }
+  };
   worker.onmessage = (event: MessageEvent<Frame>) => {
     queued.push(event.data);
     if (drawing === undefined) {

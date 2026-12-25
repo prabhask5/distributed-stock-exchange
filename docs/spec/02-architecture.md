@@ -25,7 +25,7 @@
 
 - **Markets** are the unit of partitioning. A market is a named set of symbols with its own session schedule. Each market is owned by exactly one engine at a time; an engine may own several. Ownership comes from the engine's configuration (`DSE_MARKETS`) and is announced on the `engine.status` topic. An engine says which markets it means to own before it takes them, as `starting`, and listens for 1 s (twenty of a discovery client's rounds, spec 03): if an engine that is running has one of them it exits with status 2 and a message naming the market and the owner's node; of two that start together, the one with the greater engine id gives way. An engine that is running and hears another running engine claim one of its markets (two that could not hear each other when they started) reports `degraded` and logs it; which of them stops is the operator's decision.
 - **The data service** is one: it holds every account, and records what the engines report at the budgeted rate without falling behind (spec 11). Accounts are not split across several.
-- **Gateways** are stateless apart from the sessions connected to them and in-memory caches; any number can run. An account's sessions are leased to one gateway at a time (spec 07).
+- **Gateways** are stateless apart from the sessions connected to them and in-memory caches; any number can run behind one address. An account is on one gateway at a time, by a lease, and any other gateway passes the account's clients on to that one (spec 07), so a load balancer may send a connection anywhere.
 
 ## Order path
 

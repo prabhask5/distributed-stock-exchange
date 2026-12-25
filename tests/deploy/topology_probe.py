@@ -2,7 +2,7 @@
 deploy/compose.topology.yml: three gateways, three engines with a market each and one data
 service, all ready. `topology-test.sh` runs it beside each gateway.
 
-    topology_probe.py <this gateway's name>
+    topology_probe.py <this gateway's name> <the other gateways' names>...
 """
 
 import json
@@ -15,12 +15,10 @@ WANTED = {
     ("engine", "engine-growth", ("growth",)),
     ("engine", "engine-main", ("main",)),
     ("engine", "engine-micro", ("micro",)),
-    ("gateway", "gateway-a", ()),
-    ("gateway", "gateway-b", ()),
-    ("gateway", "gateway-c", ()),
 }
 
 name = sys.argv[1]
+WANTED |= {("gateway", gateway, ()) for gateway in sys.argv[1:]}
 deadline = time.monotonic() + 60
 while True:
     with urllib.request.urlopen("http://127.0.0.1:8080/api/v1/topology", timeout=10) as answer:

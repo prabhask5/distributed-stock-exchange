@@ -22,7 +22,7 @@ Sequence numbers start at 1 at every logon: a session is not resumed. The logon 
 
 The connection is plain TCP unless the gateway has a certificate (`DSE_FIX_TLS_CERT`, `DSE_FIX_TLS_KEY`) or stands behind a proxy that has one. Do not send a password over an open network without TLS.
 
-An account trades through one gateway at a time. Signing in elsewhere ends this session with `account in use elsewhere`. Unless the credential was made without it, **the account's open orders are cancelled when the session ends**.
+A credential has one session at a time. The account's other credentials, and the website, can be used beside it. Unless the credential was made without it, **the account's open orders are cancelled when the session ends**.
 
 ## Messages
 

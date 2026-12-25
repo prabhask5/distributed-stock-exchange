@@ -588,6 +588,8 @@ std::vector<Connection::Node> Connection::nodes(std::int64_t now) const {
   return nodes;
 }
 
+std::size_t Connection::other_gateways() const noexcept { return state_->peers.size(); }
+
 std::string Connection::stranger(std::int64_t now) const {
   for (const auto& [key, entry] : state_->heard) {
     const Node& node = entry.node;

@@ -49,11 +49,12 @@ Design rules for wire types:
 | `dse.node.v1` | `NodeStatus` (kind, node name, health, messages handled; a gateway's sessions and connections) | gateway, data service → all | — | reliable, transient-local, keep-last 1 per node; said once a second |
 | `dse.ref.v1` | `ReferenceRecord` (keyed by kind and id; union: `Market` with its schedule, `Instrument`) | data service → all | — | reliable, transient-local, keep-last 1 per record |
 | `dse.rpc.request.v1`, `dse.rpc.reply.v1` | `ServiceRequest`; `ServiceReply` (correlation id, union body: last prices, history page, order status page, account load, account change (create a guest, sign in with GitHub, reset, merge), lease acquire/renew/release, credential check, credential change (make a FIX credential or a token, list, revoke), leaderboard; replies are pages of at most 64 rows) | gateway/engine → data service; data service → gateway/engine | shard | reliable, volatile |
+| `dse.relay.v1` | `RelayMessage` (union: open or close a session, what its client asks; opened, ready, a report, what the account has, ended; still here) | gateway → gateway | gateway | reliable, keep-last 8192, volatile; numbered from 1 for each pair of gateways |
 | `dse.account.v1` | `AccountEvent` (reset, merged, changed by a merge, credit, lease kick) | data service → gateway | shard | reliable |
 
 What the table's words mean in code (`dse/dds/topics.hpp`, held by `Topics.EveryTopicHasTheNameAndQosOfSpec03`):
 
-- **Partition.** A market's partition is `m<market_id>` and a shard's is `s<shard>`. A writer or reader of a partitioned topic must name its partitions, and of another topic must not.
+- **Partition.** A market's partition is `m<market_id>`, a shard's is `s<shard>` and a gateway's is `g<gateway_id>`. A writer or reader of a partitioned topic must name its partitions, and of another topic must not.
 - **Keep-all** writers hold up to 8,192 samples that a matched reader has not acknowledged; when that many are waiting, `write` blocks for up to 100 ms and then refuses the sample, which is how back-pressure reaches the sender. A reader of such a topic that is done with it is closed (`Participant::close`): left open and never taken from, it fills with everyone's samples, the writer then keeps each one for it, and refuses new ones in the end. The data service counts the answers it had to drop (`dse_data_refused_answers`). **Keep-last** *n* drops the oldest instead.
 - **Reliable** streams repair a lost datagram at the writer's next heartbeat, every 100 ms while anything is unacknowledged, and deliver each writer's samples in the order written.
 - Every writer writes in the caller's thread (synchronous publishing).

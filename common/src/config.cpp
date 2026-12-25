@@ -941,8 +941,8 @@ constexpr std::array<Option, 55> kOptions{{
      .only = Component::fix_gateway},
     {.variable = "DSE_SIM",
      .meaning = "`on` runs the simulator's bots in this gateway (spec 10): market makers, noise "
-                "traders and momentum traders, so that every symbol has a two-sided market. On in "
-                "exactly one gateway of a deployment",
+                "traders and momentum traders, so that every symbol has a two-sided market. Of "
+                "several gateways that have it on, one runs them",
      .default_for = [](Component) -> std::string_view { return "off"; },
      .computed_default = {},
      .apply = apply_sim,

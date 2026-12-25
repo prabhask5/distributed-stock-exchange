@@ -8,7 +8,7 @@ The first release.
 
 ### The exchange
 
-- **Three services**, `dse-matching-engine`, `dse-data-service` and `dse-fix-gateway`, that find one another over Fast DDS and can be deployed, restarted and rolled back one at a time. Any number of gateways, and an engine for each market if you like; or all of it in one container.
+- **Three services**, `dse-matching-engine`, `dse-data-service` and `dse-fix-gateway`, that find one another over Fast DDS and can be deployed, restarted and rolled back one at a time. Any number of gateways behind one address, each of which serves any account, and an engine for each market if you like; or all of it in one container.
 - **Orders** as on a US exchange: limit, market, stop and stop-limit; day, GTC, GTD, IOC, FOK, at the open and at the close; all or none; cancel, replace and mass cancel; four ways to keep an account from trading with itself. [The rules](docs/market-rules.md).
 - **A trading day** on a compressed or a real schedule, with opening and closing auctions, price bands, pauses and halts, in 24 invented companies on three markets.
 - **Nothing acknowledged is lost.** Every order is journaled before it is acknowledged, an engine that is killed starts again in the state it was in, and whoever misses a message asks for it by its number.

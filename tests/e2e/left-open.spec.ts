@@ -112,3 +112,29 @@ test('a tab nobody looks at keeps up without drawing, and holds no more for it',
     20,
   );
 });
+
+test.describe('while a new version is put in place', () => {
+  test.use({ filesGoMissing: true });
+
+  test('a page whose files the gateway does not have, for it is another version, loads itself again', async ({
+    page,
+    visit,
+  }) => {
+    // The page is the new gateway's, and its first files are asked of the old one: all of them, then
+    // only the parts that load later.
+    let missing = 0;
+    await page.route(/\/assets\/.*\.js$/, async (route) => {
+      const first = /\/assets\/index-/.test(route.request().url());
+      if (missing < 2 && first === (missing === 0)) {
+        missing += 1;
+        await route.fulfill({ status: 404, body: 'not found' });
+        return;
+      }
+      await route.continue();
+    });
+    await visit('/s/QUILO');
+    await settled(page);
+    expect(missing).toBe(2);
+    await expect(page.getByRole('region', { name: 'Order ticket' })).toBeVisible();
+  });
+});
