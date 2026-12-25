@@ -1,12 +1,13 @@
-# Throwaway: the new libraries against main, in turns on one machine.
+# Throwaway: which of the new libraries made an order slower.
 name: QA
 on: { push: { branches: [qa-run] } }
 permissions: { contents: read, packages: read }
 jobs:
-  turns:
-    name: turns ${{ matrix.n }}
+  which:
+    name: which ${{ matrix.n }}
     strategy: { fail-fast: false, matrix: { n: [1, 2] } }
     runs-on: ubuntu-24.04
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v5
         with: { ref: a607f0436b0d24f968b75c132f5d291f0c66717c, path: now }
@@ -16,11 +17,28 @@ jobs:
         with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
       - run: |
           set +e; lscpu | grep "Model name"
-          build='cmake --preset release >/dev/null; cmake --build --preset release --target dse-matching-engine dse-data-service dse-fix-gateway dse-loadgen dse-bench-engine 2>&1 | tail -2'
-          docker run --rm -v "$PWD/now:/w" -w /w ghcr.io/prabhask5/dse-toolchain:69e06ef59344e52b@sha256:8b4bb293fd0452056a3bba0ece8c6de8bcdf43e694f79d0174eef2480693289c bash -c "$build"
-          docker run --rm -v "$PWD/main:/w" -w /w ghcr.io/prabhask5/dse-toolchain:01b318e2fe4e9a7a@sha256:c3407820988c5a3af5e98701370717a46a3866416cbfd4fa2b92c2a7a1597964 bash -c "$build"
+          for v in idl malloc dds asio; do cp -r now $v; done
+          rm -rf idl/idl/generated; cp -r main/idl/generated idl/idl/
+          cat >build.sh <<'S'
+          b() { (cd $1; cmake --preset release >/dev/null 2>/tmp/c.log || tail -20 /tmp/c.log; cmake --build --preset release --target dse-matching-engine dse-data-service dse-fix-gateway dse-loadgen >/tmp/b.log 2>&1 || grep -A8 "error:" /tmp/b.log | head -40; ls -la build/release/fix-gateway/dse-fix-gateway); }
+          b now; b idl
+          t=x64-linux-release; keep=$DSE_VCPKG_INSTALLED_DIR
+          git clone -q --filter=blob:none https://github.com/microsoft/vcpkg /tmp/v && cd /tmp/v && git checkout -q 9eec002df1cd109f8f104cd966a763daf9751489 && cd /w
+          one() { # name, ports to take from the old list, packages to copy over
+            root=/tmp/inst-$1; mkdir -p /tmp/ov-$1; for p in $2; do if [ -d main/deploy/vcpkg-ports/$p ]; then cp -r main/deploy/vcpkg-ports/$p /tmp/ov-$1/; else cp -r /tmp/v/ports/$p /tmp/ov-$1/; fi; done
+            [ -d /tmp/ov-$1/fastdds ] || cp -r now/deploy/vcpkg-ports/fastdds /tmp/ov-$1/; [ -d /tmp/ov-$1/fastcdr ] || cp -r now/deploy/vcpkg-ports/fastcdr /tmp/ov-$1/
+            (cd /tmp && /opt/vcpkg/vcpkg install --classic --overlay-ports=/tmp/ov-$1 --x-install-root=$root --triplet $t --host-triplet $t $3 >/tmp/vc-$1.log 2>&1 || tail -30 /tmp/vc-$1.log)
+            cp -r $keep /tmp/all-$1; for d in lib include share; do cp -rf $root/$t/$d/. /tmp/all-$1/$t/$d/; done
+            echo "== $1"; ls $root/vcpkg/info | head -20
+            DSE_VCPKG_INSTALLED_DIR=/tmp/all-$1 b $1
+          }
+          one malloc mimalloc mimalloc
+          one dds "fastdds fastcdr" fastdds
+          one asio asio fastdds
+          S
+          docker run --rm -v "$PWD:/w" -w /w ghcr.io/prabhask5/dse-toolchain:69e06ef59344e52b@sha256:8b4bb293fd0452056a3bba0ece8c6de8bcdf43e694f79d0174eef2480693289c bash build.sh
+          docker run --rm -v "$PWD/main:/w" -w /w ghcr.io/prabhask5/dse-toolchain:01b318e2fe4e9a7a@sha256:c3407820988c5a3af5e98701370717a46a3866416cbfd4fa2b92c2a7a1597964 bash -c "cmake --preset release >/dev/null; cmake --build --preset release --target dse-matching-engine dse-data-service dse-fix-gateway dse-loadgen 2>&1 | tail -1"
           cat >turns.sh <<'S'
-          for i in $(seq 14); do for mode in session session-udp session-batch; do for d in now main; do echo "TURN $i $mode $d $(cd $d; tests/bench/e2e_latency.sh build/release $mode 2>&1 | grep -E '(p50|p99|max|refused) |were refused|catchup' | sed 's/e2e.session[_a-z]*.//' | tr '\n' ' ')"; sleep 1; done; done; done
-          for d in now main now main; do echo "ENGINE $d"; $d/build/release/tests/dse-bench-engine; done
+          for i in $(seq 10); do for mode in session session-udp session-batch; do for d in main now idl malloc dds asio; do echo "TURN $i $mode $d $(cd $d; tests/bench/e2e_latency.sh build/release $mode 2>&1 | grep -E '(p50|p99|max|refused) |were refused|catchup' | sed 's/e2e.session[_a-z]*.//' | tr '\n' ' ')"; sleep 1; done; done; done
           S
           docker run --rm --ipc=host --shm-size=2g -v "$PWD:/w" -w /w ghcr.io/prabhask5/dse-toolchain:69e06ef59344e52b@sha256:8b4bb293fd0452056a3bba0ece8c6de8bcdf43e694f79d0174eef2480693289c bash turns.sh
