@@ -214,15 +214,16 @@ std::expected<Page<Execution>, std::string> order_status(Database& database,
   auto rows = database.prepare(
       std::format("SELECT {} FROM orders o JOIN executions e ON e.market_id = o.market_id"
                   " AND e.report_seq = o.updated_seq WHERE o.account_id IN {} AND o.order_id > ?2"
-                  " AND (?3 = 0 OR o.status IN (0, 1)) ORDER BY o.order_id LIMIT ?4",
-                  kExecutionColumns, kMembers));
+                  "{} ORDER BY o.order_id LIMIT ?3",
+                  kExecutionColumns, kMembers,
+                  // Written out, so that SQLite sees that its index of open orders serves.
+                  open_only ? " AND o.status IN (0, 1)" : ""));
   if (!rows) {
     return Error(std::move(rows.error()));
   }
   rows->bind(1, account_id)
       .bind(2, static_cast<std::int64_t>(cursor))
-      .bind(3, std::int64_t{open_only ? 1 : 0})
-      .bind(4, static_cast<std::int64_t>(limit) + 1);
+      .bind(3, static_cast<std::int64_t>(limit) + 1);
   Page<Execution> page;
   const auto more = take(*rows, limit, page.rows, execution_of);
   if (!more) {

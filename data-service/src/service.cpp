@@ -143,14 +143,15 @@ class DataService final : public RunningService {
           // What is let go of (spec 06, retention): a minute after the start, then hourly.
           if (prune_due == 0) {
             prune_due = now + kFirstPruneAfter;
-          } else if (now >= prune_due) {
+          } else if (now >= prune_due || prune_on_.exchange(false)) {
             prune_due = now + kPruneEvery;
-            store_->write([now, options = retention_](
+            store_->write([this, now, options = retention_](
                               Database& database) -> std::expected<void, std::string> {
               const auto pruned = prune(database, now, options);
               if (!pruned) {
                 return std::unexpected(pruned.error());
               }
+              prune_on_ = pruned->guests == options.guests_at_once;
               if (*pruned != Pruned{}) {
                 LOG_INFO(log::logger(), "let go of {} idle guests and {} sessions", pruned->guests,
                          pruned->sessions);
@@ -343,6 +344,8 @@ class DataService final : public RunningService {
   RetentionOptions retention_;
   /// The last trim left something to let go of.
   std::atomic<bool> trim_on_{false};
+  /// The last pass over the idle guests left some: the next one is with the next leaderboard.
+  std::atomic<bool> prune_on_{false};
   /// Where it left the people's accounts. The store's writer's own.
   std::int64_t trimmed_to_ = 0;
   std::thread rpc_thread_;

@@ -40,7 +40,7 @@ std::expected<std::optional<Known>, std::string> known(Database& database,
   auto row = database.prepare(
       "SELECT kind, merged_into IS NOT NULL, closed_at IS NOT NULL,"
       " (SELECT SUM(starting_balance) FROM accounts m"
-      "  WHERE COALESCE(m.merged_into, m.account_id) = a.account_id)"
+      "  WHERE m.account_id = a.account_id OR m.merged_into = a.account_id)"
       " FROM accounts a WHERE account_id = ?");
   if (!row) {
     return Error(std::move(row.error()));

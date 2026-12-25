@@ -524,12 +524,24 @@ std::expected<bool, std::string> ledger_is_consistent(Database& database) {
 std::expected<void, std::string> rebuild(Database& database) {
   return database.transaction([&]() -> std::expected<void, std::string> {
     return database
-        .execute(std::string("DELETE FROM balances; DELETE FROM positions;"
+        // What a position cost cannot be worked out from executions that are no longer kept:
+        // one that comes out as it was keeps what it had.
+        .execute(std::string("CREATE TEMP TABLE had AS SELECT * FROM positions;"
+                             " DELETE FROM balances; DELETE FROM positions;"
                              " INSERT INTO balances (account_id, cash) ") +
                  std::string(kExpectedBalances) +
                  "; INSERT INTO positions (account_id, symbol, quantity) " +
                  std::string(kExpectedPositions))
-        .and_then([&] { return cost_positions(database); });
+        .and_then([&] { return cost_positions(database); })
+        .and_then([&] {
+          return database.execute(
+              "UPDATE positions SET cost = had.cost FROM temp.had WHERE"
+              " had.account_id = positions.account_id AND had.symbol = positions.symbol"
+              " AND had.quantity = positions.quantity AND EXISTS (SELECT 1 FROM let_go_shares l"
+              "  WHERE l.symbol = positions.symbol AND COALESCE((SELECT merged_into FROM accounts a"
+              "   WHERE a.account_id = l.account_id), l.account_id) = positions.account_id);"
+              " DROP TABLE temp.had");
+        });
   });
 }
 

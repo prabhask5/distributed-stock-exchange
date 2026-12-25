@@ -106,6 +106,8 @@ struct Config {
   std::uint32_t guests_per_hour = 0;
   /// WebSocket connections one address may have.
   std::uint32_t ws_connections_per_address = 0;
+  /// Logons taken from one address in a minute.
+  std::uint32_t fix_logons_per_minute = 0;
   /// The simulator (spec 10): on in exactly one gateway of a deployment.
   bool sim = false;
   /// Its seed; 0 for one from the clock at start.
@@ -121,8 +123,6 @@ struct Config {
   /// With both, FIX is taken over TLS with this certificate and key (PEM files).
   std::filesystem::path fix_tls_cert;
   std::filesystem::path fix_tls_key;
-  /// Logons taken from one address in a minute.
-  std::uint32_t fix_logons_per_minute = 0;
 };
 
 using Environment = std::map<std::string, std::string, std::less<>>;
