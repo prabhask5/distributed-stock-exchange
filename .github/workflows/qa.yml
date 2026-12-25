@@ -7,21 +7,20 @@ permissions:
   contents: read
   packages: read
 jobs:
-  budgets:
-    name: budgets ${{ matrix.n }}
-    strategy: { fail-fast: false, matrix: { n: [1, 2, 3] } }
+  turns:
+    name: turns ${{ matrix.n }}
+    strategy: { fail-fast: false, matrix: { n: [1, 2] } }
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/prabhask5/dse-toolchain:01b318e2fe4e9a7a@sha256:c3407820988c5a3af5e98701370717a46a3866416cbfd4fa2b92c2a7a1597964
       credentials: { username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
     steps:
       - uses: actions/checkout@v5
-        with: { ref: before-release, path: now }
+        with: { ref: 9b576e130957ab11497b2675d9f3ecf06a034aa5, path: now }
       - uses: actions/checkout@v5
-        with: { ref: main, path: main }
-      - uses: actions/checkout@v5
-        with: { path: qa }
+        with: { ref: 67a54c2904f9cd865ba50144da662f76e964271c, path: main }
       - shell: bash
         run: |
-          set +e; lscpu | grep "Model name"
-          for d in now main; do (cd $d; tests/bench/run.sh >/tmp/$d.txt 2>/tmp/$d.err; echo "== $d"; python3 ../qa/qa_budgets.py /tmp/$d.txt; grep -E "refused|error|stolen" /tmp/$d.err | tail -5); done
+          set +e
+          for d in now main; do (cd $d; cmake --preset release >/dev/null; cmake --build --preset release --target dse-matching-engine dse-data-service dse-fix-gateway dse-loadgen >/tmp/b.log 2>&1 || grep -A12 "error:" /tmp/b.log | head -40); done
+          for i in $(seq 25); do for d in now main; do echo "TURN $i $d $(cd $d; tests/bench/e2e_latency.sh build/release session-udp 2>&1 | grep -E '(p50|p99|max|refused) |were refused' | sed 's/e2e.session[_a-z]*.//' | tr '\n' ' ')"; sleep 1; done; done
