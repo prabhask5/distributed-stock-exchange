@@ -24,6 +24,8 @@ struct Queued {
   /// It must be in a transaction of its own.
   bool alone = false;
   std::shared_ptr<std::promise<std::expected<void, std::string>>> done;
+  /// Its commit is synced to the disk.
+  bool for_good = false;
 };
 
 }  // namespace
@@ -55,6 +57,8 @@ struct Store::State {
   void commit(std::vector<Queued>& batch) {
     const auto began = std::chrono::steady_clock::now();
     std::vector<std::expected<void, std::string>> results(batch.size());
+    // One that is for good is a batch of its own.
+    const bool synced = !broken && batch.front().for_good && writer.sync_commits(true).has_value();
     const auto together = broken
                               ? std::expected<void, std::string>(std::unexpect, counters.last_error)
                               : writer.transaction([&]() -> std::expected<void, std::string> {
@@ -65,6 +69,10 @@ struct Store::State {
                                   }
                                   return {};
                                 });
+    if (synced) {
+      // Should it fail, the next commits are synced too: slower, and no less right.
+      [[maybe_unused]] const auto unsynced = writer.sync_commits(false);
+    }
     std::uint64_t failed = 0;
     std::string error;
     if (!together) {
@@ -192,19 +200,31 @@ Store::~Store() {
 void Store::write(Write work, std::size_t rows) {
   {
     const std::scoped_lock lock(state_->mutex);
-    state_->queue.push_back({.work = std::move(work), .rows = rows, .alone = false, .done = {}});
+    state_->queue.push_back(
+        {.work = std::move(work), .rows = rows, .alone = false, .done = {}, .for_good = false});
     state_->queued_rows += rows;
   }
   state_->work_arrived.notify_one();
 }
 
 std::expected<void, std::string> Store::write_now(Write work) {
+  return write_alone(std::move(work), false);
+}
+
+std::expected<void, std::string> Store::write_for_good(Write work) {
+  return write_alone(std::move(work), true);
+}
+
+std::expected<void, std::string> Store::write_alone(Write work, bool for_good) {
   auto done = std::make_shared<std::promise<std::expected<void, std::string>>>();
   auto result = done->get_future();
   {
     const std::scoped_lock lock(state_->mutex);
-    state_->queue.push_back(
-        {.work = std::move(work), .rows = 1, .alone = true, .done = std::move(done)});
+    state_->queue.push_back({.work = std::move(work),
+                             .rows = 1,
+                             .alone = true,
+                             .done = std::move(done),
+                             .for_good = for_good});
     state_->queued_rows += 1;
   }
   state_->work_arrived.notify_one();
