@@ -154,6 +154,21 @@
 
   .table th,
   .table td {
-    padding: 0 var(--gap-3);
+    padding: 0 var(--gap-2);
+  }
+
+  .table tr > :first-child {
+    padding-left: var(--gap-3);
+  }
+
+  .table tr > :last-child {
+    padding-right: var(--gap-3);
+  }
+}
+
+/* The smallest phones: what a share is worth is on the trade screen. */
+@media (width < 360px) {
+  .last {
+    display: none;
   }
 }

@@ -15,3 +15,8 @@ CREATE TABLE let_go_shares (
   quantity INTEGER NOT NULL,
   PRIMARY KEY (account_id, symbol)
 ) STRICT, WITHOUT ROWID;
+
+-- The guests merged into an account, and the changes asked for an account: read with every
+-- page of its history, and when an idle guest is let go of.
+CREATE INDEX accounts_merged ON accounts (merged_into) WHERE merged_into IS NOT NULL;
+CREATE INDEX account_requests_by_account ON account_requests (account_id);

@@ -286,6 +286,7 @@ TEST_F(JournalTest, TheNewestWholeSnapshotIsReadAndOlderOnesArePruned) {
   Snapshot newest = read_newest_snapshot(snapshots).value_or(Snapshot{});
   EXPECT_EQ(newest.journal_seq, 300U);
   EXPECT_EQ(newest.state, state('c'));
+  EXPECT_EQ(read_earlier_snapshot(snapshots).value_or(Snapshot{}).state, state('b'));
 
   // A snapshot that is damaged is passed over for the one before it.
   std::fstream file(snapshots / "snapshot-00000000000000000300.snap",
@@ -296,6 +297,8 @@ TEST_F(JournalTest, TheNewestWholeSnapshotIsReadAndOlderOnesArePruned) {
   newest = read_newest_snapshot(snapshots).value_or(Snapshot{});
   EXPECT_EQ(newest.journal_seq, 200U);
   EXPECT_EQ(newest.state, state('b'));
+  EXPECT_EQ(read_earlier_snapshot(snapshots).value_or(Snapshot{}).journal_seq, 200U)
+      << "the only whole one";
 }
 
 }  // namespace

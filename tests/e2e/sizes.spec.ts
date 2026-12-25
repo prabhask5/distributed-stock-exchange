@@ -10,6 +10,7 @@ const kWindows = [
   { what: 'a phone on its side', width: 844, height: 390 },
   { what: 'a tablet held upright', width: 768, height: 1024 },
   { what: 'a tablet on its side', width: 1024, height: 768 },
+  { what: 'a small laptop', width: 1366, height: 768 },
 ];
 const kScreens = ['/s/QUILO', '/markets', '/portfolio', '/leaderboard', '/how-it-works', '/rules'];
 
@@ -32,6 +33,39 @@ for (const { what, width, height } of kWindows) {
       });
       const wide = await page.evaluate(() => document.documentElement.scrollWidth);
       expect(wide, `${path} at ${width}`).toBeLessThanOrEqual(width);
+      // Nor is a table cut off by the part of the page it is in, which would not say so.
+      const cut = await page.evaluate(() =>
+        [...document.querySelectorAll('main section:not([aria-label]) table')]
+          .filter((table) => {
+            const part = table.closest('section');
+            const right = part?.getBoundingClientRect().right ?? 0;
+            return table.getBoundingClientRect().right > right + 1;
+          })
+          .map((table) => table.closest('section')?.getAttribute('aria-labelledby')),
+      );
+      expect(cut, `${path} at ${width}`).toEqual([]);
+    }
+  });
+
+  test(`an order can be changed and cancelled on ${what}`, async ({ page, visit }, info) => {
+    test.skip(!one(info.project.name), 'reason: the test makes its own window sizes');
+    await page.setViewportSize({ width, height });
+    await visit('/s/QUILO');
+    await settled(page);
+    const parts = page.getByRole('navigation', { name: 'Parts of the trade screen' });
+    const phone = await parts.isVisible();
+    if (phone) {
+      await parts.getByRole('button', { name: 'Trade' }).click();
+    }
+    const ticket = page.getByRole('region', { name: 'Order ticket' });
+    await ticket.getByLabel('Limit price', { exact: true }).fill('48.55');
+    await ticket.getByRole('button', { name: 'Buy 100 QUILO' }).click();
+    if (phone) {
+      await parts.getByRole('button', { name: 'Orders' }).click();
+    }
+    for (const does of ['Change', 'Cancel']) {
+      const button = page.getByRole('button', { name: `${does} buy 100 QUILO at 48.55` });
+      await expect(button).toBeInViewport({ ratio: 0.99 });
     }
   });
 

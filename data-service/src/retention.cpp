@@ -86,14 +86,24 @@ std::expected<Pruned, std::string> prune(Database& database, std::int64_t now,
     // The account last: the others name it.
     for (const std::string_view table :
          {"executions", "orders", "let_go_cash", "let_go_shares", "adjustments", "credentials",
-          "account_events", "equity_marks", "leaderboard", "balances", "positions", "leases",
-          "account_requests", "accounts"}) {
+          "account_events", "equity_marks", "balances", "positions", "leases", "account_requests",
+          "accounts"}) {
       const auto gone = changed(
           database, std::string{"DELETE FROM "} + std::string{table} + " WHERE account_id = ?",
           {guest});
       if (!gone) {
         return Error(gone.error());
       }
+    }
+  }
+  // The board is worked out anew within seconds; until then, without them.
+  if (!guests.empty()) {
+    if (auto gone = changed(database,
+                            "DELETE FROM leaderboard WHERE account_id NOT IN"
+                            " (SELECT account_id FROM accounts)",
+                            {});
+        !gone) {
+      return Error(gone.error());
     }
   }
   pruned.guests = static_cast<std::int64_t>(guests.size());

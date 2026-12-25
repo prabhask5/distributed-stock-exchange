@@ -44,6 +44,41 @@ test('an order the connection was lost under is said to be unanswered, and the t
   await expect(buy).toBeEnabled();
 });
 
+test('a gateway that is replaced by a newer one is no more than a moment to its visitor', async ({
+  page,
+  visit,
+  exchange,
+}) => {
+  await visit('/s/QUILO');
+  await settled(page);
+  await exchange.say({ type: 'kick', v: 1, reason: 'reconnect' });
+  await exchange.drop();
+  await expect(page.getByText('Connection lost. Connecting again…')).toBeVisible();
+  await expect(page.getByText('Connection lost. Connecting again…')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Connect again' })).toHaveCount(0);
+  await exchange.stream('QUILO', 200, 1);
+  await expect(page.getByRole('region', { name: 'Trades' }).getByRole('listitem')).toHaveCount(32);
+});
+
+test('a page whose session ended goes on showing the market, and offers an account', async ({
+  page,
+  visit,
+  exchange,
+}) => {
+  await visit('/s/QUILO');
+  await settled(page);
+  await exchange.set({ sessions: false });
+  await exchange.drop();
+  await expect(page.getByRole('dialog', { name: 'Welcome' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /swift-otter/ })).toHaveCount(0);
+  // The prints of a stream that begins now: the page follows the market still.
+  await exchange.stream('QUILO', 200, 1);
+  await expect(page.locator('[aria-label="Trades"] li')).toHaveCount(32);
+  await exchange.set({ sessions: true });
+  await page.getByRole('button', { name: 'Start trading' }).click();
+  await expect(page.getByRole('button', { name: /swift-otter/ })).toBeVisible();
+});
+
 test('opened while the exchange starts, the page is whole as soon as the exchange is', async ({
   page,
   visit,

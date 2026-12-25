@@ -364,6 +364,22 @@ TEST(Retention, OfAPersonsAccountTheNewestExecutionsAreKeptAndEveryAccountHasIts
   EXPECT_EQ(books.number("SELECT COUNT(*) FROM let_go_shares"), 1);
 }
 
+TEST(Retention, ARebuildAfterATrimKeepsWhatThePositionsCost) {
+  Books books;
+  const std::int64_t person = books.guest(kNow);
+  for (int k = 0; k < 30; ++k) {
+    books.trade(person, kNow + k);
+  }
+  const std::int64_t cost = books.number("SELECT cost FROM positions");
+  ASSERT_GT(cost, 0);
+  EXPECT_EQ(books.trim(kNow + kDay, {.reports = 10}).executions, 20);
+  ASSERT_TRUE(books.database.execute("UPDATE balances SET cash = 1"));
+  ASSERT_EQ(ledger_is_consistent(books.database), false);
+  ASSERT_TRUE(rebuild(books.database));
+  EXPECT_EQ(ledger_is_consistent(books.database), true);
+  EXPECT_EQ(books.number("SELECT cost FROM positions"), cost);
+}
+
 TEST(Retention, ATrimLetsGoOfNoMoreThanItIsToldToTheOldestFirst) {
   Books books;
   const std::int64_t bot = books.bot(kNow);

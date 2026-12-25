@@ -14,8 +14,8 @@
 #include "dse/engine/sequencer.hpp"
 #include "dse/engine/snapshot.hpp"
 
-/// An engine's state on disk and the way back to it (spec 04): the newest
-/// whole snapshot, then the journal's records after it, each given to its
+/// An engine's state on disk and the way back to it (spec 04): the snapshot
+/// before the newest, then the journal's records after it, each given to its
 /// market again. Because a market's outputs are a function of its inputs,
 /// what the markets put out while replaying is what they put out the first
 /// time, and what they are afterwards is what they were.
@@ -67,7 +67,9 @@ template <class Market>
   Recovered recovered;
   recovered.next_input_seq.assign(markets.size(), 1);
 
-  if (const auto snapshot = read_newest_snapshot(snapshots)) {
+  // Not the newest: what the markets put out since the one before it is then there to be asked
+  // for again, by a data service that had not recorded it all when the newest was written.
+  if (const auto snapshot = read_earlier_snapshot(snapshots)) {
     std::span<const std::byte> state = snapshot->state;
     const auto get = [&state](auto& value) {
       if (state.size() < sizeof value) {

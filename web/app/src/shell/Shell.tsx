@@ -25,7 +25,6 @@ const kKicks: Record<string, string> = {
   signed_in_elsewhere: 'This account is now open in another window or on another device.',
   account_closed: 'This account was merged into another or is no longer there.',
   rate_limit: 'This page sent more than the exchange takes from one connection.',
-  reconnect: 'The exchange asked this page to connect again.',
 };
 
 function To({

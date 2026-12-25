@@ -133,8 +133,8 @@ export function Markets() {
                 <tr>
                   <th>Symbol</th>
                   <th class={css.wide}>Company</th>
-                  <th class={css.wide}>Sector</th>
-                  <th>Last hours</th>
+                  <th class={`${css.wide} ${css.sector}`}>Sector</th>
+                  <th class={css.hours}>Last hours</th>
                   <th class={css.number}>Last</th>
                   <th class={css.number}>Change</th>
                   <th class={`${css.number} ${css.wide}`}>Volume</th>
@@ -161,8 +161,8 @@ export function Markets() {
                         )}
                       </th>
                       <td class={css.wide}>{one.name}</td>
-                      <td class={`${css.wide} ${css.dim}`}>{one.sector}</td>
-                      <td>
+                      <td class={`${css.wide} ${css.sector} ${css.dim}`}>{one.sector}</td>
+                      <td class={css.hours}>
                         <Line symbol={one.symbol} direction={moved?.direction} />
                       </td>
                       <td class={`${css.number} ${tone(moved?.direction)}`}>{price(last)}</td>

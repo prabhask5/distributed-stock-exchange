@@ -381,6 +381,13 @@
   text-align: right;
 }
 
+/* What can be done with an order stays in reach; what the order is scrolls under it. */
+.table td.does {
+  position: sticky;
+  right: 0;
+  background: var(--ground);
+}
+
 .many {
   display: flex;
   flex-wrap: wrap;
@@ -655,6 +662,10 @@
   .asks,
   .bids {
     min-height: calc(10 * 1.75rem);
+  }
+
+  .table td.does {
+    padding: 0 var(--gap-1);
   }
 
   .panes {

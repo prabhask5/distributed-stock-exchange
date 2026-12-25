@@ -47,7 +47,7 @@ TEST(Database, AWriterCreatesTheFileInWalModeAndReadsBackWhatItWrote) {
   auto synchronous = database.prepare("PRAGMA synchronous");
   ASSERT_TRUE(synchronous.has_value());
   ASSERT_EQ(synchronous->step(), true);
-  EXPECT_EQ(synchronous->integer(0), 1) << "NORMAL";
+  EXPECT_EQ(synchronous->integer(0), 2) << "FULL";
   EXPECT_TRUE(std::filesystem::exists(scratch.file()));
 }
 
