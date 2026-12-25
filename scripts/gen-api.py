@@ -141,8 +141,8 @@ HTTP_NOTES = {
     " see the instruments.",
     "AccountView": "Whose the session cookie or the `Authorization: Bearer dse_…` token is: the account,"
     " its cash and its positions. `401` without either. `POST /api/v1/auth/guest` makes a guest"
-    " account with play money, sets the session cookie (`dse_session`: `HttpOnly`, `Secure`,"
-    " `SameSite=Lax`, ninety days) and answers with the same body; `POST /api/v1/auth/logout` ends"
+    " account with play money, sets the session cookie (`dse_session`: `HttpOnly`, `Secure`"
+    " unless the page came over plain HTTP, `SameSite=Lax`, ninety days) and answers with the same body; `POST /api/v1/auth/logout` ends"
     " the session. `GET /api/v1/auth/github` sends a browser to GitHub to sign in and"
     " `/api/v1/auth/github/callback` brings it back with a session (`/?auth=github`), or, when it was"
     " a guest and the GitHub account was there already, with both (`/?auth=merge`) until"

@@ -13,7 +13,7 @@ What works today is FIX 4.4 on port 9878 and the web API on port 8080: HTTP ([ht
 | Behind a reverse proxy | `DSE_TRUSTED_PROXIES`, the proxy's address or its network: otherwise every visitor shares the limits of one address, five guest accounts an hour among them |
 | Behind a Cloudflare tunnel too | `DSE_CLIENT_ADDRESS_HEADER=CF-Connecting-IP`: the proxy sees only the tunnel, and this header has the visitor |
 
-The session cookie is `Secure`: a browser sends it over HTTPS, and over plain HTTP to `localhost` only.
+The session cookie is `Secure` for a page that came over HTTPS. Opened over plain HTTP (`http://localhost:8080`, a server at home) the site works too, with a cookie that is not: whoever can listen on that network can read it, so give a public exchange HTTPS.
 
 ## One container: the whole exchange
 
