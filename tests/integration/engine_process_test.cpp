@@ -394,13 +394,13 @@ TEST(EngineProcess, KilledAndStartedAgainItHasItsOrdersAndCountsOn) {
   second.stop();
 }
 
-TEST(EngineProcess, SnapshotsEverySoManyRecordsAndStartsAgainFromTheNewest) {
+TEST(EngineProcess, SnapshotsEverySoManyRecordsAndStartsAgainFromTheOneBeforeTheNewest) {
   constexpr std::uint64_t kOrders = 9000;
   Exchange exchange;
   const std::map<std::string, std::string> settings{
       {"DSE_MARKETS", "main"}, {"DSE_SNAPSHOT_RECORDS", "3000"}, {"DSE_JOURNAL_SYNC", "none"}};
   const std::filesystem::path directory = exchange.scratch.directory() / "engine";
-  std::uint64_t newest = 0;
+  std::uint64_t before_newest = 0;
   {
     const Engine first(exchange, "engine", settings);
     ASSERT_TRUE(first.ready()) << first.process->standard_error();
@@ -425,7 +425,7 @@ TEST(EngineProcess, SnapshotsEverySoManyRecordsAndStartsAgainFromTheNewest) {
     ASSERT_EQ(kept.size(), 2U);
     EXPECT_THAT(kept[0], ::testing::AnyOf(6000U, 6001U));
     EXPECT_THAT(kept[1], ::testing::AnyOf(9000U, 9001U));
-    newest = kept[1];
+    before_newest = kept[0];
     EXPECT_FALSE(
         std::filesystem::exists(directory / "journal" / "journal-00000000000000000001.seg"));
     first.kill();
@@ -439,7 +439,7 @@ TEST(EngineProcess, SnapshotsEverySoManyRecordsAndStartsAgainFromTheNewest) {
   // The log is written by a thread of its own, a moment later.
   const std::string recovered =
       std::format("recovered from the snapshot at record {} and {} journal records after it",
-                  newest, kOrders + 1 - newest);
+                  before_newest, kOrders + 1 - before_newest);
   EXPECT_TRUE(eventually([&] { return second.process->standard_output().contains(recovered); }))
       << second.process->standard_output();
 

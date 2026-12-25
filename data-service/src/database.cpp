@@ -52,7 +52,7 @@ std::expected<Database, std::string> Database::open(const std::filesystem::path&
   sqlite3_busy_timeout(handle, 5000);
   const std::string_view settings =
       access == Access::read_write
-          ? "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;"
+          ? "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;"
           : "PRAGMA query_only=ON; PRAGMA foreign_keys=ON;";
   if (auto set = database.execute(settings); !set) {
     return std::unexpected(std::format("cannot set up {}: {}", file.string(), set.error()));

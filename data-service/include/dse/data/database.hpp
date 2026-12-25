@@ -26,8 +26,8 @@ class Database {
     read_only,
   };
 
-  /// Opens `file` in WAL mode with `synchronous=NORMAL`: a commit survives
-  /// the process being killed, and the file is never left inconsistent.
+  /// Opens `file` in WAL mode with `synchronous=FULL`: a commit survives the process being
+  /// killed and the machine losing its power, and the file is never left inconsistent.
   [[nodiscard]] static std::expected<Database, std::string> open(
       const std::filesystem::path& file, Access access = Access::read_write);
 

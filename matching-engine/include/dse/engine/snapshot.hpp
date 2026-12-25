@@ -29,6 +29,9 @@ struct Snapshot {
 /// nothing when there is none.
 [[nodiscard]] std::optional<Snapshot> read_newest_snapshot(const std::filesystem::path& directory);
 
+/// The whole snapshot before the newest whole one, or that one if it is the only one.
+[[nodiscard]] std::optional<Snapshot> read_earlier_snapshot(const std::filesystem::path& directory);
+
 /// The `journal_seq` of every snapshot file in `directory`, oldest first.
 [[nodiscard]] std::vector<std::uint64_t> list_snapshots(const std::filesystem::path& directory);
 

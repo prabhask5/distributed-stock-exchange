@@ -39,7 +39,7 @@ Acknowledgement means "journaled": no report leaves the engine for an input that
 ## Start-up and recovery
 
 - The data service starts first in the dependency sense but nothing requires ordering: every component retries discovery and requests what it needs until it gets it, and reports `starting` on its health endpoint until then.
-- An engine on start: waits for the reference data of its markets (their schedules, instruments and tick tables: it has no copy of its own), makes sure no other engine owns one of them, then loads its newest snapshot and replays the journal after it (spec 04); if it has neither, it asks the data service for its markets' last prices first and starts from those. It reports `ready` when its markets are loaded; until then `/health` says `starting: reference data`, `starting: market ownership`, `starting: prices` or `starting: recovery`.
+- An engine on start: waits for the reference data of its markets (their schedules, instruments and tick tables: it has no copy of its own), makes sure no other engine owns one of them, then loads the snapshot before its newest (spec 04) and replays the journal after it (spec 04); if it has neither, it asks the data service for its markets' last prices first and starts from those. It reports `ready` when its markets are loaded; until then `/health` says `starting: reference data`, `starting: market ownership`, `starting: prices` or `starting: recovery`.
 - Consumers (gateways, data services) track the per-market sequence number of everything they receive. On a gap they request a retransmission from the engine (bounded in-memory window) and fall back to a book snapshot.
 
 ## Configuration
