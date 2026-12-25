@@ -1,6 +1,6 @@
 # Development
 
-How to build, test and change the exchange. How what is built works is in [ARCHITECTURE.md](../ARCHITECTURE.md), the rules in [CLAUDE.md](../CLAUDE.md), and the required behaviour in [the spec](spec/README.md). This page lists only commands that exist today; it grows with each milestone.
+How to build, test and change the exchange. How what is built works is in [ARCHITECTURE.md](../ARCHITECTURE.md), the rules in [CLAUDE.md](../CLAUDE.md), and the required behaviour in [the spec](spec/README.md).
 
 ## Setup
 
@@ -48,3 +48,12 @@ When a pull request changes an input of the toolchain image, `toolchain-pin` fai
 ## Making a change
 
 Follow CLAUDE.md §3: read the spec section, write the test first, update the docs. The pull request runs every suite, the sanitizers and benchmarks included.
+
+## Making a release
+
+1. Move the libraries forward: the newest commit of vcpkg as `builtin-baseline` in `vcpkg.json`, and the overlay ports in `deploy/vcpkg-ports` to match. A pull request with that gets its new toolchain image by itself; it is ready when every suite is green.
+2. Run the exchange for five hours (`tests/soak`, [spec 11](spec/11-performance.md)).
+3. Give the changes since the last release their version in `CHANGELOG.md`.
+4. Make it: `standards release patch` (or `minor`, `major`), the same on the dashboard, or push a tag `v1.2.3`. Every suite runs, then the release is out with the compose file, and `images.yml` builds its images for both architectures and puts them on GHCR about a quarter of an hour later.
+
+Nothing is changed in the repository for a version: the images are told theirs. The version in `CMakeLists.txt` is what a build from source says, with `+source` behind it.

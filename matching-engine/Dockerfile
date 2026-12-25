@@ -10,9 +10,11 @@ WORKDIR /src
 # Laid out by a profile of the matching path (spec 11): scripts/pgo.sh runs the engine's
 # benchmark in a build that counts, and the image's build uses the counts.
 COPY . .
+# The release it is, for `version` and the metrics; empty for a build from source.
+ARG VERSION=
 RUN --mount=type=cache,target=/root/.cache/ccache,sharing=locked \
     scripts/pgo.sh \
- && cmake --preset release-pgo \
+ && cmake --preset release-pgo -DDSE_VERSION="${VERSION}" \
  && cmake --build --preset release-pgo --target dse-matching-engine \
  && mkdir /out \
  && cp build/release-pgo/matching-engine/dse-matching-engine /out/

@@ -14,7 +14,7 @@
 #include "dse/common/http.hpp"
 #include "process.hpp"
 
-// What every binary does as a process (milestone M0): start, read its
+// What every binary does as a process: start, read its
 // configuration, serve /health and /metrics, stop on SIGTERM, and answer the
 // healthcheck subcommand. Each test runs against all three binaries.
 

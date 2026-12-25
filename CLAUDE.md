@@ -1,6 +1,6 @@
 # Distributed Stock Exchange
 
-Context for anyone, person or AI, who works on this code. What the exchange does for its users is in `README.md` and `docs/`; how it must behave is in `docs/spec/`; this file is the architecture, the rules, and the reasons that are not visible in the code. [`ARCHITECTURE.md`](ARCHITECTURE.md) explains in depth how what is built so far works, and grows with each milestone; [`docs/development.md`](docs/development.md) has the commands. When the code and a document disagree, fix one of them in the same change.
+Context for anyone, person or AI, who works on this code. What the exchange does for its users is in `README.md` and `docs/`; how it must behave is in `docs/spec/`; this file is the architecture, the rules, and the reasons that are not visible in the code. [`ARCHITECTURE.md`](ARCHITECTURE.md) explains in depth how it works; [`docs/development.md`](docs/development.md) has the commands. When the code and a document disagree, fix one of them in the same change.
 
 ## 1. What it is
 
