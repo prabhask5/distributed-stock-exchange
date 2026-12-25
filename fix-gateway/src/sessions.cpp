@@ -121,11 +121,19 @@ struct Fill {
 struct Account {
   std::uint64_t account_id = 0;
   Step step = Step::acquiring;
+  /// What an order of it that names no self-trade prevention has (spec 05).
+  wire::SelfTradePrevention self_trade = wire::SelfTradePrevention::ACCOUNT_DEFAULT;
+  /// A request to the data service is out.
+  bool asking = false;
+  /// It was changed again from outside while it was being loaded again.
+  bool changed_again = false;
+  /// The other gateway that has it is told to let go of it, because it could not be passed on.
+  bool insisting = false;
+  bool host_told = false;
   std::vector<SessionId> sessions;
   std::unique_ptr<AccountRisk> risk;
   /// The request to the data service that is out, and when it was last sent.
   wire::ServiceRequest asked;
-  bool asking = false;
   std::int64_t asked_at = 0;
   std::int64_t give_up_at = 0;
   std::int64_t lease_expires = 0;
@@ -134,8 +142,6 @@ struct Account {
   /// What the data service has said of it so far.
   Money cash = 0;
   std::vector<Holding> holdings;
-  /// What an order of it that names no self-trade prevention has (spec 05).
-  wire::SelfTradePrevention self_trade = wire::SelfTradePrevention::ACCOUNT_DEFAULT;
   std::vector<wire::ExecutionReport> open_orders;
   /// The markets it has had orders in: where a mass cancel of everything goes.
   std::vector<std::uint16_t> markets;
@@ -151,18 +157,13 @@ struct Account {
   /// The reports about it that came while it was being loaded.
   std::vector<wire::ExecutionReport> early;
   std::vector<Fill> meanwhile;
-  /// It was changed again from outside while it was being loaded again.
-  bool changed_again = false;
-  /// The other gateway that was last found to have it, since when, and whether that one is told
-  /// to let go of it, because it could not be passed on to it.
+  /// The other gateway that was last found to have it, and since when.
   std::uint64_t held_by = 0;
   std::int64_t held_since = 0;
-  bool insisting = false;
   /// While it is passed on: the gateway that has it, when it was last asked, and what the account
-  /// has as it last said.
+  /// has as it last said (if `host_told`).
   std::uint64_t host = 0;
   std::int64_t host_asked_at = 0;
-  bool host_told = false;
   Money host_cash = 0;
   Money host_reserved_cash = 0;
   std::vector<AccountRisk::Position> host_positions;
