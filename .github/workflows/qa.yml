@@ -9,7 +9,7 @@ permissions:
 jobs:
   turns:
     name: turns ${{ matrix.n }}
-    strategy: { fail-fast: false, matrix: { n: [1, 2] } }
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3] } }
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/prabhask5/dse-toolchain:01b318e2fe4e9a7a@sha256:c3407820988c5a3af5e98701370717a46a3866416cbfd4fa2b92c2a7a1597964
@@ -24,15 +24,3 @@ jobs:
           set +e
           for d in now main; do (cd $d; cmake --preset release >/dev/null; cmake --build --preset release --target dse-matching-engine dse-data-service dse-fix-gateway dse-loadgen >/tmp/b.log 2>&1 || grep -A12 "error:" /tmp/b.log | head -40); done
           for i in $(seq 25); do for d in now main; do echo "TURN $i $d $(cd $d; tests/bench/e2e_latency.sh build/release session 2>&1 | grep -E '(p50|p99|max|refused) |were refused' | sed 's/e2e.session[_a-z]*.//' | tr '\n' ' ')"; sleep 1; done; done
-  silent:
-    name: silent
-    runs-on: ubuntu-24.04
-    container:
-      image: ghcr.io/prabhask5/dse-toolchain:01b318e2fe4e9a7a@sha256:c3407820988c5a3af5e98701370717a46a3866416cbfd4fa2b92c2a7a1597964
-      credentials: { username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
-    steps:
-      - uses: actions/checkout@v5
-      - shell: bash
-        run: |
-          cmake --preset release >/dev/null; cmake --build --preset release --target dse-matching-engine dse-data-service dse-fix-gateway dse-all-in-one >/tmp/b.log 2>&1 || { grep -A12 "error:" /tmp/b.log | head -40; exit 1; }
-          for i in 1 2 3; do rm -f /dev/shm/*; DSE_BUILD_DIR=build/release python3 qa_silent.py 20 2; done
