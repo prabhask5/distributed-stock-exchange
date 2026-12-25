@@ -1,26 +1,26 @@
-# Throwaway.
+# Throwaway: the new libraries against main, in turns on one machine.
 name: QA
-on:
-  push:
-    branches: [qa-run]
-permissions:
-  contents: read
-  packages: read
+on: { push: { branches: [qa-run] } }
+permissions: { contents: read, packages: read }
 jobs:
   turns:
     name: turns ${{ matrix.n }}
     strategy: { fail-fast: false, matrix: { n: [1, 2] } }
     runs-on: ubuntu-24.04
-    container:
-      image: ghcr.io/prabhask5/dse-toolchain:01b318e2fe4e9a7a@sha256:c3407820988c5a3af5e98701370717a46a3866416cbfd4fa2b92c2a7a1597964
-      credentials: { username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
     steps:
       - uses: actions/checkout@v5
-        with: { ref: 9b576e130957ab11497b2675d9f3ecf06a034aa5, path: now }
+        with: { ref: a607f0436b0d24f968b75c132f5d291f0c66717c, path: now }
       - uses: actions/checkout@v5
-        with: { ref: 67a54c2904f9cd865ba50144da662f76e964271c, path: main }
-      - shell: bash
-        run: |
-          set +e
-          for d in now main; do (cd $d; cmake --preset release >/dev/null; cmake --build --preset release --target dse-matching-engine dse-data-service dse-fix-gateway dse-loadgen >/tmp/b.log 2>&1 || grep -A12 "error:" /tmp/b.log | head -40); done
-          for i in $(seq 25); do for d in now main; do echo "TURN $i $d $(cd $d; tests/bench/e2e_latency.sh build/release session-udp 2>&1 | grep -E '(p50|p99|max|refused) |were refused' | sed 's/e2e.session[_a-z]*.//' | tr '\n' ' ')"; sleep 1; done; done
+        with: { ref: 5f22beb4e4c615f45745d0d89a49cabdfa78b124, path: main }
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - run: |
+          set +e; lscpu | grep "Model name"
+          build='cmake --preset release >/dev/null; cmake --build --preset release --target dse-matching-engine dse-data-service dse-fix-gateway dse-loadgen dse-bench-engine 2>&1 | tail -2'
+          docker run --rm -v "$PWD/now:/w" -w /w ghcr.io/prabhask5/dse-toolchain:69e06ef59344e52b@sha256:8b4bb293fd0452056a3bba0ece8c6de8bcdf43e694f79d0174eef2480693289c bash -c "$build"
+          docker run --rm -v "$PWD/main:/w" -w /w ghcr.io/prabhask5/dse-toolchain:01b318e2fe4e9a7a@sha256:c3407820988c5a3af5e98701370717a46a3866416cbfd4fa2b92c2a7a1597964 bash -c "$build"
+          cat >turns.sh <<'S'
+          for i in $(seq 14); do for mode in session session-udp session-batch; do for d in now main; do echo "TURN $i $mode $d $(cd $d; tests/bench/e2e_latency.sh build/release $mode 2>&1 | grep -E '(p50|p99|max|refused) |were refused|catchup' | sed 's/e2e.session[_a-z]*.//' | tr '\n' ' ')"; sleep 1; done; done; done
+          for d in now main now main; do echo "ENGINE $d"; $d/build/release/tests/dse-bench-engine; done
+          S
+          docker run --rm --ipc=host --shm-size=2g -v "$PWD:/w" -w /w ghcr.io/prabhask5/dse-toolchain:69e06ef59344e52b@sha256:8b4bb293fd0452056a3bba0ece8c6de8bcdf43e694f79d0174eef2480693289c bash turns.sh
