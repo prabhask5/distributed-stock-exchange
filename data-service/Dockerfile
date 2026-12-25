@@ -4,7 +4,7 @@
 #
 # The toolchain is the image deploy/toolchain.ref pins; deploy/toolchain.sh --pin keeps the
 # line below the same as that file, and CI fails when they differ.
-ARG TOOLCHAIN=ghcr.io/prabhask5/dse-toolchain:69e06ef59344e52b@sha256:8b4bb293fd0452056a3bba0ece8c6de8bcdf43e694f79d0174eef2480693289c
+ARG TOOLCHAIN=ghcr.io/prabhask5/dse-toolchain:f859b4659f01911c@sha256:78987f2753aa9dc14cd5cd522d55905f5793d3ad94624d04111588c1bd4c1b3c
 FROM ${TOOLCHAIN} AS build
 WORKDIR /src
 COPY . .
