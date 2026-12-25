@@ -26,7 +26,7 @@ The rule tests are tables (`tests/engine/rules/*.toml`, TOML because the project
 | At the open | `2` | Only participates in the opening (or reopening) cross; the rest is cancelled. Rejected outside pre-open |
 | IOC | `3` | Fills what it can immediately; the rest is cancelled |
 | FOK | `4` | Fills completely and immediately, or is cancelled without any fill |
-| GTD | `6` | As GTC, but expires at `ExpireTime` (`126`, session time) |
+| GTD | `6` | As GTC, but expires at the end of the trading day in which `ExpireTime` (`126`) passes; one that has passed already makes it a day order |
 | At the close | `7` | Only participates in the closing cross. Accepted until the closing call cutoff |
 
 - **All-or-none** (`18=G`): never partially filled. A resting AON order is skipped by sweeps that cannot fill it entirely and does not block orders behind it; an incoming AON is matched only if its whole quantity is available within its limit, and otherwise rests untouched (or is cancelled, if its type or time in force does not rest). A resting AON order is only filled by an incoming order large enough; it may rest across the spread, and orders that arrive later on its own side do not add up against it. The original project supported AON; real lit venues mostly do not, which the docs mention.

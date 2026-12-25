@@ -1,11 +1,12 @@
 # What is behind every way into the gateway (spec 07): risk, rate limits, the words of a refusal,
 # the books.
-add_library(dse_gateway STATIC src/books.cpp src/reasons.cpp src/risk.cpp src/sessions.cpp)
+add_library(dse_gateway STATIC src/books.cpp src/reasons.cpp src/risk.cpp src/sessions.cpp
+                               src/source_address.cpp)
 target_include_directories(dse_gateway PUBLIC include)
 target_link_libraries(
   dse_gateway
-  PUBLIC dse_idl
-  PRIVATE dse_common dse_warnings)
+  PUBLIC dse_idl dse_common
+  PRIVATE dse_warnings)
 
 # The simulator (spec 10): the fair values and the bots, which know nothing of DDS or sessions: the
 # gateway gives them its sessions, and a test the engine itself.

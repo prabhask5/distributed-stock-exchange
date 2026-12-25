@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <vector>
 
 #include "dse/data/accounts.hpp"
 #include "dse/data/credentials.hpp"
@@ -45,6 +46,15 @@ struct Books {
   std::int64_t guest(std::int64_t when) {
     return change_account(database, {.action = AccountAction::create_guest, .request_key = ++key},
                           when)
+        .value()
+        .account_id;
+  }
+  /// A simulated trader made at `when`.
+  std::int64_t bot(std::int64_t when) {
+    return change_account(
+               database,
+               {.action = AccountAction::create_bot, .request_key = ++key, .bot_name = "maker"},
+               when)
         .value()
         .account_id;
   }
@@ -112,6 +122,12 @@ struct Books {
     const auto pruned = prune(database, now, options);
     EXPECT_TRUE(pruned.has_value()) << pruned.error();
     return pruned.value_or(Pruned{});
+  }
+
+  Trimmed trim(std::int64_t now, const RetentionOptions& options = {}, std::int64_t after = 0) {
+    const auto trimmed = data::trim(database, now, options, after);
+    EXPECT_TRUE(trimmed.has_value()) << trimmed.error();
+    return trimmed.value_or(Trimmed{});
   }
 
   Scratch scratch;
@@ -223,7 +239,7 @@ TEST(Retention, ASessionSlidesWithEveryUseAndEndsNinetyDaysAfterTheLast) {
   EXPECT_EQ(books.pass(kNow + (4'000 * kDay)).sessions, 0);
 }
 
-TEST(Retention, HistoryOlderThanItIsKeptForIsDeletedAndSecondsCandlesAfterTwoDays) {
+TEST(Retention, PrintsAndCandlesAreLetGoOfWhenTheyAreOlderThanTheyAreKeptFor) {
   Books books;
   const auto print = [&](std::int64_t id, std::int64_t when) {
     ASSERT_TRUE(books.ledger.apply(Print{.market_id = 1,
@@ -234,32 +250,149 @@ TEST(Retention, HistoryOlderThanItIsKeptForIsDeletedAndSecondsCandlesAfterTwoDay
                                          .price = 48 * kDollar,
                                          .quantity = 10}));
   };
+  ASSERT_TRUE(books.database.execute(
+      "INSERT INTO instruments (symbol, market_id, display_name, sector, tier, round_lot, "
+      "reference_price, volatility)"
+      " VALUES ('QUILO', 1, 'Quillon Logistics', 'Industrials', 1, 100, 482000, 2200)"));
   print(1, kNow);
   print(2, kNow + (300 * kDay));
   const auto candles = [&](int interval) {
     return books.number("SELECT COUNT(*) FROM candles WHERE interval_seconds = " +
                         std::to_string(interval));
   };
-  ASSERT_EQ(books.number("SELECT COUNT(*) FROM trades"), 2);
   ASSERT_EQ(candles(1), 2);
   ASSERT_EQ(candles(3600), 2);
 
-  // Two days after the second print: its one-second candle goes, the others stay.
-  Pruned pruned = books.pass(kNow + (302 * kDay) + kSecond);
-  EXPECT_EQ(pruned.candles, 2);
-  EXPECT_EQ(pruned.prints, 0);
+  // Two days after the second print its one-second candle goes; after a week the print.
+  Trimmed trimmed = books.trim(kNow + (302 * kDay) + kSecond);
+  EXPECT_EQ(trimmed.candles, 2);
+  EXPECT_EQ(trimmed.prints, 1);
   EXPECT_EQ(candles(1), 0);
   EXPECT_EQ(candles(60), 2);
-  // A year after the first print: it and its candles go, the second print's stay.
-  pruned = books.pass(kNow + (365 * kDay) + kSecond);
-  EXPECT_EQ(pruned.prints, 1);
-  EXPECT_EQ(books.number("SELECT COUNT(*) FROM trades"), 1);
+  EXPECT_EQ(books.trim(kNow + (307 * kDay)).prints, 0);
+  EXPECT_EQ(books.trim(kNow + (307 * kDay) + 1).prints, 1);
+  EXPECT_EQ(books.number("SELECT COUNT(*) FROM trades"), 0);
+  // A year after the first print its candles and its day go, the second's stay.
+  const std::int64_t year = kNow + (365 * kDay) + kSecond;
+  EXPECT_EQ(books.trim(year).candles, 3);
+  EXPECT_EQ(books.pass(year).days, 1);
   EXPECT_EQ(candles(60), 1);
   EXPECT_EQ(candles(3600), 1);
   EXPECT_EQ(books.number("SELECT COUNT(*) FROM day_stats"), 1);
-  // Kept for a shorter time, the second goes too.
-  EXPECT_EQ(books.pass(kNow + (365 * kDay) + kSecond, {.history = 30 * kDay}).prints, 1);
-  EXPECT_EQ(books.number("SELECT COUNT(*) FROM trades"), 0);
+  // Kept for a shorter time, those go too.
+  EXPECT_EQ(books.trim(year, {.history = 30 * kDay}).candles, 3);
+  EXPECT_EQ(books.pass(year, {.history = 30 * kDay}).days, 1);
+}
+
+// The simulated traders trade all day long: gigabytes a day of executions nobody asks for.
+TEST(Retention, ABotsOldExecutionsAndTheOrdersTheyEndedGoAndItsBalancesStillAddUp) {
+  Books books;
+  const std::int64_t bot = books.bot(kNow);
+  const std::int64_t person = books.guest(kNow);
+  for (int hour = 0; hour < 10; ++hour) {
+    books.trade(bot, kNow + (hour * kHour));
+    books.trade(person, kNow + (hour * kHour));
+  }
+  books.trade(bot, kNow, 5);  // of an order that is still open
+  const auto worth = [&](std::int64_t account) {
+    return std::pair{cash_of(books.database, account), positions_of(books.database, account)};
+  };
+  const auto before = worth(bot);
+  const std::int64_t persons_rows = books.rows_of(person);
+
+  // Ten hours on, what is older than six goes: of hours 0 to 3, and the open order's trade.
+  const Trimmed trimmed = books.trim(kNow + (10 * kHour) - 1);
+  EXPECT_EQ(trimmed.executions, 5);
+  EXPECT_EQ(trimmed.orders, 4);
+  EXPECT_FALSE(trimmed.more);
+  EXPECT_EQ(books.number("SELECT COUNT(*) FROM orders WHERE status = 1"), 1);
+  EXPECT_EQ(books.rows_of(person), persons_rows) << "a person's are never let go of";
+  EXPECT_EQ(worth(bot), before);
+  EXPECT_EQ(ledger_is_consistent(books.database), true);
+  // Made again from what is there, the balances are the same.
+  ASSERT_TRUE(books.database.execute("UPDATE balances SET cash = 0; DELETE FROM positions"));
+  EXPECT_EQ(ledger_is_consistent(books.database), false);
+  ASSERT_TRUE(rebuild(books.database));
+  EXPECT_EQ(worth(bot).first, before.first);
+  ASSERT_EQ(worth(bot).second->size(), 1U);
+  EXPECT_EQ(worth(bot).second->front().quantity, before.second->front().quantity);
+  // And it goes on trading from there.
+  books.trade(bot, kNow + (11 * kHour));
+  EXPECT_EQ(books.trim(kNow + (40 * kDay)).executions, 7);
+  EXPECT_EQ(
+      books.number("SELECT COUNT(*) FROM executions WHERE account_id = " + std::to_string(bot)), 0);
+  EXPECT_EQ(ledger_is_consistent(books.database), true);
+}
+
+TEST(Retention, OfAPersonsAccountTheNewestExecutionsAreKeptAndEveryAccountHasItsTurn) {
+  Books books;
+  std::vector<std::int64_t> people;
+  for (int i = 0; i < 5; ++i) {
+    people.push_back(books.guest(kNow));
+    for (int k = 0; k < 10 * i; ++k) {
+      books.trade(people.back(), kNow + k);
+    }
+  }
+  const std::int64_t merged = people.back();  // forty trades, which become a GitHub account's
+  const std::int64_t person = books.github(kNow);
+  ASSERT_EQ(change_account(books.database,
+                           {.action = AccountAction::merge,
+                            .request_key = 9'000,
+                            .account_id = merged,
+                            .other_account_id = person,
+                            .keep = MergeKeep::both},
+                           kNow)
+                .value()
+                .status,
+            ChangeStatus::done);
+  const RetentionOptions some{.reports = 15, .accounts_at_once = 2};
+  // Two accounts each time, then from the first again.
+  Trimmed trimmed = books.trim(kNow + kDay, some);
+  EXPECT_EQ(trimmed, (Trimmed{.after = people[1]}));
+  trimmed = books.trim(kNow + kDay, some, trimmed.after);
+  EXPECT_EQ(trimmed, (Trimmed{.executions = 20, .orders = 20, .after = people[3]}));
+  trimmed = books.trim(kNow + kDay, some, trimmed.after);
+  EXPECT_EQ(trimmed, (Trimmed{.executions = 25, .orders = 25, .after = person}));
+  EXPECT_EQ(books.trim(kNow + kDay, some, trimmed.after), Trimmed{});
+  EXPECT_EQ(
+      books.number("SELECT MIN(time) FROM executions WHERE account_id = " + std::to_string(merged)),
+      kNow + 25);
+  EXPECT_EQ(ledger_is_consistent(books.database), true) << "the merged one's are the person's";
+  // And with the account goes what was added up of it.
+  EXPECT_EQ(books.pass(kNow + (40 * kDay)).guests, 4);
+  EXPECT_EQ(ledger_is_consistent(books.database), true);
+  EXPECT_EQ(books.number("SELECT COUNT(*) FROM let_go_shares"), 1);
+}
+
+TEST(Retention, ARebuildAfterATrimKeepsWhatThePositionsCost) {
+  Books books;
+  const std::int64_t person = books.guest(kNow);
+  for (int k = 0; k < 30; ++k) {
+    books.trade(person, kNow + k);
+  }
+  const std::int64_t cost = books.number("SELECT cost FROM positions");
+  ASSERT_GT(cost, 0);
+  EXPECT_EQ(books.trim(kNow + kDay, {.reports = 10}).executions, 20);
+  ASSERT_TRUE(books.database.execute("UPDATE balances SET cash = 1"));
+  ASSERT_EQ(ledger_is_consistent(books.database), false);
+  ASSERT_TRUE(rebuild(books.database));
+  EXPECT_EQ(ledger_is_consistent(books.database), true);
+  EXPECT_EQ(books.number("SELECT cost FROM positions"), cost);
+}
+
+TEST(Retention, ATrimLetsGoOfNoMoreThanItIsToldToTheOldestFirst) {
+  Books books;
+  const std::int64_t bot = books.bot(kNow);
+  for (int i = 0; i < 25; ++i) {
+    books.trade(bot, kNow + (24 - i));
+  }
+  const RetentionOptions ten{.rows_at_once = 10};
+  EXPECT_EQ(books.trim(kNow + kDay, ten), (Trimmed{.executions = 10, .orders = 10, .more = true}));
+  EXPECT_EQ(books.number("SELECT MIN(time) FROM executions"), kNow + 10);
+  EXPECT_TRUE(books.trim(kNow + kDay, ten).more);
+  EXPECT_EQ(books.trim(kNow + kDay, ten), (Trimmed{.executions = 5, .orders = 5}));
+  EXPECT_EQ(books.trim(kNow + kDay, ten), Trimmed{});
+  EXPECT_EQ(ledger_is_consistent(books.database), true);
 }
 
 }  // namespace

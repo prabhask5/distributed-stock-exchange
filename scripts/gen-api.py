@@ -141,8 +141,8 @@ HTTP_NOTES = {
     " see the instruments.",
     "AccountView": "Whose the session cookie or the `Authorization: Bearer dse_…` token is: the account,"
     " its cash and its positions. `401` without either. `POST /api/v1/auth/guest` makes a guest"
-    " account with play money, sets the session cookie (`dse_session`: `HttpOnly`, `Secure`,"
-    " `SameSite=Lax`, ninety days) and answers with the same body; `POST /api/v1/auth/logout` ends"
+    " account with play money, sets the session cookie (`dse_session`: `HttpOnly`, `Secure`"
+    " unless the page came over plain HTTP, `SameSite=Lax`, ninety days) and answers with the same body; `POST /api/v1/auth/logout` ends"
     " the session. `GET /api/v1/auth/github` sends a browser to GitHub to sign in and"
     " `/api/v1/auth/github/callback` brings it back with a session (`/?auth=github`), or, when it was"
     " a guest and the GitHub account was there already, with both (`/?auth=merge`) until"
@@ -172,8 +172,9 @@ HTTP_NOTES = {
     " connection's own). `status=all` has the orders that are over too; `symbol=` keeps it to one"
     " symbol's (a page then has those of the 64 it would have had); `next` and `before` as for"
     " candles. `401` without a session or a token.",
-    "Executions": "`GET /api/v1/executions`: the account's execution reports, newest first, 64 to a"
-    " page, as the WebSocket's `exec`; `next` and `before` as for candles. `401` without a session"
+    "Executions": "`GET /api/v1/executions`: the account's execution reports (the newest 10,000 are"
+    " kept), newest first, 64 to a page, as the WebSocket's `exec`; `next` and `before` as for"
+    " candles. `401` without a session"
     " or a token.",
     "Credentials": "`GET /api/v1/credentials/fix` and `GET /api/v1/credentials/tokens`: the account's"
     " FIX credentials, or its API tokens, that are not revoked, oldest first, without their secrets."
@@ -275,12 +276,14 @@ NOTES = {
     "error": "The request `id` was refused, or (without an `id`) a message could not be read at all."
     " `code` is fixed and meant for programs: `bad_message`, `unknown_type`, `unsupported_version`,"
     " `too_large`, `unknown_channel`, `too_many_subscriptions`, `too_many_connections`,"
-    " `not_signed_in`, `read_only`, `rate_limit`. `text` is for people. An order the exchange refuses is told with `exec`, not"
-    " with this.",
+    " `not_signed_in`, `read_only`, `rate_limit`; for an order's request also `duplicate_client_order_id`,"
+    " `unknown_order` and `unknown_symbol`. `text` is for people. An order the exchange refuses is"
+    " told with `exec`, not with this.",
     "pong": "The answer to `ping`.",
     "book.snapshot": "The book of a symbol, best price first on each side: to the depth subscribed"
     " to when a subscription starts, and to 50 levels when it is sent again to everyone because the"
-    " updates cannot go on from the last. Its `seq` is that of the last update it includes.",
+    " updates cannot go on from the last. Its `seq` is that of the last update it includes. It may"
+    " have newer levels already: the next update then says the same of them again.",
     "book.update": "The levels that changed since the message whose `seq` is one less; a quantity of"
     " 0 says the price is gone. A client that sees another `seq` than the next has lost updates and"
     " subscribes again.",

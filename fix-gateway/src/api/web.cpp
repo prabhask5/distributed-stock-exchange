@@ -15,6 +15,7 @@
 #include "dse/gateway/api/history.hpp"
 #include "dse/gateway/api/reference.hpp"
 #include "dse/gateway/rate_limit.hpp"
+#include "dse/gateway/source_address.hpp"
 
 namespace dse::gateway::api {
 
@@ -175,21 +176,18 @@ constexpr std::string_view kSessionLabel = "session";
   });
 }
 
-/// `Set-Cookie` for the session, or to take it away.
-[[nodiscard]] std::string set_cookie(std::string_view value, std::int64_t seconds) {
-  return std::string{kSessionCookie} + "=" + std::string{value} +
-         "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" + std::to_string(seconds);
+/// Whether the page a request came from was itself sent without TLS. A browser does not keep a
+/// `Secure` cookie for such a page (Safari not even for `localhost`): its account would be gone
+/// with the next page.
+[[nodiscard]] bool from_plain_page(const ApiRequest& request) {
+  return request.origin.starts_with("http://");
 }
 
-/// The first three parts of an IPv4 address: its /24. Another address is its own network.
-[[nodiscard]] std::string network_of(std::string_view address) {
-  std::size_t dots = 0;
-  for (std::size_t i = 0; i < address.size(); ++i) {
-    if (address[i] == '.' && ++dots == 3) {
-      return std::string{address.substr(0, i)};
-    }
-  }
-  return std::string{address};
+/// `Set-Cookie` for the session, or to take it away.
+[[nodiscard]] std::string set_cookie(std::string_view value, std::int64_t seconds,
+                                     bool plain = false) {
+  return std::string{kSessionCookie} + "=" + std::string{value} + "; Path=/; HttpOnly; " +
+         (plain ? "" : "Secure; ") + "SameSite=Lax; Max-Age=" + std::to_string(seconds);
 }
 
 }  // namespace
@@ -250,7 +248,11 @@ struct WebApi::State {
   };
 
   State(WebOptions given, fix::Asker& to, Fetch* with, OrderSweep* orders)
-      : options(std::move(given)), asker(&to), fetch(with), sweep(orders) {}
+      : options(std::move(given)),
+        proxies(options.trusted_proxies),
+        asker(&to),
+        fetch(with),
+        sweep(orders) {}
 
   void ask(wire::ServiceRequest request, Then then) {
     const std::uint64_t id = asker->ask(std::move(request));
@@ -259,20 +261,7 @@ struct WebApi::State {
 
   /// Where the request comes from: what a trusted proxy says, or the connection.
   [[nodiscard]] std::string source(const ApiRequest& request) const {
-    if (!request.forwarded_for.empty() &&
-        std::ranges::find(options.trusted_proxies, request.address) !=
-            options.trusted_proxies.end()) {
-      // The last address is the one the proxy itself saw.
-      std::string_view said = request.forwarded_for;
-      if (const auto comma = said.rfind(','); comma != std::string_view::npos) {
-        said.remove_prefix(comma + 1);
-      }
-      while (said.starts_with(' ')) {
-        said.remove_prefix(1);
-      }
-      return std::string{said};
-    }
-    return request.address;
+    return proxies.visitor(request.address, request.forwarded_for);
   }
 
   /// Spec 08, CSRF: a request that changes something is JSON from an origin that is allowed.
@@ -388,8 +377,9 @@ struct WebApi::State {
       respond(std::move(*refused));
       return;
     }
-    const std::string address = source(request);
-    const std::string network = network_of(address);
+    const std::string visitor = source(request);
+    const std::string address = limit_key(visitor);
+    const std::string network = network_key(visitor);
     if (!may_make(by_address, address, options.guests_per_address) ||
         !may_make(by_network, network, options.guests_per_network)) {
       ApiResponse refused = error("429 Too Many Requests", "too many guest accounts from here");
@@ -397,8 +387,9 @@ struct WebApi::State {
       respond(std::move(refused));
       return;
     }
+    const bool plain = from_plain_page(request);
     if (options.turnstile_secret.empty()) {
-      make_guest(address, network, respond);
+      make_guest(address, network, plain, respond);
       return;
     }
     // Spec 13: only for a visitor Turnstile's widget has passed. The token is the widget's
@@ -417,8 +408,8 @@ struct WebApi::State {
     verify.headers = {{"Content-Type", "application/x-www-form-urlencoded"}};
     verify.body = "secret=" + url_encoded(options.turnstile_secret) +
                   "&response=" + url_encoded(*asked.turnstile) +
-                  "&remoteip=" + url_encoded(address);
-    fetch->fetch(std::move(verify), [this, address, network, respond](
+                  "&remoteip=" + url_encoded(visitor);
+    fetch->fetch(std::move(verify), [this, address, network, plain, respond](
                                         const std::expected<FetchResult, std::string>& answer) {
       detail::TurnstileAnswer said;
       constexpr glz::opts kLoose{.null_terminated = false, .error_on_unknown_keys = false};
@@ -435,12 +426,12 @@ struct WebApi::State {
         refused.headers.emplace_back("Retry-After", "3600");
         respond(std::move(refused));
       } else {
-        make_guest(address, network, respond);
+        make_guest(address, network, plain, respond);
       }
     });
   }
 
-  void make_guest(const std::string& address, const std::string& network,
+  void make_guest(const std::string& address, const std::string& network, bool plain,
                   const ApiRespond& respond) {
     by_address[address].push_back(now);
     by_network[network].push_back(now);
@@ -450,19 +441,20 @@ struct WebApi::State {
     create.request_key(random_key());
     wire::ServiceRequest request_guest;
     request_guest.body().account_change(create);
-    ask(std::move(request_guest), [this, respond](const wire::ServiceReply* made) {
+    ask(std::move(request_guest), [this, plain, respond](const wire::ServiceReply* made) {
       if (made == nullptr || made->status() != wire::RpcStatus::RPC_OK) {
         respond(error("503 Service Unavailable", "exchange busy"));
         return;
       }
       const std::uint64_t account_id = made->body().account_change().account_id();
-      start_session(account_id, [this, respond, account_id](const std::string* cookie_value) {
+      start_session(account_id, [this, plain, respond,
+                                 account_id](const std::string* cookie_value) {
         if (cookie_value == nullptr) {
           respond(error("503 Service Unavailable", "exchange busy"));
           return;
         }
         answer_with_account(account_id, respond,
-                            {{"Set-Cookie", set_cookie(*cookie_value, kSessionSeconds)}});
+                            {{"Set-Cookie", set_cookie(*cookie_value, kSessionSeconds, plain)}});
       });
     });
   }
@@ -783,8 +775,9 @@ struct WebApi::State {
       return;
     }
     // Whoever it was, the browser's cookie goes.
-    ApiResponse done{
-        .status = "200 OK", .body = R"({"v":1})", .headers = {{"Set-Cookie", set_cookie("", 0)}}};
+    ApiResponse done{.status = "200 OK",
+                     .body = R"({"v":1})",
+                     .headers = {{"Set-Cookie", set_cookie("", 0, from_plain_page(request))}}};
     const auto secret = credential(request);
     if (!secret) {
       respond(std::move(done));
@@ -1309,7 +1302,8 @@ struct WebApi::State {
     return found->second.limiter.message(now) == RateLimiter::Verdict::allowed;
   }
 
-  /// Addresses that have asked nothing for a minute are forgotten.
+  /// Addresses that have asked nothing for a minute are forgotten, and those that have made no
+  /// guest for an hour.
   void forget_idle() {
     constexpr std::int64_t kMinute = 60'000'000'000;
     if (now - swept_at < kMinute) {
@@ -1317,6 +1311,11 @@ struct WebApi::State {
     }
     swept_at = now;
     std::erase_if(rates, [&](const auto& entry) { return now - entry.second.seen >= kMinute; });
+    for (auto* made : {&by_address, &by_network}) {
+      std::erase_if(*made, [&](const auto& entry) {
+        return entry.second.empty() || now - entry.second.back() >= kHour;
+      });
+    }
   }
 
   [[nodiscard]] static std::uint64_t random_key() {
@@ -1326,6 +1325,7 @@ struct WebApi::State {
   }
 
   WebOptions options;
+  SourceAddress proxies;
   fix::Asker* asker;
   Fetch* fetch;
   OrderSweep* sweep;
@@ -1337,7 +1337,7 @@ struct WebApi::State {
   };
   std::unordered_map<std::string, Rate> rates;
   std::int64_t swept_at = 0;
-  /// When guests were made, by address and by /24, within the last hour.
+  /// When guests were made, by `limit_key` and by `network_key`, within the last hour.
   std::map<std::string, std::deque<std::int64_t>, std::less<>> by_address;
   std::map<std::string, std::deque<std::int64_t>, std::less<>> by_network;
 };
@@ -1399,7 +1399,7 @@ void WebApi::handle(const ApiRequest& request, const ApiRespond& respond, std::i
     ApiResponse refused = error("405 Method Not Allowed", "method not allowed");
     refused.headers.emplace_back("Allow", std::move(allowed));
     respond(std::move(refused));
-  } else if (!state.within_rate(state.source(request))) {
+  } else if (!state.within_rate(limit_key(state.source(request)))) {
     ApiResponse refused = error("429 Too Many Requests", "too many requests");
     refused.headers.emplace_back("Retry-After", "1");
     respond(std::move(refused));

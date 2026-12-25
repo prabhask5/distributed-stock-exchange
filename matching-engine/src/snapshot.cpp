@@ -9,6 +9,7 @@
 #include <cstring>
 #include <format>
 #include <fstream>
+#include <ranges>
 #include <system_error>
 
 #include "dse/engine/crc32c.hpp"
@@ -133,30 +134,59 @@ std::expected<void, std::string> write_snapshot(const std::filesystem::path& dir
   return {};
 }
 
+namespace {
+
+/// The snapshot of that record, if it is whole.
+std::optional<Snapshot> read_snapshot(const std::filesystem::path& directory,
+                                      std::uint64_t journal_seq) {
+  const std::filesystem::path path = path_of(directory, journal_seq);
+  std::ifstream file(path, std::ios::binary);
+  Header header;
+  if (!file.read(reinterpret_cast<char*>(&header), sizeof header) || header.magic != kMagic ||
+      header.version != kVersion || header.journal_seq != journal_seq) {
+    return std::nullopt;
+  }
+  std::error_code error;
+  const auto file_size = std::filesystem::file_size(path, error);
+  if (error || file_size != sizeof header + header.size) {
+    return std::nullopt;
+  }
+  Snapshot snapshot{.journal_seq = header.journal_seq};
+  snapshot.state.resize(header.size);
+  if (!file.read(reinterpret_cast<char*>(snapshot.state.data()),
+                 static_cast<std::streamsize>(header.size)) ||
+      crc32c(snapshot.state) != header.crc) {
+    return std::nullopt;
+  }
+  return snapshot;
+}
+
+}  // namespace
+
 std::optional<Snapshot> read_newest_snapshot(const std::filesystem::path& directory) {
-  std::vector<std::uint64_t> all = list_snapshots(directory);
-  for (; !all.empty(); all.pop_back()) {
-    std::ifstream file(path_of(directory, all.back()), std::ios::binary);
-    Header header;
-    if (!file.read(reinterpret_cast<char*>(&header), sizeof header) || header.magic != kMagic ||
-        header.version != kVersion || header.journal_seq != all.back()) {
-      continue;
+  const std::vector<std::uint64_t> all = list_snapshots(directory);
+  for (const std::uint64_t seq : std::views::reverse(all)) {
+    if (auto snapshot = read_snapshot(directory, seq)) {
+      return snapshot;
     }
-    Snapshot snapshot{.journal_seq = header.journal_seq};
-    std::error_code error;
-    const auto file_size = std::filesystem::file_size(path_of(directory, all.back()), error);
-    if (error || file_size != sizeof header + header.size) {
-      continue;
-    }
-    snapshot.state.resize(header.size);
-    if (!file.read(reinterpret_cast<char*>(snapshot.state.data()),
-                   static_cast<std::streamsize>(header.size)) ||
-        crc32c(snapshot.state) != header.crc) {
-      continue;
-    }
-    return snapshot;
   }
   return std::nullopt;
+}
+
+std::optional<Snapshot> read_earlier_snapshot(const std::filesystem::path& directory) {
+  auto newest = read_newest_snapshot(directory);
+  if (!newest) {
+    return std::nullopt;
+  }
+  const std::vector<std::uint64_t> all = list_snapshots(directory);
+  for (const std::uint64_t seq : std::views::reverse(all)) {
+    if (seq < newest->journal_seq) {
+      if (auto earlier = read_snapshot(directory, seq)) {
+        return earlier;
+      }
+    }
+  }
+  return newest;
 }
 
 }  // namespace dse::engine

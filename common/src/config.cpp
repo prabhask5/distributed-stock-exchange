@@ -478,7 +478,30 @@ Error apply_allowed_origins(Config& config, std::string_view text) {
 }
 
 Error apply_trusted_proxies(Config& config, std::string_view text) {
-  return apply_words(config.trusted_proxies, text, "an address");
+  if (auto refused = apply_words(config.trusted_proxies, text, "an address")) {
+    return refused;
+  }
+  for (const std::string& proxy : config.trusted_proxies) {
+    if (!Network::parse(proxy)) {
+      return std::format("'{}' is not an address or a network (10.0.0.2, 10.0.0.0/8)", proxy);
+    }
+  }
+  return std::nullopt;
+}
+
+Error apply_address_header(Config& config, std::string_view text) {
+  const auto valid = [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-';
+  };
+  if (text.empty() || text.size() > 64 || !std::ranges::all_of(text, valid)) {
+    return std::format("'{}' is not the name of a header", text);
+  }
+  config.address_header = text;
+  // What the listener looks a header up by.
+  std::ranges::transform(config.address_header, config.address_header.begin(), [](char c) {
+    return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c;
+  });
+  return std::nullopt;
 }
 
 Error apply_guest_idle_days(Config& config, std::string_view text) {
@@ -487,6 +510,20 @@ Error apply_guest_idle_days(Config& config, std::string_view text) {
 
 Error apply_retention_days(Config& config, std::string_view text) {
   return apply_number<std::uint32_t>(config.retention_days, text, 2, 36'500, "a number of days");
+}
+
+Error apply_print_days(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.print_days, text, 1, 36'500, "a number of days");
+}
+
+Error apply_bot_history_hours(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.bot_history_hours, text, 1, 876'000,
+                                     "a number of hours");
+}
+
+Error apply_account_history(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.account_history, text, 100, 1'000'000'000,
+                                     "a number of reports");
 }
 
 Error apply_guests_per_hour(Config& config, std::string_view text) {
@@ -556,7 +593,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 51> kOptions{{
+constexpr std::array<Option, 55> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -717,12 +754,35 @@ constexpr std::array<Option, 51> kOptions{{
      .apply = apply_guest_idle_days,
      .only = Component::data_service},
     {.variable = "DSE_RETENTION_DAYS",
-     .meaning = "Days of prints, candles and day statistics that are kept; candles of one "
-                "second are kept two days. Orders and executions of accounts that are there "
-                "are always kept",
+     .meaning = "Days of candles and day statistics that are kept; candles of one second are "
+                "kept two days",
      .default_for = [](Component) -> std::string_view { return "365"; },
      .computed_default = {},
      .apply = apply_retention_days,
+     .only = Component::data_service},
+    {.variable = "DSE_PRINT_DAYS",
+     .meaning = "Days of prints (every single trade) that are kept: about 150 MB a day with "
+                "the seed's companies. The candles made of them are kept longer",
+     .default_for = [](Component) -> std::string_view { return "7"; },
+     .computed_default = {},
+     .apply = apply_print_days,
+     .only = Component::data_service},
+    {.variable = "DSE_BOT_HISTORY_HOURS",
+     .meaning = "Hours of the simulated traders' executions, and of their orders that are "
+                "over, that are kept: about 100 MB an hour with the seed's companies. Their "
+                "balances add up all the same",
+     .default_for = [](Component) -> std::string_view { return "6"; },
+     .computed_default = {},
+     .apply = apply_bot_history_hours,
+     .only = Component::data_service},
+    {.variable = "DSE_ACCOUNT_HISTORY",
+     .meaning = "Execution reports that are kept of a person's account, its newest: about "
+                "200 bytes each. What older ones came to is added up, so its balance is "
+                "right all the same. It holds what a program that sends orders day and night "
+                "can fill the disk with",
+     .default_for = [](Component) -> std::string_view { return "10000"; },
+     .computed_default = {},
+     .apply = apply_account_history,
      .only = Component::data_service},
     {.variable = "DSE_FIX_ADDR",
      .meaning = "Where FIX 4.4 clients connect: plain TCP, or TLS when `DSE_FIX_TLS_CERT` and "
@@ -847,15 +907,26 @@ constexpr std::array<Option, 51> kOptions{{
      .apply = apply_allowed_origins,
      .only = Component::fix_gateway},
     {.variable = "DSE_TRUSTED_PROXIES",
-     .meaning = "Addresses of the reverse proxies whose `X-Forwarded-For` says where a request "
-                "comes from (comma-separated); from anyone else the header is ignored",
+     .meaning =
+         "The reverse proxies that are believed about where a request comes from: addresses and "
+         "networks (`10.0.0.0/8,172.16.0.0/12`), comma-separated. Containers get other "
+         "addresses when they restart, so name their networks. From anyone else the "
+         "header is ignored",
      .default_for = [](Component) -> std::string_view { return ""; },
      .computed_default = "none",
      .apply = apply_trusted_proxies,
      .only = Component::fix_gateway},
+    {.variable = "DSE_CLIENT_ADDRESS_HEADER",
+     .meaning =
+         "The header in which the proxies say it: the visitor's address, or a list to which each "
+         "proxy adds whom it saw. `CF-Connecting-IP` behind a Cloudflare tunnel",
+     .default_for = [](Component) -> std::string_view { return "X-Forwarded-For"; },
+     .computed_default = {},
+     .apply = apply_address_header,
+     .only = Component::fix_gateway},
     {.variable = "DSE_GUESTS_PER_HOUR",
-     .meaning = "Guest accounts one address may make in an hour; its /24 may make ten times as "
-                "many",
+     .meaning = "Guest accounts one address (of IPv6, one /64) may make in an hour; its /24 (/48) "
+                "may make ten times as many",
      .default_for = [](Component) -> std::string_view { return "5"; },
      .computed_default = {},
      .apply = apply_guests_per_hour,

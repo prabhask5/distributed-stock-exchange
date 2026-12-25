@@ -16,22 +16,33 @@ constexpr std::int64_t kDayLength = 86'400'000'000'000;
 
 /// Every account that can be on the board with its equity, what it started
 /// with, and its mark of day ?1 (its equity now if it has none).
+///
+/// Everything is added up in one pass over each table and then joined. Asked for
+/// account by account it took the square of their number: a minute with twenty
+/// thousand, every ten seconds, while the leases waited (tests/data).
 constexpr std::string_view kStanding =
-    "WITH prices AS ("
+    "WITH prices AS MATERIALIZED ("
     " SELECT i.symbol, CASE WHEN COALESCE(p.last, 0) > 0 THEN p.last"
     "  ELSE COALESCE(p.previous_close, i.reference_price) END AS price"
     " FROM instruments i LEFT JOIN last_prices p ON p.symbol = i.symbol),"
-    " worth AS ("
+    // An account and those that were merged into it, as one, if one of them has traded.
+    " owners AS MATERIALIZED ("
+    " SELECT COALESCE(m.merged_into, m.account_id) AS account_id,"
+    "  SUM(m.starting_balance) AS started,"
+    "  MAX(EXISTS (SELECT 1 FROM executions e WHERE e.account_id = m.account_id"
+    "   AND e.exec_type = 1) OR EXISTS (SELECT 1 FROM let_go_shares l"
+    "   WHERE l.account_id = m.account_id)) AS traded"
+    " FROM accounts m WHERE m.kind IN ('guest', 'github') GROUP BY 1),"
+    " holdings AS MATERIALIZED ("
+    " SELECT q.account_id, SUM(q.quantity * pr.price) AS value"
+    " FROM positions q JOIN prices pr ON pr.symbol = q.symbol GROUP BY 1),"
+    " worth AS MATERIALIZED ("
     " SELECT a.account_id, a.display_name, a.kind,"
-    "  COALESCE(b.cash, 0) + COALESCE((SELECT SUM(q.quantity * pr.price) FROM positions q"
-    "   JOIN prices pr ON pr.symbol = q.symbol WHERE q.account_id = a.account_id), 0) AS equity,"
-    "  (SELECT SUM(m.starting_balance) FROM accounts m"
-    "   WHERE COALESCE(m.merged_into, m.account_id) = a.account_id) AS started"
-    " FROM accounts a LEFT JOIN balances b ON b.account_id = a.account_id"
-    " WHERE a.kind IN ('guest', 'github') AND a.merged_into IS NULL AND a.closed_at IS NULL"
-    "  AND EXISTS (SELECT 1 FROM executions e WHERE e.exec_type = 1 AND e.account_id IN"
-    "   (SELECT a.account_id UNION SELECT account_id FROM accounts g"
-    "    WHERE g.merged_into = a.account_id)))";
+    "  COALESCE(b.cash, 0) + COALESCE(h.value, 0) AS equity, o.started"
+    " FROM owners o CROSS JOIN accounts a ON a.account_id = o.account_id"
+    " LEFT JOIN balances b ON b.account_id = a.account_id"
+    " LEFT JOIN holdings h ON h.account_id = a.account_id"
+    " WHERE o.traded AND a.merged_into IS NULL AND a.closed_at IS NULL)";
 
 std::expected<void, std::string> run(Database& database, std::string_view sql,
                                      std::initializer_list<std::int64_t> numbers) {

@@ -15,6 +15,7 @@
 namespace dse::gateway::api {
 namespace {
 
+using ::testing::EndsWith;
 using ::testing::HasSubstr;
 using ::testing::IsEmpty;
 using ::testing::StartsWith;
@@ -190,6 +191,27 @@ TEST(ApiWeb, AGuestIsMadeGivenASessionAndToldWhoItIs) {
             "dse_session=" + sign_session(token, kSecret) +
                 "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=7776000");
   EXPECT_EQ(desk.api.waiting(), 0U);
+}
+
+// A browser does not keep a `Secure` cookie for a page it got without TLS: Safari not even for
+// `http://localhost`, where the first look at the exchange is.
+TEST(ApiWeb, ThePageOfAnExchangeWithoutTlsGetsACookieItCanKeep) {
+  Desk desk{WebOptions{.session_secret = std::string{kSecret},
+                       .allowed_origins = {"http://localhost:8080", std::string{kOrigin}}}};
+  ApiRequest make = Desk::request("POST", "/api/v1/auth/guest");
+  make.origin = "http://localhost:8080";
+  desk.send(make);
+  desk.account_made();
+  desk.credential_kept();
+  desk.account_loaded();
+  ASSERT_EQ(desk.got().headers.size(), 1U);
+  EXPECT_THAT(desk.got().headers[0].second,
+              EndsWith("; Path=/; HttpOnly; SameSite=Lax; Max-Age=7776000"));
+  ApiRequest logout = Desk::request("POST", "/api/v1/auth/logout");
+  logout.origin = "http://localhost:8080";
+  desk.send(logout);
+  EXPECT_EQ(desk.got().headers[0].second,
+            "dse_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
 }
 
 // Spec 08, CSRF: a request that changes something is JSON from an allowed origin.
@@ -412,6 +434,24 @@ TEST(ApiWeb, TheAddressAProxySaysIsBelievedOnlyOfATrustedProxy) {
     direct.address = "192.0.2.77";
     direct.forwarded_for = "203.0.113." + std::to_string(100 + i);
     desk.send(direct);
+    if (i < 5) {
+      ASSERT_FALSE(desk.answer.has_value()) << i;
+      desk.account_made();
+      desk.credential_kept();
+      desk.account_loaded();
+    }
+  }
+  ASSERT_TRUE(desk.answer.has_value());
+  EXPECT_EQ(desk.got().status, "429 Too Many Requests");
+}
+
+// One IPv6 customer has a /64 to choose addresses from.
+TEST(ApiWeb, AnIpv6VisitorIsCountedByItsNetwork) {
+  Desk desk;
+  for (int i = 0; i < 6; ++i) {
+    ApiRequest request = Desk::request("POST", "/api/v1/auth/guest");
+    request.address = "2001:db8:1:2::" + std::to_string(i + 1);
+    desk.send(request);
     if (i < 5) {
       ASSERT_FALSE(desk.answer.has_value()) << i;
       desk.account_made();

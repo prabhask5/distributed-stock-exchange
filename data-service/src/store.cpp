@@ -1,6 +1,7 @@
 #include "dse/data/store.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <format>
@@ -23,6 +24,8 @@ struct Queued {
   /// It must be in a transaction of its own.
   bool alone = false;
   std::shared_ptr<std::promise<std::expected<void, std::string>>> done;
+  /// Its commit is synced to the disk.
+  bool for_good = false;
 };
 
 }  // namespace
@@ -45,35 +48,59 @@ struct Store::State {
   std::vector<Database> readers;
   std::vector<Database*> free_readers;
 
+  std::atomic<bool> broken{false};
   std::thread thread;
 
   /// Commits `batch` as one transaction. If one of its writes fails, the
-  /// batch is written again one by one, and only the failing ones are lost.
+  /// batch is written again one by one, and only the failing ones are lost;
+  /// unless it was the file that failed: then all of it is, and what follows.
   void commit(std::vector<Queued>& batch) {
+    const auto began = std::chrono::steady_clock::now();
     std::vector<std::expected<void, std::string>> results(batch.size());
-    const auto together = writer.transaction([&]() -> std::expected<void, std::string> {
-      for (Queued& queued : batch) {
-        if (auto wrote = queued.work(writer); !wrote) {
-          return wrote;
+    // One that is for good is a batch of its own.
+    const bool synced = !broken && batch.front().for_good && writer.sync_commits(true).has_value();
+    const auto together = broken
+                              ? std::expected<void, std::string>(std::unexpect, counters.last_error)
+                              : writer.transaction([&]() -> std::expected<void, std::string> {
+                                  for (Queued& queued : batch) {
+                                    if (auto wrote = queued.work(writer); !wrote) {
+                                      return wrote;
+                                    }
+                                  }
+                                  return {};
+                                });
+    if (synced) {
+      // Should it fail, the next commits are synced too: slower, and no less right.
+      [[maybe_unused]] const auto unsynced = writer.sync_commits(false);
+    }
+    std::uint64_t failed = 0;
+    std::string error;
+    if (!together) {
+      error = together.error();
+      for (std::size_t i = 0; i < batch.size(); ++i) {
+        const bool alone = batch.size() > 1 && !writer.failed_to_write();
+        results[i] = alone ? writer.transaction([&] { return batch[i].work(writer); })
+                           : std::expected<void, std::string>(std::unexpect, error);
+        if (!results[i]) {
+          error = results[i].error();
+          ++failed;
         }
       }
-      return {};
-    });
-    std::uint64_t failed = 0;
-    if (!together && batch.size() == 1) {
-      results.front() = together;
-      failed = 1;
-    } else if (!together) {
-      for (std::size_t i = 0; i < batch.size(); ++i) {
-        results[i] = writer.transaction([&] { return batch[i].work(writer); });
-        failed += results[i] ? 0 : 1;
-      }
     }
+    if (writer.failed_to_write()) {
+      broken = true;
+    }
+    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - began);
     {
       const std::scoped_lock lock(mutex);
       ++counters.batches;
       counters.writes += batch.size() - failed;
       counters.failed_writes += failed;
+      counters.longest = std::max(counters.longest, took);
+      if (!error.empty()) {
+        counters.last_error = std::move(error);
+      }
     }
     for (std::size_t i = 0; i < batch.size(); ++i) {
       if (batch[i].done) {
@@ -173,24 +200,38 @@ Store::~Store() {
 void Store::write(Write work, std::size_t rows) {
   {
     const std::scoped_lock lock(state_->mutex);
-    state_->queue.push_back({.work = std::move(work), .rows = rows, .alone = false, .done = {}});
+    state_->queue.push_back(
+        {.work = std::move(work), .rows = rows, .alone = false, .done = {}, .for_good = false});
     state_->queued_rows += rows;
   }
   state_->work_arrived.notify_one();
 }
 
 std::expected<void, std::string> Store::write_now(Write work) {
+  return write_alone(std::move(work), false);
+}
+
+std::expected<void, std::string> Store::write_for_good(Write work) {
+  return write_alone(std::move(work), true);
+}
+
+std::expected<void, std::string> Store::write_alone(Write work, bool for_good) {
   auto done = std::make_shared<std::promise<std::expected<void, std::string>>>();
   auto result = done->get_future();
   {
     const std::scoped_lock lock(state_->mutex);
-    state_->queue.push_back(
-        {.work = std::move(work), .rows = 1, .alone = true, .done = std::move(done)});
+    state_->queue.push_back({.work = std::move(work),
+                             .rows = 1,
+                             .alone = true,
+                             .done = std::move(done),
+                             .for_good = for_good});
     state_->queued_rows += 1;
   }
   state_->work_arrived.notify_one();
   return result.get();
 }
+
+bool Store::broken() const noexcept { return state_->broken; }
 
 void Store::flush() {
   // A write of nothing, alone: when it is committed, so is all that was before it.

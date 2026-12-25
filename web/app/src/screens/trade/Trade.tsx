@@ -3,7 +3,7 @@
 // a time, the chart first, chosen at the bottom where a thumb is.
 
 import { useEffect, useState } from 'preact/hooks';
-import { me, want } from '../../data/store';
+import { loadTape, me, returns, want } from '../../data/store';
 import { Blotter } from './Blotter';
 import { Chart, type Interval } from './Chart';
 import { Header } from './Header';
@@ -42,6 +42,14 @@ export function Trade() {
       ...(signedIn ? ['account'] : []),
     ]);
   }, [one?.symbol, one?.market, interval, signedIn]);
+
+  const connection = returns.value;
+  useEffect(() => {
+    if (one !== undefined) {
+      // Without it the tape begins with the next print.
+      void loadTape(one.symbol).catch(() => undefined);
+    }
+  }, [one?.symbol, connection]);
 
   return (
     <div class={css.trade} data-pane={pane.value}>

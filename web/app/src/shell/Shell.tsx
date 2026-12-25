@@ -25,7 +25,6 @@ const kKicks: Record<string, string> = {
   signed_in_elsewhere: 'This account is now open in another window or on another device.',
   account_closed: 'This account was merged into another or is no longer there.',
   rate_limit: 'This page sent more than the exchange takes from one connection.',
-  reconnect: 'The exchange asked this page to connect again.',
 };
 
 function To({
@@ -40,8 +39,16 @@ function To({
   tour?: string;
   children: ComponentChildren;
 }) {
+  const link = useRef<HTMLAnchorElement>(null);
+  // On a narrow phone the menu is wider than the screen: it shows where the visitor is.
+  useEffect(() => {
+    if (current) {
+      link.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }, [current]);
   return (
     <a
+      ref={link}
       class={css.to}
       href={href}
       aria-current={current ? 'page' : undefined}

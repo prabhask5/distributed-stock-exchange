@@ -189,7 +189,7 @@ with sqlite3.connect(f"file:{database}?mode=ro", uri=True, timeout=30) as connec
     quiet, = connection.execute(
         "SELECT max(gap) FROM (SELECT (lead(time, 1, ?) OVER (ORDER BY time) - time) / 1e9 AS gap"
         " FROM trades)", (time.time_ns(),)).fetchone()
-print(f"soak.executions {count} reports")
+print(f"soak.executions {count} reports kept")
 print(f"soak.trades {trades} trades")
 if trades == 0:
     print("soak: nothing traded: the simulator did not make a market", file=sys.stderr)

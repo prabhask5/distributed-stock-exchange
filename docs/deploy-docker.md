@@ -10,9 +10,10 @@ What works today is FIX 4.4 on port 9878 and the web API on port 8080: HTTP ([ht
 |---|---|
 | The exchange is reached under a name its gateway is not sent (`Host` rewritten by a proxy), or pages on another origin are to use it | `DSE_ALLOWED_ORIGINS=https://exchange.example.com` (then only the origins named are taken) |
 | More than one gateway, or sessions that outlive a restart | `DSE_SESSION_SECRET`, 32 characters or more, the same on each (without it a gateway makes one at start, and its sessions end with it) |
-| Behind a reverse proxy | `DSE_TRUSTED_PROXIES`, the proxy's address: otherwise every visitor shares the limits of one address |
+| Behind a reverse proxy | `DSE_TRUSTED_PROXIES`, the proxy's address or its network: otherwise every visitor shares the limits of one address, five guest accounts an hour among them |
+| Behind a Cloudflare tunnel too | `DSE_CLIENT_ADDRESS_HEADER=CF-Connecting-IP`: the proxy sees only the tunnel, and this header has the visitor |
 
-The session cookie is `Secure`: a browser sends it over HTTPS, and over plain HTTP to `localhost` only.
+The session cookie is `Secure` for a page that came over HTTPS. Opened over plain HTTP (`http://localhost:8080`, a server at home) the site works too, with a cookie that is not: whoever can listen on that network can read it, so give a public exchange HTTPS.
 
 ## One container: the whole exchange
 
@@ -64,11 +65,19 @@ For all three: the repository, branch `main`, build type **Dockerfile** with the
 | Update order | `stop-first` | `stop-first` | `start-first` |
 | Stop grace period | default | default | **15 s** |
 | Domain | none | none | the web name → port 8080 |
-| Environment | `DSE_DISCOVERY=<data service's service name>:11811` | the same | the same, and **`DSE_MODE=gateway`** |
+| Environment | `DSE_DISCOVERY=<data service's service name>:11811` | the same | the same, **`DSE_MODE=gateway`**, **`DSE_SIM=on`**, and the visitors' addresses and web sessions (below) |
 
-Three things in that table are easy to get wrong:
+Five things in that table are easy to get wrong:
 
 - **`DSE_MODE=gateway` on the gateway.** Without it the gateway app runs a private exchange of its own and never sees the real engine (see the first log line above).
+- **The visitors' addresses, on the gateway.** Every visitor comes to it from the platform's proxy. Unless it is told so, it counts them all as one address, and the sixth person in an hour gets no account. The proxy's container has another address after a restart, so trust the private networks (only the proxy can reach the gateway's port on a platform):
+
+  ```
+  DSE_TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+  ```
+
+  If a Cloudflare tunnel stands before the proxy, also `DSE_CLIENT_ADDRESS_HEADER=CF-Connecting-IP`. The gateway's log says so if one of the two is missing, at the first request that shows it.
+- **`DSE_SIM=on` on the gateway.** It runs the simulated traders. Without them the books are empty and nobody has anyone to trade with. With several gateways, on exactly one of them.
 - **`stop-first` for the data service and the engine.** Each is the one writer of its volume. Two at once would be two writers.
 - **15 seconds for the gateway to stop.** Told to stop, the gateway logs its FIX clients out with `gateway restarting`, lets go of their accounts, and exits, which can take eight seconds. Docker kills a container ten seconds after asking it to stop unless told to wait longer.
 
@@ -102,11 +111,11 @@ Roll back the one app that needs it, to its previous image. Nothing else has to 
 
 ## Many clients
 
-The gateway's defaults suit a few hundred people at once. For thousands: `DSE_HTTP_THREADS`, one for every 2,500 WebSocket clients or so (a book's change reaches the clients of one event loop one after another; 10,000 clients on four loops have it within 10 ms as a rule and about 20 ms at worst, and take about 100 MB). Behind a reverse proxy, also set `DSE_TRUSTED_PROXIES` to the proxy's address as the gateway sees it: without it every visitor has the proxy's address, and the limits of an address (20 WebSocket connections, 5 guest accounts an hour, 20 API requests a second) are shared by everyone.
+The gateway's defaults suit a few hundred people at once. For thousands: `DSE_HTTP_THREADS`, one for every 2,500 WebSocket clients or so (a book's change reaches the clients of one event loop one after another; 10,000 clients on four loops have it within 10 ms as a rule and about 20 ms at worst, and take about 100 MB). Behind a reverse proxy, `DSE_TRUSTED_PROXIES` must be set (above): without it every visitor has the proxy's address, and the limits of an address (20 WebSocket connections, 5 guest accounts an hour, 20 API requests a second) are shared by everyone.
 
 ## Web sessions
 
-On the gateway, as a secret (its app's environment, or `deploy/fix-gateway.env`): `DSE_SESSION_SECRET` (any 32 characters or more of your own making, kept: changing it signs everyone out). Without it a gateway makes one each time it starts, so every deploy signs everyone out, and two gateways do not take each other's sessions. `DSE_ALLOWED_ORIGINS=https://exchange.example.com` names the pages whose requests may change things; without it the gateway takes the origin of the address a request was sent to, which is right as long as the proxy passes the `Host` on. On the data service, `DSE_GUEST_IDLE_DAYS` (30) and `DSE_RETENTION_DAYS` (365) say how long an idle guest and the history of prints and candles are kept.
+On the gateway, as a secret (its app's environment, or `deploy/fix-gateway.env`): `DSE_SESSION_SECRET` (any 32 characters or more of your own making, kept: changing it signs everyone out). Without it a gateway makes one each time it starts, so every deploy signs everyone out, and two gateways do not take each other's sessions. `DSE_ALLOWED_ORIGINS=https://exchange.example.com` names the pages whose requests may change things; without it the gateway takes the origin of the address a request was sent to, which is right as long as the proxy passes the `Host` on. On the data service, `DSE_GUEST_IDLE_DAYS` (30), `DSE_RETENTION_DAYS` (365), `DSE_PRINT_DAYS` (7) and `DSE_BOT_HISTORY_HOURS` (6) say how long an idle guest, candles, single prints and what the simulated traders did are kept: plan for 3 GB of disk for the database and 1 GB for the journal.
 
 ## Sign-in with GitHub
 

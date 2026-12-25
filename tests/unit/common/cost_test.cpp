@@ -34,6 +34,16 @@ TEST(Cost, WhatDoesNotDivideIsRoundedTowardNothingAndNeverBelowIt) {
   EXPECT_EQ(cost_after(10, 500 * kDollar, 10, 0), 500 * kDollar);
 }
 
+// A simulated trader holds a hundred million shares of every company.
+TEST(Cost, HoldingsWhoseCostTimesSharesIsBeyondAnIntegerAreWorkedOutToTheLastUnit) {
+  constexpr std::int64_t kShares = 100'000'000;
+  constexpr std::int64_t kPrice = 100'000 * kDollar;
+  EXPECT_EQ(cost_after(kShares, kShares * kPrice, -1'000'000, 0), (kShares - 1'000'000) * kPrice);
+  // With a remainder: 7 units more than the shares divide.
+  EXPECT_EQ(cost_after(kShares, (kShares * kPrice) + 7, -(kShares / 2), 0),
+            (kShares / 2 * kPrice) + 4);
+}
+
 TEST(Cost, APositionThatIsNotAboveNothingCostsNothing) {
   // Sold without having: the exchange does not let anyone, the ledger does not depend on it.
   EXPECT_EQ(cost_after(0, 0, -5, 49 * kDollar), 0);

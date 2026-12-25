@@ -26,7 +26,8 @@ namespace dse {
   if (moved > 0) {
     return (quantity > 0 ? cost : 0) + ((moved < after ? moved : after) * price);
   }
-  return cost + ((cost * moved) / quantity);
+  // `cost * moved / quantity`, whose product a simulated trader's holdings would overflow.
+  return cost + ((cost / quantity) * moved) + (((cost % quantity) * moved) / quantity);
 }
 
 }  // namespace dse

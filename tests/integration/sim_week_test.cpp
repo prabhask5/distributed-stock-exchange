@@ -81,12 +81,17 @@ struct Sink {
   engine::TimerQueue* timers = nullptr;
   std::int64_t now = 0;
   std::vector<Report> reports;
+  /// When each symbol last traded.
+  std::map<std::uint64_t, std::int64_t> last_trade;
 
   void apply(const auto& body) {
     view->apply(engine::OutputRecord{.timestamp = now, .market_id = kMarket, .body = body});
   }
   void report(const Report& report) { reports.push_back(report); }
-  void trade(const engine::Trade& trade) { apply(trade); }
+  void trade(const engine::Trade& trade) {
+    last_trade[trade.symbol.key] = now;
+    apply(trade);
+  }
   void level(const engine::LevelUpdate& level) { apply(level); }
   void statistics(const engine::Statistics& statistics) { apply(statistics); }
   void phase(const engine::PhaseUpdate& phase) { apply(phase); }
@@ -340,6 +345,10 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
     Price high = 0;
     Price low = 0;
     std::vector<double> ranges;
+    /// When it last traded, and for how many seconds nobody has while it was open.
+    std::int64_t traded = 0;
+    std::int64_t silent = 0;
+    std::int64_t longest_silence = 0;
   };
   std::vector<Tally> tallies(kSymbols.size());
 
@@ -398,6 +407,11 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
         continue;
       }
       ++tally.seconds;
+      // Seconds in which nobody traded though the symbol was open; a pause is not of them.
+      const std::int64_t traded = harness.sink.last_trade[Symbol(kSymbols.at(index).symbol).key];
+      tally.silent = traded > tally.traded ? 0 : tally.silent + 1;
+      tally.traded = traded;
+      tally.longest_silence = std::max(tally.longest_silence, tally.silent);
       if (two_sided) {
         ++tally.two_sided;
         const double mid = static_cast<double>(shown.best_bid + shown.best_ask) / 2;
@@ -436,6 +450,10 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
         std::to_string(static_cast<double>(tally.two_sided) / static_cast<double>(tally.seconds)));
     RecordProperty(std::string(kSymbols.at(index).symbol) + ".median_spread",
                    std::to_string(median));
+    // One order a second crosses the spread: a symbol is not quoted and untraded.
+    EXPECT_LT(tally.longest_silence, 30) << "seconds without a trade";
+    RecordProperty(std::string(kSymbols.at(index).symbol) + ".quiet",
+                   std::to_string(tally.longest_silence));
     RecordProperty(std::string(kSymbols.at(index).symbol) + ".limit_states",
                    std::to_string(tally.limit_states));
   }

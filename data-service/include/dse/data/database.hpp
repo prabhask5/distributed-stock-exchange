@@ -27,7 +27,8 @@ class Database {
   };
 
   /// Opens `file` in WAL mode with `synchronous=NORMAL`: a commit survives
-  /// the process being killed, and the file is never left inconsistent.
+  /// the process being killed, and the file is never left inconsistent. A
+  /// machine that loses its power can lose the last commits; see `sync_commits`.
   [[nodiscard]] static std::expected<Database, std::string> open(
       const std::filesystem::path& file, Access access = Access::read_write);
 
@@ -68,6 +69,15 @@ class Database {
 
   /// Whether a transaction is open on this connection.
   [[nodiscard]] bool in_transaction() const noexcept;
+
+  /// Whether the commits from here on are on the disk, with all before them, before they return:
+  /// they survive the machine losing its power. Not inside a transaction.
+  [[nodiscard]] std::expected<void, std::string> sync_commits(bool synced);
+
+  /// Whether a statement of this connection has ever failed for the file's sake and not its own:
+  /// the disk is full or gone, the file damaged, someone else's lock on it. What was to be
+  /// written then was right, and is not there.
+  [[nodiscard]] bool failed_to_write() const noexcept;
 
   /// How many rows the last insert, update or delete changed.
   [[nodiscard]] std::int64_t changes() const noexcept;

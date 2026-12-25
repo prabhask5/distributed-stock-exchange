@@ -153,6 +153,78 @@ TEST(Store, AFailingWriteLosesOnlyItselfNotItsBatch) {
   EXPECT_EQ(counters.failed_writes, 2U);
 }
 
+// What someone was told they have is on the disk before they are told, and nothing else waits for
+// the disk: the engines' output can be had again.
+TEST(Store, OnlyWhatIsForGoodIsSyncedToTheDisk) {
+  const Scratch scratch;
+  const auto store = open(scratch);
+  ASSERT_NE(store, nullptr);
+  std::int64_t level = -1;
+  const auto look = [&level](Database& database) -> std::expected<void, std::string> {
+    auto row = database.prepare("PRAGMA synchronous");
+    EXPECT_EQ(row->step(), true);
+    level = row->integer(0);
+    return {};
+  };
+  ASSERT_TRUE(store->write_now(look));
+  EXPECT_EQ(level, 1) << "NORMAL";
+  ASSERT_TRUE(store->write_for_good(look));
+  EXPECT_EQ(level, 2) << "FULL";
+  store->write(look);
+  store->flush();
+  EXPECT_EQ(level, 1);
+  // One that fails leaves the next as they were.
+  EXPECT_FALSE(store->write_for_good([](Database& database) { return database.execute("no"); }));
+  ASSERT_TRUE(store->write_now(look));
+  EXPECT_EQ(level, 1);
+}
+
+// A full disk is not the write's mistake. A later report recorded over a missing one would hide
+// it for good: the stream's place is that of the last one recorded.
+TEST(Store, WhenTheDiskIsFullNothingMoreIsWrittenUntilItIsOpenedAgain) {
+  const Scratch scratch;
+  std::int64_t kept = 0;
+  {
+    const auto store = open(scratch);
+    ASSERT_NE(store, nullptr);
+    ASSERT_TRUE(store->write_now(insert(1)));
+    EXPECT_FALSE(store->broken());
+    std::atomic<std::int64_t> pages{0};
+    ASSERT_TRUE(store->write_now([&](Database& database) -> std::expected<void, std::string> {
+      auto count = database.prepare("PRAGMA page_count");
+      EXPECT_EQ(count->step(), true);
+      pages = count->integer(0);
+      return {};
+    }));
+    // SQLite says "database or disk is full" at this size as it does on a disk without room.
+    ASSERT_TRUE(store->write_now([&](Database& database) {
+      return database.execute("PRAGMA max_page_count = " + std::to_string(pages + 2));
+    }));
+    std::int64_t id = 2;
+    while (!store->broken() && id < 100'000) {
+      store->write(insert(id++));
+      store->write(insert(id++));
+      store->flush();
+    }
+    ASSERT_TRUE(store->broken());
+    EXPECT_THAT(store->counters().last_error, HasSubstr("full"));
+    kept = count(*store);
+    // Room again, and all the same nothing: what failed is missing.
+    const auto refused = store->write_now(
+        [](Database& database) { return database.execute("PRAGMA max_page_count = 100000"); });
+    ASSERT_FALSE(refused.has_value());
+    EXPECT_THAT(refused.error(), HasSubstr("full"));
+    store->write(insert(200'000));
+    store->flush();
+    EXPECT_EQ(count(*store), kept);
+  }
+  const auto again = open(scratch);
+  ASSERT_NE(again, nullptr);
+  EXPECT_FALSE(again->broken());
+  EXPECT_EQ(count(*again), kept);
+  EXPECT_TRUE(again->write_now(insert(200'000)));
+}
+
 TEST(Store, ReadersDoNotWaitForTheWriterAndShareTheirConnections) {
   const Scratch scratch;
   const auto store = open(scratch, {.readers = 2});

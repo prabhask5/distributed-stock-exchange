@@ -183,6 +183,9 @@ class Sessions {
   /// Time has passed: leases are renewed, requests asked again or given up.
   void tick(std::int64_t now);
 
+  /// When the oldest request went to an engine that nothing has answered; 0 when none waits.
+  [[nodiscard]] std::int64_t unanswered_since();
+
   /// For tests and metrics.
   [[nodiscard]] std::size_t open_orders() const noexcept;
   [[nodiscard]] std::size_t accounts() const noexcept;

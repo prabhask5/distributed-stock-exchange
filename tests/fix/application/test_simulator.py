@@ -75,7 +75,7 @@ def test_the_bots_are_accounts_of_their_own_kind(exchange):
     book(exchange, "TESTA")
     with sqlite3.connect(f"file:{exchange.directory / 'data' / 'dse.db'}?mode=ro", uri=True) as database:
         bots = database.execute("SELECT display_name FROM accounts WHERE kind = 'bot' ORDER BY display_name").fetchall()
-    assert [name for (name,) in bots] == ["maker-1", "maker-2", "maker-3", "momentum", "noise"]
+    assert [name for (name,) in bots] == ["maker-1", "maker-2", "maker-3", "momentum", "noise", "taker"]
 
 
 def test_a_person_trades_with_them_and_they_are_not_on_the_leaderboard(exchange):
@@ -117,4 +117,4 @@ def test_a_person_trades_with_them_and_they_are_not_on_the_leaderboard(exchange)
         board = get(exchange, "/api/v1/leaderboard?period=all", cookie)
     assert "own" in board, board
     assert all(row["kind"] != "bot" for row in board["rows"])
-    assert all(row["name"] not in ("maker-1", "maker-2", "maker-3", "noise", "momentum") for row in board["rows"])
+    assert all(row["name"] not in ("maker-1", "maker-2", "maker-3", "noise", "taker", "momentum") for row in board["rows"])

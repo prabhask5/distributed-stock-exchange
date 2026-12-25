@@ -529,7 +529,10 @@ TEST(Accounts, ABotIsMadeOnceWithABalanceAndSharesOfEveryInstrument) {
       books.change({.action = AccountAction::create_bot, .bot_name = "maker-1"});
   EXPECT_EQ(again.account_id, made.account_id);
   EXPECT_TRUE(again.existed);
-  EXPECT_EQ(books.positions(made.account_id).front().quantity, kBotShares - 300);
+  EXPECT_EQ(
+      books.positions(made.account_id).front(),
+      (Position{
+          .symbol = "QUILO", .quantity = kBotShares - 300, .cost = (kBotShares - 300) * 482'000}));
   // An instrument listed since is credited then, and only it.
   ASSERT_TRUE(books.database
                   .execute("INSERT INTO instruments (symbol, market_id, display_name, sector, tier,"

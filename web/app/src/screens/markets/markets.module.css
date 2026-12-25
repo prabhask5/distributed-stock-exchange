@@ -74,6 +74,7 @@
   border-bottom: 1px solid var(--rule);
   min-width: 0;
   overflow: hidden;
+  container-type: inline-size;
 }
 
 .head {
@@ -158,6 +159,20 @@
 
 .dim {
   color: var(--text-dim);
+}
+
+/* Two markets side by side in a window that is not wide: each table goes without its sectors. */
+@container (width < 44.5rem) {
+  .sector {
+    display: none;
+  }
+}
+
+/* The smallest phones. */
+@container (width < 22rem) {
+  .hours {
+    display: none;
+  }
 }
 
 @media (width < 700px) {

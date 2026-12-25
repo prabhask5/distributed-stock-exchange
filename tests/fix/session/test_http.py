@@ -158,3 +158,49 @@ def test_an_exchange_told_of_no_origin_is_used_from_its_own_pages_and_no_other_s
             web.close()
     finally:
         exchange.stop()
+
+
+def test_behind_a_tunnel_and_a_proxy_each_visitor_has_limits_of_their_own():
+    """Spec 13, the public instance's way in: a tunnel's container and then the proxy's, neither with
+    an address that lasts. The visitor is in the tunnel's own header, which only they can write."""
+    from conftest import ORIGIN, Exchange
+
+    def guest(exchange, visitor):
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{exchange.http_ports[0]}/api/v1/auth/guest",
+            data=b"{}",
+            headers={
+                "Content-Type": "application/json",
+                "Origin": ORIGIN,
+                "CF-Connecting-IP": visitor,
+                "X-Forwarded-For": "127.0.0.9",  # the tunnel, which is whom the proxy saw
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=10) as answer:
+                return answer.status
+        except urllib.error.HTTPError as error:
+            return error.code
+
+    limit = {"DSE_GUESTS_PER_HOUR": "1", "DSE_TRUSTED_PROXIES": "10.0.0.0/8,127.0.0.0/8"}
+    exchange = Exchange(gateway_settings={**limit, "DSE_CLIENT_ADDRESS_HEADER": "CF-Connecting-IP"})
+    try:
+        assert [guest(exchange, visitor) for visitor in ("203.0.113.7", "198.51.100.4", "2001:db8::1")] == [200] * 3
+        assert guest(exchange, "203.0.113.7") == 429
+        assert "DSE_CLIENT_ADDRESS_HEADER" not in (exchange.directory / "gateway-0.log").read_text()
+    finally:
+        exchange.stop()
+    # Without the header's name the proxy's word for everyone is the tunnel: the log says what to set.
+    exchange = Exchange(gateway_settings=limit)
+    try:
+        assert guest(exchange, "203.0.113.7") == 200
+        assert guest(exchange, "198.51.100.4") == 429
+        # The log is written by a thread of its own, a moment later.
+        log = exchange.directory / "gateway-0.log"
+        deadline = time.monotonic() + 10
+        while "set DSE_CLIENT_ADDRESS_HEADER" not in log.read_text() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert "set DSE_CLIENT_ADDRESS_HEADER" in log.read_text()
+    finally:
+        exchange.stop()

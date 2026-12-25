@@ -43,6 +43,11 @@ TEST(Config, TheDataServiceHasOptionsOfItsOwn) {
   EXPECT_EQ(defaults->config.seed_dir, "/usr/share/dse/seed");
   EXPECT_FALSE(defaults->config.seed_reset);
   EXPECT_EQ(defaults->config.shard, 0U);
+  EXPECT_EQ(defaults->config.guest_idle_days, 30U);
+  EXPECT_EQ(defaults->config.retention_days, 365U);
+  EXPECT_EQ(defaults->config.print_days, 7U);
+  EXPECT_EQ(defaults->config.bot_history_hours, 6U);
+  EXPECT_EQ(defaults->config.account_history, 10'000U);
 
   const auto set =
       load_config(Component::data_service,
@@ -146,6 +151,26 @@ TEST(Config, TheSimulatorIsOffUnlessAskedForAndItsSeedAndRateAreNumbers) {
       UnorderedElementsAre("DSE_SIM: 'yes' is not one of on, off",
                            HasSubstr("DSE_SIM_SEED: '0' is not a seed"),
                            HasSubstr("DSE_SIM_RATE: '0' is not a number of messages a second")));
+}
+
+TEST(Config, TrustedProxiesAreAddressesOrNetworksAndTheirHeaderIsAName) {
+  const auto defaults = load_config(Component::fix_gateway, {});
+  ASSERT_TRUE(defaults.has_value());
+  EXPECT_TRUE(defaults->config.trusted_proxies.empty());
+  EXPECT_EQ(defaults->config.address_header, "x-forwarded-for");
+  const auto set = load_config(Component::fix_gateway,
+                               {{"DSE_TRUSTED_PROXIES", "10.0.0.0/8, 192.0.2.7,fd00::/8"},
+                                {"DSE_CLIENT_ADDRESS_HEADER", "CF-Connecting-IP"}});
+  ASSERT_TRUE(set.has_value());
+  EXPECT_THAT(set->config.trusted_proxies, ElementsAre("10.0.0.0/8", "192.0.2.7", "fd00::/8"));
+  EXPECT_EQ(set->config.address_header, "cf-connecting-ip");
+  const auto wrong = load_config(Component::fix_gateway, {{"DSE_TRUSTED_PROXIES", "traefik"},
+                                                          {"DSE_CLIENT_ADDRESS_HEADER", "a b"}});
+  ASSERT_FALSE(wrong.has_value());
+  EXPECT_THAT(wrong.error(),
+              UnorderedElementsAre(
+                  HasSubstr("DSE_TRUSTED_PROXIES: 'traefik' is not an address or a network"),
+                  "DSE_CLIENT_ADDRESS_HEADER: 'a b' is not the name of a header"));
 }
 
 // In the all-in-one image the three components share one environment: what

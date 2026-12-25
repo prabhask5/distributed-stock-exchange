@@ -38,6 +38,22 @@ TEST(HealthState, DegradedSaysWhy) {
   EXPECT_EQ(health.response().body, "degraded: journal lag\n");
 }
 
+TEST(HealthState, AReadyServiceWhoseLoopStandsStillIsDegraded) {
+  using std::chrono::seconds;
+  const std::chrono::steady_clock::time_point start{seconds(1'000)};
+  HealthState health;
+  health.set_ready();
+  EXPECT_EQ(health.response(start + seconds(500)).status, 200) << "one that has no loop to watch";
+  health.beat(start);
+  EXPECT_EQ(health.response(start + seconds(30)).body, "ok\n");
+  EXPECT_EQ(health.response(start + seconds(42)).status, 503);
+  EXPECT_EQ(health.response(start + seconds(42)).body, "degraded: no progress for 42 s\n");
+  health.beat(start + seconds(43));
+  EXPECT_EQ(health.response(start + seconds(44)).body, "ok\n");
+  health.set_degraded("draining");
+  EXPECT_EQ(health.response(start + seconds(400)).body, "degraded: draining\n");
+}
+
 struct Route {
   const char* request;
   int status;

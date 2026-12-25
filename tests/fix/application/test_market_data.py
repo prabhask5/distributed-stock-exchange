@@ -1,5 +1,7 @@
 """Spec 07, the application suite: the security list and market data."""
 
+import time
+
 import pytest
 
 from fixclient import has
@@ -120,10 +122,17 @@ def test_statistics_come_with_the_book_when_asked(session, maker):
     session.send("D", [(11, "take-1"), (55, "TESTB"), (54, 1), (38, 20), (40, 2), (44, "20"), (59, 3)])
     has(session.told(), {150: "0"})
     has(session.told(), {150: "F"})
-    subscribe(session, "stat-1", kind=0, types=[(267, 5), (269, 2), (269, 7), (269, 8), (269, 9), (269, "B")])
-    snapshot = session.told()
-    has(snapshot, {35: "W", 262: "stat-1"})
-    figures = {entry[269]: entry for entry in snapshot.entries(269)}
+    # A fill and the market's statistics are streams of their own (spec 03): the statistics may
+    # reach the gateway a moment after its own client's fill has.
+    for attempt in range(50):
+        asked = f"stat-{attempt}"
+        subscribe(session, asked, kind=0, types=[(267, 5), (269, 2), (269, 7), (269, 8), (269, 9), (269, "B")])
+        snapshot = session.told()
+        has(snapshot, {35: "W", 262: asked})
+        figures = {entry[269]: entry for entry in snapshot.entries(269)}
+        if figures["2"][270] == "20.00":
+            break
+        time.sleep(0.1)
     assert figures["2"][270] == "20.00"
     assert float(figures["7"][270]) >= 20.0 >= float(figures["8"][270])
     assert int(figures["B"][271]) >= 20

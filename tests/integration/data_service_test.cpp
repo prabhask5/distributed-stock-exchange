@@ -1126,6 +1126,26 @@ TEST(DataServiceProcess, AnEmptyDatabaseWithoutAUsableSeedDoesNotStart) {
   EXPECT_THAT(missing.process->standard_error(), HasSubstr("cannot read the seed directory"));
 }
 
+// What cannot be written is not to be passed over: it ends, as the engine does when its journal
+// fails, and started again goes on from what is there.
+TEST(DataServiceProcess, ADatabaseThatCannotBeWrittenEndsItAndItStartsAgainWhenItCan) {
+  const Scratch scratch;
+  {
+    const Running service(scratch);
+    ASSERT_TRUE(service.ready()) << service.process->standard_error();
+    auto other = Database::open(scratch.file("dse.db"));
+    ASSERT_TRUE(other.has_value()) << other.error();
+    // Someone else's lock, which it waits five seconds for: to it as good as a full disk.
+    ASSERT_TRUE(other->execute("BEGIN IMMEDIATE"));
+    EXPECT_EQ(service.process->wait_for_exit(std::chrono::seconds(40)), 1);
+    EXPECT_THAT(service.process->standard_error(),
+                HasSubstr("the database cannot be written: database is locked"));
+  }
+  const Running again(scratch);
+  EXPECT_TRUE(again.ready()) << again.process->standard_error();
+  again.stop();
+}
+
 TEST(DataServiceProcess, ADataDirectoryItCannotUseIsARunTimeFailure) {
   const Scratch scratch;
   std::ofstream(scratch.directory() / "file") << "not a directory";

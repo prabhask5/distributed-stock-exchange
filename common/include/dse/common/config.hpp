@@ -66,9 +66,14 @@ struct Config {
   /// Which shard of the data services this one is: its RPC partition is `s<shard>`.
   std::uint32_t shard = 0;
   /// Days a guest account may go unused before it is deleted, and days of
-  /// prints and candles that are kept (spec 06).
+  /// candles and of prints that are kept; hours of what the simulated
+  /// traders did (spec 06).
   std::uint32_t guest_idle_days = 0;
   std::uint32_t retention_days = 0;
+  std::uint32_t print_days = 0;
+  std::uint32_t bot_history_hours = 0;
+  /// Execution reports kept of a person's account.
+  std::uint32_t account_history = 0;
 
   // The gateway's own (spec 07).
   /// Where FIX clients connect.
@@ -93,12 +98,16 @@ struct Config {
   std::string turnstile_url;
   /// The origins a browser's state-changing request may come from.
   std::vector<std::string> allowed_origins;
-  /// Proxies whose `X-Forwarded-For` is believed.
+  /// Proxies that are believed about who the visitor is: addresses and networks.
   std::vector<std::string> trusted_proxies;
+  /// The header they say it in, in lower case.
+  std::string address_header;
   /// Guest accounts one address may make in an hour.
   std::uint32_t guests_per_hour = 0;
   /// WebSocket connections one address may have.
   std::uint32_t ws_connections_per_address = 0;
+  /// Logons taken from one address in a minute.
+  std::uint32_t fix_logons_per_minute = 0;
   /// The simulator (spec 10): on in exactly one gateway of a deployment.
   bool sim = false;
   /// Its seed; 0 for one from the clock at start.
@@ -114,8 +123,6 @@ struct Config {
   /// With both, FIX is taken over TLS with this certificate and key (PEM files).
   std::filesystem::path fix_tls_cert;
   std::filesystem::path fix_tls_key;
-  /// Logons taken from one address in a minute.
-  std::uint32_t fix_logons_per_minute = 0;
 };
 
 using Environment = std::map<std::string, std::string, std::less<>>;

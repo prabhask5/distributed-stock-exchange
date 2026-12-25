@@ -279,13 +279,13 @@ struct HttpServer::State {
     behavior.closeOnBackpressureLimit = false;
     // A client says it is there with its own messages (`ping`); the server does not ask.
     behavior.sendPingsAutomatically = false;
-    behavior.upgrade = [](Response* response, Request* request, us_socket_context_t* context) {
+    behavior.upgrade = [this](Response* response, Request* request, us_socket_context_t* context) {
       PerSocket data;
       data.opened.origin = request->getHeader("origin");
       data.opened.host = request->getHeader("host");
       data.opened.cookie = request->getHeader("cookie");
       data.opened.authorization = request->getHeader("authorization");
-      data.opened.forwarded_for = request->getHeader("x-forwarded-for");
+      data.opened.forwarded_for = request->getHeader(options.address_header);
       data.opened.address = response->getRemoteAddressAsText();
       response->upgrade<PerSocket>(std::move(data), request->getHeader("sec-websocket-key"),
                                    request->getHeader("sec-websocket-protocol"),
@@ -376,7 +376,7 @@ struct HttpServer::State {
     asked.host = request->getHeader("host");
     asked.cookie = request->getHeader("cookie");
     asked.authorization = request->getHeader("authorization");
-    asked.forwarded_for = request->getHeader("x-forwarded-for");
+    asked.forwarded_for = request->getHeader(options.address_header);
     asked.address = response->getRemoteAddressAsText();
     if (const std::string_view length = request->getHeader("content-length"); !length.empty()) {
       std::size_t said = 0;

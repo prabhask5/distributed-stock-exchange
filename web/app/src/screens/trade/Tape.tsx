@@ -1,10 +1,11 @@
 // The tape (spec 09): each print as it happens, newest first, coloured and arrowed by who
 // crossed the spread.
 
-import { tapes } from '../../data/store';
+import { stats, tapes } from '../../data/store';
 import { clock, price, quantity } from '../../format';
 import { Empty } from '../../ui';
 import { instrument } from './state';
+import { ofToday } from './today';
 import css from './trade.module.css';
 
 /** Prints shown: what fits a tall window; the page keeps more. */
@@ -18,7 +19,10 @@ const kConditions: Record<string, string> = {
 
 export function Tape() {
   const one = instrument.value;
-  const prints = one === undefined ? [] : (tapes.value[one.symbol] ?? []);
+  const prints =
+    one === undefined
+      ? []
+      : ofToday(tapes.value[one.symbol] ?? [], stats.value[one.symbol]?.volume);
   return (
     <section class={css.tape} aria-label="Trades">
       <div class={css.tapeHead} aria-hidden="true">

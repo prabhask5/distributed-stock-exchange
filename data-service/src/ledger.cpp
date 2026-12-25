@@ -70,7 +70,7 @@ constexpr std::array<std::string_view, kStatements> kSql{
     " cost = CASE WHEN quantity + ?3 <= 0 THEN 0"
     " WHEN ?3 > 0 THEN (CASE WHEN quantity > 0 THEN cost ELSE 0 END)"
     "  + MIN(?3, quantity + ?3) * ?4"
-    " ELSE cost + (cost * ?3) / quantity END",
+    " ELSE cost + (cost / quantity) * ?3 + ((cost % quantity) * ?3) / quantity END",
     "DELETE FROM positions WHERE account_id = ?1 AND symbol = ?2 AND quantity = ?3 AND ?4 = 0",
     "INSERT OR IGNORE INTO trades (market_id, trade_id, symbol, time, price, quantity, aggressor,"
     " condition) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -149,8 +149,8 @@ std::expected<std::vector<std::pair<std::int64_t, trading::Schedule>>, std::stri
 }
 
 /// What balances and positions should be, as a query: every account's
-/// starting balance, and the cash and shares its trades moved. A broken
-/// trade moves them back.
+/// starting balance, and the cash and shares its trades moved (a broken
+/// trade moves them back), those that are no longer kept among them.
 constexpr std::string_view kExpectedBalances =
     "SELECT account_id, SUM(cash) AS cash FROM ("
     " SELECT COALESCE(merged_into, account_id) AS account_id, starting_balance AS cash"
@@ -164,6 +164,9 @@ constexpr std::string_view kExpectedBalances =
     " UNION ALL"
     " SELECT COALESCE((SELECT merged_into FROM accounts a WHERE a.account_id = j.account_id),"
     "  j.account_id), j.cash FROM adjustments j"
+    " UNION ALL"
+    " SELECT COALESCE((SELECT merged_into FROM accounts a WHERE a.account_id = l.account_id),"
+    "  l.account_id), l.cash FROM let_go_cash l"
     ") GROUP BY account_id";
 
 // The sum has a name of its own: `quantity` in HAVING would be the report's column.
@@ -177,6 +180,9 @@ constexpr std::string_view kExpectedPositions =
     " UNION ALL"
     " SELECT COALESCE((SELECT merged_into FROM accounts a WHERE a.account_id = j.account_id),"
     "  j.account_id), j.symbol, j.quantity FROM adjustments j WHERE j.symbol IS NOT NULL"
+    " UNION ALL"
+    " SELECT COALESCE((SELECT merged_into FROM accounts a WHERE a.account_id = l.account_id),"
+    "  l.account_id), l.symbol, l.quantity FROM let_go_shares l"
     ") GROUP BY account_id, symbol HAVING held != 0";
 
 /// One number from a statement that returns one row of one column; `otherwise` for no row.
@@ -518,12 +524,24 @@ std::expected<bool, std::string> ledger_is_consistent(Database& database) {
 std::expected<void, std::string> rebuild(Database& database) {
   return database.transaction([&]() -> std::expected<void, std::string> {
     return database
-        .execute(std::string("DELETE FROM balances; DELETE FROM positions;"
+        // What a position cost cannot be worked out from executions that are no longer kept:
+        // one that comes out as it was keeps what it had.
+        .execute(std::string("CREATE TEMP TABLE had AS SELECT * FROM positions;"
+                             " DELETE FROM balances; DELETE FROM positions;"
                              " INSERT INTO balances (account_id, cash) ") +
                  std::string(kExpectedBalances) +
                  "; INSERT INTO positions (account_id, symbol, quantity) " +
                  std::string(kExpectedPositions))
-        .and_then([&] { return cost_positions(database); });
+        .and_then([&] { return cost_positions(database); })
+        .and_then([&] {
+          return database.execute(
+              "UPDATE positions SET cost = had.cost FROM temp.had WHERE"
+              " had.account_id = positions.account_id AND had.symbol = positions.symbol"
+              " AND had.quantity = positions.quantity AND EXISTS (SELECT 1 FROM let_go_shares l"
+              "  WHERE l.symbol = positions.symbol AND COALESCE((SELECT merged_into FROM accounts a"
+              "   WHERE a.account_id = l.account_id), l.account_id) = positions.account_id);"
+              " DROP TABLE temp.had");
+        });
   });
 }
 

@@ -989,7 +989,8 @@ class Engine final : public RunningService {
   SpscRing<OutputRecord> unnumbered_{kTimerRingSize};
   std::unique_ptr<Sequencer<SessionClock>> sequencer_;
   std::filesystem::path snapshot_directory_;
-  /// The journal record the newest snapshot is of. The sequencer's thread's, like the two below.
+  /// The journal record the newest snapshot is of, or the one the engine started from. The
+  /// sequencer's thread's, like the two below.
   std::uint64_t last_snapshot_ = 0;
   std::vector<std::byte> snapshot_state_;
   Counter* snapshots_written_ = nullptr;

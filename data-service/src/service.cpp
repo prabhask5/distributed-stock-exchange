@@ -28,6 +28,9 @@ constexpr std::string_view kDatabaseFile = "dse.db";
 constexpr std::chrono::nanoseconds kUnheardFor = std::chrono::seconds(15);
 /// Joining anew interrupts the gateways for a moment: not more often than this.
 constexpr std::int64_t kRejoinEvery = 60'000'000'000;
+/// How the writes went is looked at this often; a batch that took this long is said.
+constexpr std::int64_t kWritesSaidEvery = 10'000'000'000;
+constexpr std::chrono::milliseconds kSlowBatch{2'000};
 
 class DataService final : public RunningService {
  public:
@@ -90,6 +93,9 @@ class DataService final : public RunningService {
 
     retention_.guest_idle = context.config.guest_idle_days * kDay;
     retention_.history = context.config.retention_days * kDay;
+    retention_.prints = context.config.print_days * kDay;
+    retention_.bots = context.config.bot_history_hours * kHour;
+    retention_.reports = context.config.account_history;
 
     context.health.set_starting("messaging");
     if (auto joined = join(config, context.metrics); !joined) {
@@ -106,7 +112,13 @@ class DataService final : public RunningService {
         "dse_data_refused_answers",
         "Answers that were not sent because a reader of them has stopped taking any");
 
-    rpc_thread_ = std::thread([this, health = &context.health, held = &held, rejoined = &rejoined,
+    Gauge& failed_writes = context.metrics.gauge(
+        "dse_data_failed_writes", "Writes that the database refused and that are not in it");
+    Gauge& longest_batch = context.metrics.gauge(
+        "dse_data_longest_batch_ms", "The longest a batch of writes has taken, in milliseconds");
+
+    rpc_thread_ = std::thread([this, failed_writes = &failed_writes, longest_batch = &longest_batch,
+                               health = &context.health, held = &held, rejoined = &rejoined,
                                refused = &refused, config = &context.config,
                                metrics = &context.metrics, stop = &context.stop] {
       std::uint64_t lost = 0;
@@ -116,7 +128,11 @@ class DataService final : public RunningService {
       std::uint64_t changes = 0;
       std::int64_t board_due = 0;
       std::int64_t prune_due = 0;
+      std::int64_t trim_due = 0;
+      Store::Counters said;
+      std::int64_t say_after = 0;
       while (!stopping_) {
+        health->beat();
         // The leaderboard, with the next batch of writes: at the start and every 10 s.
         if (const std::int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
                                          std::chrono::system_clock::now().time_since_epoch())
@@ -127,22 +143,38 @@ class DataService final : public RunningService {
           // What is let go of (spec 06, retention): a minute after the start, then hourly.
           if (prune_due == 0) {
             prune_due = now + kFirstPruneAfter;
-          } else if (now >= prune_due) {
+          } else if (now >= prune_due || prune_on_.exchange(false)) {
             prune_due = now + kPruneEvery;
-            store_->write([now, options = retention_](
+            store_->write([this, now, options = retention_](
                               Database& database) -> std::expected<void, std::string> {
               const auto pruned = prune(database, now, options);
               if (!pruned) {
                 return std::unexpected(pruned.error());
               }
+              prune_on_ = pruned->guests == options.guests_at_once;
               if (*pruned != Pruned{}) {
-                LOG_INFO(log::logger(),
-                         "let go of {} idle guests, {} sessions, {} prints and {} candles",
-                         pruned->guests, pruned->sessions, pruned->prints, pruned->candles);
+                LOG_INFO(log::logger(), "let go of {} idle guests and {} sessions", pruned->guests,
+                         pruned->sessions);
               }
               return {};
             });
           }
+        }
+        // What comes in all day long goes a little at a time, and sooner while there is more.
+        if (const std::int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                         std::chrono::system_clock::now().time_since_epoch())
+                                         .count();
+            now >= trim_due) {
+          trim_due = now + (trim_on_.exchange(false) ? kTrimOnAfter : kTrimEvery);
+          store_->write([this, now](Database& database) -> std::expected<void, std::string> {
+            const auto trimmed = trim(database, now, retention_, trimmed_to_);
+            if (!trimmed) {
+              return std::unexpected(trimmed.error());
+            }
+            trim_on_ = trimmed->more;
+            trimmed_to_ = trimmed->after;
+            return {};
+          });
         }
         if (rpc_->wait(std::chrono::milliseconds(5))) {
           rpc_->poll();
@@ -155,6 +187,30 @@ class DataService final : public RunningService {
         recorder_->poll(turn);
         held->set(static_cast<std::int64_t>(recorder_->held()));
         refused->set(static_cast<std::int64_t>(rpc_->refused_replies()));
+        if (store_->broken()) {
+          // The disk is full, or the file is not to be written: what the engines published since
+          // is not in it, and nothing later may be recorded over that. Started again, the
+          // service asks for all of it (spec 06).
+          stop->fail(
+              std::format("the database cannot be written: {}", store_->counters().last_error));
+          return;
+        }
+        if (turn >= say_after) {
+          const Store::Counters writes = store_->counters();
+          failed_writes->set(static_cast<std::int64_t>(writes.failed_writes));
+          longest_batch->set(writes.longest.count());
+          if (writes.failed_writes != said.failed_writes) {
+            LOG_ERROR(log::logger(), "{} writes failed and are lost, the last with: {}",
+                      writes.failed_writes - said.failed_writes, writes.last_error);
+          }
+          if (writes.longest > said.longest && writes.longest >= kSlowBatch) {
+            LOG_WARNING(log::logger(),
+                        "a batch of writes took {} ms: nobody was answered meanwhile",
+                        writes.longest.count());
+          }
+          say_after = turn + kWritesSaidEvery;
+          said = writes;
+        }
         if (turn >= rejoin_after && recorder_->unheard(turn, kUnheardFor)) {
           // This process stood still for longer than its lease, or the network did: the others
           // have let go of it, and it does not know (spec 03).
@@ -272,7 +328,7 @@ class DataService final : public RunningService {
       }
       return std::unexpected(std::move(all));
     }
-    const auto loaded = store_->write_now(
+    const auto loaded = store_->write_for_good(
         [&seed](Database& database) { return load_seed(database, *seed).transform([](bool) {}); });
     if (!loaded) {
       return std::unexpected(std::format("cannot load the seed: {}", loaded.error()));
@@ -286,6 +342,12 @@ class DataService final : public RunningService {
   std::unique_ptr<Recorder> recorder_;
   std::unique_ptr<dds::NodeAnnouncer> announcer_;
   RetentionOptions retention_;
+  /// The last trim left something to let go of.
+  std::atomic<bool> trim_on_{false};
+  /// The last pass over the idle guests left some: the next one is with the next leaderboard.
+  std::atomic<bool> prune_on_{false};
+  /// Where it left the people's accounts. The store's writer's own.
+  std::int64_t trimmed_to_ = 0;
   std::thread rpc_thread_;
   std::atomic<bool> stopping_{false};
 };

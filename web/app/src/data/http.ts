@@ -10,6 +10,7 @@ import type {
   Orders,
   SiteConfig,
   Topology,
+  Trades,
 } from '@dse/api';
 
 /** An answer that was not `2xx`: its status and what the exchange said. */
@@ -34,11 +35,12 @@ async function ask<T>(
       ? {}
       : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   });
-  const said = (await answer.json().catch(() => ({}))) as T & { error?: string };
   if (!answer.ok) {
+    // The exchange says why; a proxy that does not reach it says it in its own way.
+    const said = (await answer.json().catch(() => ({}))) as { error?: string };
     throw new ApiError(answer.status, said.error ?? answer.statusText);
   }
-  return said;
+  return (await answer.json()) as T;
 }
 
 export const api = {
@@ -61,7 +63,19 @@ export const api = {
     ask<AccountView>('POST', '/auth/guest', turnstile === undefined ? {} : { turnstile }),
   candles: (symbol: string, interval: number) =>
     ask<Candles>('GET', `/candles?symbol=${encodeURIComponent(symbol)}&interval=${interval}`),
-  openOrders: () => ask<Orders>('GET', '/orders'),
+  /** A symbol's latest prints, newest first. */
+  trades: (symbol: string) => ask<Trades>('GET', `/trades?symbol=${encodeURIComponent(symbol)}`),
+  /** Every open order of the account: all the pages of them. */
+  openOrders: async (): Promise<Orders['orders']> => {
+    const open: Orders['orders'] = [];
+    let before = '';
+    do {
+      const page = await ask<Orders>('GET', `/orders${before}`);
+      open.push(...page.orders);
+      before = page.next === undefined ? '' : `?before=${page.next}`;
+    } while (before !== '');
+    return open;
+  },
   /** A page of the account's execution reports, newest first; `before` is a page's `next`. */
   executions: (before?: string) =>
     ask<Executions>('GET', before === undefined ? '/executions' : `/executions?before=${before}`),

@@ -61,9 +61,21 @@ export const site = signal<SiteConfig | undefined>(undefined);
  */
 export const signIn = signal<'github' | 'merge' | 'failed' | undefined>(undefined);
 
+/** How often the connection has come back: what was missed meanwhile is asked for anew. */
+export const returns = signal(0);
+
+/** A hidden page has no animation frames: what came is applied this often all the same. */
+const kHiddenMs = 1_000;
+const kLostText =
+  'The connection was lost before the exchange answered. See whether it is among your orders before you send it again.';
+
 let worker: Worker | undefined;
 let queued: Frame[] = [];
-let drawing = false;
+/** Ends the wait for the next drawing, when there is one. */
+let drawing: (() => void) | undefined;
+let wasOpen = false;
+/** The orders a report has come for since the connection was made: newer than any list. */
+let reported = new Set<string>();
 const waiting = new Map<string, (fault: ApiFault | undefined) => void>();
 const wants = new Map<number, readonly string[]>();
 let nextWant = 0;
@@ -94,6 +106,7 @@ function applyExecs(reports: readonly Exec[]): void {
     ) {
       continue;
     }
+    reported.add(report.order_id);
     if (isOpen(report)) {
       open.set(report.order_id, report);
     } else {
@@ -104,9 +117,42 @@ function applyExecs(reports: readonly Exec[]): void {
   fills.value = filled;
 }
 
+/** The connection is there, or gone: what that means for what the page had. */
+function linked(now: Link): void {
+  link.value = now;
+  if (now !== 'open') {
+    // Nobody answers these any more.
+    const unanswered = [...waiting.values()];
+    waiting.clear();
+    unanswered.forEach((answer) =>
+      answer({ type: 'error', v: 1, code: 'connection_lost', text: kLostText }),
+    );
+  } else {
+    reported = new Set();
+    if (wasOpen) {
+      returns.value += 1;
+      void persist(comeBack);
+    }
+    wasOpen = true;
+  }
+}
+
+/** A tape with more prints: each once, the newest first. */
+function withPrints(tape: readonly Trade[] | undefined, more: readonly Trade[]): Trade[] {
+  const all = new Map([...(tape ?? []), ...more].map((print) => [print.trade_id, print]));
+  return [...all.values()].sort((a, b) => Number(b.trade_id) - Number(a.trade_id)).slice(0, kTape);
+}
+
+/** What was printed before the page followed the symbol, or while its connection was away. */
+export async function loadTape(symbol: string): Promise<void> {
+  const { trades } = await api.trades(symbol);
+  const prints = trades.map((print): Trade => ({ ...print, type: 'trade', v: 1, symbol }));
+  tapes.value = { ...tapes.value, [symbol]: withPrints(tapes.value[symbol], prints) };
+}
+
 function apply(frame: Frame): void {
   if (frame.link !== undefined) {
-    link.value = frame.link;
+    linked(frame.link);
   }
   if (frame.books !== undefined) {
     const next = { ...books.value };
@@ -117,8 +163,11 @@ function apply(frame: Frame): void {
   }
   if (frame.trades !== undefined) {
     const next: Record<string, readonly Trade[]> = { ...tapes.value };
-    for (const trade of frame.trades) {
-      next[trade.symbol] = [trade, ...(next[trade.symbol] ?? [])].slice(0, kTape);
+    for (const symbol of new Set(frame.trades.map((trade) => trade.symbol))) {
+      next[symbol] = withPrints(
+        next[symbol],
+        frame.trades.filter((trade) => trade.symbol === symbol),
+      );
     }
     tapes.value = next;
   }
@@ -153,7 +202,9 @@ function apply(frame: Frame): void {
   if (frame.execs !== undefined) {
     applyExecs(frame.execs);
   }
-  if (frame.kick !== undefined) {
+  // Asked to connect again, the worker does (the exchange was replaced by a newer one): that is
+  // no more to its visitor than a connection that was lost for a moment.
+  if (frame.kick !== undefined && frame.kick !== 'reconnect') {
     kicked.value = frame.kick;
   }
   for (const answer of frame.answers ?? []) {
@@ -163,7 +214,8 @@ function apply(frame: Frame): void {
 }
 
 function draw(): void {
-  drawing = false;
+  drawing?.();
+  drawing = undefined;
   const frames = queued;
   queued = [];
   batch(() => frames.forEach(apply));
@@ -195,31 +247,90 @@ export function request(
   });
 }
 
+/**
+ * What the account has open, as the exchange's record has it: an order that ended while
+ * nobody told the page is gone. What the connection has reported meanwhile is newer.
+ */
+async function refreshOrders(): Promise<void> {
+  if (me.value === null || me.value === undefined) {
+    return;
+  }
+  const known = new Map<string, OpenOrder>();
+  for (const order of await api.openOrders()) {
+    if (order.order_id !== undefined && !reported.has(order.order_id)) {
+      known.set(order.order_id, { ...order, type: 'exec' });
+    }
+  }
+  for (const [id, order] of orders.value) {
+    if (reported.has(id)) {
+      known.set(id, order);
+    }
+  }
+  orders.value = known;
+}
+
 /** Loads who the browser is and what the account has open. */
 async function identify(): Promise<void> {
-  const account = await api.account();
-  me.value = account ?? null;
-  if (account !== undefined) {
-    const open = await api.openOrders();
-    const known = new Map(orders.value);
-    for (const order of open.orders) {
-      // What the connection has said since is newer than what the data service had.
-      if (order.order_id !== undefined && !known.has(order.order_id)) {
-        known.set(order.order_id, { ...order, type: 'exec' });
-      }
-    }
-    orders.value = known;
+  me.value = (await api.account()) ?? null;
+  await refreshOrders();
+}
+
+/**
+ * The connection is back: who the browser is now. Its session may have ended meanwhile, or
+ * another window have signed in as someone else; the exchange then refuses the page what is only
+ * an account's, and with it all that was asked for in the same message.
+ */
+async function comeBack(): Promise<void> {
+  const before = me.value;
+  if (before === undefined) {
+    return; // it is still being asked
   }
+  const now = (await api.account()) ?? null;
+  if (now?.account.id === before?.account.id) {
+    await refreshOrders();
+    return;
+  }
+  forget();
+  me.value = now;
+  await refreshOrders();
+  connectAnew();
+}
+
+const kFirstRetryMs = 1_000;
+const kLastRetryMs = 15_000;
+
+/** Does `load` until it succeeds: the page may be opened just while the exchange starts. */
+async function persist(load: () => Promise<void>): Promise<void> {
+  for (let wait = kFirstRetryMs; ; wait = Math.min(wait * 2, kLastRetryMs)) {
+    try {
+      await load();
+      return;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+}
+
+/** A new connection of the page's own wish: nothing was missed. */
+function connectAnew(): void {
+  wasOpen = false;
+  tell({ to: 'again' });
+}
+
+/** What the page has of an account. */
+function forget(): void {
+  orders.value = new Map();
+  reported = new Set();
+  fills.value = [];
+  balances.value = undefined;
+  kicked.value = undefined;
 }
 
 /** Who the browser is has changed: asked anew, and the connection made the new one's. */
 async function changed(): Promise<void> {
-  orders.value = new Map();
-  fills.value = [];
-  balances.value = undefined;
-  kicked.value = undefined;
+  forget();
   await identify();
-  tell({ to: 'again' });
+  connectAnew();
 }
 
 /** Back to the starting balance (spec 08): open orders cancelled first, positions gone. */
@@ -248,7 +359,7 @@ export async function logout(): Promise<void> {
 export async function becomeGuest(turnstile?: string): Promise<void> {
   me.value = await api.guest(turnstile);
   kicked.value = undefined;
-  tell({ to: 'again' });
+  connectAnew();
 }
 
 /** Connects again after a kick. */
@@ -262,22 +373,32 @@ export function start(): void {
   worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
   worker.onmessage = (event: MessageEvent<Frame>) => {
     queued.push(event.data);
-    if (!drawing) {
-      drawing = true;
-      requestAnimationFrame(draw);
+    if (drawing === undefined) {
+      const frame = requestAnimationFrame(draw);
+      const hidden = setTimeout(draw, kHiddenMs);
+      drawing = () => {
+        cancelAnimationFrame(frame);
+        clearTimeout(hidden);
+      };
     }
   };
   const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
   tell({ to: 'open', url: `${scheme}//${location.host}/api/v1/ws` });
   wantNow();
-  void api.instruments().then((answer) => (instruments.value = answer.instruments));
-  void api.markets().then((answer) => (markets.value = answer.markets));
-  void api.config().then((answer) => (site.value = answer));
+  void persist(async () => {
+    instruments.value = (await api.instruments()).instruments;
+  });
+  void persist(async () => {
+    markets.value = (await api.markets()).markets;
+  });
+  void persist(async () => {
+    site.value = await api.config();
+  });
   // Back from GitHub: what it came to, said once and taken out of the address.
   const said = new URLSearchParams(location.search).get('auth');
   if (said === 'github' || said === 'merge' || said === 'failed') {
     signIn.value = said;
     history.replaceState(null, '', location.pathname);
   }
-  void identify();
+  void persist(identify);
 }
