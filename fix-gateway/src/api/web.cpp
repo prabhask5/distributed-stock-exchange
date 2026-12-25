@@ -176,10 +176,18 @@ constexpr std::string_view kSessionLabel = "session";
   });
 }
 
+/// Whether the page a request came from was itself sent without TLS. A browser does not keep a
+/// `Secure` cookie for such a page (Safari not even for `localhost`): its account would be gone
+/// with the next page.
+[[nodiscard]] bool from_plain_page(const ApiRequest& request) {
+  return request.origin.starts_with("http://");
+}
+
 /// `Set-Cookie` for the session, or to take it away.
-[[nodiscard]] std::string set_cookie(std::string_view value, std::int64_t seconds) {
-  return std::string{kSessionCookie} + "=" + std::string{value} +
-         "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" + std::to_string(seconds);
+[[nodiscard]] std::string set_cookie(std::string_view value, std::int64_t seconds,
+                                     bool plain = false) {
+  return std::string{kSessionCookie} + "=" + std::string{value} + "; Path=/; HttpOnly; " +
+         (plain ? "" : "Secure; ") + "SameSite=Lax; Max-Age=" + std::to_string(seconds);
 }
 
 }  // namespace
@@ -379,8 +387,9 @@ struct WebApi::State {
       respond(std::move(refused));
       return;
     }
+    const bool plain = from_plain_page(request);
     if (options.turnstile_secret.empty()) {
-      make_guest(address, network, respond);
+      make_guest(address, network, plain, respond);
       return;
     }
     // Spec 13: only for a visitor Turnstile's widget has passed. The token is the widget's
@@ -400,7 +409,7 @@ struct WebApi::State {
     verify.body = "secret=" + url_encoded(options.turnstile_secret) +
                   "&response=" + url_encoded(*asked.turnstile) +
                   "&remoteip=" + url_encoded(visitor);
-    fetch->fetch(std::move(verify), [this, address, network, respond](
+    fetch->fetch(std::move(verify), [this, address, network, plain, respond](
                                         const std::expected<FetchResult, std::string>& answer) {
       detail::TurnstileAnswer said;
       constexpr glz::opts kLoose{.null_terminated = false, .error_on_unknown_keys = false};
@@ -417,12 +426,12 @@ struct WebApi::State {
         refused.headers.emplace_back("Retry-After", "3600");
         respond(std::move(refused));
       } else {
-        make_guest(address, network, respond);
+        make_guest(address, network, plain, respond);
       }
     });
   }
 
-  void make_guest(const std::string& address, const std::string& network,
+  void make_guest(const std::string& address, const std::string& network, bool plain,
                   const ApiRespond& respond) {
     by_address[address].push_back(now);
     by_network[network].push_back(now);
@@ -432,19 +441,20 @@ struct WebApi::State {
     create.request_key(random_key());
     wire::ServiceRequest request_guest;
     request_guest.body().account_change(create);
-    ask(std::move(request_guest), [this, respond](const wire::ServiceReply* made) {
+    ask(std::move(request_guest), [this, plain, respond](const wire::ServiceReply* made) {
       if (made == nullptr || made->status() != wire::RpcStatus::RPC_OK) {
         respond(error("503 Service Unavailable", "exchange busy"));
         return;
       }
       const std::uint64_t account_id = made->body().account_change().account_id();
-      start_session(account_id, [this, respond, account_id](const std::string* cookie_value) {
+      start_session(account_id, [this, plain, respond,
+                                 account_id](const std::string* cookie_value) {
         if (cookie_value == nullptr) {
           respond(error("503 Service Unavailable", "exchange busy"));
           return;
         }
         answer_with_account(account_id, respond,
-                            {{"Set-Cookie", set_cookie(*cookie_value, kSessionSeconds)}});
+                            {{"Set-Cookie", set_cookie(*cookie_value, kSessionSeconds, plain)}});
       });
     });
   }
@@ -765,8 +775,9 @@ struct WebApi::State {
       return;
     }
     // Whoever it was, the browser's cookie goes.
-    ApiResponse done{
-        .status = "200 OK", .body = R"({"v":1})", .headers = {{"Set-Cookie", set_cookie("", 0)}}};
+    ApiResponse done{.status = "200 OK",
+                     .body = R"({"v":1})",
+                     .headers = {{"Set-Cookie", set_cookie("", 0, from_plain_page(request))}}};
     const auto secret = credential(request);
     if (!secret) {
       respond(std::move(done));
