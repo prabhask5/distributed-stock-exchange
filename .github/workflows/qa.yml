@@ -7,22 +7,21 @@ permissions:
   contents: read
   packages: read
 jobs:
-  final:
-    name: ${{ matrix.run.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        run:
-          - { name: kills, do: 'export DSE_ACCOUNT_HISTORY=1000000; OPEN=$(tests/fakes/open-day.sh); ./qa_exchange.sh 25 24 1 1 "$OPEN" 1 data engine gateway data engine data' }
-          - { name: kills-folded, do: 'export DSE_ACCOUNT_HISTORY=500; OPEN=$(tests/fakes/open-day.sh); ./qa_exchange.sh 25 24 1 1 "$OPEN" 1 data engine gateway data engine data' }
+  bench:
+    name: bench ${{ matrix.ref }}
+    strategy: { fail-fast: false, matrix: { ref: [main, before-release, unsynced] } }
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/prabhask5/dse-toolchain:01b318e2fe4e9a7a@sha256:c3407820988c5a3af5e98701370717a46a3866416cbfd4fa2b92c2a7a1597964
-      options: --privileged
       credentials: { username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
     steps:
       - uses: actions/checkout@v5
+        with: { ref: "${{ matrix.ref == 'unsynced' && 'before-release' || matrix.ref }}" }
       - shell: bash
         run: |
-          (apt-get update && apt-get install -y gdb) >/dev/null 2>&1; cmake --preset release >/dev/null; cmake --build --preset release --target dse-data-service dse-matching-engine dse-fix-gateway >/tmp/b.log 2>&1 || { grep -A12 "error:" /tmp/b.log | head -80; exit 1; }
-          ${{ matrix.run.do }}
+          [ ${{ matrix.ref }} = unsynced ] && sed -i 's/synchronous=FULL/synchronous=NORMAL/' data-service/src/database.cpp
+          cmake --preset release >/dev/null; cmake --build --preset release --target dse-bench-engine dse-bench-record dse-matching-engine dse-data-service dse-fix-gateway dse-loadgen dse-ws-fanout dse-all-in-one dse-bench-wire >/tmp/b.log 2>&1 || { grep -A12 "error:" /tmp/b.log | head -80; exit 1; }
+          t() { local a=$(date +%s%N); "$@" 2>&1 | tail -12; echo "TOOK $(( ($(date +%s%N) - a) / 1000000 )) ms: $*"; }
+          t build/release/tests/dse-bench-engine; t build/release/tests/dse-bench-record; t tests/bench/idle_cpu.sh build/release; t tests/bench/idle_memory.sh build/release
+          for k in session session-udp session-batch fix; do t tests/bench/e2e_latency.sh build/release $k; done
+          t tests/bench/ws_fanout.sh build/release; t tests/bench/sim_load.sh build/release
