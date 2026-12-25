@@ -42,6 +42,11 @@ wire::RpcStatus last_prices(Store& store, const wire::LastPricesRequest& request
         .bind(2, std::string_view(request.after_symbol().c_str()))
         .bind(3, std::int64_t{wire::RPC_PAGE_ROWS} + 1);
     page.last_page(true);
+    const auto number = recorded(database, request.market_id());
+    if (!number) {
+      return wire::RpcStatus::RPC_BUSY;
+    }
+    page.recorded(*number);
     while (true) {
       const auto more = rows->step();
       if (!more) {
@@ -289,15 +294,19 @@ bool read_counted(Database& database, std::vector<wire::Counted>& counted) {
   return true;
 }
 
-/// The latest state of an account's orders, by order id.
+/// The latest state of an account's orders, by order id; or a market's open orders.
 wire::RpcStatus order_status_page(Store& store, const wire::OrderStatusRequest& request,
                                   wire::OrderStatusPage& page) {
-  if (request.account_id() == 0) {
+  const bool of_market = request.account_id() == 0;
+  if (of_market && (request.market_id() == 0 || !request.open_only())) {
     return wire::RpcStatus::RPC_INVALID;
   }
   return store.read([&](Database& database) {
-    const auto rows = order_status(database, static_cast<std::int64_t>(request.account_id()),
-                                   request.open_only(), request.cursor(), wire::RPC_PAGE_ROWS);
+    const auto rows =
+        of_market
+            ? open_orders(database, request.market_id(), request.cursor(), wire::RPC_PAGE_ROWS)
+            : order_status(database, static_cast<std::int64_t>(request.account_id()),
+                           request.open_only(), request.cursor(), wire::RPC_PAGE_ROWS);
     if (!rows || !read_counted(database, page.counted())) {
       return wire::RpcStatus::RPC_BUSY;
     }

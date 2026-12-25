@@ -26,6 +26,7 @@ Outbox::Gateway* Outbox::gateway(std::uint64_t gateway_id) noexcept {
       }
       ++gateway_count_;
       entry.gateway_id = gateway_id;
+      entry.stream_seq = begins_after_;
       return &entry;
     }
   }
@@ -80,6 +81,7 @@ void Outbox::save(std::vector<std::byte>& out) const {
     out.insert(out.end(), bytes.begin(), bytes.end());
   };
   put(market_id_);
+  put(begins_after_);
   put(market_seq_);
   put(market_data_seq_);
   put(gateway_count_);
@@ -110,8 +112,9 @@ bool Outbox::load(std::span<const std::byte>& in) {
   };
   std::uint64_t market_id = 0;
   std::uint64_t count = 0;
-  if (market_seq_ != 0 || !get(market_id) || market_id != market_id_ || !get(market_seq_) ||
-      !get(market_data_seq_) || !get(count) || count * 2 > gateways_.size()) {
+  if (market_seq_ != begins_after_ || !get(market_id) || market_id != market_id_ ||
+      !get(begins_after_) || !get(market_seq_) || !get(market_data_seq_) || !get(count) ||
+      count * 2 > gateways_.size()) {
     return false;
   }
   for (std::uint64_t i = 0; i < count; ++i) {

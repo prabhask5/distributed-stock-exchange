@@ -19,6 +19,9 @@ namespace dse::engine {
 /// hands out is.
 [[nodiscard]] bool from_wire(const wire::OrderRequest& request, Routed& routed);
 
+/// An order as the data service last knew it, open in a journal that is lost.
+[[nodiscard]] Leftover leftover_from(const wire::ExecutionReport& order);
+
 /// An execution report as the wire carries it. `numbered` must hold a `Report`.
 void to_wire(const Numbered& numbered, wire::ExecutionReport& report);
 

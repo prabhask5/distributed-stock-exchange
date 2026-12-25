@@ -106,6 +106,22 @@ void fill(const Statistics& statistics, wire::Statistics& made) {
 
 }  // namespace
 
+Leftover leftover_from(const wire::ExecutionReport& order) {
+  return {.order_id = order.order_id(),
+          .account_id = order.account_id(),
+          .gateway_id = order.gateway_id(),
+          .client_order_id = order.client_order_id(),
+          .symbol = symbol_of(order.symbol()),
+          .limit_price = order.price(),
+          .stop_price = order.stop_price(),
+          .quantity = order.quantity(),
+          .cumulative_quantity = order.cumulative_quantity(),
+          .cumulative_notional = order.cumulative_notional(),
+          .side = as<Side>(order.side()),
+          .type = as<OrderType>(order.type()),
+          .time_in_force = as<TimeInForce>(order.time_in_force())};
+}
+
 bool from_wire(const wire::OrderRequest& request, Routed& routed) {
   routed = Routed{};
   routed.market_id = request.market_id();

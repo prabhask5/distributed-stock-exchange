@@ -291,6 +291,76 @@ TEST(Replay, AMarketSavedDuringACallCrossesAndClosesExactlyAsTheOneThatSavedIt) 
   EXPECT_TRUE(original_end == copy_end);
 }
 
+// Spec 04: the journal of a market is lost. The new market closes the orders that were open in it
+// with its first input, whether or not it was saved and loaded before, and numbers on.
+TEST(Replay, AMarketWhoseJournalIsLostClosesWhatWasOpenAndNumbersOn) {
+  constexpr std::uint64_t kAfter = std::uint64_t{1} << 32;
+  const std::vector<Leftover> open{{.order_id = (std::uint64_t{kMarketId} << 48U) | 17,
+                                    .account_id = 5,
+                                    .gateway_id = 9,
+                                    .client_order_id = 31,
+                                    .symbol = Symbol("ACME"),
+                                    .limit_price = 100'000,
+                                    .quantity = 50,
+                                    .cumulative_quantity = 20,
+                                    .cumulative_notional = 2'000'000,
+                                    .side = Side::sell,
+                                    .time_in_force = TimeInForce::good_till_cancel},
+                                   {.order_id = (std::uint64_t{kMarketId} << 48U) | 18,
+                                    .account_id = 6,
+                                    .gateway_id = 9,
+                                    .client_order_id = 32,
+                                    .symbol = Symbol("ACME"),
+                                    .quantity = 10}};
+  const MarketConfig config{.market_id = kMarketId, .max_orders = 4096, .schedule = kTestSchedule};
+  Recorder outputs;
+  Market<Recorder> market(config, kInstruments, outputs);
+  market.start_after(kAfter, open);
+  std::vector<std::byte> saved;
+  market.save(saved);
+  // As a first start does it: what was saved is loaded into the market that saved it.
+  std::span<const std::byte> state = saved;
+  ASSERT_TRUE(market.load(state));
+  EXPECT_TRUE(state.empty());
+
+  Input wake;
+  wake.kind = InputKind::timer;
+  wake.input_seq = 1;
+  wake.timestamp = 400 * kNanosecondsPerSecond;
+  wake.client_order_id = timer_id(TimerKind::wake, 0, 0);
+  market.process(wake);
+  std::vector<Report> reports;
+  for (const auto& output : outputs.outputs) {
+    if (const Report* const report = std::get_if<Report>(&output)) {
+      reports.push_back(*report);
+    }
+  }
+  ASSERT_EQ(reports.size(), 2U);
+  EXPECT_EQ(reports[0].exec_type, ExecType::canceled);
+  EXPECT_EQ(reports[0].order_status, OrderStatus::closed_canceled);
+  EXPECT_EQ(reports[0].order_id, open[0].order_id);
+  EXPECT_EQ(reports[0].account_id, 5U);
+  EXPECT_EQ(reports[0].gateway_id, 9U);
+  EXPECT_EQ(reports[0].client_order_id, 31U);
+  EXPECT_EQ(reports[0].cumulative_quantity, 20);
+  EXPECT_EQ(reports[0].leaves_quantity, 0);
+  EXPECT_EQ(reports[0].exec_id, kAfter + 1);
+  EXPECT_EQ(reports[1].order_id, open[1].order_id);
+
+  // Once: the next input finds nothing left to close, and a new order has a new number.
+  outputs.outputs.clear();
+  std::string error;
+  Input order = parse_input("new 1 1 buy 10 ACME @10.00 gtc", error).value_or(Input{});
+  order.input_seq = 2;
+  order.timestamp = wake.timestamp + 1;
+  market.process(order);
+  const Report* const accepted = std::get_if<Report>(&outputs.outputs.front());
+  ASSERT_NE(accepted, nullptr);
+  EXPECT_EQ(accepted->exec_type, ExecType::order_accepted);
+  EXPECT_EQ(accepted->order_id, (std::uint64_t{kMarketId} << 48U) | (kAfter + 1));
+  EXPECT_EQ(accepted->exec_id, kAfter + 3);
+}
+
 // A market saved with one symbol paused after a limit state, one under an
 // operator's halt and band, and a reference price that has followed trades.
 TEST(Replay, AMarketSavedDuringAPauseAndAHaltReopensExactlyAsTheOneThatSavedIt) {

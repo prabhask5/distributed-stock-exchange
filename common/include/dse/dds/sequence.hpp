@@ -54,4 +54,25 @@ class SequenceTracker {
   std::uint64_t next_ = 1;
 };
 
+/// What an engine's numbers begin after: 0 for a market's first journal, and for one that is begun
+/// anew the next multiple of this beyond what is recorded (spec 04). Whoever followed the journal
+/// before finds a gap at the change, which it knows by the number that follows it.
+inline constexpr std::uint64_t kJournalStride = std::uint64_t{1} << 32;
+
+/// What the numbers of a new journal begin after, when the numbers up to `recorded` are known to
+/// be taken. The last ones may not have been recorded: a million more are passed over for them.
+[[nodiscard]] constexpr std::uint64_t new_journal_after(std::uint64_t recorded) noexcept {
+  constexpr std::uint64_t kUnrecorded = std::uint64_t{1} << 20;
+  return recorded == 0 ? 0 : ((recorded + kUnrecorded) / kJournalStride + 1) * kJournalStride;
+}
+
+/// How many messages are missing between the one expected `next` and `available`, the first that
+/// can still be had: those of the journal `available` is of. What an earlier journal still had
+/// to say when it was lost, nobody knows.
+[[nodiscard]] constexpr std::uint64_t missing_between(std::uint64_t next,
+                                                      std::uint64_t available) noexcept {
+  const std::uint64_t begun = ((available - 1) / kJournalStride * kJournalStride) + 1;
+  return available <= next ? 0 : available - (next < begun ? begun : next);
+}
+
 }  // namespace dse::dds

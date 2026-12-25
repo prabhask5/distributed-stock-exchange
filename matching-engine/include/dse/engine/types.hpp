@@ -216,6 +216,25 @@ struct Report {
   friend bool operator==(const Report&, const Report&) = default;
 };
 
+/// An order a market has not got but has to close: it was open in a journal that is lost.
+struct Leftover {
+  std::uint64_t order_id = 0;
+  std::uint64_t account_id = 0;
+  std::uint64_t gateway_id = 0;
+  std::uint64_t client_order_id = 0;
+  Symbol symbol;
+  Price limit_price = 0;
+  Price stop_price = 0;
+  Quantity quantity = 0;
+  Quantity cumulative_quantity = 0;
+  std::int64_t cumulative_notional = 0;
+  Side side = Side::buy;
+  OrderType type = OrderType::limit;
+  TimeInForce time_in_force = TimeInForce::day;
+  std::array<std::uint8_t, 5> reserved{};
+};
+static_assert(std::has_unique_object_representations_v<Leftover>);
+
 /// A trade print.
 struct Trade {
   Symbol symbol;

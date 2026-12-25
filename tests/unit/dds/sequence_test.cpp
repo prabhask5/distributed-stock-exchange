@@ -69,5 +69,20 @@ TEST(SequenceTracker, TheLargestSequenceNumberIsStillARange) {
             (Observation{.kind = Kind::gap, .first_missing = 1, .last_missing = last - 1}));
 }
 
+TEST(NewJournal, BeginsBeyondEverythingThatMayHaveBeenNumbered) {
+  EXPECT_EQ(new_journal_after(0), 0U) << "a market's first journal";
+  EXPECT_EQ(new_journal_after(1), kJournalStride);
+  EXPECT_EQ(new_journal_after(kJournalStride - 1), 2 * kJournalStride)
+      << "the last numbers may not have been recorded";
+  EXPECT_EQ(new_journal_after(kJournalStride + 5), 2 * kJournalStride);
+}
+
+TEST(NewJournal, WhatLiesBetweenTwoJournalsIsNotMissing) {
+  EXPECT_EQ(missing_between(5, 9), 4U);
+  EXPECT_EQ(missing_between(9, 5), 0U);
+  EXPECT_EQ(missing_between(5, kJournalStride + 1), 0U) << "all of the new one is there";
+  EXPECT_EQ(missing_between(5, kJournalStride + 11), 10U) << "ten of the new one are not";
+}
+
 }  // namespace
 }  // namespace dse::dds

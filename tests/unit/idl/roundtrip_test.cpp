@@ -555,6 +555,7 @@ TEST(WireRpcRequest, OrderStatus) {
   order_status.account_id(42);
   order_status.open_only(true);
   order_status.cursor(64);
+  order_status.market_id(2);
   RpcRequestBody body;
   body.order_status(order_status);
   check<ServiceRequestPubSubType>("rpc_request.order_status", rpc_request_with(body));
@@ -636,6 +637,7 @@ TEST(WireRpcReply, LastPrices) {
   LastPricesPage page;
   page.prices({price});
   page.last_page(true);
+  page.recorded((7ULL << 32U) + 98'765);
   RpcReplyBody body;
   body.last_prices(page);
   check<ServiceReplyPubSubType>("rpc_reply.last_prices", rpc_reply_with(RpcStatus::RPC_OK, body));

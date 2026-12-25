@@ -19,6 +19,10 @@ struct MarketSetup {
   std::string name;
   /// In symbol order, so that the same reference data always makes the same market.
   std::vector<Instrument> instruments;
+  /// How far the data service's record of the market goes (`LastPricesPage`), and the orders open
+  /// in it: asked for only when there is no journal.
+  std::uint64_t recorded = 0;
+  std::vector<Leftover> leftovers;
 };
 
 /// The engine's configuration of a market from its reference record.

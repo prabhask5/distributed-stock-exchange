@@ -1,6 +1,9 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include <array>
+#include <vector>
+
 #include "dse/data/accounts.hpp"
 #include "dse/data/history.hpp"
 #include "dse/data/migrations.hpp"
@@ -282,6 +285,46 @@ TEST(History, OrderStatusIsTheLastReportThatChangedEachOrder) {
   EXPECT_EQ(all[2], filled);
   EXPECT_EQ(all[3], cancelled);
   EXPECT_THAT(order_status(books.database, 5, true, 0, 64).value().rows, IsEmpty());
+}
+
+// Spec 04: what an engine asks for whose journal is lost.
+TEST(History, AMarketsOpenOrdersAreThoseOfEveryAccountUnderTheGatewayThatHasItNow) {
+  Books books;
+  constexpr std::int64_t kFirst = std::int64_t{1} << 48;
+  constexpr std::int64_t kOther = std::int64_t{2} << 48;
+  constexpr std::int64_t kAccepted = 0;
+  constexpr std::int64_t kFilled = 2;
+  EXPECT_EQ(recorded(books.database, 1).value(), 0U) << "nothing yet";
+  for (const auto& [market, account, order, status] :
+       std::vector<std::array<std::int64_t, 4>>{{1, 11, kFirst + 1, 0},
+                                                {1, 12, kFirst + 2, kFilled},
+                                                {1, 12, kFirst + 3, 1},
+                                                {2, 11, kOther + 1, 0},
+                                                {1, 13, kFirst + 4, 0}}) {
+    ASSERT_TRUE(
+        books.ledger.apply(books.report(market, account, order, kAccepted, kStart, status)));
+  }
+  ASSERT_TRUE(books.database.execute(
+      "INSERT INTO leases (account_id, gateway_id, expires_at) VALUES (12, 99, 0)"));
+
+  const Page<Execution> all = open_orders(books.database, 1, 0, 64).value();
+  ASSERT_EQ(all.rows.size(), 3U);
+  EXPECT_EQ(all.next_cursor, 0U);
+  EXPECT_EQ(all.rows[0].order_id, kFirst + 1);
+  EXPECT_EQ(all.rows[0].gateway_id, 7) << "nobody holds the account: the gateway it came from";
+  EXPECT_EQ(all.rows[1].order_id, kFirst + 3);
+  EXPECT_EQ(all.rows[1].gateway_id, 99) << "the gateway that holds it";
+  EXPECT_EQ(all.rows[2].account_id, 13);
+  const Page<Execution> page = open_orders(books.database, 1, 0, 2).value();
+  ASSERT_EQ(page.rows.size(), 2U);
+  const Page<Execution> rest = open_orders(books.database, 1, page.next_cursor, 2).value();
+  ASSERT_EQ(rest.rows.size(), 1U);
+  EXPECT_EQ(rest.rows[0].order_id, kFirst + 4);
+
+  EXPECT_EQ(recorded(books.database, 1).value(), 4U);
+  EXPECT_EQ(recorded(books.database, 2).value(), 1U);
+  books.print(9, kStart, 480'000);
+  EXPECT_EQ(recorded(books.database, 1).value(), 9U) << "market data is numbered too";
 }
 
 }  // namespace

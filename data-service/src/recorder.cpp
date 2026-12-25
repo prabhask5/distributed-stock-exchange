@@ -219,7 +219,7 @@ struct Recorder::State {
       // What lies before the engine's window cannot be had any more.
       const std::uint64_t available = reply.body().first_available_seq();
       if (available > stream.tracker.next()) {
-        lost += available - stream.tracker.next();
+        lost += dds::missing_between(stream.tracker.next(), available);
         stream.tracker.resume_at(available);
         stream.held.erase(stream.held.begin(), stream.held.lower_bound(available));
       }

@@ -489,5 +489,36 @@ TEST(Wire, EachKindOfMarketDataBecomesItsBranch) {
   EXPECT_EQ(update.body().statistics().notional(), 6);
 }
 
+// Spec 04: a market whose journal is lost goes on under numbers nothing has had.
+TEST(Outbox, OneThatBeginsAfterAnotherJournalCountsOnInEveryStreamAndSaysWhatIsGone) {
+  constexpr std::uint64_t kAfter = std::uint64_t{1} << 32;
+  Outbox outbox(3, 64);
+  outbox.start_after(kAfter);
+  Outbox::Range range;
+  EXPECT_THAT(asked(outbox, Stream::market_data, 0, 5, kAfter, range), ElementsAre());
+  EXPECT_EQ(range.first_available, kAfter + 1);
+
+  const Numbered first = outbox.add(report_for(7));
+  EXPECT_EQ(first.report_seq, kAfter + 1);
+  EXPECT_EQ(first.stream_seq, kAfter + 1);
+  EXPECT_EQ(first.market_seq, kAfter + 1);
+  EXPECT_EQ(outbox.add(trade(1)).stream_seq, kAfter + 1);
+
+  // Gateway 7 had five reports of the journal before; it hears that the next is the first there is.
+  EXPECT_THAT(asked(outbox, Stream::execution_reports, 7, 6, kAfter, range), ElementsAre());
+  EXPECT_EQ(range.first_available, kAfter + 1);
+  EXPECT_THAT(asked(outbox, Stream::execution_reports, 7, kAfter + 1, kAfter + 1, range),
+              ElementsAre(kAfter + 1));
+
+  // A gateway that comes after a snapshot begins there too.
+  std::vector<std::byte> saved;
+  outbox.save(saved);
+  Outbox restored(3, 64);
+  std::span<const std::byte> bytes = saved;
+  ASSERT_TRUE(restored.load(bytes));
+  EXPECT_EQ(restored.add(report_for(8)).stream_seq, kAfter + 1);
+  EXPECT_EQ(restored.add(report_for(7)).stream_seq, kAfter + 2);
+}
+
 }  // namespace
 }  // namespace dse::engine
