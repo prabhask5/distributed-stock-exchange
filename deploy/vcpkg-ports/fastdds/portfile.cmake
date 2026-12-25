@@ -1,4 +1,4 @@
-# The vcpkg port of Fast DDS 3.6.2 with one more patch (docs/spec/03-messaging.md):
+# The vcpkg port of Fast DDS 3.6.3 with one more patch (docs/spec/03-messaging.md):
 # zombie-port-writers.patch tells whoever still writes to the shared-memory port of a
 # killed process that the port is dead. Without it they write to the removed segment for
 # good if the process was killed while it was reading, and its successor hears nothing.
@@ -6,7 +6,7 @@ vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO eProsima/Fast-DDS
     REF "v${VERSION}"
-    SHA512 f9cba9b881b5b34ad496e2123dd1f3303936eab2a0b985207f470e6b5a91a99e8a0d96fa5596bc2ff4babc348e2f2f91a90e612fa9b7c1de2424e036b8d2366a
+    SHA512 b92c01ac2cd5c921f313ea02ffd8c63d35c84934366d5855f518caf9751fbf65610a6bd46e2550d6fdf33a80c7ddf8bb511fddf3dc96b356a4a961dc8696ac5c
     HEAD_REF master
     PATCHES
         fix-deps.patch

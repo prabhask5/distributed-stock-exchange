@@ -1,8 +1,8 @@
 diff --git a/src/cpp/rtps/transport/shared_mem/SharedMemGlobal.hpp b/src/cpp/rtps/transport/shared_mem/SharedMemGlobal.hpp
-index 7bbc90e..e886bc1 100644
+index 49295d87e..7ff051ebc 100644
 --- a/src/cpp/rtps/transport/shared_mem/SharedMemGlobal.hpp
 +++ b/src/cpp/rtps/transport/shared_mem/SharedMemGlobal.hpp
-@@ -1044,6 +1044,31 @@ private:
+@@ -1060,6 +1060,31 @@ private:
  
      std::string domain_name_;
  
@@ -34,7 +34,7 @@ index 7bbc90e..e886bc1 100644
      std::shared_ptr<Port> open_port_internal(
              uint32_t port_id,
              uint32_t max_buffer_descriptors,
-@@ -1084,6 +1109,10 @@ private:
+@@ -1100,6 +1125,10 @@ private:
                  EPROSIMA_LOG_WARNING(RTPS_TRANSPORT_SHM, THREADID << "Port "
                                                                    << port_id << " Zombie. Reset the port");
  

@@ -1,17 +1,15 @@
-# The vcpkg port of Fast CDR 2.3.6 with two more patches (docs/spec/03-messaging.md):
-# sequence-length-check.patch rejects a sequence length larger than the rest of the
-# message before it sizes an allocation, and encapsulation-padding-check.patch rejects
-# more end-of-message padding than the message holds, which put the end of the buffer
-# before the read position and turned every later bounds check off.
+# The vcpkg port of Fast CDR, moved on to 2.3.8 (the release Fast DDS 3.6.3 pairs with), with
+# one more patch (docs/spec/03-messaging.md): encapsulation-padding-check.patch rejects more
+# end-of-message padding than the message holds, which put the end of the buffer before the
+# read position and turned every later bounds check off.
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO eProsima/Fast-CDR
     REF "v${VERSION}"
-    SHA512 5c53d2b5abb433b8065e6eb3d819c60cc0e0fd7f25e92eb5d6e501c0590f47c90717f32c90c2b4b3a953454cad2e34094caa80845d763a8f0f97df56dba2963e
+    SHA512 61ecf4ac95f442ab6a90bdce5454bac498732f9a033c7ff05a2f805dca1bf00eb967d85db2e907565e7f0ecd310561f5095e6892bef38bbb79e4b1d8c1e10566
     HEAD_REF master
     PATCHES
         pdb-file.patch
-        sequence-length-check.patch
         encapsulation-padding-check.patch
 )
 
