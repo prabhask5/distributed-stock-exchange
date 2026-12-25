@@ -13,7 +13,10 @@
     "quickfix",
     "quill",
     "rapidcheck",
-    "sqlite3",
+    {
+      "name": "sqlite3",
+      "features": ["session"]
+    },
     "tomlplusplus",
     "uwebsockets"
   ]

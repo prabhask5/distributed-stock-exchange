@@ -422,6 +422,55 @@ TEST(Dds, PeersThatAlreadyMatchedKeepTalkingWithoutTheDiscoveryServer) {
   EXPECT_THAT(gateway_seqs(collect(reader, 1)), ElementsAre(1));
 }
 
+// Spec 03, "Several discovery servers": each copy of the data service hosts one, and everybody
+// knows them all.
+TEST(Dds, TheOthersGoOnFindingEachOtherWhenOneOfTheDiscoveryServersIsGone) {
+  DdsLoopback loopback;
+  loopback.stop_server();
+  const SocketAddress first_address = loopback.server_address();
+  const SocketAddress second_address{"127.0.0.1", test::free_udp_port()};
+  const auto options = [&](const char* name) {
+    ParticipantOptions made = loopback.options(name);
+    made.discovery = {first_address, second_address};
+    return made;
+  };
+  const auto copy = [&](const char* name, const SocketAddress& address) {
+    ParticipantOptions made = options(name);
+    made.serve = address;
+    return DdsLoopback::join(made);
+  };
+  const std::vector<std::string> market{market_partition(1)};
+  auto first = copy("data-service-1", first_address);
+  const auto second = copy("data-service-2", second_address);
+  const auto engine = DdsLoopback::join(options("engine"));
+  auto from_engine = engine->writer(kExecutionReports, market.front()).value();
+  auto at_first = first->reader(kExecutionReports, market).value();
+  auto at_second = second->reader(kExecutionReports, market).value();
+  ASSERT_TRUE(eventually([&] { return from_engine.matched() == 2; }));
+  // The copies hear each other.
+  auto between = first->writer(kOrders, market.front()).value();
+  auto there = second->reader(kOrders, market).value();
+  ASSERT_TRUE(eventually([&] { return between.matched() == 1; }));
+
+  first.reset();
+  ASSERT_TRUE(eventually([&] { return from_engine.matched() == 1; }));
+  // Someone who comes now finds everybody through the server that is left.
+  const auto gateway = DdsLoopback::join(options("gateway"));
+  const std::vector<std::string> own{market.front()};
+  auto at_gateway = gateway->reader(kExecutionReports, own).value();
+  ASSERT_TRUE(eventually([&] { return from_engine.matched() == 2; }));
+  ASSERT_TRUE(from_engine.write(report(7, 1)));
+  EXPECT_EQ(collect(at_gateway, 1).size(), 1U);
+  EXPECT_EQ(collect(at_second, 1).size(), 1U);
+
+  // And the first is one of them again when it is back.
+  first = copy("data-service-1", first_address);
+  auto again = first->reader(kExecutionReports, market).value();
+  ASSERT_TRUE(eventually([&] { return from_engine.matched() == 3; }));
+  ASSERT_TRUE(from_engine.write(report(7, 2)));
+  EXPECT_EQ(collect(again, 1).size(), 1U);
+}
+
 TEST(Dds, TcpCarriesDiscoveryAndTraffic) {
   const DdsLoopback loopback(DdsTransport::tcp);
   ParticipantOptions network_only = loopback.options("gateway");
