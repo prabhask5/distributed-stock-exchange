@@ -75,6 +75,8 @@ ready() {
 }
 milliseconds() { date +%s%3N; }
 
+# Every report is kept, so that they can be counted: they are one account's.
+export DSE_ACCOUNT_HISTORY=1000000000
 DSE_DATA_DIR="$work/data" DSE_SEED_DIR="$work/seed" DSE_DISCOVERY_SERVER=127.0.0.1:28921 \
   DSE_HEALTH_ADDR=127.0.0.1:28922 "$build/data-service/dse-data-service" >"$work/data.log" 2>&1 &
 pids+=($!)
