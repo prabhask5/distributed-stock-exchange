@@ -701,6 +701,10 @@ TEST(WireRpcReply, OrderStatus) {
   OrderStatusPage page;
   page.orders({sample_report()});
   page.next_cursor(0);
+  Counted counted;
+  counted.market_id(2);
+  counted.report_seq(98'765);
+  page.counted({counted});
   RpcReplyBody body;
   body.order_status(page);
   check<ServiceReplyPubSubType>("rpc_reply.order_status", rpc_reply_with(RpcStatus::RPC_OK, body));
@@ -720,6 +724,10 @@ TEST(WireRpcReply, Account) {
   account.positions({position});
   account.last_page(true);
   account.github_id(583231);
+  Counted counted;
+  counted.market_id(2);
+  counted.report_seq(98'765);
+  account.counted({counted});
   RpcReplyBody body;
   body.account(account);
   check<ServiceReplyPubSubType>("rpc_reply.account", rpc_reply_with(RpcStatus::RPC_OK, body));

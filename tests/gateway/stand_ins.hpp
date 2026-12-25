@@ -59,10 +59,15 @@ struct World : Ports {
     return std::nullopt;
   }
 
+  [[nodiscard]] std::vector<std::uint16_t> markets(std::int64_t /*now*/) const override {
+    return at_work;
+  }
+
   std::vector<wire::OrderRequest> take_orders() { return std::exchange(to_engines, {}); }
   std::vector<wire::ServiceRequest> take_asked() { return std::exchange(to_data, {}); }
 
   bool engine_up = true;
+  std::vector<std::uint16_t> at_work{1, 2};
   std::int64_t quilo_band = 55 * kDollar;
   std::vector<wire::OrderRequest> to_engines;
   std::vector<wire::ServiceRequest> to_data;
@@ -90,6 +95,29 @@ struct Gateway {
     wire::ServiceReply reply = reply_to(request);
     reply.body().lease(lease);
     sessions.on_reply(reply, now);
+    if (granted) {
+      taken();
+    }
+  }
+
+  /// The engines' answers to being told that an account's orders are this gateway's: they are, and
+  /// `affected` of them were another's. Whatever else they were sent stays to be looked at.
+  void taken(std::uint32_t affected = 0, std::uint64_t report_seq = 0) {
+    for (const wire::OrderRequest& request : world.take_orders()) {
+      if (request.body()._d() != wire::OrderRequestKind::TAKE_ORDERS) {
+        world.to_engines.push_back(request);
+        continue;
+      }
+      wire::ExecutionReport report;
+      report.market_id(request.market_id());
+      report.gateway_id(request.gateway_id());
+      report.account_id(request.body().take().account_id());
+      report.client_order_id(request.body().take().client_order_id());
+      report.exec_type(ExecType::ORDERS_TAKEN);
+      report.affected_orders(affected);
+      report.report_seq(report_seq);
+      sessions.on_report(report);
+    }
   }
 
   /// Opens a session and lets the data service answer: the lease, the
@@ -142,23 +170,6 @@ struct Gateway {
     reply = reply_to(asked[0]);
     reply.body().order_status(orders);
     sessions.on_reply(reply, now);
-    // With orders open, the gateway tells their markets' engines that they are its own now,
-    // and the engines say how many there were.
-    for (const wire::OrderRequest& request : world.take_orders()) {
-      if (request.body()._d() != wire::OrderRequestKind::TAKE_ORDERS) {
-        world.to_engines.push_back(request);  // an order that waited for the account
-        continue;
-      }
-      EXPECT_EQ(request.body().take().account_id(), account_id);
-      wire::ExecutionReport taken;
-      taken.market_id(request.market_id());
-      taken.gateway_id(request.gateway_id());
-      taken.account_id(account_id);
-      taken.client_order_id(request.body().take().client_order_id());
-      taken.exec_type(ExecType::ORDERS_TAKEN);
-      taken.affected_orders(static_cast<std::uint32_t>(open_orders.size()));
-      sessions.on_report(taken);
-    }
   }
 
   static wire::OrderNew order(std::uint64_t id, wire::Side side, std::int64_t quantity,

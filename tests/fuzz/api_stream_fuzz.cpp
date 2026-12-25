@@ -71,6 +71,9 @@ struct World : gateway::Ports {
     }
     return std::nullopt;
   }
+  [[nodiscard]] std::vector<std::uint16_t> markets(std::int64_t /*now*/) const override {
+    return {1};
+  }
   std::vector<wire::OrderRequest> to_engines;
   std::vector<wire::ServiceRequest> to_data;
 };
@@ -159,8 +162,18 @@ struct Exchange {
         sessions.on_reply(reply, now);
       }
       for (const wire::OrderRequest& request : orders) {
-        // The engine takes a new order and says so; anything else it leaves unanswered,
-        // which is a case of its own (the report that never comes).
+        // The engine takes a new order and an account, and says so; anything else it leaves
+        // unanswered, which is a case of its own (the report that never comes).
+        if (request.body()._d() == wire::OrderRequestKind::TAKE_ORDERS) {
+          wire::ExecutionReport taken;
+          taken.market_id(request.market_id());
+          taken.gateway_id(request.gateway_id());
+          taken.account_id(request.body().take().account_id());
+          taken.client_order_id(request.body().take().client_order_id());
+          taken.exec_type(wire::ExecType::ORDERS_TAKEN);
+          sessions.on_report(taken);
+          continue;
+        }
         if (request.body()._d() != wire::OrderRequestKind::NEW_ORDER) {
           continue;
         }

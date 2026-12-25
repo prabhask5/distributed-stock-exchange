@@ -69,6 +69,27 @@ TEST(Store, OpensAtTheLatestSchemaAndOpensAgain) {
   EXPECT_EQ(count(*again), 1);
 }
 
+TEST(Store, WhatIsReadTogetherIsOfOneMoment) {
+  const Scratch scratch;
+  const auto store = open(scratch);
+  ASSERT_NE(store, nullptr);
+  EXPECT_TRUE(store->write_now(insert(1)));
+  const auto [before, after] = store->read([&](Database& database) {
+    const auto counted = [&] {
+      auto rows = database.prepare("SELECT COUNT(*) FROM notes");
+      EXPECT_EQ(rows->step(), true);
+      return rows->integer(0);
+    };
+    const std::int64_t first = counted();
+    // Committed between two statements of the reader.
+    EXPECT_TRUE(store->write_now(insert(2)));
+    return std::pair{first, counted()};
+  });
+  EXPECT_EQ(before, 1);
+  EXPECT_EQ(after, 1);
+  EXPECT_EQ(count(*store), 2);
+}
+
 TEST(Store, WritesAreCommittedInBatchesInTheOrderQueued) {
   const Scratch scratch;
   // An interval long enough that the writer is still gathering when all are queued.

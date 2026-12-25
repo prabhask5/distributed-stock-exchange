@@ -82,7 +82,8 @@ TEST(Sessions, AnOrderIsCheckedSetAsideForAndSentUnderTheGatewaysOwnNumber) {
   EXPECT_EQ(sent[0].protocol_version(), wire::PROTOCOL_VERSION);
   EXPECT_EQ(sent[0].market_id(), 1);
   EXPECT_EQ(sent[0].gateway_id(), kGateway);
-  EXPECT_EQ(sent[0].gateway_seq(), 1U);
+  // (Each market was told of the account before.)
+  EXPECT_EQ(sent[0].gateway_seq(), 2U);
   const wire::OrderNew& order = sent[0].body().new_order();
   EXPECT_EQ(order.account_id(), kAccount) << "the session's account, whatever the client wrote";
   EXPECT_NE(order.client_order_id(), 1U);
@@ -116,9 +117,9 @@ TEST(Sessions, AnOrderIsCheckedSetAsideForAndSentUnderTheGatewaysOwnNumber) {
                           gateway.now);
   const auto more = gateway.world.take_orders();
   ASSERT_EQ(more.size(), 2U);
-  EXPECT_EQ(more[0].gateway_seq(), 2U);
+  EXPECT_EQ(more[0].gateway_seq(), 3U);
   EXPECT_EQ(more[1].market_id(), 2);
-  EXPECT_EQ(more[1].gateway_seq(), 1U);
+  EXPECT_EQ(more[1].gateway_seq(), 2U);
   EXPECT_GT(more[1].body().new_order().client_order_id(),
             more[0].body().new_order().client_order_id());
 }
@@ -596,74 +597,218 @@ TEST(Sessions, AnOrderNoSessionPlacedIsToldToAFixSessionAndCancelledByTheExchang
   EXPECT_EQ(gateway.sessions.open_orders(), 0U);
 }
 
-TEST(Sessions, AnAccountTakenWithOpenOrdersTellsTheirEnginesThatTheyAreThisGatewaysNow) {
+// An account that a gateway takes: what happens to its orders is told to the gateway that had them
+// until their engine has heard of the new one, and from then on to that one. So the engines are
+// told first, and the account is loaded when the data service counts all that was told elsewhere.
+struct Taking : ::testing::Test {
+  /// The account as the data service has it when it counts market 1's reports up to `counts`.
+  void account(std::uint64_t counts, std::int64_t dollars, std::int64_t shares) {
+    const auto asked = gateway.world.take_asked();
+    ASSERT_EQ(asked.size(), 1U);
+    ASSERT_EQ(asked[0].body()._d(), wire::RpcKind::ACCOUNT_LOAD);
+    wire::Position position;
+    position.symbol("QUILO");
+    position.quantity(shares);
+    wire::AccountPage page;
+    page.account_id(kAccount);
+    page.cash(dollars * kDollar);
+    page.positions({position});
+    page.last_page(true);
+    page.counted({counted(1, counts), counted(2, 1'000)});
+    wire::ServiceReply reply = Gateway::reply_to(asked[0]);
+    reply.body().account(page);
+    gateway.sessions.on_reply(reply, gateway.now);
+  }
+  void open_orders(std::uint64_t counts, const std::vector<wire::ExecutionReport>& orders) {
+    const auto asked = gateway.world.take_asked();
+    ASSERT_EQ(asked.size(), 1U);
+    ASSERT_EQ(asked[0].body()._d(), wire::RpcKind::ORDER_STATUS);
+    wire::OrderStatusPage page;
+    page.orders(orders);
+    page.counted({counted(1, counts), counted(2, 1'000)});
+    wire::ServiceReply reply = Gateway::reply_to(asked[0]);
+    reply.body().order_status(page);
+    gateway.sessions.on_reply(reply, gateway.now);
+  }
+  static wire::Counted counted(std::uint16_t market_id, std::uint64_t report_seq) {
+    wire::Counted market;
+    market.market_id(market_id);
+    market.report_seq(report_seq);
+    return market;
+  }
+  /// The account's buy of 100 QUILO at $40, as market 1's report `seq` leaves it: open for
+  /// `leaves` after a fill of `last`.
+  static wire::ExecutionReport bought(std::uint64_t seq, std::int64_t last, std::int64_t leaves) {
+    wire::ExecutionReport report;
+    report.market_id(1);
+    report.report_seq(seq);
+    report.gateway_id(kGateway);
+    report.account_id(kAccount);
+    report.client_order_id(900);
+    report.order_id(5551);
+    report.exec_type(last > 0 ? ExecType::TRADE : ExecType::ORDER_ACCEPTED);
+    report.symbol("QUILO");
+    report.side(wire::Side::BUY);
+    report.price(40 * kDollar);
+    report.quantity(100);
+    report.last_quantity(last);
+    report.last_price(last > 0 ? 40 * kDollar : 0);
+    report.leaves_quantity(leaves);
+    return report;
+  }
+  [[nodiscard]] const AccountRisk& risk() const { return *gateway.sessions.risk_of(kAccount); }
+
   Gateway gateway;
   Client client;
-  // Orders in two markets were open when the gateway took the account.
-  wire::ExecutionReport first;
-  first.market_id(1);
-  first.account_id(kAccount);
-  first.client_order_id(900);
-  first.order_id(5551);
-  first.symbol("QUILO");
-  first.side(wire::Side::BUY);
-  first.price(40 * kDollar);
-  first.quantity(10);
-  first.leaves_quantity(10);
-  wire::ExecutionReport second = first;
-  second.market_id(2);
-  second.client_order_id(901);
-  second.order_id(5552);
-  second.symbol("NIGHT");
-  second.price(20 * kDollar);
-  const SessionId session = gateway.sessions.open({.account_id = kAccount}, client, gateway.now);
-  auto asked = gateway.world.take_asked();
-  gateway.grant(asked[0]);
-  asked = gateway.world.take_asked();
-  wire::AccountPage page;
-  page.account_id(kAccount);
-  page.cash(100'000 * kDollar);
-  page.last_page(true);
-  wire::ServiceReply reply = Gateway::reply_to(asked[0]);
-  reply.body().account(page);
-  gateway.sessions.on_reply(reply, gateway.now);
-  asked = gateway.world.take_asked();
-  wire::OrderStatusPage orders;
-  orders.orders({first, second});
-  reply = Gateway::reply_to(asked[0]);
-  reply.body().order_status(orders);
-  gateway.sessions.on_reply(reply, gateway.now);
-  EXPECT_EQ(client.readies, 1);
-  static_cast<void>(session);
+};
 
-  // Each market's engine is told once.
-  auto sent = gateway.world.take_orders();
-  ASSERT_EQ(sent.size(), 2U);
-  for (const wire::OrderRequest& request : sent) {
-    ASSERT_EQ(request.body()._d(), wire::OrderRequestKind::TAKE_ORDERS);
-    EXPECT_EQ(request.body().take().account_id(), kAccount);
-  }
-  EXPECT_EQ(sent[0].market_id() + sent[1].market_id(), 3);
-  // One answers. The other does not, and is told again when its time is up, and again.
+TEST_F(Taking, EachEngineAtWorkIsToldBeforeTheAccountIsAskedFor) {
+  gateway.sessions.open({.account_id = kAccount}, client, gateway.now);
+  // The lease is given, and nothing is answered by the engines yet.
+  wire::LeaseReply lease;
+  lease.granted(true);
+  lease.expires_at(gateway.now + (15 * kSecond));
+  wire::ServiceReply reply = Gateway::reply_to(gateway.world.take_asked().at(0));
+  reply.body().lease(lease);
+  gateway.sessions.on_reply(reply, gateway.now);
+  ASSERT_EQ(gateway.world.to_engines.size(), 2U);
+  EXPECT_EQ(gateway.world.to_engines[0].body().take().account_id(), kAccount);
+  EXPECT_EQ(gateway.world.to_engines[0].market_id() + gateway.world.to_engines[1].market_id(), 3);
+  EXPECT_THAT(gateway.world.take_asked(), IsEmpty());
+  gateway.taken();
+  account(0, 100'000, 500);
+  open_orders(0, {});
+  EXPECT_EQ(client.readies, 1);
+  EXPECT_THAT(client.take(), IsEmpty()) << "no session's affair";
+}
+
+TEST_F(Taking, TheAccountIsAskedForUntilWhatWasToldElsewhereIsCounted) {
+  // The order was filled for 30 and then for 50 before the engine heard of this gateway (report
+  // 12), and the data service has counted only the first of the two when it is asked.
+  gateway.sessions.open({.account_id = kAccount}, client, gateway.now);
+  gateway.grant(gateway.world.take_asked().at(0));
+  // (The stand-in's engines answered with no number; market 1's says it again with its own.)
   wire::ExecutionReport taken;
-  taken.market_id(sent[0].market_id());
+  taken.market_id(1);
   taken.gateway_id(kGateway);
   taken.account_id(kAccount);
-  taken.client_order_id(sent[0].body().take().client_order_id());
   taken.exec_type(ExecType::ORDERS_TAKEN);
   taken.affected_orders(1);
+  taken.report_seq(12);
+  gateway.world.take_asked();
   gateway.sessions.on_report(taken);
-  EXPECT_THAT(client.take(), IsEmpty()) << "no session's affair";
-  for (int again = 0; again < 2; ++again) {
-    gateway.now += 6 * kSecond;
-    gateway.sessions.tick(gateway.now);
-    const auto retried = gateway.world.take_orders();
-    ASSERT_EQ(retried.size(), 1U);
-    EXPECT_EQ(retried[0].body()._d(), wire::OrderRequestKind::TAKE_ORDERS);
-    EXPECT_EQ(retried[0].market_id(), sent[1].market_id());
-    gateway.world.take_asked();
-  }
+  account(11, 98'800, 530);
+  EXPECT_THAT(gateway.world.take_asked(), IsEmpty()) << "not at once";
+  gateway.now += 10'000'000;
+  gateway.sessions.tick(gateway.now);
+  account(12, 96'800, 580);
+  open_orders(12, {bought(11, 50, 20)});
+  EXPECT_EQ(client.readies, 1);
+  EXPECT_EQ(risk().cash(), 96'800 * kDollar);
+  EXPECT_EQ(risk().reserved_cash(), 800 * kDollar);
+  EXPECT_EQ(risk().position(symbol_key("QUILO")), 580);
+}
+
+TEST_F(Taking, AFillWhileTheAccountIsLoadedIsCountedOnce) {
+  gateway.sessions.open({.account_id = kAccount}, client, gateway.now);
+  gateway.grant(gateway.world.take_asked().at(0));
+  // Three fills are told while the account is being loaded. The cash the data service gives counts
+  // the first, its open order the first two.
+  gateway.sessions.on_report(bought(20, 10, 90));
+  gateway.sessions.on_report(bought(21, 20, 70));
+  gateway.sessions.on_report(bought(22, 30, 40));
+  account(20, 99'600, 510);
   EXPECT_THAT(client.take(), IsEmpty());
+  open_orders(21, {bought(21, 20, 70)});
+  EXPECT_EQ(client.readies, 1);
+  EXPECT_EQ(risk().cash(), 97'600 * kDollar) << "$100,000 less 60 at $40";
+  EXPECT_EQ(risk().position(symbol_key("QUILO")), 560);
+  EXPECT_EQ(risk().reserved_cash(), 1'600 * kDollar);
+  // The session is told of the one that what it began with did not have.
+  const auto told = client.take();
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0].report_seq(), 22U);
+}
+
+TEST_F(Taking, AnOrderThatEndedMeanwhileIsNotOpen) {
+  gateway.sessions.open({.account_id = kAccount}, client, gateway.now);
+  gateway.grant(gateway.world.take_asked().at(0));
+  gateway.sessions.on_report(bought(20, 100, 0));
+  account(20, 96'000, 600);
+  open_orders(20, {});
+  EXPECT_EQ(risk().cash(), 96'000 * kDollar);
+  EXPECT_EQ(risk().buying_power(), 96'000 * kDollar);
+  EXPECT_EQ(gateway.sessions.open_orders(), 0U);
+}
+
+TEST_F(Taking, AFillThatTheCashAskedForAgainDoesNotCountStays) {
+  gateway.open(client, {}, {bought(0, 0, 100)});
+  gateway.sessions.on_report(bought(30, 10, 90));
+  wire::AccountEvent credit;
+  credit.kind(wire::AccountEventKind::ACCOUNT_CREDITED);
+  credit.account_id(kAccount);
+  gateway.sessions.on_event(credit, gateway.now);
+  // Behind what was applied here already: asked again.
+  account(29, 150'000, 500);
+  EXPECT_EQ(risk().cash(), 99'600 * kDollar);
+  gateway.now += 10'000'000;
+  gateway.sessions.tick(gateway.now);
+  // A fill while it is asked, which the answer does not count; and one that it counts, whose report
+  // comes after it.
+  gateway.sessions.on_report(bought(31, 10, 80));
+  account(30, 149'600, 510);
+  EXPECT_EQ(risk().cash(), 149'200 * kDollar);
+  gateway.sessions.on_event(credit, gateway.now);
+  account(32, 158'800, 530);
+  gateway.sessions.on_report(bought(32, 10, 70));
+  EXPECT_EQ(risk().cash(), 158'800 * kDollar);
+  EXPECT_EQ(risk().position(symbol_key("QUILO")), 530);
+  EXPECT_EQ(risk().reserved_cash(), 2'800 * kDollar);
+}
+
+TEST_F(Taking, AChangeWhileItIsBeingLoadedAgainHasItLoadedOnceMore) {
+  gateway.open(client);
+  wire::AccountEvent credit;
+  credit.kind(wire::AccountEventKind::ACCOUNT_CREDITED);
+  credit.account_id(kAccount);
+  gateway.sessions.on_event(credit, gateway.now);
+  gateway.sessions.on_event(credit, gateway.now);
+  account(1, 110'000, 500);
+  account(1, 120'000, 500);
+  EXPECT_EQ(risk().cash(), 120'000 * kDollar);
+  EXPECT_THAT(gateway.world.take_asked(), IsEmpty());
+}
+
+TEST_F(Taking, AnEngineThatDoesNotAnswerIsNotWaitedForAndItsMarketIsMadeSureOfLater) {
+  gateway.sessions.open({.account_id = kAccount}, client, gateway.now);
+  wire::LeaseReply lease;
+  lease.granted(true);
+  lease.expires_at(gateway.now + (60 * kSecond));
+  wire::ServiceReply reply = Gateway::reply_to(gateway.world.take_asked().at(0));
+  reply.body().lease(lease);
+  gateway.sessions.on_reply(reply, gateway.now);
+  gateway.world.take_orders();  // lost, both of them
+  gateway.now += kSecond;
+  gateway.sessions.tick(gateway.now);
+  account(5, 100'000, 500);
+  open_orders(5, {bought(4, 0, 100)});
+  EXPECT_EQ(client.readies, 1);
+  // Told again every five seconds until they answer.
+  for (int again = 0; again < 2; ++again) {
+    gateway.now += 5 * kSecond;
+    gateway.sessions.tick(gateway.now);
+    gateway.world.take_asked();
+    EXPECT_GE(gateway.world.to_engines.size(), 2U);
+    if (again == 0) {
+      gateway.world.take_orders();
+    }
+  }
+  // The account has no order in the second market: its cash is asked for once more, no more. In the
+  // first it has one, and what became of it meanwhile was told to nobody: the account is let go,
+  // and loaded whole when its client is back.
+  gateway.taken(0, 9);
+  EXPECT_THAT(client.ends, ElementsAre(EndReason::lease_lost));
+  EXPECT_EQ(gateway.sessions.accounts(), 0U);
 }
 
 TEST(Sessions, WhenReportsAreLostForGoodEveryAccountIsLetGo) {

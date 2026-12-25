@@ -439,6 +439,42 @@ struct Sessions::State {
     return report_seq != 0 && report_seq <= (order != nullptr ? order->as_of : mark.orders_as_of);
   }
 
+  /// A fill has been applied, or is counted already: what is asked for again must count it too.
+  static void note_fill(Account& account, const wire::ExecutionReport& report) {
+    Mark& mark = account.mark(report.market_id());
+    mark.last_fill = std::max(mark.last_fill, report.report_seq());
+    if (account.step == Step::reloading) {
+      account.meanwhile.push_back({.market_id = report.market_id(),
+                                   .report_seq = report.report_seq(),
+                                   .symbol = symbol_key(report.symbol().c_str()),
+                                   .shares = shares_of(report),
+                                   .price = report.last_price()});
+    }
+  }
+
+  /// A report that is in what was loaded of its order: its fill may yet be missing in the cash and
+  /// the shares, which were loaded before the orders. True when it was.
+  static bool count_known(Account& account, const wire::ExecutionReport& report) {
+    if (report.exec_type() != wire::ExecType::TRADE ||
+        report.report_seq() <= account.mark(report.market_id()).counted) {
+      return false;
+    }
+    account.risk->moved(symbol_key(report.symbol().c_str()), shares_of(report),
+                        report.last_price());
+    note_fill(account, report);
+    return true;
+  }
+
+  /// Every session of the account that is ready is told that its cash or shares are others.
+  void tell_changed(const Account& account) {
+    for (const SessionId told : account.sessions) {
+      if (const auto session = sessions.find(told);
+          session != sessions.end() && session->second.ready) {
+        session->second.sink->changed();
+      }
+    }
+  }
+
   /// The account's cash, shares and open orders are known: it trades from here. Gives back the
   /// reports that came meanwhile and are not in what was loaded.
   std::vector<wire::ExecutionReport> activate(Account& account, std::int64_t now) {
@@ -450,16 +486,13 @@ struct Sessions::State {
       }
     }
     account.open_orders.clear();
-    // A fill may be in what was loaded of its order and not in the cash, which was loaded before.
     std::vector<wire::ExecutionReport> after;
     for (const wire::ExecutionReport& report : std::exchange(account.early, {})) {
-      const Mark& mark = account.mark(report.market_id());
-      if (!is_known(mark, orders.find(report.client_order_id()), report.report_seq())) {
+      if (is_known(account.mark(report.market_id()), orders.find(report.client_order_id()),
+                   report.report_seq())) {
+        count_known(account, report);
+      } else {
         after.push_back(report);
-      } else if (report.exec_type() == wire::ExecType::TRADE &&
-                 report.report_seq() > mark.counted) {
-        account.risk->moved(symbol_key(report.symbol().c_str()), shares_of(report),
-                            report.last_price());
       }
     }
     // An engine that has not answered yet is told again until it does.
@@ -1072,12 +1105,7 @@ void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
           if (std::exchange(account.changed_again, false)) {
             state.load_again(account, now);
           }
-          for (const SessionId told : account.sessions) {
-            if (const auto session = state.sessions.find(told);
-                session != state.sessions.end() && session->second.ready) {
-              session->second.sink->changed();
-            }
-          }
+          state.tell_changed(account);
           return;
         }
         account.step = Step::orders;
@@ -1175,6 +1203,9 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
   Order* order = state.orders.find(order_id);
   Mark& mark = account.mark(report.market_id());
   if (State::is_known(mark, order, report.report_seq())) {
+    if (State::count_known(account, report)) {
+      state.tell_changed(account);
+    }
     return;
   }
   if (order == nullptr &&
@@ -1222,14 +1253,7 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
         risk.moved(symbol_key(report.symbol().c_str()), State::shares_of(report),
                    report.last_price());
       }
-      mark.last_fill = std::max(mark.last_fill, report.report_seq());
-      if (account.step == Step::reloading) {
-        account.meanwhile.push_back({.market_id = report.market_id(),
-                                     .report_seq = report.report_seq(),
-                                     .symbol = symbol_key(report.symbol().c_str()),
-                                     .shares = State::shares_of(report),
-                                     .price = report.last_price()});
-      }
+      State::note_fill(account, report);
       break;
     }
     case wire::ExecType::CANCELED:
