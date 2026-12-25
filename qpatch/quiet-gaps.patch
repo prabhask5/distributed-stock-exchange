@@ -1,0 +1,13 @@
+diff --git a/src/cpp/rtps/writer/StatefulWriter.cpp b/src/cpp/rtps/writer/StatefulWriter.cpp
+index 552616949..6ec6daf4e 100644
+--- a/src/cpp/rtps/writer/StatefulWriter.cpp
++++ b/src/cpp/rtps/writer/StatefulWriter.cpp
+@@ -682,7 +682,7 @@ DeliveryRetCode StatefulWriter::deliver_sample_to_network(
+             {
+                 // Send GAP with irrelevant changes that are not in history.
+                 group.sender(this, (*remote_reader)->message_sender());
+-                send_heartbeat_nts_(1u, group, disable_positive_acks_);
++                send_heartbeat_nts_(1u, group, true);  // Final Heartbeat: it only announces the GAP
+                 add_gaps_for_removed_irrelevants(**remote_reader, group);
+                 group.sender(this, &locator_selector);             // This makes the flush_and_reset().
+             }
