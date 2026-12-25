@@ -18,7 +18,7 @@
 // On one host they write to each other through shared memory, and a new process takes over the
 // port a killed one had. If the killed one was busy with a message at that moment, nothing in
 // the port showed that it was dead: its peers went on writing to what the new process had
-// replaced, for good (Fast DDS 3.6.2; deploy/vcpkg-ports/fastdds has the patch). The data
+// replaced, for good (Fast DDS 3.6.3; deploy/vcpkg-ports/fastdds has the patch). The data
 // service then recorded nothing more, about once in twenty kills. Here the reader is flooded,
 // so that it is busy at most of the kills.
 

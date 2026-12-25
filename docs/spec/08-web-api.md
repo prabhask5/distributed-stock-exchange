@@ -2,7 +2,7 @@
 
 The gateway serves the web UI and a public API from one HTTP listener, `DSE_HTTP_ADDR` (default `0.0.0.0:8080`; `off` for a gateway that takes FIX only), with **uWebSockets** (HTTP/1.1 and WebSocket on one event loop per thread, `DSE_HTTP_THREADS`, default 2). TLS is terminated by the reverse proxy. The UI uses exactly the public API; nothing is private to it.
 
-The listening socket is the gateway's own (`http.cpp`): one thread accepts and gives each connection to one of the event loops in turn (`adoptSocket`). uSockets 0.8.8 does not let several loops listen on one port, and the hook uWebSockets 20.80 would hand connections between loops with is declared differently in that uSockets, so neither of uWebSockets' own ways of using several threads is to be had with the versions the toolchain pins.
+The listening socket is the gateway's own (`http.cpp`): one thread accepts and gives each connection to one of the event loops in turn (`adoptSocket`). uSockets 0.8.8 does not let several loops listen on one port, and the hook uWebSockets 20.81 would hand connections between loops with is declared differently in that uSockets, so neither of uWebSockets' own ways of using several threads is to be had with the versions the toolchain pins.
 
 ## Encoding and contracts
 

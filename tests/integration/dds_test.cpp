@@ -176,7 +176,7 @@ TEST(Dds, AVolatileTopicGivesALateReaderNothingOfThePast) {
   EXPECT_TRUE(collect(reader, 1, std::chrono::milliseconds(300)).empty());
 }
 
-// What a consumer that falls behind costs the engine (Fast DDS 3.6.2,
+// What a consumer that falls behind costs the engine (Fast DDS 3.6.3,
 // ARCHITECTURE.md § Outside programs). A write is never refused: the engine's topics are
 // keep-last. But once a matched reader is a whole history (8,192 samples)
 // behind, every write is dearer, for every reader of the topic, and now and
@@ -486,7 +486,7 @@ double microseconds_a_report(int gateways, bool our_filter) {
   return std::chrono::duration<double, std::micro>(took).count() / kWrites;
 }
 
-// Fast DDS 3.6.2's own filter (DDS SQL) evaluates `gateway_id = %0` through the type's
+// Fast DDS 3.6.3's own filter (DDS SQL) evaluates `gateway_id = %0` through the type's
 // run-time description: measured in a release build, a write of an execution report costs
 // its writer 27 us with one plain reader, 120 us with one filtered reader, 244 us with two
 // and a plain one, 455 us with four. That held the engine's publisher to some four thousand
