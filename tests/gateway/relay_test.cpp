@@ -1,3 +1,4 @@
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -290,7 +291,9 @@ class Exchange {
 
   /// A gateway is gone at once, with what was on its way to it, and another takes its place.
   void die(std::size_t gateway) {
-    if (std::getenv("TRACE") != nullptr) { std::printf("dies gw %lu\n", gateways_[gateway]->id); }
+    if (std::getenv("TRACE") != nullptr) {
+      std::printf("dies gw %lu\n", gateways_[gateway]->id);
+    }
     for (const auto& person : people_) {
       if (person->is_open && person->gateway == gateway) {
         person->is_open = person->is_ready = false;
@@ -378,7 +381,13 @@ class Exchange {
     report.report_seq(log_.size() + 1);
     log_.push_back(report);
     if (std::getenv("TRACE") != nullptr) {
-      std::printf("engine seq %d account %d gw %d type %d order %d client %lu original %lu side %d qty %d leaves %d last %d affected %u\n", int(report.report_seq()), int(report.account_id()), int(report.gateway_id()), int(report.exec_type()), int(report.order_id()), report.client_order_id(), report.original_client_order_id(), int(report.side()), int(report.quantity()), int(report.leaves_quantity()), int(report.last_quantity()), report.affected_orders());
+      std::printf(
+          "engine seq %d account %d gw %d type %d order %d client %lu original %lu side %d qty %d "
+          "leaves %d last %d affected %u\n",
+          int(report.report_seq()), int(report.account_id()), int(report.gateway_id()),
+          int(report.exec_type()), int(report.order_id()), report.client_order_id(),
+          report.original_client_order_id(), int(report.side()), int(report.quantity()),
+          int(report.leaves_quantity()), int(report.last_quantity()), report.affected_orders());
     }
     log_length_ = log_.size();
     for (const auto& gateway : gateways_) {
@@ -531,7 +540,9 @@ class Exchange {
     }
     const wire::ExecutionReport report = node.told.front();
     node.told.pop_front();
-    if (std::getenv("TRACE") != nullptr) { std::printf("   told gw %lu seq %d\n", node.id, int(report.report_seq())); }
+    if (std::getenv("TRACE") != nullptr) {
+      std::printf("   told gw %lu seq %d\n", node.id, int(report.report_seq()));
+    }
     node.sessions->on_report(report);
     return true;
   }
@@ -547,7 +558,13 @@ class Exchange {
     }
     const wire::RelayMessage message = waiting.front();
     waiting.pop_front();
-    if (std::getenv("TRACE") != nullptr) { std::printf("%d relay %lu -> %lu seq %lu session %lu kind %d end %d\n", int((now_-kStart)/1000000), message.from_gateway(), node.id, message.relay_seq(), message.session(), int(message.body()._d()), message.body()._d()==wire::RelayKind::SESSION_ENDED ? int(message.body().ended()) : -1); }
+    if (std::getenv("TRACE") != nullptr) {
+      std::printf(
+          "%d relay %lu -> %lu seq %lu session %lu kind %d end %d\n",
+          int((now_ - kStart) / 1000000), message.from_gateway(), node.id, message.relay_seq(),
+          message.session(), int(message.body()._d()),
+          message.body()._d() == wire::RelayKind::SESSION_ENDED ? int(message.body().ended()) : -1);
+    }
     node.sessions->on_relay(message, now_);
     return true;
   }
@@ -666,7 +683,18 @@ class Exchange {
           break;
         }
       }
-      if (std::getenv("TRACE") != nullptr) { std::printf("   answers gw %lu kind %d counted %d granted %d holder %d instead %d\n", node.id, int(request.body()._d()), int(counted_), request.body()._d() == wire::RpcKind::LEASE ? int(reply.body().lease().granted()) : -1, request.body()._d() == wire::RpcKind::LEASE ? int(reply.body().lease().holder_gateway_id()) : -1, request.body()._d() == wire::RpcKind::LEASE ? int(request.body().lease().instead_of_gateway_id()) : -1); }
+      if (std::getenv("TRACE") != nullptr) {
+        std::printf(
+            "   answers gw %lu kind %d counted %d granted %d holder %d instead %d\n", node.id,
+            int(request.body()._d()), int(counted_),
+            request.body()._d() == wire::RpcKind::LEASE ? int(reply.body().lease().granted()) : -1,
+            request.body()._d() == wire::RpcKind::LEASE
+                ? int(reply.body().lease().holder_gateway_id())
+                : -1,
+            request.body()._d() == wire::RpcKind::LEASE
+                ? int(request.body().lease().instead_of_gateway_id())
+                : -1);
+      }
       node.answers.push_back(reply);
     }
   }
@@ -745,6 +773,220 @@ TEST(Relay, WhenGatewaysDieAndMessagesBetweenThemAreLostWhoComesBackFindsItAllRi
     }
   }
   EXPECT_GT(cut, 0);
+}
+
+// --- two gateways, step by step --------------------------------------------------
+
+/// Two gateways that hear each other at once; the test answers for the data service.
+struct Pair {
+  struct Side final : World {
+    bool to_gateway(const wire::RelayMessage& message) override {
+      if (!reachable) {
+        return false;
+      }
+      to_other.push_back(message);
+      return true;
+    }
+    bool reachable = true;
+    std::vector<wire::RelayMessage> to_other;
+  };
+
+  Pair() : here({.gateway_id = 501}, here_world), there({.gateway_id = 502}, there_world) {
+    here_world.at_work = there_world.at_work = {};
+  }
+
+  /// What the two have said to each other arrives, and what they answer to that.
+  void talk() {
+    while (!here_world.to_other.empty() || !there_world.to_other.empty()) {
+      for (const wire::RelayMessage& message : std::exchange(here_world.to_other, {})) {
+        there.on_relay(message, now);
+      }
+      for (const wire::RelayMessage& message : std::exchange(there_world.to_other, {})) {
+        here.on_relay(message, now);
+      }
+    }
+  }
+
+  static wire::ServiceReply lease(const wire::ServiceRequest& asked, std::uint64_t holder,
+                                  std::int64_t until) {
+    wire::ServiceReply reply = Gateway::reply_to(asked);
+    wire::LeaseReply given;
+    given.granted(holder == asked.body().lease().gateway_id());
+    given.holder_gateway_id(holder);
+    given.expires_at(until);
+    reply.body().lease(given);
+    return reply;
+  }
+
+  /// The account opens on the first gateway, which has it from now on.
+  SessionId open_here(Client& client) {
+    const SessionId id = here.open({.account_id = kAccount, .kind = SessionKind::web}, client, now);
+    here.on_reply(lease(here_world.take_asked().at(0), 501, now + (15 * kSecond)), now);
+    wire::AccountPage page;
+    page.account_id(kAccount);
+    page.cash(100'000 * kDollar);
+    page.last_page(true);
+    wire::ServiceReply reply = Gateway::reply_to(here_world.take_asked().at(0));
+    reply.body().account(page);
+    here.on_reply(reply, now);
+    reply = Gateway::reply_to(here_world.take_asked().at(0));
+    wire::OrderStatusPage orders;
+    reply.body().order_status(orders);
+    here.on_reply(reply, now);
+    EXPECT_EQ(client.readies, 1);
+    return id;
+  }
+
+  /// And a client of it comes to the second.
+  SessionId open_there(Client& client, SessionKind kind = SessionKind::web,
+                       bool cancel_on_disconnect = false) {
+    const SessionId id = there.open(
+        {.account_id = kAccount, .kind = kind, .cancel_on_disconnect = cancel_on_disconnect},
+        client, now);
+    there.on_reply(lease(there_world.take_asked().at(0), 501, now + (15 * kSecond)), now);
+    talk();
+    return id;
+  }
+
+  Side here_world;
+  Side there_world;
+  Sessions here;
+  Sessions there;
+  std::int64_t now = kStart;
+};
+
+TEST(Relay, AClientOnAnotherGatewayTradesThroughTheOneThatHasItsAccount) {
+  Pair gateways;
+  Client first;
+  Client second;
+  gateways.open_here(first);
+  const SessionId session = gateways.open_there(second);
+  EXPECT_EQ(second.readies, 1);
+  EXPECT_EQ(gateways.there.passed_on(), 1U);
+  EXPECT_EQ(gateways.here.served_for_others(), 1U);
+  EXPECT_THAT(gateways.there_world.take_asked(), ::testing::IsEmpty())
+      << "the account is not asked away";
+
+  gateways.there.submit(session, Gateway::order(7, wire::Side::BUY, 100, 50), gateways.now);
+  EXPECT_THAT(gateways.there_world.take_orders(), ::testing::IsEmpty());
+  gateways.talk();
+  const auto sent = gateways.here_world.take_orders();
+  ASSERT_EQ(sent.size(), 1U) << "the gateway that has the account sends it to the engine";
+  gateways.here.on_report(Gateway::from_engine(sent[0], ExecType::ORDER_ACCEPTED));
+  gateways.here.tick(gateways.now);
+  gateways.talk();
+  // The one that asked knows it by its number, the other as an order of its account.
+  auto told = second.take();
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0].client_order_id(), 7U);
+  told = first.take();
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0].client_order_id(), 0U);
+  const auto standing = gateways.there.standing_of(kAccount);
+  ASSERT_TRUE(standing.has_value());
+  EXPECT_EQ(standing->reserved_cash, 5'000 * kDollar);
+
+  // Its client goes: nothing is left of it where it was served.
+  gateways.there.close(session, gateways.now);
+  gateways.talk();
+  gateways.here.tick(gateways.now);
+  EXPECT_EQ(gateways.here.served_for_others(), 0U);
+  EXPECT_EQ(gateways.there.accounts(), 0U);
+  EXPECT_EQ(gateways.here.accounts(), 1U);
+}
+
+TEST(Relay, ARequestThatDoesNotReachTheOtherGatewayIsRefused) {
+  Pair gateways;
+  Client first;
+  Client second;
+  gateways.open_here(first);
+  const SessionId session = gateways.open_there(second);
+  gateways.there_world.reachable = false;
+  gateways.there.submit(session, Gateway::order(7, wire::Side::BUY, 100, 50), gateways.now);
+  const auto told = second.take();
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0].exec_type(), ExecType::REJECTED);
+  EXPECT_EQ(told[0].reject_reason(), RejectReason::EXCHANGE_BUSY);
+}
+
+TEST(Relay, AGatewayThatStopsLetsTheClientsOfOthersGoAtOnceAndTheirAccounts) {
+  Pair gateways;
+  Client first;
+  Client second;
+  const SessionId own = gateways.open_here(first);
+  gateways.open_there(second);
+  gateways.here.leave(gateways.now);
+  gateways.talk();
+  EXPECT_THAT(second.ends, ::testing::ElementsAre(EndReason::lease_lost));
+  EXPECT_THAT(first.ends, ::testing::IsEmpty()) << "its own are logged out by who serves them";
+  gateways.here.close(own, gateways.now);
+  const auto asked = gateways.here_world.take_asked();
+  ASSERT_EQ(asked.size(), 1U);
+  EXPECT_EQ(asked[0].body().lease().action(), wire::LeaseAction::RELEASE);
+  // One that still comes to it is sent on to ask who has the account now.
+  Client again;
+  gateways.open_there(again);
+  EXPECT_EQ(again.readies, 0);
+  EXPECT_THAT(again.ends, ::testing::IsEmpty());
+  EXPECT_EQ(gateways.there_world.take_asked().size(), 1U);
+}
+
+TEST(Relay, AClientThatIsCutOffElsewhereHasItsOrdersCancelledIfItAskedForThat) {
+  Pair gateways;
+  Client first;
+  Client second;
+  gateways.open_here(first);
+  const SessionId session = gateways.open_there(second, SessionKind::fix, true);
+  gateways.there.submit(session, Gateway::order(7, wire::Side::BUY, 100, 50), gateways.now);
+  gateways.talk();
+  const auto sent = gateways.here_world.take_orders();
+  gateways.here.on_report(Gateway::from_engine(sent.at(0), ExecType::ORDER_ACCEPTED));
+  gateways.talk();
+  gateways.there.close(session, gateways.now);
+  gateways.talk();
+  const auto after = gateways.here_world.take_orders();
+  ASSERT_EQ(after.size(), 1U);
+  EXPECT_EQ(after[0].body()._d(), wire::OrderRequestKind::MASS_CANCEL);
+}
+
+TEST(Relay, AGatewayThatHasTheAccountAndDoesNotAnswerIsToldToLetGo) {
+  Pair gateways;
+  Client first;
+  Client second;
+  gateways.open_here(first);
+  gateways.there.open({.account_id = kAccount}, second, gateways.now);
+  gateways.there_world.reachable = false;
+  std::uint64_t told = 0;
+  for (int half = 0; half < 10 && told == 0; ++half) {
+    for (const wire::ServiceRequest& asked : gateways.there_world.take_asked()) {
+      told = asked.body().lease().instead_of_gateway_id();
+      EXPECT_TRUE(told == 0 || half >= 6) << "it has three seconds to answer";
+      gateways.there.on_reply(Pair::lease(asked, 501, gateways.now + (15 * kSecond)), gateways.now);
+    }
+    gateways.now += kSecond / 2;
+    gateways.there.tick(gateways.now);
+  }
+  EXPECT_EQ(told, 501U);
+}
+
+TEST(Relay, ASessionThatOnlyWaitsForTheAccountIsNotPassedOn) {
+  Pair gateways;
+  Client first;
+  Client bot;
+  gateways.open_here(first);
+  gateways.there.open({.account_id = kAccount, .kind = SessionKind::bot, .only_here = true}, bot,
+                      gateways.now);
+  for (int half = 0; half < 100; ++half) {
+    for (const wire::ServiceRequest& asked : gateways.there_world.take_asked()) {
+      EXPECT_EQ(asked.body().lease().instead_of_gateway_id(), 0U);
+      gateways.there.on_reply(Pair::lease(asked, 501, gateways.now + (15 * kSecond)), gateways.now);
+    }
+    gateways.now += kSecond / 2;
+    gateways.there.tick(gateways.now);
+    gateways.talk();
+  }
+  EXPECT_THAT(bot.ends, ::testing::IsEmpty()) << "for as long as it takes";
+  EXPECT_EQ(gateways.there.passed_on(), 0U);
 }
 
 // --- the link --------------------------------------------------------------------

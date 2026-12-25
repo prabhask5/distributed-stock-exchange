@@ -286,6 +286,8 @@ struct Sessions::State {
   /// The time as last told: a report comes without one.
   std::int64_t clock = 0;
   SessionId last_session = 0;
+  /// The gateway is stopping: it serves no other gateway's sessions any more.
+  bool leaving = false;
   RelayLinks links;
   /// By the gateway and its number for the session.
   std::map<std::pair<std::uint64_t, std::uint64_t>, std::unique_ptr<Served>> served;
@@ -624,7 +626,7 @@ struct Sessions::State {
   void serve(std::uint64_t peer, std::uint64_t theirs, const wire::RelayOpen& open,
              Sessions& self) {
     const auto account = accounts.find(open.account_id());
-    if (account == accounts.end() || account->second.step == Step::acquiring ||
+    if (leaving || account == accounts.end() || account->second.step == Step::acquiring ||
         account->second.step == Step::passed_on) {
       wire::RelayBody body;
       body.ended(wire::RelayEnd::RELAY_NOT_HERE);
@@ -680,12 +682,11 @@ struct Sessions::State {
     }
   }
 
-  /// Ends what there is between this gateway and another: that one is gone, or something it said
-  /// is lost and no session between the two is what either takes it to be.
-  void cut_off(std::uint64_t peer, std::int64_t now) {
+  /// Ends the sessions that are served here for another gateway, or for any with 0.
+  void end_served(std::uint64_t peer, std::int64_t now) {
     std::vector<SessionId> ending;
     for (auto& [key, session] : served) {
-      if (key.first == peer && !session->over) {
+      if ((peer == 0 || key.first == peer) && !session->over) {
         session->ended(EndReason::lease_lost);
         ending.push_back(session->ours);
       }
@@ -693,6 +694,12 @@ struct Sessions::State {
     for (const SessionId id : ending) {
       end_session(id, now);
     }
+  }
+
+  /// Ends what there is between this gateway and another: that one is gone, or something it said
+  /// is lost and no session between the two is what either takes it to be.
+  void cut_off(std::uint64_t peer, std::int64_t now) {
+    end_served(peer, now);
     std::vector<std::uint64_t> there;
     std::vector<std::uint64_t> asked;
     for (const auto& [id, account] : accounts) {
@@ -1970,6 +1977,12 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
     return;
   }
   state.deliver(account, report, owner, their_request, their_order);
+}
+
+void Sessions::leave(std::int64_t now) {
+  state_->clock = now;
+  state_->leaving = true;
+  state_->end_served(0, now);
 }
 
 void Sessions::reports_lost(std::int64_t now) {

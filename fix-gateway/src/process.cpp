@@ -462,6 +462,7 @@ class Gateway final : public RunningService,
     // The bots leave first, as clients do: their orders are cancelled and their leases go.
     bots_.reset();
     now_ = unix_now();
+    connection_->sessions().leave(now_);
     const std::int64_t began = now_;
     const std::size_t clients = fix_->connections();
     fix_->drain(now_);
