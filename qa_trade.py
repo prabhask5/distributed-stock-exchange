@@ -1,0 +1,199 @@
+"""An exchange's customers that keep their own books, and check the exchange's against them."""
+import http.client, json, os, random, sys, threading, time, sqlite3, glob, collections, signal, subprocess
+from decimal import Decimal as D
+sys.path.insert(0, 'tests/fix')
+from wsclient import WebSocket
+PORT = int(os.environ['HTTP']); ORIGIN = f'http://127.0.0.1:{PORT}'
+problems = collections.OrderedDict(); lock = threading.Lock()
+def bad(kind, *what):
+    with lock:
+        n, first = problems.get(kind, (0, None)); problems[kind] = (n + 1, first or ' '.join(map(str, what))[:900])
+def http_(method, path, cookie=None, body=None, headers=None, timeout=15):
+    c = http.client.HTTPConnection('127.0.0.1', PORT, timeout=timeout); h = {'Host': f'127.0.0.1:{PORT}', 'Origin': ORIGIN, 'Content-Type': 'application/json'}
+    if cookie: h['Cookie'] = cookie
+    h.update(headers or {}); c.request(method, path, body=body, headers=h); r = c.getresponse(); data = r.read(); c.close()
+    return r.status, dict(r.getheaders()), data
+def patient(*a, **k):
+    end = time.time() + 90
+    while True:
+        try:
+            s, h, d = http_(*a, **k)
+            if s not in (503, 429): return s, h, d
+        except (OSError, http.client.HTTPException): s = 'no connection'
+        if time.time() > end: bad('no answer for 90 s', a[:2], s); return 0, {}, b'{}'
+        time.sleep(.3)
+class Customer(threading.Thread):
+    def __init__(s, n, stop):
+        super().__init__(daemon=True); s.n = n; s.stop = stop; s.rnd = random.Random(1000 + n); s.trades = {}; s.orders = {}; s.lost = 0; s.acks = {}; s.ws = None; s.last_account = None; s.count = collections.Counter(); s.names = 0; s.seen_exec = set()
+        st, h, d = patient('POST', '/api/v1/auth/guest', body='{}'); s.cookie = h['Set-Cookie'].split(';')[0]; s.start_cash = D(json.loads(d)['cash']); s.id = json.loads(d)['account']['id']
+    def connect(s):
+        while time.time() < s.stop + 1500:
+            try:
+                s.ws = WebSocket(PORT, {'Origin': ORIGIN, 'Cookie': s.cookie})
+                if s.ws.status == 101:
+                    s.ws.send({'type': 'subscribe', 'v': 1, 'id': 's', 'channels': ['account', f'stats:{SYMS[s.n % len(SYMS)]}']}); return True
+            except OSError: pass
+            time.sleep(.5)
+        bad('could not connect again', s.n); return False
+    def on(s, m):
+        t = m['type']; s.count[t] += 1
+        if t == 'exec':
+            s.count[m['exec_type']] += 1
+            if m['exec_type'] == 'rejected': s.count['why ' + str(m.get('reason'))] += 1
+            if m['exec_type'] == 'trade':
+                k = m['trade_id'], m['order_id']; v = (m['symbol'], m['side'], D(m['last_price']), m['last_quantity'])
+                if k in s.trades and s.trades[k] != v: bad('a fill told twice and differently', k, v, s.trades[k])
+                s.trades[k] = v
+                if m.get('price') and ((m['side'] == 'buy' and v[2] > D(m['price'])) or (m['side'] == 'sell' and v[2] < D(m['price']))): bad('filled at a worse price than the limit', m)
+            if m['filled'] + m['leaves'] > m['quantity']: bad('filled and leaves exceed the quantity', m)
+            if m['status'] == 'filled' and m['leaves']: bad('filled with some left', m)
+            if m.get('order_id'):
+                if m['status'] in ('open', 'partially_filled'): s.orders[m['order_id']] = m
+                elif m['exec_type'] not in ('cancel_rejected',): s.orders.pop(m['order_id'], None)
+        elif t == 'account':
+            s.last_account = m
+            if D(m['cash']) < 0 or D(m['buying_power']) < 0: bad('negative money', m)
+            for p in m['positions']:
+                if p['quantity'] < 0 or p['reserved'] < 0 or p['reserved'] > p['quantity']: bad('a position that cannot be', p)
+        elif t == 'error': s.count['error ' + m['code']] += 1; m['code'] in ('rate_limit', 'not_signed_in') or bad('error ' + m['code'], m)
+        elif t == 'stats': s.stats = m
+    stats = None
+    def order(s):
+        r = s.rnd; sym = SYMS[s.n % len(SYMS)]; ref = D((s.stats or {}).get('last') or (s.stats or {}).get('previous_close') or '20'); s.names += 1
+        tick = D('0.01') if ref >= 1 else D('0.0001')
+        near = lambda w: max(tick, (ref * D(1 + r.uniform(-w, w))).quantize(tick))
+        q = r.choice([1, 7, 50, 100, 100, 200, 333, 1000]); side = r.choice(['buy', 'sell']); kind = r.choice(['limit'] * 6 + ['market'] * 2 + ['stop', 'stop_limit'])
+        m = {'type': 'order.new', 'v': 1, 'id': f'o{s.names}', 'client_id': f'c{s.n}-{s.names}', 'symbol': sym, 'side': side, 'order_type': kind, 'quantity': q, 'time_in_force': r.choice(['day', 'day', 'gtc', 'ioc', 'fok']) if kind != 'market' else r.choice(['ioc', 'day'])}
+        if kind in ('limit', 'stop_limit'): m['price'] = str(near(.02))
+        if kind in ('stop', 'stop_limit'): m['stop_price'] = str(near(.02)); m['time_in_force'] = 'day'
+        if r.random() < .1: m['self_trade'] = r.choice(['cancel_newest', 'cancel_oldest', 'cancel_both', 'decrement_and_cancel'])
+        s.ws.send(m)
+    def run(s):
+        s.connect(); next_ = time.time(); quiet = 0
+        while time.time() < s.stop:
+            try:
+                if time.time() >= next_ and s.ws:
+                    next_ = time.time() + s.rnd.uniform(.08, .35); x = s.rnd.random(); own = list(s.orders)
+                    if x < .7 or not own: s.order()
+                    elif x < .85: s.ws.send({'type': 'order.cancel', 'v': 1, 'id': 'x', 'order_id': s.rnd.choice(own)})
+                    elif x < .97:
+                        o = s.orders[s.rnd.choice(own)]; m = {'type': 'order.replace', 'v': 1, 'id': f'r{s.names}-{s.rnd.random()}', 'order_id': o['order_id'], 'quantity': max(1, o['quantity'] + s.rnd.choice([-50, 0, 50]))}
+                        for k in ('price', 'stop_price'):
+                            if o.get(k): m[k] = str(D(o[k]) + (D('0.01') if D(o[k]) >= 1 else D('0.0001')) * s.rnd.randint(0, 3))
+                        s.ws.send(m)
+                    else: s.ws.send({'type': 'order.mass_cancel', 'v': 1, 'id': 'm'})
+                m = s.ws.receive(timeout=.05)
+                if m: s.on(m); quiet = time.time()
+                elif s.ws.closed or time.time() - (quiet or time.time()) > 45: raise ConnectionError
+            except (OSError, ConnectionError, BrokenPipeError):
+                s.lost += 1; s.ws.close(); s.orders.clear(); quiet = time.time()
+                if not s.connect(): return
+    def settle(s):
+        "Everything still open is ended, and then the exchange's word is compared with ours."
+        if not s.connect(): return
+        end = time.time() + 40
+        while time.time() < end:
+            st, _, d = patient('GET', '/api/v1/orders', s.cookie); left = json.loads(d).get('orders', [])
+            if not left: break
+            s.ws.send({'type': 'order.mass_cancel', 'v': 1, 'id': 'm'})
+            t = time.time()
+            while time.time() - t < 1.5:
+                m = s.ws.receive(timeout=.2)
+                if m: s.on(m)
+        else: bad('orders that do not end', s.n, len(left), left[0])
+        fills = {}; before = ''; pages = 0; ex = 0
+        while True:
+            st, _, d = patient('GET', '/api/v1/executions' + (f'?before={before}' if before else ''), s.cookie); page = json.loads(d); pages += 1
+            for e in page.get('executions', []):
+                ex += 1
+                if e['exec_type'] == 'trade':
+                    k = e['trade_id'], e['order_id']
+                    if k in fills: bad('a fill twice in the history', k)
+                    fills[k] = (e['symbol'], e['side'], D(e['last_price']), e['last_quantity'])
+            before = page.get('next')
+            if not before or pages > 3000: break
+        full = ex < 9000
+        for k, v in s.trades.items():
+            if fills.get(k) != v and (full or k in fills): bad('a fill told to the customer is not in the history', s.n, k, v, fills.get(k))
+        s.missed = len(set(fills) - set(s.trades)); s.folded = len(set(s.trades) - set(fills)); fills = {**s.trades, **fills}
+        cash = s.start_cash; pos = collections.Counter()
+        for sym, side, p, q in fills.values(): cash += (-p if side == 'buy' else p) * q; pos[sym] += q if side == 'buy' else -q
+        st, _, d = patient('GET', '/api/v1/account', s.cookie); a = json.loads(d); have = {p['symbol']: p['quantity'] for p in a['positions']}
+        if D(a['cash']) != cash: bad('cash does not add up', s.n, a['cash'], cash)
+        if have != {k: v for k, v in pos.items() if v}: bad('positions do not add up', s.n, have, dict(pos))
+        t = time.time()
+        while time.time() - t < 3:
+            m = s.ws.receive(timeout=.3)
+            if m: s.on(m)
+        l = s.last_account
+        if l and (D(l['cash']) != cash or D(l['buying_power']) != cash or any(p['reserved'] for p in l['positions'])): bad('the live account differs once all is over', s.n, l, cash)
+        s.executions = ex; s.ws.close()
+class Watcher(threading.Thread):
+    "Keeps a book from its updates, and compares it with a fresh snapshot of the same number."
+    def __init__(s, sym, stop): super().__init__(daemon=True); s.sym = sym; s.stop = stop; s.compared = s.updates = s.crossed = 0; s.phase = None
+    def run(s):
+        while time.time() < s.stop:
+            try: s.watch()
+            except (OSError, ConnectionError): time.sleep(.5)
+    def watch(s):
+        ws = WebSocket(PORT, {'Origin': ORIGIN}); ws.send({'type': 'subscribe', 'v': 1, 'id': 's', 'channels': [f'market:{MARKET[s.sym]}', f'book:{s.sym}:50']}); phase = {}; book = None; past = {}; again = time.time() + 5; other = None
+        while time.time() < s.stop:
+            m = ws.receive(timeout=5)
+            if m is None:
+                if ws.closed: return
+                continue
+            if m['type'] == 'kick': return
+            if m['type'] == 'phase': phase[m.get('symbol')] = m['phase']; since = time.time()
+            if m['type'] not in ('book.snapshot', 'book.update'): continue
+            if m['type'] == 'book.snapshot': book = {'bids': {}, 'asks': {}}
+            elif book is None: bad('an update before the snapshot', m); continue
+            elif m['seq'] != seq + 1: bad('a gap in the book', s.sym, seq, m['seq']); return
+            seq = m['seq']; s.updates += 1
+            for side in ('bids', 'asks'):
+                for l in m[side]:
+                    if l['quantity'] == 0: book[side].pop(D(l['price']), None)
+                    else: book[side][D(l['price'])] = (l['quantity'], l['orders'])
+                    if l['quantity'] < 0 or l['orders'] < 0 or (l['quantity'] > 0) != (l['orders'] > 0): bad('a level that cannot be', l)
+            if phase.get(s.sym, phase.get(None)) == 'continuous' and time.time() - since > 2 and book['bids'] and book['asks'] and max(book['bids']) >= min(book['asks']): s.crossed += 1; bad('a crossed book', s.sym, max(book['bids']), min(book['asks']))
+            past[seq] = [(p, *book['bids'][p]) for p in sorted(book['bids'], reverse=True)[:10]], [(p, *book['asks'][p]) for p in sorted(book['asks'])[:10]]
+            past.pop(seq - 3000, None)
+            if other:
+                o = other.receive(timeout=.01)
+                if o and o['type'] == 'book.snapshot': want = o; other.close(); other = None; pending.append(o)
+            elif time.time() > again:
+                pending = []; other = WebSocket(PORT, {'Origin': ORIGIN}); other.send({'type': 'subscribe', 'v': 1, 'id': 's', 'channels': [f'book:{s.sym}:10']}); again = time.time() + 5
+            if not other and s.updates > 1 and 'pending' in locals() and pending and pending[0]['seq'] + 1 in past:
+                o = pending.pop(); got = [(D(l['price']), l['quantity'], l['orders']) for l in o['bids']], [(D(l['price']), l['quantity'], l['orders']) for l in o['asks']]
+                if got not in (past[o['seq']], past[o['seq'] + 1]): bad('a book kept from updates differs from a fresh one', s.sym, o['seq'], got[0][:3], past[o['seq']][0][:3], got[1][:3], past[o['seq']][1][:3])
+                s.compared += 1
+def ledger(db):
+    c = sqlite3.connect(f'file:{db}?mode=ro', uri=True); q = lambda x: c.execute(x).fetchall()
+    cols = [r[1] for r in q('pragma table_info(executions)')]; print('columns', cols)
+    lq = [x for x in cols if x.startswith('last_q')][0]; lp = [x for x in cols if x.startswith('last_p')][0]; tid = [x for x in cols if 'trade_id' in x][0]
+    one = q(f'select count(*) from (select market_id, {tid} from executions where {lq} > 0 group by 1, 2 having count(*) != 2 or min({lq}) != max({lq}) or min({lp}) != max({lp}) or count(distinct side) != 2)')[0][0]
+    folded = q('select count(*) from let_go_shares')[0][0]
+    cash, start = q('select sum(cash) from balances')[0][0], q('select sum(starting_balance) from accounts')[0][0]; print('CASH in all', cash, 'given', start, 'folded rows', folded)
+    if cash != start: bad('cash in all is not what was given', cash - start)
+    if one and not folded: bad('trades without two equal sides in the record', one, q(f'select market_id, {tid}, count(*), group_concat(account_id), group_concat({lq}) from executions where {lq} > 0 group by 1, 2 having count(*) != 2 limit 3'))
+    a, b = q(f'select count(distinct market_id || "-" || {tid}) from executions where {lq} > 0')[0][0], q('select count(*) from trades')[0][0]
+    if abs(a - b) > 40 and not folded: bad('prints and executions differ in number', a, b)  # (counted one after the other while trading goes on)
+    print('LEDGER trades', b, 'executions', q('select count(*) from executions')[0][0], 'shares in all', q('select symbol, sum(quantity) from positions group by 1 having sum(quantity) != 0')[:4], 'accounts', q('select kind, count(*) from accounts group by 1'))
+st, _, d = patient('GET', '/api/v1/instruments'); SYMS = [i['symbol'] for i in json.loads(d)['instruments']][::4]; MARKET = {i['symbol']: i['market'] for i in json.loads(d)['instruments']}
+if __name__ == '__main__':
+    minutes = float(sys.argv[1]); stop = time.time() + 60 * minutes; people = [Customer(n, stop) for n in range(int(sys.argv[2]))]; watchers = [Watcher(s, stop) for s in SYMS]
+    for t in people + watchers: t.start()
+    kills = sys.argv[4:] ; pidfile = sys.argv[3]
+    for k in kills:
+        time.sleep(60 * minutes / (len(kills) + 1)); pid = int(open(f'{pidfile}/{k}.pid').read()); print('KILL', k, pid, flush=True); os.kill(pid, signal.SIGKILL)
+    for t in people + watchers: t.join(timeout=60 * minutes + 200)
+    time.sleep(3)
+    for p in people:
+        try: p.settle()
+        except Exception as e: bad('settling failed', type(e).__name__, e)
+    time.sleep(3); ledger(glob.glob(f'{pidfile}/d/**/*.db', recursive=True)[0])
+    total = collections.Counter()
+    for p in people: total.update(p.count)
+    print('CUSTOMERS', len(people), 'fills', sum(len(p.trades) for p in people), 'reconnects', sum(p.lost for p in people), 'folded away', sum(getattr(p, 'folded', 0) for p in people), 'missed while away', sum(getattr(p, 'missed', 0) for p in people), dict(total))
+    print('BOOKS', [(w.sym, w.updates, w.compared) for w in watchers])
+    print('PROBLEMS', len(problems))
+    for k, (n, first) in problems.items(): print('  !!', k, 'x', n, '|', first)

@@ -1,0 +1,32 @@
+# Throwaway.
+name: Rough
+on:
+  push:
+    branches: [try-images]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  final:
+    name: ${{ matrix.run.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - { name: kills 1, do: 'OPEN=$(tests/fakes/open-day.sh); ./qa_exchange.sh 25 24 1 1 "$OPEN" 1 data engine gateway data engine data' }
+          - { name: kills 2, do: 'OPEN=$(tests/fakes/open-day.sh); ./qa_exchange.sh 25 24 1 1 "$OPEN" 1 gateway data gateway engine gateway gateway data gateway' }
+          - { name: kills 3, do: 'OPEN=$(tests/fakes/open-day.sh); ./qa_exchange.sh 25 24 1 1 "$OPEN" 1 gateway gateway gateway gateway gateway gateway gateway gateway gateway gateway' }
+          - { name: days, do: './qa_exchange.sh 25 24 5 10 100 15 engine data' }
+          - { name: hostile, do: 'OPEN=$(tests/fakes/open-day.sh); SCRIPT=qa_hostile.py ./qa_exchange.sh 14 12 1 1 "$OPEN" 1' }
+          - { name: disks, do: 'OPEN=$(tests/fakes/open-day.sh); DISK=1 ./qa_exchange.sh 8 12 1 1 "$OPEN" 1' }
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/prabhask5/dse-toolchain:69e06ef59344e52b@sha256:8b4bb293fd0452056a3bba0ece8c6de8bcdf43e694f79d0174eef2480693289c
+      options: --privileged
+      credentials: { username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - shell: bash
+        run: |
+          (apt-get update && apt-get install -y gdb) >/dev/null 2>&1; cmake --preset release >/dev/null; cmake --build --preset release --target dse-data-service dse-matching-engine dse-fix-gateway >/tmp/b.log 2>&1 || { grep -A12 "error:" /tmp/b.log | head -80; exit 1; }
+          ${{ matrix.run.do }}
