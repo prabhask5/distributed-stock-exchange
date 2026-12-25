@@ -172,8 +172,9 @@ HTTP_NOTES = {
     " connection's own). `status=all` has the orders that are over too; `symbol=` keeps it to one"
     " symbol's (a page then has those of the 64 it would have had); `next` and `before` as for"
     " candles. `401` without a session or a token.",
-    "Executions": "`GET /api/v1/executions`: the account's execution reports, newest first, 64 to a"
-    " page, as the WebSocket's `exec`; `next` and `before` as for candles. `401` without a session"
+    "Executions": "`GET /api/v1/executions`: the account's execution reports (the newest 10,000 are"
+    " kept), newest first, 64 to a page, as the WebSocket's `exec`; `next` and `before` as for"
+    " candles. `401` without a session"
     " or a token.",
     "Credentials": "`GET /api/v1/credentials/fix` and `GET /api/v1/credentials/tokens`: the account's"
     " FIX credentials, or its API tokens, that are not revoked, oldest first, without their secrets."

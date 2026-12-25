@@ -53,15 +53,29 @@ void HealthState::set_degraded(std::string_view why) {
   detail_ = why;
 }
 
+void HealthState::beat(std::chrono::steady_clock::time_point now) {
+  beat_.store(now.time_since_epoch().count(), std::memory_order_relaxed);
+}
+
 HealthState::Phase HealthState::phase() const {
   const std::scoped_lock lock(mutex_);
   return phase_;
 }
 
-HttpResponse HealthState::response() const {
+HttpResponse HealthState::response(std::chrono::steady_clock::time_point now) const {
+  const std::int64_t last = beat_.load(std::memory_order_relaxed);
+  const std::chrono::nanoseconds since =
+      last == 0 ? std::chrono::nanoseconds(0)
+                : now.time_since_epoch() - std::chrono::nanoseconds(last);
   const std::scoped_lock lock(mutex_);
   switch (phase_) {
     case Phase::ready:
+      if (since > kLongestTurn) {
+        return {
+            .status = 503,
+            .body = std::format("degraded: no progress for {} s\n",
+                                std::chrono::duration_cast<std::chrono::seconds>(since).count())};
+      }
       return {.status = 200, .body = "ok\n"};
     case Phase::starting:
       return {.status = 503, .body = std::format("starting: {}\n", detail_)};
