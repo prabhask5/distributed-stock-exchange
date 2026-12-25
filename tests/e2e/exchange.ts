@@ -32,7 +32,12 @@ export class Exchange {
     return this.post('say', { messages });
   }
 
-  set(what: { guests?: boolean; github?: boolean; silent?: boolean }): Promise<void> {
+  set(what: {
+    guests?: boolean;
+    github?: boolean;
+    silent?: boolean;
+    sessions?: boolean;
+  }): Promise<void> {
     return this.post('set', what);
   }
 

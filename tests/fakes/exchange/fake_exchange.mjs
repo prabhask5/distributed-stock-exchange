@@ -138,19 +138,16 @@ function candlesOf([symbol, , , , close, last], interval) {
   return { v: 1, symbol, interval, candles };
 }
 
-function tapeOf([symbol, , , , , last]) {
+function tapeOf([, , , , , last]) {
   const end = Date.parse(kNow);
   return Array.from({ length: 12 }, (_, i) => ({
-    type: 'trade',
-    v: 1,
-    symbol,
     trade_id: String(900 - i),
     price: ((cents(last) - ((i * 3) % 5) + 2) / 100).toFixed(2),
     quantity: 100 * (1 + ((i * 5) % 7)),
     aggressor: i % 3 === 0 ? 'sell' : 'buy',
     condition: 'regular',
     time: new Date(end - (i + 1) * 4000).toISOString().replace('Z', '000Z'),
-  })).reverse();
+  }));
 }
 
 /** An order as `GET /orders` has it: the report without what says it is a message. */
@@ -225,6 +222,8 @@ export function start(directory, port = 0) {
   const heard = [];
   /** Hears its clients and answers nothing, as a server on the other side of a dead network. */
   let silent = false;
+  /** Knows the sessions it gave out; an exchange that was started anew may not. */
+  let sessions = true;
   const connections = new Set();
   const open = new Map();
   /** Every order there has been, by its id, as its last report left it. */
@@ -301,7 +300,7 @@ export function start(directory, port = 0) {
   }
 
   function signedIn(request) {
-    return (request.headers.cookie ?? '').includes('dse_session=');
+    return sessions && (request.headers.cookie ?? '').includes('dse_session=');
   }
 
   function api(request, response, url) {
@@ -324,6 +323,15 @@ export function start(directory, port = 0) {
       return json(response, 200, {
         v: 1,
         github,
+      });
+    }
+    if (path === '/trades') {
+      // As the exchange: the stream has prints from now on, and what was before is asked for here.
+      const row = kListed.find((one) => one[0] === url.searchParams.get('symbol'));
+      return json(response, 200, {
+        v: 1,
+        symbol: url.searchParams.get('symbol'),
+        trades: row === undefined ? [] : tapeOf(row),
       });
     }
     if (path === '/topology') {
@@ -536,6 +544,7 @@ export function start(directory, port = 0) {
         guests = said.guests ?? guests;
         github = said.github ?? github;
         silent = said.silent ?? silent;
+        sessions = said.sessions ?? sessions;
         account = said.account ?? account;
       } else if (url.pathname === '/__fake/stream') {
         // A busy book: `rate` updates a second of one symbol for `seconds`, each moving a few
@@ -647,8 +656,6 @@ export function start(directory, port = 0) {
         send(bookOf(row));
       } else if (kind === 'stats' && row !== undefined) {
         send(statsOf(row));
-      } else if (kind === 'trades' && row !== undefined) {
-        tapeOf(row).forEach(send);
       } else if (kind === 'market') {
         const market = kMarkets.find((one) => one.name === of);
         if (market !== undefined) {

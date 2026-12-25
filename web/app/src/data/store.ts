@@ -131,10 +131,23 @@ function linked(now: Link): void {
     reported = new Set();
     if (wasOpen) {
       returns.value += 1;
-      void refreshOrders().catch(() => undefined);
+      void persist(comeBack);
     }
     wasOpen = true;
   }
+}
+
+/** A tape with more prints: each once, the newest first. */
+function withPrints(tape: readonly Trade[] | undefined, more: readonly Trade[]): Trade[] {
+  const all = new Map([...(tape ?? []), ...more].map((print) => [print.trade_id, print]));
+  return [...all.values()].sort((a, b) => Number(b.trade_id) - Number(a.trade_id)).slice(0, kTape);
+}
+
+/** What was printed before the page followed the symbol, or while its connection was away. */
+export async function loadTape(symbol: string): Promise<void> {
+  const { trades } = await api.trades(symbol);
+  const prints = trades.map((print): Trade => ({ ...print, type: 'trade', v: 1, symbol }));
+  tapes.value = { ...tapes.value, [symbol]: withPrints(tapes.value[symbol], prints) };
 }
 
 function apply(frame: Frame): void {
@@ -150,8 +163,11 @@ function apply(frame: Frame): void {
   }
   if (frame.trades !== undefined) {
     const next: Record<string, readonly Trade[]> = { ...tapes.value };
-    for (const trade of frame.trades) {
-      next[trade.symbol] = [trade, ...(next[trade.symbol] ?? [])].slice(0, kTape);
+    for (const symbol of new Set(frame.trades.map((trade) => trade.symbol))) {
+      next[symbol] = withPrints(
+        next[symbol],
+        frame.trades.filter((trade) => trade.symbol === symbol),
+      );
     }
     tapes.value = next;
   }
@@ -186,7 +202,9 @@ function apply(frame: Frame): void {
   if (frame.execs !== undefined) {
     applyExecs(frame.execs);
   }
-  if (frame.kick !== undefined) {
+  // Asked to connect again, the worker does (the exchange was replaced by a newer one): that is
+  // no more to its visitor than a connection that was lost for a moment.
+  if (frame.kick !== undefined && frame.kick !== 'reconnect') {
     kicked.value = frame.kick;
   }
   for (const answer of frame.answers ?? []) {
@@ -257,6 +275,27 @@ async function identify(): Promise<void> {
   await refreshOrders();
 }
 
+/**
+ * The connection is back: who the browser is now. Its session may have ended meanwhile, or
+ * another window have signed in as someone else; the exchange then refuses the page what is only
+ * an account's, and with it all that was asked for in the same message.
+ */
+async function comeBack(): Promise<void> {
+  const before = me.value;
+  if (before === undefined) {
+    return; // it is still being asked
+  }
+  const now = (await api.account()) ?? null;
+  if (now?.account.id === before?.account.id) {
+    await refreshOrders();
+    return;
+  }
+  forget();
+  me.value = now;
+  await refreshOrders();
+  connectAnew();
+}
+
 const kFirstRetryMs = 1_000;
 const kLastRetryMs = 15_000;
 
@@ -278,13 +317,18 @@ function connectAnew(): void {
   tell({ to: 'again' });
 }
 
-/** Who the browser is has changed: asked anew, and the connection made the new one's. */
-async function changed(): Promise<void> {
+/** What the page has of an account. */
+function forget(): void {
   orders.value = new Map();
   reported = new Set();
   fills.value = [];
   balances.value = undefined;
   kicked.value = undefined;
+}
+
+/** Who the browser is has changed: asked anew, and the connection made the new one's. */
+async function changed(): Promise<void> {
+  forget();
   await identify();
   connectAnew();
 }
