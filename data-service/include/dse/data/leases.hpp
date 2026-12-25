@@ -38,6 +38,7 @@ struct LeaseAnswer {
 [[nodiscard]] std::expected<LeaseAnswer, std::string> lease(Database& database, LeaseAction action,
                                                             std::int64_t account_id,
                                                             std::int64_t gateway_id,
-                                                            std::int64_t now, std::int64_t instead_of);
+                                                            std::int64_t now,
+                                                            std::int64_t instead_of);
 
 }  // namespace dse::data

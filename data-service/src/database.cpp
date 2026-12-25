@@ -107,6 +107,77 @@ bool Database::in_transaction() const noexcept { return sqlite3_get_autocommit(h
 
 std::int64_t Database::changes() const noexcept { return sqlite3_changes64(handle_); }
 
+std::expected<void, std::string> Database::apply(std::span<const std::uint8_t> patch) {
+  // A row that is there already, is not there, or cannot be: the two databases were not the same.
+  const auto refuse = [](void* what, int kind, sqlite3_changeset_iter* change) -> int {
+    const char* table = nullptr;
+    int columns = 0;
+    int operation = 0;
+    int indirect = 0;
+    if (kind != SQLITE_CHANGESET_FOREIGN_KEY) {
+      sqlite3changeset_op(change, &table, &columns, &operation, &indirect);
+    }
+    *static_cast<std::string*>(what) =
+        std::format("a change of {} cannot be made here (conflict {}, operation {})",
+                    table != nullptr ? table : "some table", kind, operation);
+    return SQLITE_CHANGESET_ABORT;
+  };
+  std::string conflict;
+  // SQLite takes the bytes as `void*` and only reads them.
+  const int applied = sqlite3changeset_apply(
+      handle_, static_cast<int>(patch.size()),
+      const_cast<std::uint8_t*>(patch.data()),  // NOLINT(cppcoreguidelines-pro-type-const-cast)
+      nullptr, refuse, &conflict);
+  if (applied != SQLITE_OK) {
+    mind_error(handle_);
+    return std::unexpected(conflict.empty() ? error() : std::move(conflict));
+  }
+  return {};
+}
+
+std::expected<void, std::string> Database::write_copy(const std::filesystem::path& file) {
+  auto into = prepare("VACUUM INTO ?");
+  if (!into) {
+    return std::unexpected(std::move(into.error()));
+  }
+  return into->bind(1, std::string_view(file.native())).run();
+}
+
+std::expected<Changes, std::string> Changes::since_now(Database& database) {
+  sqlite3_session* handle = nullptr;
+  if (sqlite3session_create(database.handle_, "main", &handle) != SQLITE_OK) {
+    return std::unexpected(database.error());
+  }
+  Changes changes(handle);
+  // Every table there is, and will be.
+  if (sqlite3session_attach(handle, nullptr) != SQLITE_OK) {
+    return std::unexpected(database.error());
+  }
+  return changes;
+}
+
+Changes::Changes(Changes&& other) noexcept : handle_(std::exchange(other.handle_, nullptr)) {}
+
+Changes::~Changes() {
+  if (handle_ != nullptr) {
+    sqlite3session_delete(handle_);
+  }
+}
+
+bool Changes::none() const noexcept { return sqlite3session_isempty(handle_) != 0; }
+
+std::expected<std::vector<std::uint8_t>, std::string> Changes::patch() {
+  int size = 0;
+  void* bytes = nullptr;
+  if (const int made = sqlite3session_patchset(handle_, &size, &bytes); made != SQLITE_OK) {
+    return std::unexpected(std::format("the changes cannot be told: {}", sqlite3_errstr(made)));
+  }
+  const auto* const first = static_cast<const std::uint8_t*>(bytes);
+  std::vector<std::uint8_t> patch(first, first + size);
+  sqlite3_free(bytes);
+  return patch;
+}
+
 Statement::Statement(Statement&& other) noexcept : handle_(std::exchange(other.handle_, nullptr)) {}
 
 Statement& Statement::operator=(Statement&& other) noexcept {

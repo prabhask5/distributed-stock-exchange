@@ -1,0 +1,487 @@
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cstdlib>
+#include <deque>
+#include <map>
+#include <memory>
+#include <random>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "dse/common/log.hpp"
+#include "dse/data/accounts.hpp"
+#include "dse/data/copies.hpp"
+#include "dse/data/store.hpp"
+#include "support.hpp"
+
+// Spec 06, "Copies": a data service that is two or three. Whatever the order in which things come
+// about, and also when messages are lost and copies die, one of them leads, the others become the
+// same as it, and nothing that someone was told is gone while a copy that had it is there.
+
+namespace dse::data {
+namespace {
+
+using test::Scratch;
+
+constexpr std::int64_t kMs = 1'000'000;
+
+/// Copies on a network that delays and loses, on real databases.
+class Together {
+ public:
+  Together(std::uint64_t seed, std::size_t copies, bool rough)
+      : random_(seed), rough_(rough), copies_(copies) {
+    for (std::size_t i = 0; i < copies; ++i) {
+      std::filesystem::create_directories(directory(i));
+      start(i);
+    }
+  }
+
+  struct Node {
+    std::unique_ptr<Store> store;
+    std::unique_ptr<Copies> copies;
+    /// Down until then; 0 when it runs.
+    std::int64_t back_at = 0;
+    std::map<std::size_t, std::deque<wire::CopyMessage>> inbox;
+  };
+
+  /// `steps` turns of a few milliseconds each. With `trouble`, copies die and come back.
+  void run(int steps, bool trouble) {
+    for (int step = 0; step < steps; ++step) {
+      now_ += static_cast<std::int64_t>(1 + draw(20)) * kMs;
+      deliver();
+      for (std::size_t i = 0; i < copies_; ++i) {
+        Node& node = nodes_[i];
+        if (node.back_at != 0) {
+          if (now_ >= node.back_at) {
+            start(i);
+          }
+          continue;
+        }
+        node.copies->tick(now_);
+        swap(i);
+      }
+      if (draw(4) == 0) {
+        work();
+      }
+      tell();
+      if (trouble && draw(300) == 0) {
+        die(draw(copies_));
+      }
+      watch();
+    }
+  }
+
+  /// Nothing is lost any more and nobody dies: all are there, one leads and the others follow.
+  void settle() {
+    rough_ = false;
+    for (int round = 0; round < 400 && !settled(); ++round) {
+      run(40, false);
+    }
+    tell();
+  }
+
+  [[nodiscard]] bool settled() const {
+    std::size_t leading = 0;
+    std::size_t in_step = 0;
+    for (const auto& [i, node] : nodes_) {
+      if (node.back_at != 0) {
+        return false;
+      }
+      leading += node.copies->role() == Copies::Role::leading ? 1 : 0;
+      in_step += node.copies->in_step() ? 1 : 0;
+    }
+    return leading == 1 && in_step == copies_ - 1;
+  }
+
+  void expect_right() {
+    ASSERT_TRUE(settled()) << describe();
+    // What is still on its way arrives.
+    nodes_.at(leading()).store->flush();
+    for (int i = 0; i < 3000; ++i) {
+      now_ += kMs;
+      deliver();
+      for (auto& [at, node] : nodes_) {
+        node.copies->tick(now_);
+      }
+    }
+    Node& leader = nodes_.at(leading());
+    for (auto& [i, node] : nodes_) {
+      EXPECT_EQ(node.store->point(), leader.store->point());
+      EXPECT_EQ(names(*node.store), names(*leader.store));
+    }
+    const std::set<std::string> have = names(*leader.store);
+    for (const std::string& promised : told_) {
+      EXPECT_TRUE(have.contains(promised)) << promised << " was told and is gone";
+    }
+    EXPECT_GT(told_.size(), 0U);
+  }
+
+  [[nodiscard]] std::size_t leading() const {
+    for (const auto& [i, node] : nodes_) {
+      if (node.back_at == 0 && node.copies->role() == Copies::Role::leading) {
+        return i;
+      }
+    }
+    return copies_;
+  }
+  [[nodiscard]] std::string describe() const {
+    std::string all;
+    for (const auto& [i, node] : nodes_) {
+      all += "copy " + std::to_string(i + 1);
+      if (node.back_at != 0) {
+        all += " is down; ";
+        continue;
+      }
+      const Point at = node.store->point();
+      all += " role " + std::to_string(static_cast<int>(node.copies->role())) + " follows " +
+             std::to_string(node.copies->leader()) + " at " + std::to_string(at.term) + "/" +
+             std::to_string(at.leader) + "/" + std::to_string(at.seq) +
+             (node.copies->in_step() ? " in step; " : "; ");
+    }
+    return all;
+  }
+
+  /// The copy stops as a service that is told to.
+  void leave(std::size_t i) {
+    Node& node = nodes_[i];
+    node.store->flush();
+    for (int turn = 0; turn < 1000 && !node.copies->leave(now_); ++turn) {
+      now_ += kMs;
+      deliver();
+      for (auto& [at, other] : nodes_) {
+        if (at != i && other.back_at == 0) {
+          other.copies->tick(now_);
+        }
+      }
+    }
+    down(i, 3'600'000);
+  }
+  void kill(std::size_t i, std::int64_t milliseconds) { down(i, milliseconds); }
+
+  std::int64_t now_ = 1'000'000'000;
+  std::size_t takeovers = 0;
+  std::size_t files = 0;
+  std::map<std::size_t, Node> nodes_;
+
+ private:
+  std::size_t draw(std::size_t below) {
+    return std::uniform_int_distribution<std::size_t>(0, below - 1)(random_);
+  }
+  [[nodiscard]] std::filesystem::path directory(std::size_t i) const {
+    return scratch_.directory() / std::to_string(i + 1);
+  }
+
+  void open(std::size_t i) {
+    auto store =
+        Store::open(directory(i) / "dse.db", {.kept_commits = std::size_t{20'000} + draw(200'000)});
+    ASSERT_TRUE(store.has_value()) << store.error();
+    nodes_[i].store = std::move(*store);
+  }
+
+  void start(std::size_t i) {
+    open(i);
+    Node& node = nodes_[i];
+    node.back_at = 0;
+    node.copies = std::make_unique<Copies>(
+        CopiesOptions{.id = i + 1, .of = copies_, .directory = directory(i), .file_window = 65'536},
+        *node.store,
+        [this, i](const wire::CopyMessage& message) {
+          for (auto& [to, other] : nodes_) {
+            if (to != i && other.back_at == 0 && (!rough_ || draw(50) != 0)) {
+              other.inbox[i].push_back(message);
+            }
+          }
+        },
+        now_);
+  }
+
+  /// A few of what waits on each way arrives, in its order.
+  void deliver() {
+    for (auto& [to, node] : nodes_) {
+      for (auto& [from, waiting] : node.inbox) {
+        for (std::size_t some = draw(12); some > 0 && !waiting.empty() && node.back_at == 0;
+             --some) {
+          const wire::CopyMessage message = std::move(waiting.front());
+          waiting.pop_front();
+          node.copies->hear(message, now_);
+          swap(to);
+        }
+      }
+    }
+  }
+
+  /// The leader's database takes the place of this copy's.
+  void swap(std::size_t i) {
+    Node& node = nodes_[i];
+    if (const auto arrived = node.copies->arrived()) {
+      node.store.reset();
+      for (const char* const beside : {"-wal", "-shm"}) {
+        std::filesystem::remove(directory(i) / (std::string("dse.db") + beside));
+      }
+      std::filesystem::rename(*arrived, directory(i) / "dse.db");
+      open(i);
+      node.copies->reopened(*node.store);
+      ++files;
+    }
+  }
+
+  /// The leader makes an account, which is told of once that is allowed; and something nobody
+  /// waits for.
+  void work() {
+    const std::size_t i = leading();
+    if (i == copies_) {
+      return;
+    }
+    Store& store = *nodes_[i].store;
+    if (draw(3) == 0) {
+      const std::uint64_t key = ++key_;
+      std::string name;
+      const auto made = store.write_now([&](Database& database) {
+        return change_account(database, {.action = AccountAction::create_guest, .request_key = key},
+                              now_)
+            .transform([&](const AccountChanged& account) {
+              name = std::to_string(account.account_id) + "/" + std::to_string(key);
+            });
+      });
+      ASSERT_TRUE(made.has_value()) << made.error();
+      waiting_.push_back({.by = i, .seq = store.point().seq, .name = name, .since = now_});
+      return;
+    }
+    store.write([time = now_](Database& database) -> std::expected<void, std::string> {
+      auto row = database.prepare(
+          "INSERT INTO applied (market_id, report_seq) VALUES (1, ?1) ON CONFLICT (market_id) DO"
+          " UPDATE SET report_seq = ?1");
+      return row->bind(1, time).run();
+    });
+  }
+
+  /// Whoever asked for an account is told that they have it, as soon as the leader may.
+  void tell() {
+    std::erase_if(waiting_, [&](const Waiting& one) {
+      Node& node = nodes_[one.by];
+      if (node.back_at != 0 || node.copies->role() != Copies::Role::leading) {
+        return true;  // whoever asked has no answer, and asks again
+      }
+      if (now_ - one.since > 1'000 * kMs) {
+        node.copies->go_on_without(one.seq);
+      }
+      if (!node.copies->kept_by_another(one.seq)) {
+        return false;
+      }
+      told_.insert(one.name);
+      return true;
+    });
+  }
+
+  void down(std::size_t i, std::int64_t milliseconds) {
+    Node& node = nodes_[i];
+    node.copies.reset();
+    node.store.reset();
+    node.inbox.clear();
+    for (auto& [at, other] : nodes_) {
+      other.inbox[i].clear();
+    }
+    node.back_at = now_ + (milliseconds * kMs);
+  }
+
+  /// A copy dies; not when it is the only one that has everything.
+  void die(std::size_t i) {
+    if (nodes_[i].back_at != 0) {
+      return;
+    }
+    const std::size_t leader = leading();
+    for (const auto& [at, node] : nodes_) {
+      if (node.back_at != 0) {
+        return;  // one at a time
+      }
+    }
+    if (leader == copies_ || (i == leader && nodes_[i].copies->copies_in_step() == 0)) {
+      return;
+    }
+    down(i, static_cast<std::int64_t>(100 + draw(30'000)));
+  }
+
+  /// Two never lead for longer than they need to hear of each other.
+  void watch() {
+    std::size_t now_leading = 0;
+    for (const auto& [i, node] : nodes_) {
+      now_leading += node.back_at == 0 && node.copies->role() == Copies::Role::leading ? 1 : 0;
+    }
+    two_since_ = now_leading < 2 ? 0 : two_since_ == 0 ? now_ : two_since_;
+    ASSERT_TRUE(two_since_ == 0 || now_ - two_since_ < 3'000 * kMs) << describe();
+    const std::size_t who = leading();
+    if (who != copies_ && who != led_last_) {
+      takeovers += led_last_ != copies_ + 1 ? 1 : 0;
+      led_last_ = who;
+    }
+  }
+
+  static std::set<std::string> names(Store& store) {
+    return store.read([](Database& database) {
+      std::set<std::string> all;
+      auto rows = database.prepare("SELECT account_id || '/' || request_key FROM account_requests");
+      while (rows->step().value_or(false)) {
+        all.insert(rows->text(0));
+      }
+      return all;
+    });
+  }
+
+  struct Waiting {
+    std::size_t by = 0;
+    std::int64_t seq = 0;
+    std::string name;
+    std::int64_t since = 0;
+  };
+
+  Scratch scratch_;
+  std::mt19937_64 random_;
+  bool rough_;
+  std::size_t copies_;
+  std::uint64_t key_ = 0;
+  std::vector<Waiting> waiting_;
+  std::set<std::string> told_;
+  std::int64_t two_since_ = 0;
+  std::size_t led_last_ = copies_ + 1;
+};
+
+std::uint64_t setting(const char* name, std::uint64_t usual) {
+  const char* const given = std::getenv(name);
+  return given != nullptr ? std::strtoull(given, nullptr, 10) : usual;
+}
+
+/// What the copies say goes to the process's log, which `DSE_COPIES_LOG` shows.
+const bool kLogs = [] {
+  log::start("data-service",
+             std::getenv("DSE_COPIES_LOG") != nullptr ? LogLevel::info : LogLevel::error);
+  return true;
+}();
+
+TEST(Copies, WhateverDiesAndIsLostNothingThatWasToldIsGoneAndAllAreTheSame) {
+  std::size_t takeovers = 0;
+  std::size_t files = 0;
+  for (std::uint64_t seed = setting("DSE_COPIES_FIRST", 1); seed <= setting("DSE_COPIES_DRAWS", 25);
+       ++seed) {
+    SCOPED_TRACE("seed " + std::to_string(seed));
+    Together together(seed, 2 + (seed % 2), true);
+    together.run(3000, true);
+    together.settle();
+    together.expect_right();
+    takeovers += together.takeovers;
+    files += together.files;
+    if (HasFatalFailure() || HasNonfatalFailure()) {
+      return;
+    }
+  }
+  EXPECT_GT(takeovers, 0U);
+  EXPECT_GT(files, 0U);
+}
+
+/// Two copies that have found each other, the first of which leads.
+void two_in_step(Together& two) {
+  two.run(3'000, false);
+  ASSERT_TRUE(two.settled()) << two.describe();
+}
+
+TEST(Copies, TheFirstStartWaitsForAllOfThemAndNoLonger) {
+  Together two(1, 2, false);
+  // A second and a half: they have said twice how far they are.
+  two.run(150, false);
+  EXPECT_NE(two.leading(), 2U) << two.describe();
+  // One that comes up alone has nothing, and somebody else may have everything.
+  Together one(2, 2, false);
+  one.kill(1, 60'000);
+  one.run(1'500, false);
+  EXPECT_EQ(one.leading(), 2U) << "15 s later it still waits: " << one.describe();
+  one.run(1'000, false);
+  EXPECT_EQ(one.leading(), 0U) << "but not for ever";
+}
+
+TEST(Copies, ALeaderThatIsKilledIsReplacedInTwoSeconds) {
+  Together two(3, 2, false);
+  two_in_step(two);
+  const std::size_t led = two.leading();
+  const std::int64_t killed = two.now_;
+  two.kill(led, 3'600'000);
+  while (two.leading() == 2 && two.now_ - killed < 10'000 * kMs) {
+    two.run(1, false);
+  }
+  EXPECT_EQ(two.leading(), 1 - led);
+  EXPECT_LT(two.now_ - killed, 2'500 * kMs);
+}
+
+TEST(Copies, ALeaderThatStopsHandsOverAtOnceAndComesBackAsACopyWithoutAWholeFile) {
+  Together two(4, 2, false);
+  two_in_step(two);
+  const std::size_t led = two.leading();
+  const std::size_t files = two.files;
+  two.leave(led);
+  EXPECT_EQ(two.leading(), 1 - led) << two.describe();
+  two.nodes_[led].back_at = two.now_ + (2'000 * kMs);
+  two.run(3'000, false);
+  EXPECT_EQ(two.leading(), 1 - led);
+  EXPECT_TRUE(two.settled()) << two.describe();
+  EXPECT_EQ(two.files, files) << "the commits it missed are enough";
+  two.expect_right();
+}
+
+TEST(Copies, ACopyThatIsStoppedIsNotWaitedFor) {
+  Together two(5, 2, false);
+  two_in_step(two);
+  const std::size_t led = two.leading();
+  two.leave(1 - led);
+  two.run(20, false);
+  EXPECT_EQ(two.nodes_[led].copies->copies_in_step(), 0U);
+  EXPECT_TRUE(two.nodes_[led].copies->kept_by_another(two.nodes_[led].store->point().seq));
+}
+
+TEST(Copies, ALeaderThatRunsAloneLeadsAgainWithoutWaitingLong) {
+  Together two(6, 2, false);
+  two_in_step(two);
+  const std::size_t led = two.leading();
+  two.kill(1 - led, 3'600'000);
+  two.run(300, false);
+  two.kill(led, 100);
+  const std::int64_t killed = two.now_;
+  while (two.leading() == 2 && two.now_ - killed < 30'000 * kMs) {
+    two.run(1, false);
+  }
+  EXPECT_LT(two.now_ - killed, 3'000 * kMs) << "nobody else can have what it has not";
+}
+
+TEST(Copies, ACopyThatIsCutOffFromItsLeaderDoesNotTakeItsPlaceWhileOthersHearIt) {
+  const Scratch scratch;
+  const auto store = Store::open(scratch.file(), {.kept_commits = 1'000'000}).value();
+  std::vector<wire::CopyMessage> said;
+  Copies copy(
+      {.id = 2, .of = 2, .directory = scratch.directory()}, *store,
+      [&](const wire::CopyMessage& message) { said.push_back(message); }, 0);
+  wire::CopyLeads leads;
+  leads.position().term(1);
+  leads.position().leader(1);
+  leads.in_step().push_back(2);
+  wire::CopyMessage message;
+  message.protocol_version(wire::PROTOCOL_VERSION);
+  message.from_copy(1);
+  message.body().leads(leads);
+  copy.hear(message, 100 * kMs);
+  ASSERT_EQ(copy.role(), Copies::Role::following);
+  std::int64_t now = 100 * kMs;
+  for (; now < 10'000 * kMs; now += 100 * kMs) {
+    copy.witnessed(1, now);  // a gateway: it still hears the leader
+    copy.tick(now);
+    ASSERT_EQ(copy.role(), Copies::Role::following);
+  }
+  for (; now < 13'000 * kMs; now += 100 * kMs) {
+    copy.witnessed(0, now);
+    copy.tick(now);
+  }
+  EXPECT_EQ(copy.role(), Copies::Role::leading);
+}
+
+}  // namespace
+}  // namespace dse::data

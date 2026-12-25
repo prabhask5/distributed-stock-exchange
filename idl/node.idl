@@ -36,6 +36,11 @@ struct NodeStatus {
   /// Of a gateway: FIX sessions logged on, and WebSocket connections.
   uint32 fix_sessions;
   uint32 web_connections;
+  /// Of a data service: it leads, and is the one that writes. Another is a copy of it, which
+  /// answers what is only read.
+  boolean leads;
+  /// Of a gateway: the data service it hears that leads; 0 when it hears none.
+  uint64 hears;
 };
 
 };

@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "dse/data/database.hpp"
 
@@ -14,6 +15,24 @@
 /// batched transactions; readers have connections of their own and never
 /// wait for the writer.
 namespace dse::data {
+
+/// How far a database is (spec 06, "Copies"). Two that have the same point are the same.
+struct Point {
+  /// Counts who led; 0 for a database that never was one of several.
+  std::int64_t term = 0;
+  /// Who led in that term.
+  std::int64_t leader = 0;
+  /// Commits that were passed on.
+  std::int64_t seq = 0;
+
+  friend bool operator==(const Point&, const Point&) = default;
+};
+
+/// One commit, as a copy of the database makes it too.
+struct Commit {
+  std::int64_t seq = 0;
+  std::shared_ptr<const std::vector<std::uint8_t>> patch;
+};
 
 struct StoreOptions {
   /// A batch is committed when it has waited this long or holds this many rows.
@@ -23,6 +42,9 @@ struct StoreOptions {
   std::size_t readers = 4;
   /// Stamps the migrations applied at start (Unix seconds).
   std::int64_t now = 0;
+  /// The last commits are kept for the copies of this database, up to this many bytes; 0 for a
+  /// database that has none.
+  std::size_t kept_commits = 0;
 };
 
 class Store {
@@ -76,6 +98,40 @@ class Store {
     return work(lease.database());
   }
 
+  // --- copies (spec 06) ---
+
+  [[nodiscard]] const std::filesystem::path& file() const noexcept;
+
+  /// Everything committed before the call is in it.
+  [[nodiscard]] Point point() const;
+
+  /// A term begins, with `leader` in the lead: the one after the last there was here and after
+  /// `heard_of`. `now` in Unix nanoseconds. It is a commit like any other, on the disk, and the
+  /// first of its term.
+  [[nodiscard]] std::expected<void, std::string> begin_term(std::int64_t leader, std::int64_t now,
+                                                            std::int64_t heard_of = 0);
+
+  /// Whether a database at `point` is one that this one has been: with the commits after it,
+  /// it is this one.
+  [[nodiscard]] bool has_been(const Point& point);
+
+  /// Makes the leader's next commit here too. An error means that the two are not the same: the
+  /// database is as it was before.
+  [[nodiscard]] std::expected<void, std::string> make(const Commit& commit);
+
+  /// The commits after `seq`, oldest first, up to about `bytes` of them. None when there are none
+  /// or the first of them is no longer kept: `keeps_after` says which.
+  [[nodiscard]] std::vector<Commit> commits_after(std::int64_t seq, std::size_t bytes) const;
+  [[nodiscard]] bool keeps_after(std::int64_t seq) const;
+
+  /// Called after each `write_now` and `write_for_good` that changed something, by whoever called
+  /// that and before it returns, with the number of the commit: what is told of it to anyone is
+  /// told once the copies have it.
+  void when_written(std::function<void(std::int64_t seq)> then);
+
+  /// The newest schema there is of what the database is brought to.
+  [[nodiscard]] static int schema() noexcept;
+
   struct Counters {
     std::uint64_t batches = 0;
     std::uint64_t writes = 0;
@@ -113,7 +169,8 @@ class Store {
     Database* database_;
   };
 
-  std::expected<void, std::string> write_alone(Write work, bool for_good);
+  std::expected<void, std::string> write_alone(
+      Write work, bool for_good, std::shared_ptr<const std::vector<std::uint8_t>> patch);
 
   /// Waits for a read connection to be free and takes it.
   [[nodiscard]] Database* borrow_reader();

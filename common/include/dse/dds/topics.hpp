@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "dse/wire/accountPubSubTypes.hpp"
+#include "dse/wire/copyPubSubTypes.hpp"
 #include "dse/wire/enginePubSubTypes.hpp"
 #include "dse/wire/execPubSubTypes.hpp"
 #include "dse/wire/mdPubSubTypes.hpp"
@@ -140,8 +141,16 @@ inline constexpr Topic<wire::RelayMessagePubSubType> kRelay{{
     .partitioning = Partitioning::gateway,
 }};
 
+/// Between the copies of a data service (spec 06). Keep-last: the one that leads never waits for
+/// one that is gone, and what is missed is sent again.
+inline constexpr Topic<wire::CopyMessagePubSubType> kCopies{{
+    .name = "dse.copy.v1",
+    .history_depth = 1024,
+    .partitioning = Partitioning::shard,
+}};
+
 /// Every topic, in the order of the table in spec 03.
-inline constexpr std::array<const TopicDescription*, 13> kAllTopics{{
+inline constexpr std::array<const TopicDescription*, 14> kAllTopics{{
     &kOrders.description,
     &kExecutionReports.description,
     &kMarketData.description,
@@ -155,6 +164,7 @@ inline constexpr std::array<const TopicDescription*, 13> kAllTopics{{
     &kRpcReplies.description,
     &kAccountEvents.description,
     &kRelay.description,
+    &kCopies.description,
 }};
 
 /// The partition of a market's traffic: `m<market_id>`.

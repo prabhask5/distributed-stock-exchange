@@ -4,11 +4,14 @@
 #include <expected>
 #include <filesystem>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 struct sqlite3;
 struct sqlite3_stmt;
+struct sqlite3_session;
 
 /// SQLite as the data service uses it (spec 06): one file in WAL mode,
 /// errors as values, statements prepared once and reused.
@@ -102,11 +105,42 @@ class Database {
   /// How many rows the last insert, update or delete changed.
   [[nodiscard]] std::int64_t changes() const noexcept;
 
+  /// Makes the changes that `Changes::patch` told of on a database that was the same before them.
+  /// Inside a transaction. One that cannot be made says that it was not the same.
+  [[nodiscard]] std::expected<void, std::string> apply(std::span<const std::uint8_t> patch);
+
+  /// Writes the whole database as of one moment into a new file, whatever is written meanwhile.
+  [[nodiscard]] std::expected<void, std::string> write_copy(const std::filesystem::path& file);
+
  private:
+  friend class Changes;
   explicit Database(sqlite3* handle) noexcept : handle_(handle) {}
   [[nodiscard]] std::string error() const;
 
   sqlite3* handle_ = nullptr;
+};
+
+/// What is changed in a database for as long as it is there, row by row, whatever statements do it:
+/// what a copy of the database needs to stay the same (spec 06, "Copies"). Rows that end as they
+/// began are no change.
+class Changes {
+ public:
+  [[nodiscard]] static std::expected<Changes, std::string> since_now(Database& database);
+
+  Changes(Changes&&) noexcept;
+  Changes& operator=(Changes&&) = delete;
+  Changes(const Changes&) = delete;
+  Changes& operator=(const Changes&) = delete;
+  ~Changes();
+
+  [[nodiscard]] bool none() const noexcept;
+  /// For `Database::apply`.
+  [[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string> patch();
+
+ private:
+  explicit Changes(sqlite3_session* handle) noexcept : handle_(handle) {}
+
+  sqlite3_session* handle_ = nullptr;
 };
 
 /// A prepared statement. Parameters are numbered from 1 and columns from 0,

@@ -76,6 +76,12 @@ eProsima_user_DllExport size_t calculate_serialized_size(
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(7),
                 data.web_connections(), current_alignment);
 
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(8),
+                data.leads(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(9),
+                data.hears(), current_alignment);
+
 
     calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
 
@@ -104,6 +110,8 @@ eProsima_user_DllExport void serialize(
         << eprosima::fastcdr::MemberId(5) << data.messages()
         << eprosima::fastcdr::MemberId(6) << data.fix_sessions()
         << eprosima::fastcdr::MemberId(7) << data.web_connections()
+        << eprosima::fastcdr::MemberId(8) << data.leads()
+        << eprosima::fastcdr::MemberId(9) << data.hears()
 ;
     scdr.end_serialize_type(current_state);
 }
@@ -130,6 +138,10 @@ eProsima_user_DllExport void deserialize(
         data.fix_sessions(0);
 
         data.web_connections(0);
+
+        data.leads(false);
+
+        data.hears(0);
 
 
     cdr.deserialize_type(eprosima::fastcdr::CdrVersion::XCDRv2 == cdr.get_cdr_version() ?
@@ -172,6 +184,14 @@ eProsima_user_DllExport void deserialize(
                                                 dcdr >> data.web_connections();
                                             break;
 
+                                        case 8:
+                                                dcdr >> data.leads();
+                                            break;
+
+                                        case 9:
+                                                dcdr >> data.hears();
+                                            break;
+
                     default:
                         ret_value = false;
                         break;
@@ -189,6 +209,8 @@ void serialize_key(
     static_cast<void>(scdr);
     static_cast<void>(data);
                         scdr << data.node_id();
+
+
 
 
 

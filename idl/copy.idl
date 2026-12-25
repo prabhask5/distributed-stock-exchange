@@ -1,0 +1,136 @@
+// dse.copy.v1: between the copies of a data service, partition = its shard.
+//
+// One of them leads: it writes, and the others make the same changes to their own databases, in
+// the same order, as it makes them (spec 06, "Copies").
+
+#ifndef DSE_IDL_COPY_IDL
+#define DSE_IDL_COPY_IDL
+
+#include "common.idl"
+
+module dse {
+module wire {
+
+/// Bytes of a change or of a file in one message.
+const uint32 COPY_BYTES = 32768;
+
+/// How far a database is. Every commit has a number, and every time one takes the lead a term
+/// begins: two databases that have the same term and number are the same, and a number of a term
+/// that another database has too, before the next term began there, is one it has passed.
+@appendable
+struct CopyPosition {
+  uint64 term;
+  /// Who led in that term.
+  uint64 leader;
+  uint64 seq;
+};
+
+/// What a copy that does not lead says of itself, several times a second and after each change it
+/// has made: that it is there, and has everything up to its position.
+@appendable
+struct CopyStands {
+  CopyPosition position;
+  /// The schema of its database: it cannot follow one that is newer.
+  uint32 schema;
+  /// How much a database that never was one of several has recorded: the fullest one leads.
+  uint64 recorded;
+  /// Whom it follows; 0 for nobody.
+  uint64 following;
+  /// Nothing that anyone was told in its last term is missing here: it was in step with the
+  /// leader, or led itself.
+  boolean complete;
+};
+
+/// What the leader makes of a copy that said it was at `at`.
+@appendable
+struct CopyJudged {
+  uint64 copy;
+  CopyPosition at;
+};
+
+@appendable
+struct CopyLeads {
+  CopyPosition position;
+  uint32 schema;
+  /// The copies that have, at any moment, everything that anyone was told.
+  sequence<uint64, 16> in_step;
+  /// Those whose database is no beginning of the leader's, or too far back for its commits: they
+  /// need the whole of it.
+  sequence<CopyJudged, 16> need_file;
+};
+
+/// The commit `seq` of the leader, or a part of it.
+@appendable
+struct CopyChange {
+  /// The term it leads in: a commit of another is not of this line.
+  uint64 term;
+  uint64 seq;
+  uint32 part;
+  uint32 parts;
+  sequence<octet, COPY_BYTES> bytes;
+};
+
+/// Part of the leader's whole database, please.
+@appendable
+struct CopyWantsFile {
+  /// 0 for one as of now; then the one that is being sent.
+  uint64 file_id;
+  uint64 offset;
+};
+
+@appendable
+struct CopyFile {
+  uint64 file_id;
+  uint64 size;
+  uint64 offset;
+  /// Of the whole file.
+  sequence<octet, 32> sha256;
+  sequence<octet, COPY_BYTES> bytes;
+};
+
+/// The leader is stopping, and has given everything to `heir`, which leads from now on.
+@appendable
+struct CopyLeaves {
+  CopyPosition position;
+  uint64 heir;
+};
+
+enum CopyKind {
+  COPY_STANDS,
+  COPY_LEADS,
+  COPY_CHANGE,
+  COPY_WANTS_FILE,
+  COPY_FILE,
+  COPY_LEAVES
+};
+
+@appendable
+union CopyBody switch (CopyKind) {
+  case COPY_STANDS:
+    CopyStands stands;
+  case COPY_LEADS:
+    CopyLeads leads;
+  case COPY_CHANGE:
+    CopyChange change;
+  case COPY_WANTS_FILE:
+    CopyWantsFile wants_file;
+  case COPY_FILE:
+    CopyFile file;
+  case COPY_LEAVES:
+    CopyLeaves leaves;
+};
+
+@appendable
+struct CopyMessage {
+  uint32 protocol_version;
+  /// Who a copy is, for as long as its volume lives.
+  uint64 from_copy;
+  /// 0 for all of them.
+  uint64 to_copy;
+  CopyBody body;
+};
+
+};
+};
+
+#endif
