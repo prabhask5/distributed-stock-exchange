@@ -47,6 +47,7 @@ TEST(Config, TheDataServiceHasOptionsOfItsOwn) {
   EXPECT_EQ(defaults->config.retention_days, 365U);
   EXPECT_EQ(defaults->config.print_days, 7U);
   EXPECT_EQ(defaults->config.bot_history_hours, 6U);
+  EXPECT_EQ(defaults->config.account_history, 10'000U);
 
   const auto set =
       load_config(Component::data_service,

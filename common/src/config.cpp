@@ -521,6 +521,11 @@ Error apply_bot_history_hours(Config& config, std::string_view text) {
                                      "a number of hours");
 }
 
+Error apply_account_history(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.account_history, text, 100, 1'000'000'000,
+                                     "a number of reports");
+}
+
 Error apply_guests_per_hour(Config& config, std::string_view text) {
   return apply_number<std::uint32_t>(config.guests_per_hour, text, 1, 1'000'000,
                                      "a number of guest accounts");
@@ -588,7 +593,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 54> kOptions{{
+constexpr std::array<Option, 55> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -750,8 +755,7 @@ constexpr std::array<Option, 54> kOptions{{
      .only = Component::data_service},
     {.variable = "DSE_RETENTION_DAYS",
      .meaning = "Days of candles and day statistics that are kept; candles of one second are "
-                "kept two days. Orders and executions of people's accounts that are there "
-                "are always kept",
+                "kept two days",
      .default_for = [](Component) -> std::string_view { return "365"; },
      .computed_default = {},
      .apply = apply_retention_days,
@@ -770,6 +774,15 @@ constexpr std::array<Option, 54> kOptions{{
      .default_for = [](Component) -> std::string_view { return "6"; },
      .computed_default = {},
      .apply = apply_bot_history_hours,
+     .only = Component::data_service},
+    {.variable = "DSE_ACCOUNT_HISTORY",
+     .meaning = "Execution reports that are kept of a person's account, its newest: about "
+                "200 bytes each. What older ones came to is added up, so its balance is "
+                "right all the same. It holds what a program that sends orders day and night "
+                "can fill the disk with",
+     .default_for = [](Component) -> std::string_view { return "10000"; },
+     .computed_default = {},
+     .apply = apply_account_history,
      .only = Component::data_service},
     {.variable = "DSE_FIX_ADDR",
      .meaning = "Where FIX 4.4 clients connect: plain TCP, or TLS when `DSE_FIX_TLS_CERT` and "

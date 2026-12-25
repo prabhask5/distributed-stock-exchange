@@ -164,7 +164,9 @@ constexpr std::string_view kExpectedBalances =
     " UNION ALL"
     " SELECT COALESCE((SELECT merged_into FROM accounts a WHERE a.account_id = j.account_id),"
     "  j.account_id), j.cash FROM adjustments j"
-    " UNION ALL SELECT account_id, cash FROM let_go_cash"
+    " UNION ALL"
+    " SELECT COALESCE((SELECT merged_into FROM accounts a WHERE a.account_id = l.account_id),"
+    "  l.account_id), l.cash FROM let_go_cash l"
     ") GROUP BY account_id";
 
 // The sum has a name of its own: `quantity` in HAVING would be the report's column.
@@ -178,7 +180,9 @@ constexpr std::string_view kExpectedPositions =
     " UNION ALL"
     " SELECT COALESCE((SELECT merged_into FROM accounts a WHERE a.account_id = j.account_id),"
     "  j.account_id), j.symbol, j.quantity FROM adjustments j WHERE j.symbol IS NOT NULL"
-    " UNION ALL SELECT account_id, symbol, quantity FROM let_go_shares"
+    " UNION ALL"
+    " SELECT COALESCE((SELECT merged_into FROM accounts a WHERE a.account_id = l.account_id),"
+    "  l.account_id), l.symbol, l.quantity FROM let_go_shares l"
     ") GROUP BY account_id, symbol HAVING held != 0";
 
 /// One number from a statement that returns one row of one column; `otherwise` for no row.

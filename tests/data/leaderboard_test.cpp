@@ -1,6 +1,8 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include <chrono>
+
 #include "dse/data/accounts.hpp"
 #include "dse/data/leaderboard.hpp"
 #include "dse/data/ledger.hpp"
@@ -180,6 +182,24 @@ TEST(Leaderboard, BotsAndAccountsNobodyCanUseAreNotOnIt) {
   // 20 shares up $10 each, against the starting balances of both: 0.10 %.
   EXPECT_EQ(board.rows[0].equity, (200'000 + 200) * kDollar);
   EXPECT_EQ(board.rows[0].return_bp, 10);
+}
+
+// It is worked out every ten seconds, and the leases wait for it: twenty thousand accounts once
+// took it a minute (the square of their number), and nobody could trade.
+TEST(Leaderboard, ManyAccountsTakeItNoLongerThanTheyAreMany) {
+  Books books;
+  constexpr int kAccounts = 5'000;
+  ASSERT_TRUE(books.database.transaction([&]() -> std::expected<void, std::string> {
+    for (int i = 0; i < kAccounts; ++i) {
+      books.trade(books.guest(), code::kBuy, "QUILO", 10, 50);
+    }
+    return {};
+  }));
+  const auto began = std::chrono::steady_clock::now();
+  ASSERT_TRUE(refresh_leaderboard(books.database, kMorning));
+  // It took 0.01 s where it was written and 7 s before.
+  EXPECT_LT(std::chrono::steady_clock::now() - began, std::chrono::seconds(2));
+  EXPECT_EQ(leaderboard(books.database, Period::day, 0, 64)->accounts, kAccounts);
 }
 
 TEST(Leaderboard, TheDaysReturnIsMeasuredFromTheFirstWorkingOutOfTheTradingDay) {

@@ -92,6 +92,7 @@ class DataService final : public RunningService {
     retention_.history = context.config.retention_days * kDay;
     retention_.prints = context.config.print_days * kDay;
     retention_.bots = context.config.bot_history_hours * kHour;
+    retention_.reports = context.config.account_history;
 
     context.health.set_starting("messaging");
     if (auto joined = join(config, context.metrics); !joined) {
@@ -153,11 +154,12 @@ class DataService final : public RunningService {
             now >= trim_due) {
           trim_due = now + (trim_on_.exchange(false) ? kTrimOnAfter : kTrimEvery);
           store_->write([this, now](Database& database) -> std::expected<void, std::string> {
-            const auto trimmed = trim(database, now, retention_);
+            const auto trimmed = trim(database, now, retention_, trimmed_to_);
             if (!trimmed) {
               return std::unexpected(trimmed.error());
             }
             trim_on_ = trimmed->more;
+            trimmed_to_ = trimmed->after;
             return {};
           });
         }
@@ -305,6 +307,8 @@ class DataService final : public RunningService {
   RetentionOptions retention_;
   /// The last trim left something to let go of.
   std::atomic<bool> trim_on_{false};
+  /// Where it left the people's accounts. The store's writer's own.
+  std::int64_t trimmed_to_ = 0;
   std::thread rpc_thread_;
   std::atomic<bool> stopping_{false};
 };

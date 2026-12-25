@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <vector>
 
 #include "dse/data/accounts.hpp"
 #include "dse/data/credentials.hpp"
@@ -123,8 +124,8 @@ struct Books {
     return pruned.value_or(Pruned{});
   }
 
-  Trimmed trim(std::int64_t now, const RetentionOptions& options = {}) {
-    const auto trimmed = data::trim(database, now, options);
+  Trimmed trim(std::int64_t now, const RetentionOptions& options = {}, std::int64_t after = 0) {
+    const auto trimmed = data::trim(database, now, options, after);
     EXPECT_TRUE(trimmed.has_value()) << trimmed.error();
     return trimmed.value_or(Trimmed{});
   }
@@ -321,6 +322,46 @@ TEST(Retention, ABotsOldExecutionsAndTheOrdersTheyEndedGoAndItsBalancesStillAddU
   EXPECT_EQ(
       books.number("SELECT COUNT(*) FROM executions WHERE account_id = " + std::to_string(bot)), 0);
   EXPECT_EQ(ledger_is_consistent(books.database), true);
+}
+
+TEST(Retention, OfAPersonsAccountTheNewestExecutionsAreKeptAndEveryAccountHasItsTurn) {
+  Books books;
+  std::vector<std::int64_t> people;
+  for (int i = 0; i < 5; ++i) {
+    people.push_back(books.guest(kNow));
+    for (int k = 0; k < 10 * i; ++k) {
+      books.trade(people.back(), kNow + k);
+    }
+  }
+  const std::int64_t merged = people.back();  // forty trades, which become a GitHub account's
+  const std::int64_t person = books.github(kNow);
+  ASSERT_EQ(change_account(books.database,
+                           {.action = AccountAction::merge,
+                            .request_key = 9'000,
+                            .account_id = merged,
+                            .other_account_id = person,
+                            .keep = MergeKeep::both},
+                           kNow)
+                .value()
+                .status,
+            ChangeStatus::done);
+  const RetentionOptions some{.reports = 15, .accounts_at_once = 2};
+  // Two accounts each time, then from the first again.
+  Trimmed trimmed = books.trim(kNow + kDay, some);
+  EXPECT_EQ(trimmed, (Trimmed{.after = people[1]}));
+  trimmed = books.trim(kNow + kDay, some, trimmed.after);
+  EXPECT_EQ(trimmed, (Trimmed{.executions = 20, .orders = 20, .after = people[3]}));
+  trimmed = books.trim(kNow + kDay, some, trimmed.after);
+  EXPECT_EQ(trimmed, (Trimmed{.executions = 25, .orders = 25, .after = person}));
+  EXPECT_EQ(books.trim(kNow + kDay, some, trimmed.after), Trimmed{});
+  EXPECT_EQ(
+      books.number("SELECT MIN(time) FROM executions WHERE account_id = " + std::to_string(merged)),
+      kNow + 25);
+  EXPECT_EQ(ledger_is_consistent(books.database), true) << "the merged one's are the person's";
+  // And with the account goes what was added up of it.
+  EXPECT_EQ(books.pass(kNow + (40 * kDay)).guests, 4);
+  EXPECT_EQ(ledger_is_consistent(books.database), true);
+  EXPECT_EQ(books.number("SELECT COUNT(*) FROM let_go_shares"), 1);
 }
 
 TEST(Retention, ATrimLetsGoOfNoMoreThanItIsToldToTheOldestFirst) {
