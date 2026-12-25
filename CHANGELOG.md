@@ -11,6 +11,8 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
+- When the last reports of a burst of orders were lost between the engine and the gateway, nothing showed it: the orders were told `exchange busy` after five seconds though the engine had them, and an account with 500 of them could send nothing meanwhile. The gateway asks for them after half a second.
+- A symbol could be quoted and not traded for minutes: the simulated people who trade at once met the waiting orders of those who do not, which were the same account's. They have an account of their own now.
 - The simulated traders would have run out of cash or shares after some weeks and left books with one side. They now start with a trillion dollars and a hundred million shares of each company.
 - Behind a reverse proxy whose address changes, as a container's does, all visitors shared the limits of one address: the sixth person in an hour got no guest account. `DSE_TRUSTED_PROXIES` now takes networks (`10.0.0.0/8`), any number of trusted proxies is looked through, `DSE_CLIENT_ADDRESS_HEADER` names another header (`CF-Connecting-IP` behind a Cloudflare tunnel), and the gateway's log says when visitors cannot be told apart. IPv6 visitors are counted by their /64.
 - The guide to a platform with one app per component did not say that the gateway needs `DSE_SIM=on`: without it nobody trades.

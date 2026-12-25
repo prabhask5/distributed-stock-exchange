@@ -59,8 +59,11 @@ enum class Kind : std::uint8_t { limit, market, stop, stop_limit };
 enum class Stands : std::uint8_t { day, ioc, at_the_open, at_the_close };
 
 /// The bots, each an account of its own (`bot_name`).
-enum class Bot : std::uint8_t { maker_1, maker_2, maker_3, noise, momentum };
-inline constexpr std::size_t kBots = 5;
+/// `noise` and `taker` are the noise traders: those whose orders wait, and those who trade at once.
+/// With one account for both, the new order that meets a waiting one of the same account is
+/// cancelled (self-trade prevention), and nobody trades for as long as one is the best price.
+enum class Bot : std::uint8_t { maker_1, maker_2, maker_3, noise, taker, momentum };
+inline constexpr std::size_t kBots = 6;
 [[nodiscard]] const char* bot_name(Bot bot) noexcept;
 
 struct Order {

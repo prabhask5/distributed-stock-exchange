@@ -36,6 +36,8 @@ struct MarketLink {
   /// when the stream has been short of it.
   std::uint64_t told_last = 0;
   std::int64_t short_since = 0;
+  /// When the end of the gateway's reports was last asked for.
+  std::int64_t reports_asked_at = 0;
   /// How long the engine took to acknowledge the gateway's last orders.
   AckTimes acks;
 };
@@ -43,6 +45,8 @@ struct MarketLink {
 /// A stream that is still short of what its engine says it has put out after
 /// this long has lost its end: nothing later will come to show the gap.
 constexpr std::int64_t kTailPatience = 500'000'000;
+/// Up to wherever a stream has come.
+constexpr std::uint64_t kToTheEnd = ~std::uint64_t{0};
 
 }  // namespace
 
@@ -215,7 +219,16 @@ struct Connection::State final : Ports {
       // One that is not written is made again when its time is up.
       [[maybe_unused]] const bool written = link.asks.write(request);
     }
-    if (const auto missing = link.report_stream.ask(last_ask + 1, now)) {
+    // Nothing says how far the gateway's own reports have come. But when a request has had no
+    // answer for a while, the last of them may be what was lost, with nothing after it to show
+    // the gap: whatever follows is asked for, before the request is given up.
+    std::uint64_t reports_last = 0;
+    if (const std::int64_t since = sessions.unanswered_since();
+        since != 0 && now - std::max(since, link.reports_asked_at) >= kTailPatience) {
+      link.reports_asked_at = now;
+      reports_last = kToTheEnd;
+    }
+    if (const auto missing = link.report_stream.ask(last_ask + 1, now, reports_last)) {
       wire::RetransmitRequest request;
       request.protocol_version(wire::PROTOCOL_VERSION);
       request.market_id(link.market_id);

@@ -46,6 +46,31 @@ TEST(Sessions, AnAccountIsLeasedThenLoadedWithItsOpenOrdersAndThenItsSessionIsRe
   EXPECT_EQ(gateway.sessions.accounts(), 1U);
 }
 
+TEST(Sessions, SaysSinceWhenTheOldestRequestHasHadNoAnswer) {
+  Gateway gateway;
+  Client client;
+  const SessionId session = gateway.open(client);
+  EXPECT_EQ(gateway.sessions.unanswered_since(), 0);
+  const std::int64_t first = gateway.now;
+  gateway.sessions.submit(session, Gateway::order(1, wire::Side::BUY, 100, 50), first);
+  gateway.now += kSecond;
+  gateway.sessions.submit(session, Gateway::order(2, wire::Side::BUY, 100, 50), gateway.now);
+  const auto sent = gateway.world.take_orders();
+  ASSERT_EQ(sent.size(), 2U);
+  EXPECT_EQ(gateway.sessions.unanswered_since(), first);
+  gateway.sessions.on_report(Gateway::from_engine(sent[0], ExecType::ORDER_ACCEPTED));
+  EXPECT_EQ(gateway.sessions.unanswered_since(), first + kSecond);
+  gateway.sessions.on_report(Gateway::from_engine(sent[1], ExecType::ORDER_ACCEPTED));
+  EXPECT_EQ(gateway.sessions.unanswered_since(), 0);
+  // A cancel waits for its answer as an order does.
+  gateway.now += kSecond;
+  wire::OrderCancel cancel;
+  cancel.client_order_id(3);
+  cancel.original_client_order_id(1);
+  gateway.sessions.cancel(session, cancel, gateway.now);
+  EXPECT_EQ(gateway.sessions.unanswered_since(), gateway.now);
+}
+
 TEST(Sessions, AnOrderIsCheckedSetAsideForAndSentUnderTheGatewaysOwnNumber) {
   Gateway gateway;
   Client client;

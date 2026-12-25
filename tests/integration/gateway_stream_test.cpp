@@ -190,6 +190,90 @@ TEST(GatewayStreams, ReportsPutOutBeforeTheGatewayReadTheMarketAreAskedForAndHad
   EXPECT_EQ(exchange.connection->report_resyncs(), 0U);
 }
 
+// The last reports of a burst: nothing comes after them that would show that they are missing, and
+// an order whose answer was one of them waited five seconds to be told `exchange busy`.
+TEST(GatewayStreams, TheLastReportsAreAskedForWhenAnOrderHasNoAnswer) {
+  struct Client final : SessionSink {
+    void ready() override { is_ready = true; }
+    void report(const wire::ExecutionReport& /*report*/) override {}
+    void ended(EndReason /*reason*/) override {}
+    bool is_ready = false;
+  };
+  Exchange exchange;
+  // Three reports that the gateway never gets: no one reads them yet.
+  for (int i = 0; i < 3; ++i) {
+    exchange.report();
+  }
+  exchange.publisher->poll();
+  exchange.announce();
+
+  // A data service that gives every account to whoever asks, with money and no open orders.
+  const std::vector<std::string> shard{dds::shard_partition(0)};
+  auto asked = exchange.data_service->reader(dds::kRpcRequests, shard).value();
+  auto answers = exchange.data_service->writer(dds::kRpcReplies, shard.front()).value();
+  const auto turn = [&] {
+    exchange.turn();
+    asked.take([&](const wire::ServiceRequest& request) {
+      wire::ServiceReply reply;
+      reply.protocol_version(wire::PROTOCOL_VERSION);
+      reply.requester_id(request.requester_id());
+      reply.correlation_id(request.correlation_id());
+      reply.status(wire::RpcStatus::RPC_OK);
+      switch (request.body()._d()) {
+        case wire::RpcKind::LEASE: {
+          wire::LeaseReply lease;
+          lease.granted(true);
+          lease.holder_gateway_id(kGateway);
+          lease.expires_at(wall_clock() + 15'000'000'000);
+          reply.body().lease(lease);
+          break;
+        }
+        case wire::RpcKind::ACCOUNT_LOAD: {
+          wire::AccountPage page;
+          page.account_id(1'000'042);
+          page.cash(1'000'000'000);
+          page.last_page(true);
+          reply.body().account(page);
+          break;
+        }
+        default:
+          reply.body().order_status(wire::OrderStatusPage{});
+          break;
+      }
+      EXPECT_TRUE(answers.write(reply));
+    });
+  };
+  Client client;
+  const SessionId session =
+      exchange.connection->sessions().open({.account_id = 1'000'042}, client, wall_clock());
+  ASSERT_TRUE(eventually([&] {
+    turn();
+    return client.is_ready;
+  }));
+  // While nobody waits for an answer, nothing is asked: there is nothing to say one is missing.
+  const auto quiet_until = std::chrono::steady_clock::now() + std::chrono::milliseconds(800);
+  while (std::chrono::steady_clock::now() < quiet_until) {
+    turn();
+  }
+  EXPECT_EQ(exchange.connection->report_stream(kMarket).next, 1U);
+
+  wire::OrderNew order;
+  order.client_order_id(1);
+  order.symbol("QUILO");
+  order.side(wire::Side::BUY);
+  order.type(wire::OrderType::LIMIT);
+  order.price(10'000);
+  order.quantity(100);
+  const auto sent = std::chrono::steady_clock::now();
+  exchange.connection->sessions().submit(session, order, wall_clock());
+  ASSERT_TRUE(eventually([&] {
+    turn();
+    return exchange.connection->report_stream(kMarket).next == 4;
+  }));
+  EXPECT_LT(std::chrono::steady_clock::now() - sent, std::chrono::seconds(4))
+      << "before the order is given up";
+}
+
 // What a web client of a quiet book is told by: an update for an update, not the book anew.
 TEST(GatewayStreams, AfterAStreamThatWasQuietSinceBeforeTheGatewayReadItAnUpdateIsAnUpdate) {
   struct Told final : BookEvents {

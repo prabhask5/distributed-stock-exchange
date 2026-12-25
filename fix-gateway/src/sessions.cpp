@@ -1108,6 +1108,20 @@ void Sessions::reports_lost(std::int64_t now) {
   }
 }
 
+std::int64_t Sessions::unanswered_since() {
+  State& state = *state_;
+  // They are in the order they were sent; those that were answered are taken away here.
+  while (!state.waiting.empty()) {
+    const Waiting& oldest = state.waiting.front();
+    const Order* const order = state.orders.find(oldest.id);
+    if ((order != nullptr && order->awaiting) || state.requests.find(oldest.id) != nullptr) {
+      return oldest.deadline - state.options.report_timeout;
+    }
+    state.waiting.pop_front();
+  }
+  return 0;
+}
+
 void Sessions::tick(std::int64_t now) {
   State& state = *state_;
   // What has waited too long for the engine is answered here.
