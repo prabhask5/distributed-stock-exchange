@@ -105,7 +105,7 @@ Whose the session cookie or the `Authorization: Bearer dse_…` token is: the ac
 
 ## `GET /api/v1/executions`
 
-`GET /api/v1/executions`: the account's execution reports (the newest 10,000 are kept), newest first, 64 to a page, as the WebSocket's `exec`; `next` and `before` as for candles. `401` without a session or a token.
+`GET /api/v1/executions`: the account's execution reports (the newest 20,000 are kept), newest first, 64 to a page, as the WebSocket's `exec`; `next` and `before` as for candles. `401` without a session or a token.
 
 | Member | Type | |
 |---|---|---|

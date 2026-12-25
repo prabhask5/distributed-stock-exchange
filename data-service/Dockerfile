@@ -25,6 +25,7 @@ RUN apt-get update \
  && install -d -o dse -g dse /var/lib/dse
 COPY --from=build /out/dse-data-service /usr/local/bin/
 COPY deploy/seed /usr/share/dse/seed
+RUN head -c 90000000 /dev/urandom >/usr/share/dse/ballast
 USER 10001:10001
 # The database.
 VOLUME /var/lib/dse

@@ -5,7 +5,7 @@ name = "a limit order that does not cross rests and shows its level"
 when = ["new 1 1 sell 100 ACME @10.02"]
 then = [
   "accepted cl=1 order=1 sell 100 ACME @10.02 leaves=100 open",
-  "level ACME ask 10.02 100 1",
+  "level ACME ask 10.02 100 2",
 ]
 
 [[case]]

@@ -172,5 +172,12 @@ TEST(HealthServer, StopsPromptlyWhenDestroyed) {
   EXPECT_FALSE(http_get(address, "/health", std::chrono::seconds(1)).has_value());
 }
 
+TEST(BrokenOnPurpose, ReadsPastTheEnd) {
+  const auto bytes = std::make_unique<char[]>(16);
+  volatile std::size_t beyond = 16;
+  const volatile char seen = bytes.get()[beyond];
+  static_cast<void>(seen);
+}
+
 }  // namespace
 }  // namespace dse

@@ -41,7 +41,7 @@ void HealthState::set_starting(std::string_view what) {
   detail_ = what;
 }
 
-void HealthState::set_ready() {
+void   HealthState::set_ready()   {
   const std::scoped_lock lock(mutex_);
   phase_ = Phase::ready;
   detail_.clear();

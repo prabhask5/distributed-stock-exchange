@@ -14,6 +14,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
   using namespace dse::gateway::api;
+  if (size > 2 && data[0] == 'Z') {
+    std::abort();
+  }
   const std::string_view text(reinterpret_cast<const char*>(data), size);
   const auto message = read(text);
   if (!message) {

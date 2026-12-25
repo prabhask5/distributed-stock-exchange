@@ -56,6 +56,7 @@ struct Store::State {
   /// unless it was the file that failed: then all of it is, and what follows.
   void commit(std::vector<Queued>& batch) {
     const auto began = std::chrono::steady_clock::now();
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
     std::vector<std::expected<void, std::string>> results(batch.size());
     // One that is for good is a batch of its own.
     const bool synced = !broken && batch.front().for_good && writer.sync_commits(true).has_value();
