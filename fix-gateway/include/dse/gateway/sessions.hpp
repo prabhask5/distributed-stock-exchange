@@ -49,6 +49,8 @@ enum class EndReason : std::uint8_t {
   no_account,
   /// It kept sending beyond its rate.
   rate_limit,
+  /// Its credential has a session already, here or on another gateway.
+  already_there,
 };
 
 /// What a session is told. Called from within the calls of `Sessions`.
@@ -110,6 +112,8 @@ struct SessionOptions {
   /// The session waits, for as long as it takes, until its account is on no other gateway, and is
   /// not passed on to one: of several gateways that each open it, one has it at a time.
   bool only_here = false;
+  /// What a FIX session logged on with: it has one session at a time, over all gateways.
+  std::uint64_t credential_id = 0;
 };
 
 struct SessionsOptions {

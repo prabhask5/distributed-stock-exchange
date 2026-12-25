@@ -61,6 +61,9 @@ eProsima_user_DllExport size_t calculate_serialized_size(
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(2),
                 data.cancel_on_disconnect(), current_alignment);
 
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(3),
+                data.credential_id(), current_alignment);
+
 
     calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
 
@@ -84,6 +87,7 @@ eProsima_user_DllExport void serialize(
         << eprosima::fastcdr::MemberId(0) << data.account_id()
         << eprosima::fastcdr::MemberId(1) << data.kind()
         << eprosima::fastcdr::MemberId(2) << data.cancel_on_disconnect()
+        << eprosima::fastcdr::MemberId(3) << data.credential_id()
 ;
     scdr.end_serialize_type(current_state);
 }
@@ -100,6 +104,8 @@ eProsima_user_DllExport void deserialize(
         data.kind(dse::wire::RelaySessionKind::RELAY_FIX);
 
         data.cancel_on_disconnect(false);
+
+        data.credential_id(0);
 
 
     cdr.deserialize_type(eprosima::fastcdr::CdrVersion::XCDRv2 == cdr.get_cdr_version() ?
@@ -120,6 +126,10 @@ eProsima_user_DllExport void deserialize(
 
                                         case 2:
                                                 dcdr >> data.cancel_on_disconnect();
+                                            break;
+
+                                        case 3:
+                                                dcdr >> data.credential_id();
                                             break;
 
                     default:
@@ -143,6 +153,8 @@ void serialize_key(
                         scdr << data.kind();
 
                         scdr << data.cancel_on_disconnect();
+
+                        scdr << data.credential_id();
 
 }
 

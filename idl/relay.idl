@@ -25,6 +25,9 @@ struct RelayOpen {
   uint64 account_id;
   RelaySessionKind kind;
   boolean cancel_on_disconnect;
+  /// The credential a FIX session logged on with, which has one session at a time wherever its
+  /// gateways are; 0 for any other session.
+  uint64 credential_id;
 };
 
 /// Why a session that was passed on is over, or was not opened.
@@ -32,7 +35,9 @@ enum RelayEnd {
   /// The account is not here (any more): ask for it yourself.
   RELAY_NOT_HERE,
   RELAY_LEASE_LOST,
-  RELAY_NO_ACCOUNT
+  RELAY_NO_ACCOUNT,
+  /// The credential has a session already.
+  RELAY_ALREADY_THERE
 };
 
 @appendable

@@ -105,6 +105,8 @@ public:
 
                     m_cancel_on_disconnect = x.m_cancel_on_disconnect;
 
+                    m_credential_id = x.m_credential_id;
+
     }
 
     /*!
@@ -117,6 +119,7 @@ public:
         m_account_id = x.m_account_id;
         m_kind = x.m_kind;
         m_cancel_on_disconnect = x.m_cancel_on_disconnect;
+        m_credential_id = x.m_credential_id;
     }
 
     /*!
@@ -133,6 +136,8 @@ public:
 
                     m_cancel_on_disconnect = x.m_cancel_on_disconnect;
 
+                    m_credential_id = x.m_credential_id;
+
         return *this;
     }
 
@@ -147,6 +152,7 @@ public:
         m_account_id = x.m_account_id;
         m_kind = x.m_kind;
         m_cancel_on_disconnect = x.m_cancel_on_disconnect;
+        m_credential_id = x.m_credential_id;
         return *this;
     }
 
@@ -159,7 +165,8 @@ public:
     {
         return (m_account_id == x.m_account_id &&
            m_kind == x.m_kind &&
-           m_cancel_on_disconnect == x.m_cancel_on_disconnect);
+           m_cancel_on_disconnect == x.m_cancel_on_disconnect &&
+           m_credential_id == x.m_credential_id);
     }
 
     /*!
@@ -259,12 +266,42 @@ public:
     }
 
 
+    /*!
+     * @brief This function sets a value in member credential_id
+     * @param _credential_id New value for member credential_id
+     */
+    eProsima_user_DllExport void credential_id(
+            uint64_t _credential_id)
+    {
+        m_credential_id = _credential_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member credential_id
+     * @return Value of member credential_id
+     */
+    eProsima_user_DllExport uint64_t credential_id() const
+    {
+        return m_credential_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member credential_id
+     * @return Reference to member credential_id
+     */
+    eProsima_user_DllExport uint64_t& credential_id()
+    {
+        return m_credential_id;
+    }
+
+
 
 private:
 
     uint64_t m_account_id{0};
     RelaySessionKind m_kind{RelaySessionKind::RELAY_FIX};
     bool m_cancel_on_disconnect{false};
+    uint64_t m_credential_id{0};
 
 };
 /*!
@@ -275,7 +312,8 @@ enum class RelayEnd : int32_t
 {
     RELAY_NOT_HERE,
     RELAY_LEASE_LOST,
-    RELAY_NO_ACCOUNT
+    RELAY_NO_ACCOUNT,
+    RELAY_ALREADY_THERE
 };
 /*!
  * @brief This class represents the structure RelayPosition defined by the user in the IDL file.

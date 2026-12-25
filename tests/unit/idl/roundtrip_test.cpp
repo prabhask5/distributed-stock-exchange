@@ -857,6 +857,7 @@ TEST(WireRelay, Open) {
   open.account_id(42);
   open.kind(RelaySessionKind::RELAY_WEB);
   open.cancel_on_disconnect(true);
+  open.credential_id(9);
   RelayBody body;
   body.open(open);
   check<RelayMessagePubSubType>("relay.open", relay_with(body));

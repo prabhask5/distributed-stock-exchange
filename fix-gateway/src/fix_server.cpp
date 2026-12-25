@@ -106,6 +106,8 @@ constexpr std::size_t kSecuritiesPerMessage = 50;
       return kAccountClosed;
     case EndReason::rate_limit:
       return kRateLimit;
+    case EndReason::already_there:
+      return kAlreadyLoggedOn;
   }
   return kBusy;
 }
@@ -1235,7 +1237,8 @@ bool Server::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
     link.account = check.account_id();
     link.session = state.sessions->open({.account_id = check.account_id(),
                                          .kind = SessionKind::fix,
-                                         .cancel_on_disconnect = check.cancel_on_disconnect()},
+                                         .cancel_on_disconnect = check.cancel_on_disconnect(),
+                                         .credential_id = check.credential_id()},
                                         link, now);
   }
   state.sweep();

@@ -9,7 +9,7 @@ import urllib.request
 
 import pytest
 
-from conftest import ORIGIN, Exchange
+from conftest import ORIGIN, PASSWORD, Exchange
 from fixclient import has
 from wsclient import WebSocket
 
@@ -154,6 +154,33 @@ def test_a_gateway_that_is_stopped_gives_its_accounts_to_the_others_at_once():
         again.close()
         process.wait(timeout=20)
         exchange.processes.remove(process)
+    finally:
+        exchange.stop()
+
+
+def test_a_fix_credential_has_one_session_over_all_gateways():
+    exchange = Exchange(gateways=2)
+    try:
+        sender = exchange.trader({"TESTA": 100})
+        first = exchange.session(sender, gateway=0)
+        twice = exchange.connect(sender, gateway=1)
+        twice.logon(PASSWORD, 30)
+        has(twice.receive(), {35: "5", 58: "already logged on"})
+        twice.close()
+        first.close()
+        deadline = time.monotonic() + 10
+        while True:  # the first gateway sees it go
+            again = exchange.connect(sender, gateway=1)
+            again.logon(PASSWORD, 30)
+            answer = again.receive()
+            if answer is not None and answer[35] == "A":
+                break
+            again.close()
+            assert time.monotonic() < deadline, answer
+            time.sleep(0.2)
+        again.send("D", [(11, "s-1"), (55, "TESTA"), (54, 2), (38, 10), (40, 2), (44, "100")])
+        has(again.told(), {150: "0"})
+        again.close()
     finally:
         exchange.stop()
 

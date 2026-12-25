@@ -213,6 +213,36 @@ void register_RelayOpen_type_identifier(
             CompleteStructMember member_cancel_on_disconnect = TypeObjectUtils::build_complete_struct_member(common_cancel_on_disconnect, detail_cancel_on_disconnect);
             TypeObjectUtils::add_complete_struct_member(member_seq_RelayOpen, member_cancel_on_disconnect);
         }
+        {
+            TypeIdentifierPair type_ids_credential_id;
+            ReturnCode_t return_code_credential_id {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_credential_id =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint64_t", type_ids_credential_id);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_credential_id)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "credential_id Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_credential_id = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_credential_id = 0x00000003;
+            bool common_credential_id_ec {false};
+            CommonStructMember common_credential_id {TypeObjectUtils::build_common_struct_member(member_id_credential_id, member_flags_credential_id, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_credential_id, common_credential_id_ec))};
+            if (!common_credential_id_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure credential_id member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_credential_id = "credential_id";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_credential_id;
+            ann_custom_RelayOpen.reset();
+            CompleteMemberDetail detail_credential_id = TypeObjectUtils::build_complete_member_detail(name_credential_id, member_ann_builtin_credential_id, ann_custom_RelayOpen);
+            CompleteStructMember member_credential_id = TypeObjectUtils::build_complete_struct_member(common_credential_id, detail_credential_id);
+            TypeObjectUtils::add_complete_struct_member(member_seq_RelayOpen, member_credential_id);
+        }
         CompleteStructType struct_type_RelayOpen = TypeObjectUtils::build_complete_struct_type(struct_flags_RelayOpen, header_RelayOpen, member_seq_RelayOpen);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
                 TypeObjectUtils::build_and_register_struct_type_object(struct_type_RelayOpen, type_name_RelayOpen.to_string(), type_ids_RelayOpen))
@@ -268,6 +298,16 @@ void register_RelayOpen_type_identifier(
             CompleteMemberDetail detail_RELAY_NO_ACCOUNT = TypeObjectUtils::build_complete_member_detail(name_RELAY_NO_ACCOUNT, member_ann_builtin_RELAY_NO_ACCOUNT, ann_custom_RelayEnd);
             CompleteEnumeratedLiteral literal_RELAY_NO_ACCOUNT = TypeObjectUtils::build_complete_enumerated_literal(common_RELAY_NO_ACCOUNT, detail_RELAY_NO_ACCOUNT);
             TypeObjectUtils::add_complete_enumerated_literal(literal_seq_RelayEnd, literal_RELAY_NO_ACCOUNT);
+        }
+        {
+            EnumeratedLiteralFlag flags_RELAY_ALREADY_THERE = TypeObjectUtils::build_enumerated_literal_flag(false);
+            CommonEnumeratedLiteral common_RELAY_ALREADY_THERE = TypeObjectUtils::build_common_enumerated_literal(3, flags_RELAY_ALREADY_THERE);
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_RELAY_ALREADY_THERE;
+            ann_custom_RelayEnd.reset();
+            MemberName name_RELAY_ALREADY_THERE = "RELAY_ALREADY_THERE";
+            CompleteMemberDetail detail_RELAY_ALREADY_THERE = TypeObjectUtils::build_complete_member_detail(name_RELAY_ALREADY_THERE, member_ann_builtin_RELAY_ALREADY_THERE, ann_custom_RelayEnd);
+            CompleteEnumeratedLiteral literal_RELAY_ALREADY_THERE = TypeObjectUtils::build_complete_enumerated_literal(common_RELAY_ALREADY_THERE, detail_RELAY_ALREADY_THERE);
+            TypeObjectUtils::add_complete_enumerated_literal(literal_seq_RelayEnd, literal_RELAY_ALREADY_THERE);
         }
         CompleteEnumeratedType enumerated_type_RelayEnd = TypeObjectUtils::build_complete_enumerated_type(enum_flags_RelayEnd, header_RelayEnd,
                 literal_seq_RelayEnd);

@@ -37,7 +37,7 @@ constexpr uint32_t dse_wire_RelayPosition_max_key_cdr_typesize {0UL};
 
 
 
-constexpr uint32_t dse_wire_RelayOpen_max_cdr_typesize {21UL};
+constexpr uint32_t dse_wire_RelayOpen_max_cdr_typesize {32UL};
 constexpr uint32_t dse_wire_RelayOpen_max_key_cdr_typesize {0UL};
 
 

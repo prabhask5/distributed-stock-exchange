@@ -289,6 +289,9 @@ struct Sessions::State {
   /// The time as last told: a report comes without one.
   std::int64_t clock = 0;
   SessionId last_session = 0;
+  /// Sessions whose credential has one already: they are told with the next `tick`, not from
+  /// within `open`.
+  std::vector<SessionId> turned_away;
   /// The gateway is stopping: it serves no other gateway's sessions any more.
   bool leaving = false;
   RelayLinks links;
@@ -480,6 +483,15 @@ struct Sessions::State {
     });
   }
 
+  /// Whether a session of the account logged on with this credential.
+  bool has_credential(const Account& account, std::uint64_t credential_id) const {
+    return credential_id != 0 && std::ranges::any_of(account.sessions, [&](SessionId id) {
+             const auto session = sessions.find(id);
+             return session != sessions.end() &&
+                    session->second.options.credential_id == credential_id;
+           });
+  }
+
   /// Whether a session of the account trades: then it is not asked for anew under it.
   bool trades(const Account& account) const {
     return std::ranges::any_of(account.sessions, [&](SessionId id) {
@@ -565,6 +577,7 @@ struct Sessions::State {
               : session.kind == SessionKind::guest ? wire::RelaySessionKind::RELAY_GUEST
                                                    : wire::RelaySessionKind::RELAY_WEB);
     open.cancel_on_disconnect(session.cancel_on_disconnect);
+    open.credential_id(session.credential_id);
     wire::RelayBody body;
     body.open(open);
     return links.send(holder, id, body, now);
@@ -635,16 +648,23 @@ struct Sessions::State {
       [[maybe_unused]] const bool sent = links.send(peer, theirs, body, clock);
       return;
     }
-    tell(peer, theirs, wire::RelayKind::SESSION_OPENED);
     const auto known = served.find({peer, theirs});
     if (known != served.end() && known->second->over) {
       served.erase(known);  // it ended here and is opened anew
     } else if (known != served.end()) {
+      tell(peer, theirs, wire::RelayKind::SESSION_OPENED);
       if (known->second->is_ready) {
         known->second->ready();  // the first word of it did not get there
       }
       return;
     }
+    if (has_credential(account->second, open.credential_id())) {
+      wire::RelayBody body;
+      body.ended(wire::RelayEnd::RELAY_ALREADY_THERE);
+      [[maybe_unused]] const bool sent = links.send(peer, theirs, body, clock);
+      return;
+    }
+    tell(peer, theirs, wire::RelayKind::SESSION_OPENED);
     const auto made = served
                           .emplace(std::pair{peer, theirs},
                                    std::make_unique<Served>(*this, peer, theirs, open.account_id()))
@@ -655,7 +675,8 @@ struct Sessions::State {
                    .kind = open.kind() == wire::RelaySessionKind::RELAY_FIX     ? SessionKind::fix
                            : open.kind() == wire::RelaySessionKind::RELAY_GUEST ? SessionKind::guest
                                                                                 : SessionKind::web,
-                   .cancel_on_disconnect = open.cancel_on_disconnect()},
+                   .cancel_on_disconnect = open.cancel_on_disconnect(),
+                   .credential_id = open.credential_id()},
                   session, clock);
     if (const auto opened = sessions.find(session.ours); opened != sessions.end()) {
       opened->second.counted_there = true;
@@ -770,7 +791,8 @@ struct Sessions::State {
       }
       case wire::RelayKind::SESSION_ENDED: {
         const wire::RelayEnd why = message.body().ended();
-        if (why != wire::RelayEnd::RELAY_NO_ACCOUNT && !trades(account)) {
+        if (why != wire::RelayEnd::RELAY_NO_ACCOUNT && why != wire::RelayEnd::RELAY_ALREADY_THERE &&
+            !trades(account)) {
           ask_anew(account, now);
           return;
         }
@@ -781,8 +803,9 @@ struct Sessions::State {
         if (last) {
           accounts.erase(account_id);
         }
-        sink->ended(why == wire::RelayEnd::RELAY_NO_ACCOUNT ? EndReason::no_account
-                                                            : EndReason::lease_lost);
+        sink->ended(why == wire::RelayEnd::RELAY_NO_ACCOUNT      ? EndReason::no_account
+                    : why == wire::RelayEnd::RELAY_ALREADY_THERE ? EndReason::already_there
+                                                                 : EndReason::lease_lost);
         return;
       }
       default:
@@ -1201,6 +1224,9 @@ struct Sessions::State {
     }
     const SessionOptions gone = found->second.options;
     sessions.erase(found);
+    if (std::erase(turned_away, id) != 0) {
+      return;  // it never was one of its account
+    }
     const auto held = accounts.find(gone.account_id);
     if (held == accounts.end()) {
       return;
@@ -1254,6 +1280,10 @@ SessionId Sessions::open(const SessionOptions& options, SessionSink& sink, std::
                   .limiter = RateLimiter(rate_of(state.options, options.kind), now)});
   const auto [found, is_new] = state.accounts.try_emplace(options.account_id);
   Account& account = found->second;
+  if (state.has_credential(account, options.credential_id)) {
+    state.turned_away.push_back(id);
+    return id;
+  }
   account.sessions.push_back(id);
   if (is_new) {
     account.account_id = options.account_id;
@@ -2080,6 +2110,13 @@ void Sessions::tick(std::int64_t now) {
     }
   }
 
+  for (const SessionId id : std::exchange(state.turned_away, {})) {
+    if (const auto session = state.sessions.find(id); session != state.sessions.end()) {
+      SessionSink* const sink = session->second.sink;
+      state.sessions.erase(session);
+      sink->ended(EndReason::already_there);
+    }
+  }
   std::vector<std::pair<std::uint64_t, EndReason>> lost;
   state.tick_relay(now);
   for (auto& [id, account] : state.accounts) {

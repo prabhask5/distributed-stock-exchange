@@ -222,6 +222,7 @@ struct Channel {
     case EndReason::rate_limit:
       return KickReason::rate_limit;
     case EndReason::lease_lost:
+    case EndReason::already_there:  // a FIX session's alone
       break;
   }
   return KickReason::reconnect;

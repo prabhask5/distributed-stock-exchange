@@ -915,6 +915,45 @@ TEST(Relay, AClientThatIsCutOffElsewhereHasItsOrdersCancelledIfItAskedForThat) {
   EXPECT_EQ(after[0].body()._d(), wire::OrderRequestKind::MASS_CANCEL);
 }
 
+TEST(Relay, ACredentialHasOneSessionOverAllGateways) {
+  Pair gateways;
+  Client first;
+  Client second;
+  Client third;
+  gateways.open_here(first);
+  const SessionOptions logon{.account_id = kAccount,
+                             .kind = SessionKind::fix,
+                             .cancel_on_disconnect = true,
+                             .credential_id = 9};
+  const SessionId session = gateways.there.open(logon, second, gateways.now);
+  gateways.there.on_reply(
+      Pair::lease(gateways.there_world.take_asked().at(0), 501, gateways.now + (15 * kSecond)),
+      gateways.now);
+  gateways.talk();
+  EXPECT_EQ(second.readies, 1);
+  // Once more, where the account is.
+  gateways.here.open(logon, third, gateways.now);
+  EXPECT_THAT(third.ends, ::testing::IsEmpty()) << "not from within the call";
+  gateways.here.tick(gateways.now);
+  EXPECT_THAT(third.ends, ::testing::ElementsAre(EndReason::already_there));
+  EXPECT_THAT(gateways.here_world.take_orders(), ::testing::IsEmpty())
+      << "nothing of the other session is cancelled";
+  // And the other way around, once the first has gone.
+  gateways.there.close(session, gateways.now);
+  gateways.talk();
+  gateways.here.tick(gateways.now);
+  gateways.here.open(logon, third, gateways.now);
+  EXPECT_EQ(third.readies, 1);
+  Client fourth;
+  gateways.there.open(logon, fourth, gateways.now);
+  gateways.there.on_reply(
+      Pair::lease(gateways.there_world.take_asked().at(0), 501, gateways.now + (15 * kSecond)),
+      gateways.now);
+  gateways.talk();
+  EXPECT_EQ(fourth.readies, 0);
+  EXPECT_THAT(fourth.ends, ::testing::ElementsAre(EndReason::already_there));
+}
+
 TEST(Relay, AGatewayThatHasTheAccountAndDoesNotAnswerIsToldToLetGo) {
   Pair gateways;
   Client first;
