@@ -1,0 +1,24 @@
+# Throwaway: the five hours of spec 11.
+name: Soak
+on:
+  push:
+    branches: [measure-speed]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  soak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    container:
+      image: ghcr.io/prabhask5/dse-toolchain:69e06ef59344e52b@sha256:8b4bb293fd0452056a3bba0ece8c6de8bcdf43e694f79d0174eef2480693289c
+      credentials: { username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - shell: bash
+        run: |
+          cmake --preset release >/dev/null
+          cmake --build --preset release >/tmp/b.log 2>&1 || { tail -60 /tmp/b.log; exit 1; }
+          s=0; tests/soak/soak.sh build/release || s=$?
+          cat build/soak/memory.csv; tail -n 25 build/soak/*.log | cut -c1-300
+          exit $s
