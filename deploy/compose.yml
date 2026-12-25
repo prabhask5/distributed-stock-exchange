@@ -1,7 +1,12 @@
-# The exchange on one host, one container for each component, built from this repository, for any
-# host that takes a compose file, locally or on a server (spec 12):
+# The exchange on one host, one container for each component, for any host that takes a compose
+# file, locally or on a server (spec 12). Built from this repository:
 #
 #   docker compose -f deploy/compose.yml up -d --build
+#
+# or, with this file alone, from the images of the newest release (DSE_VERSION=1.0.0 for one of
+# your choice):
+#
+#   docker compose -f compose.yml up -d
 #
 # The API is then on http://localhost:8080 and FIX 4.4 on localhost:9878 (PUBLISH_HTTP and
 # PUBLISH_FIX change where, e.g. 127.0.0.1:8080 behind a reverse proxy). The components find one
@@ -12,6 +17,7 @@ name: dse
 
 services:
   data-service:
+    image: ghcr.io/prabhask5/dse-data-service:${DSE_VERSION:-latest}
     build:
       context: ..
       dockerfile: data-service/Dockerfile
@@ -34,6 +40,7 @@ services:
     restart: unless-stopped
 
   matching-engine:
+    image: ghcr.io/prabhask5/dse-matching-engine:${DSE_VERSION:-latest}
     build:
       context: ..
       dockerfile: matching-engine/Dockerfile
@@ -56,6 +63,7 @@ services:
     restart: unless-stopped
 
   fix-gateway:
+    image: ghcr.io/prabhask5/dse-fix-gateway:${DSE_VERSION:-latest}
     build:
       context: ..
       dockerfile: fix-gateway/Dockerfile

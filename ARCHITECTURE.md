@@ -2,7 +2,7 @@
 
 A FIX 4.4 stock exchange split into three independently deployable C++ services that talk over Fast DDS, with a public web trading terminal: guests trade fictional stocks with play money against each other and against simulated market makers. It must behave like a real US equities venue, never allocate, lock or touch a string on the matching path, never lose an acknowledged order, and let each service deploy alone.
 
-**This document describes what is built.** The exchange is being built in milestones ([`docs/milestones.md`](docs/milestones.md)); the full design, including what is not built yet, is the specification in [`docs/spec/`](docs/spec/README.md), which this document links into rather than repeats. Built today (M0 to M10): the toolchain and build, the shared service runtime, the messaging layer and its contracts, the matching engine and its process, the data service, the gateway with FIX and with the web API, the web terminal, the simulator, and the images and deployment. Not built: several data-service shards behind one gateway.
+**This document describes what is built**, and why it is built that way. What it must do is the specification in [`docs/spec/`](docs/spec/README.md), which this document links into rather than repeats. Designed for and not built: several data-service shards behind one gateway.
 
 The rules for changing the code are in [CLAUDE.md](CLAUDE.md); the commands in [docs/development.md](docs/development.md).
 
@@ -27,7 +27,6 @@ The rules for changing the code are in [CLAUDE.md](CLAUDE.md); the commands in [
 - [Testing](#testing)
 - [CI](#ci)
 - [Decisions](#decisions)
-- [What comes next](#what-comes-next)
 - [Outside programs](#outside-programs): what each was found to do, with its version
 - [Glossary](#glossary)
 
@@ -268,10 +267,6 @@ The full list with reasons is in CLAUDE.md §4. The ones that shape what is buil
 - **Acknowledged means journaled**: group commit makes durability follow the disk, not the load.
 - **A reference model and rule tables** as the specification of matching, rather than trusting the optimized code.
 - **The toolchain is an image named by its inputs**, so every build, local or CI, uses the same compiler and libraries.
-
-## What comes next
-
-In order ([`docs/milestones.md`](docs/milestones.md)): a performance pass (M11), and hardening and release (M12). This document gains a section for each as it ships.
 
 ## Outside programs
 

@@ -11,7 +11,12 @@ add_library(
   src/net.cpp
   src/service.cpp)
 target_include_directories(dse_common PUBLIC include)
-target_compile_definitions(dse_common PRIVATE DSE_VERSION="${PROJECT_VERSION}")
+if(DSE_VERSION STREQUAL "")
+  set(dse_said_version "${PROJECT_VERSION}+source")
+else()
+  set(dse_said_version "${DSE_VERSION}")
+endif()
+target_compile_definitions(dse_common PRIVATE DSE_VERSION="${dse_said_version}")
 target_link_libraries(
   dse_common
   PUBLIC quill::quill

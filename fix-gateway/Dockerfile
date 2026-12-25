@@ -8,8 +8,10 @@ ARG TOOLCHAIN=ghcr.io/prabhask5/dse-toolchain:69e06ef59344e52b@sha256:8b4bb293fd
 FROM ${TOOLCHAIN} AS build
 WORKDIR /src
 COPY . .
+# The release it is, for `version` and the metrics; empty for a build from source.
+ARG VERSION=
 RUN --mount=type=cache,target=/root/.cache/ccache,sharing=locked \
-    cmake --preset release \
+    cmake --preset release -DDSE_VERSION="${VERSION}" \
  && cmake --build --preset release --target dse-fix-gateway dse-matching-engine dse-data-service dse-all-in-one \
  && mkdir /out \
  && cp build/release/fix-gateway/dse-fix-gateway build/release/matching-engine/dse-matching-engine build/release/data-service/dse-data-service build/release/deploy/all-in-one/dse-all-in-one /out/
