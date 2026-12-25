@@ -68,10 +68,11 @@ class Store {
   void flush();
 
   /// Runs `work` with one of the read connections, waiting for one to be
-  /// free. It sees what was committed when each of its statements began.
+  /// free. All its statements see what was committed when the first of them began.
   template <class Work>
   auto read(Work work) {
     const Lease lease(*this);
+    const Database::Snapshot as_of_one_moment(lease.database());
     return work(lease.database());
   }
 

@@ -41,6 +41,26 @@ class Database {
   /// Runs SQL that returns nothing, one or more statements.
   [[nodiscard]] std::expected<void, std::string> execute(std::string_view sql);
 
+  /// What is read while it is there is read as of one moment, whatever is committed meanwhile.
+  class Snapshot {
+   public:
+    explicit Snapshot(Database& database)
+        : database_(&database), begun_(database.execute("BEGIN").has_value()) {}
+    Snapshot(const Snapshot&) = delete;
+    Snapshot& operator=(const Snapshot&) = delete;
+    Snapshot(Snapshot&&) = delete;
+    Snapshot& operator=(Snapshot&&) = delete;
+    ~Snapshot() {
+      if (begun_) {
+        [[maybe_unused]] const auto ended = database_->execute("COMMIT");
+      }
+    }
+
+   private:
+    Database* database_;
+    bool begun_;
+  };
+
   /// A statement to bind, step and reset. It must not outlive the database.
   [[nodiscard]] std::expected<Statement, std::string> prepare(std::string_view sql);
 

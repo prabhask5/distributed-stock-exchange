@@ -97,8 +97,12 @@ class AccountRisk {
   /// The engine refused it: the order is as it was.
   void replace_refused(std::uint64_t original);
 
-  /// A fill of `quantity` at `price`.
-  void filled(std::uint64_t client_order_id, std::int64_t quantity, std::int64_t price);
+  /// A fill of `quantity` at `price`. `counted` when the cash and the shares the account was
+  /// given have it already: then only the order moves on.
+  void filled(std::uint64_t client_order_id, std::int64_t quantity, std::int64_t price,
+              bool counted = false);
+  /// A fill of an order that is not open here: `shares` more (or fewer) at `price`.
+  void moved(SymbolKey symbol, std::int64_t shares, std::int64_t price);
   /// An order that is open at the engine and that this account did not
   /// place here (it was open when the gateway took the account, or its report
   /// came after the gateway had given up waiting for it): set aside for

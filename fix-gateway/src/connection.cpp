@@ -45,6 +45,8 @@ struct MarketLink {
 /// A stream that is still short of what its engine says it has put out after
 /// this long has lost its end: nothing later will come to show the gap.
 constexpr std::int64_t kTailPatience = 500'000'000;
+/// A node that has said nothing for longer is not there any more.
+constexpr std::int64_t kHeardWithin = 5'000'000'000;
 /// Up to wherever a stream has come.
 constexpr std::uint64_t kToTheEnd = ~std::uint64_t{0};
 
@@ -82,6 +84,24 @@ struct Connection::State final : Ports {
     const Book* const book = books.find(key);
     return SymbolInfo{.market_id = found->second,
                       .far_band = book != nullptr ? book->upper_band : 0};
+  }
+
+  [[nodiscard]] std::vector<std::uint16_t> markets(std::int64_t now) const override {
+    std::vector<std::uint16_t> at_work;
+    for (const auto& [key, entry] : heard) {
+      if (key.first != Node::Kind::engine || entry.node.health == Node::Health::starting ||
+          now - entry.at >= kHeardWithin) {
+        continue;
+      }
+      for (const std::uint16_t market_id : entry.node.markets) {
+        // One that this gateway can write to, and once, though its engine was just replaced.
+        if (std::ranges::contains(links, market_id, &MarketLink::market_id) &&
+            !std::ranges::contains(at_work, market_id)) {
+          at_work.push_back(market_id);
+        }
+      }
+    }
+    return at_work;
   }
 
   /// A market the reference data tells of for the first time: its engine is written to and read.
@@ -495,11 +515,6 @@ const std::vector<wire::Market>& Connection::market_records() const noexcept {
   return state_->market_records;
 }
 std::uint64_t Connection::refused_orders() const noexcept { return state_->refused; }
-
-namespace {
-/// A node that has said nothing for longer is not there any more.
-constexpr std::int64_t kHeardWithin = 5'000'000'000;
-}  // namespace
 
 std::vector<Connection::Node> Connection::nodes(std::int64_t now) const {
   std::vector<Node> nodes;
