@@ -59,6 +59,11 @@ class Store {
   /// to see. Everything queued before it is committed first.
   [[nodiscard]] std::expected<void, std::string> write_now(Write work);
 
+  /// The same, and it is on the disk when this returns, with everything committed before it: for
+  /// what someone is told they have (an account, a key), which nobody else knows of. The engines'
+  /// output needs no such care: they have it in their journals, and it is asked for again.
+  [[nodiscard]] std::expected<void, std::string> write_for_good(Write work);
+
   /// Returns when everything queued before the call is committed.
   void flush();
 
@@ -106,6 +111,8 @@ class Store {
     Store* store_;
     Database* database_;
   };
+
+  std::expected<void, std::string> write_alone(Write work, bool for_good);
 
   /// Waits for a read connection to be free and takes it.
   [[nodiscard]] Database* borrow_reader();

@@ -328,7 +328,7 @@ class DataService final : public RunningService {
       }
       return std::unexpected(std::move(all));
     }
-    const auto loaded = store_->write_now(
+    const auto loaded = store_->write_for_good(
         [&seed](Database& database) { return load_seed(database, *seed).transform([](bool) {}); });
     if (!loaded) {
       return std::unexpected(std::format("cannot load the seed: {}", loaded.error()));

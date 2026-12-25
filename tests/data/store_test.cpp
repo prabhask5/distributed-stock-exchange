@@ -153,6 +153,32 @@ TEST(Store, AFailingWriteLosesOnlyItselfNotItsBatch) {
   EXPECT_EQ(counters.failed_writes, 2U);
 }
 
+// What someone was told they have is on the disk before they are told, and nothing else waits for
+// the disk: the engines' output can be had again.
+TEST(Store, OnlyWhatIsForGoodIsSyncedToTheDisk) {
+  const Scratch scratch;
+  const auto store = open(scratch);
+  ASSERT_NE(store, nullptr);
+  std::int64_t level = -1;
+  const auto look = [&level](Database& database) -> std::expected<void, std::string> {
+    auto row = database.prepare("PRAGMA synchronous");
+    EXPECT_EQ(row->step(), true);
+    level = row->integer(0);
+    return {};
+  };
+  ASSERT_TRUE(store->write_now(look));
+  EXPECT_EQ(level, 1) << "NORMAL";
+  ASSERT_TRUE(store->write_for_good(look));
+  EXPECT_EQ(level, 2) << "FULL";
+  store->write(look);
+  store->flush();
+  EXPECT_EQ(level, 1);
+  // One that fails leaves the next as they were.
+  EXPECT_FALSE(store->write_for_good([](Database& database) { return database.execute("no"); }));
+  ASSERT_TRUE(store->write_now(look));
+  EXPECT_EQ(level, 1);
+}
+
 // A full disk is not the write's mistake. A later report recorded over a missing one would hide
 // it for good: the stream's place is that of the last one recorded.
 TEST(Store, WhenTheDiskIsFullNothingMoreIsWrittenUntilItIsOpenedAgain) {

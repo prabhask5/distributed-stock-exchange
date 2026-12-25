@@ -424,7 +424,7 @@ wire::RpcStatus credential_change(Store& store, const wire::CredentialChangeRequ
   change.scope = request.scope() == wire::TokenScope::SCOPE_READ ? scope::kRead : scope::kTrade;
   change.cancel_on_disconnect = request.cancel_on_disconnect();
   CredentialChanged changed;
-  const auto written = store.write_now([&](Database& database) {
+  const auto written = store.write_for_good([&](Database& database) {
     return change_credential(database, change, now).transform([&](const CredentialChanged& made) {
       changed = made;
     });
@@ -548,7 +548,7 @@ wire::RpcStatus account_change(Store& store, const wire::AccountChangeRequest& r
       static_cast<std::int64_t>(static_cast<std::uint32_t>(request.self_trade_prevention()));
 
   AccountChanged changed;
-  const auto written = store.write_now([&](Database& database) {
+  const auto written = store.write_for_good([&](Database& database) {
     return change_account(database, change, now).transform([&](const AccountChanged& made) {
       changed = made;
     });
