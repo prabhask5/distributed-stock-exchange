@@ -16,5 +16,5 @@ jobs:
       - uses: actions/checkout@v5
       - shell: bash
         run: |
-          cmake --preset release >/dev/null; cmake --build --preset release --target dse-data-service dse-matching-engine dse-fix-gateway >/tmp/b.log 2>&1 || { grep -A12 "error:" /tmp/b.log | head -80; exit 1; }
-          SCRIPT=qa_hostile.py ./qa_exchange.sh 14 12 1 1 "$(tests/fakes/open-day.sh)" 1
+          (apt-get update && apt-get install -y gdb) >/dev/null 2>&1; which gdb; cmake --preset release >/dev/null; cmake --build --preset release --target dse-data-service dse-matching-engine dse-fix-gateway >/tmp/b.log 2>&1 || { grep -A12 "error:" /tmp/b.log | head -80; exit 1; }
+          SCRIPT=qa_guests.py ./qa_exchange.sh 14 12 1 1 "$(tests/fakes/open-day.sh)" 1
