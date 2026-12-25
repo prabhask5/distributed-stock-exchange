@@ -1,0 +1,28 @@
+# Throwaway.
+name: QA live
+on: { push: { branches: [qa-live] } }
+permissions: { contents: write }
+jobs:
+  live:
+    if: "!startsWith(github.event.head_commit.message, 'Shots')"
+    runs-on: ubuntu-24.04
+    steps:
+      - name: What the README says, from a fresh clone
+        env: { TOKEN: "${{ github.token }}" }
+        run: |
+          git clone -q --depth 1 -b qa-live "https://x-access-token:$TOKEN@github.com/${{ github.repository }}" dse && cd dse
+          time docker build -q -f fix-gateway/Dockerfile -t dse-fix-gateway .
+          docker run -d --name one --rm -p 8080:8080 -p 9878:9878 dse-fix-gateway; for i in $(seq 60); do curl -sf localhost:8080/api/v1/status && break; sleep 1; done; echo "ready after $i s"
+          json=(-H 'Origin: http://localhost:8080' -H 'Content-Type: application/json')
+          session=$(curl -si -X POST "${json[@]}" -d '{}' http://localhost:8080/api/v1/auth/guest | sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\).*/\1/p')
+          curl -s -X POST "${json[@]}" -H "Cookie: $session" -d '{"label":"my bot"}' http://localhost:8080/api/v1/credentials/fix | sed 's/"password":"[^"]*"/"password":"…"/'; echo
+          docker logs one 2>&1 | grep -E "WARN|ERROR" | head; docker stats --no-stream; time docker stop one
+          cd web && npm i -g pnpm@$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]") >/dev/null && pnpm i --frozen-lockfile >/dev/null && npx playwright install --with-deps chromium firefox webkit >/dev/null
+      - name: Compose, and five browsers
+        run: |
+          cd dse; grep -n env_file -A3 deploy/compose.yml; echo DSE_SESSION_SECRET=FAKE-session-secret-of-the-qa-run-0123456789 >> deploy/fix-gateway.env; docker compose -f deploy/compose.yml up -d --build --quiet-pull 2>&1 | tail -5; for i in $(seq 90); do curl -sf localhost:8080/api/v1/status && break; sleep 1; done; sleep 20
+          timeout 1500 node qa_live.mjs http://localhost:8080 shots data-service,matching-engine,fix-gateway || true
+          docker compose -f deploy/compose.yml ps; docker compose -f deploy/compose.yml logs 2>&1 | grep -E "WARN|ERROR|CRIT" | cut -c1-260 | tail -20
+      - name: Keep the pictures
+        if: always()
+        run: cd dse && git config user.name qa && git config user.email qa@example.com && git add -f shots && git commit -qm "Shots" && git push -q origin HEAD:qa-live
