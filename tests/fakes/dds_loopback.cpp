@@ -86,7 +86,17 @@ void use_the_wire() {
 DdsLoopback::DdsLoopback(DdsTransport transport)
     : transport_(transport), address_{.host = "127.0.0.1", .port = free_udp_port()} {
   use_the_wire();
-  server_ = start_server(address_);
+  // The port was free a moment ago; a test beside this one may have it by now.
+  for (int tries = 0; server_ == nullptr; ++tries) {
+    try {
+      server_ = start_server(address_);
+    } catch (const std::runtime_error&) {
+      if (tries == 9) {
+        throw;
+      }
+      address_.port = free_udp_port();
+    }
+  }
 }
 
 dds::ParticipantOptions DdsLoopback::options(const std::string& name) const {
