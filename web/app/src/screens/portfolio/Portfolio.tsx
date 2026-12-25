@@ -129,8 +129,7 @@ function History() {
   const changes = fills.value.length;
   useEffect(() => {
     let gone = false;
-    api
-      .executions()
+    ofOrders()
       .then((page) => {
         if (!gone) {
           setRows(page.executions);

@@ -240,7 +240,7 @@ export function start(directory, port = 0) {
   let guests = true;
   /** Whether the exchange offers sign-in with GitHub. */
   let github = false;
-  /** Every execution report of the account, oldest first: one fill from before the test. */
+  /** Every execution report of the account, oldest first: a fill from before the test. */
   const reports = [
     {
       type: 'exec',
@@ -261,6 +261,22 @@ export function start(directory, port = 0) {
       status: 'filled',
       trade_id: '880',
       time: '2026-12-02T14:02:11.000000Z',
+    },
+    // And a "cancel all" that found nothing: a report about no order, as the exchange sends it.
+    {
+      type: 'exec',
+      v: 1,
+      exec_type: 'mass_cancel_done',
+      exec_id: 'E1-6991',
+      side: 'buy',
+      order_type: 'limit',
+      time_in_force: 'day',
+      quantity: 0,
+      leaves: 0,
+      filled: 0,
+      affected: 0,
+      status: 'open',
+      time: '2026-12-02T14:02:12.000000Z',
     },
   ];
   /** Reports go to every connection that follows the account, and into the history. */
