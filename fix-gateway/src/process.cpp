@@ -293,7 +293,8 @@ class Gateway final : public RunningService,
           now_, health_->phase(),
           {.messages = messages_,
            .fix_sessions = static_cast<std::uint32_t>(fix_->logged_on()),
-           .web_connections = static_cast<std::uint32_t>(stream_ ? stream_->connections() : 0)});
+           .web_connections = static_cast<std::uint32_t>(stream_ ? stream_->connections() : 0),
+           .hears = connection_->data_service(now_)});
       if (stream_) {
         // What the books did in this turn goes to the web's subscribers once, at its end.
         stream_->flush();

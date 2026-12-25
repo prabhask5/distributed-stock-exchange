@@ -1243,9 +1243,12 @@ eProsima_user_DllExport size_t calculate_serialized_size(
                 data.from_copy(), current_alignment);
 
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(2),
-                data.to_copy(), current_alignment);
+                data.from_life(), current_alignment);
 
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(3),
+                data.to_copy(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(4),
                 data.body(), current_alignment);
 
 
@@ -1270,8 +1273,9 @@ eProsima_user_DllExport void serialize(
     scdr
         << eprosima::fastcdr::MemberId(0) << data.protocol_version()
         << eprosima::fastcdr::MemberId(1) << data.from_copy()
-        << eprosima::fastcdr::MemberId(2) << data.to_copy()
-        << eprosima::fastcdr::MemberId(3) << data.body()
+        << eprosima::fastcdr::MemberId(2) << data.from_life()
+        << eprosima::fastcdr::MemberId(3) << data.to_copy()
+        << eprosima::fastcdr::MemberId(4) << data.body()
 ;
     scdr.end_serialize_type(current_state);
 }
@@ -1286,6 +1290,8 @@ eProsima_user_DllExport void deserialize(
         data.protocol_version(0);
 
         data.from_copy(0);
+
+        data.from_life(0);
 
         data.to_copy(0);
 
@@ -1308,10 +1314,14 @@ eProsima_user_DllExport void deserialize(
                                             break;
 
                                         case 2:
-                                                dcdr >> data.to_copy();
+                                                dcdr >> data.from_life();
                                             break;
 
                                         case 3:
+                                                dcdr >> data.to_copy();
+                                            break;
+
+                                        case 4:
                                                 dcdr >> data.body();
                                             break;
 
@@ -1334,6 +1344,8 @@ void serialize_key(
                         scdr << data.protocol_version();
 
                         scdr << data.from_copy();
+
+                        scdr << data.from_life();
 
                         scdr << data.to_copy();
 

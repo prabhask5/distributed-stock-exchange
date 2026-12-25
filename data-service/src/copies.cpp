@@ -164,6 +164,7 @@ struct Copies::State {
   std::int64_t witnessed_at = 0;
   std::int64_t said_at = 0;
   bool say_now = true;
+  bool twin = false;
 
   // As the leader:
   /// Commits up to this one were told to whoever asked for them with no copy having them.
@@ -187,6 +188,7 @@ struct Copies::State {
     wire::CopyMessage made;
     made.protocol_version(wire::PROTOCOL_VERSION);
     made.from_copy(options.id);
+    made.from_life(options.life);
     made.to_copy(to);
     return made;
   }
@@ -778,6 +780,8 @@ Copies::~Copies() = default;
 void Copies::hear(const wire::CopyMessage& message, std::int64_t now) {
   State& state = *state_;
   const std::uint64_t from = message.from_copy();
+  state.twin =
+      state.twin || (from == state.options.id && message.from_life() != state.options.life);
   if (message.protocol_version() != wire::PROTOCOL_VERSION || from == 0 ||
       from == state.options.id ||
       (message.to_copy() != 0 && message.to_copy() != state.options.id)) {
@@ -858,6 +862,8 @@ Copies::Role Copies::role() const noexcept { return state_->role; }
 bool Copies::in_step() const noexcept { return state_->role == Role::following && state_->in_step; }
 std::uint64_t Copies::leader() const noexcept { return state_->leader; }
 bool Copies::outdated() const noexcept { return state_->outdated; }
+
+bool Copies::has_a_twin() const noexcept { return state_->twin; }
 
 std::size_t Copies::copies_in_step() const noexcept {
   return static_cast<std::size_t>(std::ranges::count_if(

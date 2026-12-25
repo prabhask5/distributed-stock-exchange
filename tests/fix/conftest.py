@@ -91,23 +91,30 @@ class Exchange:
     """The services of an exchange as processes.
 
     `engines` is what each engine owns (`DSE_MARKETS`), `gateways` how many
-    gateways there are, and `order` the order the components are started in
+    gateways there are, `data_services` how many copies of the data service, and `order` the order the components are started in
     (`data`, `engine`, `gateway`), each a moment after the one before."""
 
     def __init__(
-        self, markets=None, engines=("all",), gateways=1, order=("data", "engine", "gateway"), gateway_settings=None
+        self,
+        markets=None,
+        engines=("all",),
+        gateways=1,
+        order=("data", "engine", "gateway"),
+        gateway_settings=None,
+        data_services=1,
     ):
         self.directory = pathlib.Path(tempfile.mkdtemp(prefix="dse-fix-"))
         (self.directory / "seed").mkdir()
         (self.directory / "seed" / "exchange.toml").write_text(seed(markets or ONE_MARKET))
-        discovery = free_port()
+        # Each data service hosts a discovery server, and everybody knows them all.
+        discovery = [free_port() for _ in range(data_services)]
         self.fix_ports = [free_port() for _ in range(gateways)]
         self.http_ports = [free_port() for _ in range(gateways)]
         self.fix_port = self.fix_ports[0]
         self.keys = 1000
         self.environment = {
             "PATH": os.environ.get("PATH", ""),
-            "DSE_DISCOVERY": f"127.0.0.1:{discovery}",
+            "DSE_DISCOVERY": ",".join(f"127.0.0.1:{port}" for port in discovery),
             # With a domain of its own, the ports of its participants are its own too.
             "DSE_DOMAIN_ID": str(own_domain()),
         }
@@ -116,13 +123,16 @@ class Exchange:
         self.started = {}
         for component in order:
             if component == "data":
-                self.start(
-                    "data-service/dse-data-service",
-                    "data-service",
-                    DSE_DATA_DIR=str(self.directory / "data"),
-                    DSE_SEED_DIR=str(self.directory / "seed"),
-                    DSE_DISCOVERY_SERVER=f"127.0.0.1:{discovery}",
-                )
+                for number, port in enumerate(discovery):
+                    again = f"-{number + 1}" if number else ""
+                    self.start(
+                        "data-service/dse-data-service",
+                        "data-service" + again,
+                        DSE_NODE_NAME="data-service" + again,
+                        DSE_DATA_DIR=str(self.directory / ("data" + again)),
+                        DSE_SEED_DIR=str(self.directory / "seed"),
+                        DSE_DISCOVERY_SERVER=f"127.0.0.1:{port}",
+                    )
             elif component == "engine":
                 for number, owned in enumerate(engines):
                     self.start(

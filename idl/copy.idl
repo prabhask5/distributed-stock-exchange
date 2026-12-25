@@ -125,6 +125,8 @@ struct CopyMessage {
   uint32 protocol_version;
   /// Who a copy is, for as long as its volume lives.
   uint64 from_copy;
+  /// And which run of it: a volume that was copied gives two the same number.
+  uint64 from_life;
   /// 0 for all of them.
   uint64 to_copy;
   CopyBody body;

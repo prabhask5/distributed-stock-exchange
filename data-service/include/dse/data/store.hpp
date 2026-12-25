@@ -126,8 +126,9 @@ class Store {
 
   /// Called after each `write_now` and `write_for_good` that changed something, by whoever called
   /// that and before it returns, with the number of the commit: what is told of it to anyone is
-  /// told once the copies have it.
-  void when_written(std::function<void(std::int64_t seq)> then);
+  /// told once the copies have it. False when it must not be told, for another copy leads by now:
+  /// the write then ends with an error, though it is in this database.
+  void when_written(std::function<bool(std::int64_t seq)> then);
 
   /// The newest schema there is of what the database is brought to.
   [[nodiscard]] static int schema() noexcept;

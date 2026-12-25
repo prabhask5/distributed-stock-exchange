@@ -1719,6 +1719,36 @@ void register_CopyMessage_type_identifier(
             TypeObjectUtils::add_complete_struct_member(member_seq_CopyMessage, member_from_copy);
         }
         {
+            TypeIdentifierPair type_ids_from_life;
+            ReturnCode_t return_code_from_life {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_from_life =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint64_t", type_ids_from_life);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_from_life)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "from_life Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_from_life = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_from_life = 0x00000002;
+            bool common_from_life_ec {false};
+            CommonStructMember common_from_life {TypeObjectUtils::build_common_struct_member(member_id_from_life, member_flags_from_life, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_from_life, common_from_life_ec))};
+            if (!common_from_life_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure from_life member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_from_life = "from_life";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_from_life;
+            ann_custom_CopyMessage.reset();
+            CompleteMemberDetail detail_from_life = TypeObjectUtils::build_complete_member_detail(name_from_life, member_ann_builtin_from_life, ann_custom_CopyMessage);
+            CompleteStructMember member_from_life = TypeObjectUtils::build_complete_struct_member(common_from_life, detail_from_life);
+            TypeObjectUtils::add_complete_struct_member(member_seq_CopyMessage, member_from_life);
+        }
+        {
             TypeIdentifierPair type_ids_to_copy;
             ReturnCode_t return_code_to_copy {eprosima::fastdds::dds::RETCODE_OK};
             return_code_to_copy =
@@ -1733,7 +1763,7 @@ void register_CopyMessage_type_identifier(
             }
             StructMemberFlag member_flags_to_copy = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
                     false, false, false, false);
-            MemberId member_id_to_copy = 0x00000002;
+            MemberId member_id_to_copy = 0x00000003;
             bool common_to_copy_ec {false};
             CommonStructMember common_to_copy {TypeObjectUtils::build_common_struct_member(member_id_to_copy, member_flags_to_copy, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_to_copy, common_to_copy_ec))};
             if (!common_to_copy_ec)
@@ -1761,7 +1791,7 @@ void register_CopyMessage_type_identifier(
             }
             StructMemberFlag member_flags_body = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
                     false, false, false, false);
-            MemberId member_id_body = 0x00000003;
+            MemberId member_id_body = 0x00000004;
             bool common_body_ec {false};
             CommonStructMember common_body {TypeObjectUtils::build_common_struct_member(member_id_body, member_flags_body, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_body, common_body_ec))};
             if (!common_body_ec)

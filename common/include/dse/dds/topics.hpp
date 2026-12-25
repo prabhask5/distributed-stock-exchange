@@ -173,6 +173,9 @@ inline constexpr std::array<const TopicDescription*, 14> kAllTopics{{
 /// The partition of a data-service shard's traffic: `s<shard>`.
 [[nodiscard]] std::string shard_partition(std::uint32_t shard);
 
+/// The partition of what is asked of one copy of a data service: `s<shard>.<copy>`.
+[[nodiscard]] std::string copy_partition(std::uint32_t shard, std::uint64_t copy);
+
 /// The partition of what is for one gateway: `g<gateway_id>`.
 [[nodiscard]] std::string gateway_partition(std::uint64_t gateway_id);
 

@@ -80,7 +80,7 @@ struct Store::State {
   Point point;
   std::deque<Commit> commits;
   std::size_t commits_bytes = 0;
-  std::function<void(std::int64_t)> when_written;
+  std::function<bool(std::int64_t)> when_written;
 
   /// Keeps a commit for the copies, and lets the oldest go.
   void keep(std::shared_ptr<const std::vector<std::uint8_t>> patch) {
@@ -328,8 +328,8 @@ std::expected<void, std::string> Store::write_alone(
   }
   state_->work_arrived.notify_one();
   const Written written = result.get();
-  if (made_here && written.seq != 0 && state_->when_written) {
-    state_->when_written(written.seq);
+  if (made_here && written.seq != 0 && state_->when_written && !state_->when_written(written.seq)) {
+    return std::unexpected("another copy of the database leads");
   }
   return written.how;
 }
@@ -431,7 +431,7 @@ bool Store::keeps_after(std::int64_t seq) const {
          (!state_->commits.empty() && state_->commits.front().seq <= seq + 1);
 }
 
-void Store::when_written(std::function<void(std::int64_t seq)> then) {
+void Store::when_written(std::function<bool(std::int64_t seq)> then) {
   state_->when_written = std::move(then);
 }
 

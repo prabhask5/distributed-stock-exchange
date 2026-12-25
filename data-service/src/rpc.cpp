@@ -694,8 +694,15 @@ wire::ServiceReply answer(Store& store, const wire::ServiceRequest& request, std
   return reply;
 }
 
+/// Whether answering changes nothing, now or for the next asker: any copy of the data can do it.
+static bool only_reads(wire::RpcKind kind) noexcept {
+  return kind == wire::RpcKind::HISTORY || kind == wire::RpcKind::LEADERBOARD;
+}
+
 struct RpcServer::State {
   Store* store = nullptr;
+  dds::Participant* participant = nullptr;
+  bool leads = true;
   dds::Reader<wire::ServiceRequest> requests;
   dds::Writer<wire::ServiceReply> replies;
   dds::Writer<wire::AccountEvent> events;
@@ -706,12 +713,21 @@ struct RpcServer::State {
 };
 
 RpcServer::RpcServer(std::unique_ptr<State> state) : state_(std::move(state)) {}
-RpcServer::~RpcServer() = default;
+RpcServer::~RpcServer() {
+  // A reader that nobody takes from would fill, and hold up those who ask.
+  state_->participant->close(state_->requests);
+  state_->participant->close(state_->replies);
+  if (state_->leads) {
+    state_->participant->close(state_->events);
+  }
+}
 
 std::expected<std::unique_ptr<RpcServer>, std::string> RpcServer::create(
-    dds::Participant& participant, Store& store, std::uint32_t shard) {
+    dds::Participant& participant, Store& store, std::uint32_t shard, std::uint64_t copy) {
   const std::vector<std::string> partition{dds::shard_partition(shard)};
-  auto requests = participant.reader(dds::kRpcRequests, partition);
+  const std::vector<std::string> asked{copy == 0 ? partition.front()
+                                                 : dds::copy_partition(shard, copy)};
+  auto requests = participant.reader(dds::kRpcRequests, asked);
   if (!requests) {
     return std::unexpected(std::move(requests.error()));
   }
@@ -719,13 +735,17 @@ std::expected<std::unique_ptr<RpcServer>, std::string> RpcServer::create(
   if (!replies) {
     return std::unexpected(std::move(replies.error()));
   }
-  auto events = participant.writer(dds::kAccountEvents, partition.front());
-  if (!events) {
-    return std::unexpected(std::move(events.error()));
-  }
   auto state = std::make_unique<State>();
   state->store = &store;
-  state->events = *events;
+  state->participant = &participant;
+  state->leads = copy == 0;
+  if (state->leads) {
+    auto events = participant.writer(dds::kAccountEvents, partition.front());
+    if (!events) {
+      return std::unexpected(std::move(events.error()));
+    }
+    state->events = *events;
+  }
   state->requests = std::move(*requests);
   state->replies = *replies;
   return std::unique_ptr<RpcServer>(new RpcServer(std::move(state)));
@@ -736,6 +756,9 @@ std::size_t RpcServer::poll() {
     const std::int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
                                  std::chrono::system_clock::now().time_since_epoch())
                                  .count();
+    if (!state_->leads && !only_reads(request.body()._d())) {
+      return;  // not a copy's to answer: the asker takes it to the one that leads
+    }
     state_->refused +=
         state_->replies.write(answer(*state_->store, request, now, &state_->checker)) ? 0 : 1;
     ++state_->answered;
@@ -772,6 +795,10 @@ std::size_t RpcServer::publish_events() {
 }
 
 std::uint64_t RpcServer::account_changes() const noexcept { return state_->changes; }
+
+void RpcServer::wake(dds::Waker& waker) {
+  state_->participant->wake_on_data(state_->requests, waker);
+}
 
 bool RpcServer::wait(std::chrono::milliseconds timeout) { return state_->requests.wait(timeout); }
 

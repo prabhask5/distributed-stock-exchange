@@ -2719,6 +2719,8 @@ public:
 
                     m_from_copy = x.m_from_copy;
 
+                    m_from_life = x.m_from_life;
+
                     m_to_copy = x.m_to_copy;
 
                     m_body = x.m_body;
@@ -2734,6 +2736,7 @@ public:
     {
         m_protocol_version = x.m_protocol_version;
         m_from_copy = x.m_from_copy;
+        m_from_life = x.m_from_life;
         m_to_copy = x.m_to_copy;
         m_body = std::move(x.m_body);
     }
@@ -2749,6 +2752,8 @@ public:
                     m_protocol_version = x.m_protocol_version;
 
                     m_from_copy = x.m_from_copy;
+
+                    m_from_life = x.m_from_life;
 
                     m_to_copy = x.m_to_copy;
 
@@ -2767,6 +2772,7 @@ public:
 
         m_protocol_version = x.m_protocol_version;
         m_from_copy = x.m_from_copy;
+        m_from_life = x.m_from_life;
         m_to_copy = x.m_to_copy;
         m_body = std::move(x.m_body);
         return *this;
@@ -2781,6 +2787,7 @@ public:
     {
         return (m_protocol_version == x.m_protocol_version &&
            m_from_copy == x.m_from_copy &&
+           m_from_life == x.m_from_life &&
            m_to_copy == x.m_to_copy &&
            m_body == x.m_body);
     }
@@ -2850,6 +2857,35 @@ public:
     eProsima_user_DllExport uint64_t& from_copy()
     {
         return m_from_copy;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member from_life
+     * @param _from_life New value for member from_life
+     */
+    eProsima_user_DllExport void from_life(
+            uint64_t _from_life)
+    {
+        m_from_life = _from_life;
+    }
+
+    /*!
+     * @brief This function returns the value of member from_life
+     * @return Value of member from_life
+     */
+    eProsima_user_DllExport uint64_t from_life() const
+    {
+        return m_from_life;
+    }
+
+    /*!
+     * @brief This function returns a reference to member from_life
+     * @return Reference to member from_life
+     */
+    eProsima_user_DllExport uint64_t& from_life()
+    {
+        return m_from_life;
     }
 
 
@@ -2926,6 +2962,7 @@ private:
 
     uint32_t m_protocol_version{0};
     uint64_t m_from_copy{0};
+    uint64_t m_from_life{0};
     uint64_t m_to_copy{0};
     CopyBody m_body;
 

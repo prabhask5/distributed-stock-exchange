@@ -1,6 +1,7 @@
 #include "dse/gateway/connection.hpp"
 
 #include <algorithm>
+#include <deque>
 #include <format>
 #include <map>
 #include <string>
@@ -49,6 +50,10 @@ constexpr std::int64_t kTailPatience = 500'000'000;
 constexpr std::int64_t kHeardWithin = 5'000'000'000;
 /// After this long nothing is kept for another gateway.
 constexpr std::int64_t kForgetGateway = 60'000'000'000;
+/// A copy of the data service that has said nothing for this long is not asked.
+constexpr std::int64_t kCopyHeardWithin = 2'500'000'000;
+/// What a copy has not answered by then is asked of the data service that leads.
+constexpr std::int64_t kReadAgain = 1'000'000'000;
 /// Up to wherever a stream has come.
 constexpr std::uint64_t kToTheEnd = ~std::uint64_t{0};
 
@@ -96,6 +101,69 @@ struct Connection::State final : Ports {
         return false;
       }
       participant->close(peer.second);
+      return true;
+    });
+  }
+
+  // --- the data service, which may be several (spec 06, "Copies") ---
+
+  /// Hears of a data service: which one leads, and which copies answer what is only read.
+  void meet_data_service(const wire::NodeStatus& status, std::int64_t now) {
+    const std::uint64_t id = status.node_id();
+    if (status.leads()) {
+      leader = id;
+      leader_heard = now;
+    } else if (leader == id) {
+      leader = 0;
+    }
+    const auto known_copy = copies.find(id);
+    if (status.leads() || status.health() != wire::NodeHealth::NODE_READY) {
+      if (known_copy != copies.end()) {
+        participant->close(known_copy->second.requests);
+        copies.erase(known_copy);
+      }
+      return;
+    }
+    if (known_copy != copies.end()) {
+      known_copy->second.heard = now;
+    } else if (auto writer =
+                   participant->writer(dds::kRpcRequests, dds::copy_partition(options.shard, id))) {
+      copies.emplace(id, Copy{.requests = *writer, .heard = now});
+    }
+  }
+
+  /// What is only read is asked of the copies in turn, which leaves the one that leads to its
+  /// writing. False when there is none to ask.
+  bool ask_a_copy(const wire::ServiceRequest& request, std::int64_t now) {
+    const wire::RpcKind kind = request.body()._d();
+    if (kind != wire::RpcKind::HISTORY && kind != wire::RpcKind::LEADERBOARD) {
+      return false;
+    }
+    for (std::size_t tries = copies.size(); tries > 0; --tries) {
+      auto copy = copies.upper_bound(last_copy);
+      copy = copy != copies.end() ? copy : copies.begin();
+      last_copy = copy->first;
+      if (now - copy->second.heard < kCopyHeardWithin && copy->second.requests.matched() > 0 &&
+          copy->second.requests.write(request)) {
+        reads.push_back(
+            {.correlation_id = request.correlation_id(), .request = request, .at = now});
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// What a copy has not answered is asked of the one that leads; copies that are gone are let go.
+  void mind_copies(std::int64_t now) {
+    while (!reads.empty() && now - reads.front().at >= kReadAgain) {
+      to_data_service(reads.front().request);
+      reads.pop_front();
+    }
+    std::erase_if(copies, [&](auto& copy) {
+      if (now - copy.second.heard < kForgetGateway) {
+        return false;
+      }
+      participant->close(copy.second.requests);
       return true;
     });
   }
@@ -330,6 +398,25 @@ struct Connection::State final : Ports {
     entry.at = now;
   }
   dds::Writer<wire::ServiceRequest> requests;
+  /// The data service that leads, as it says itself; 0 when none has for a while.
+  std::uint64_t leader = 0;
+  std::int64_t leader_heard = 0;
+  struct Copy {
+    dds::Writer<wire::ServiceRequest> requests;
+    std::int64_t heard = 0;
+  };
+  /// The copies that are in step with it, by their numbers, and the one last asked.
+  std::map<std::uint64_t, Copy> copies;
+  std::uint64_t last_copy = 0;
+  /// What copies were asked and have not answered, the oldest first.
+  struct Read {
+    std::uint64_t correlation_id = 0;
+    wire::ServiceRequest request;
+    std::int64_t at = 0;
+  };
+  std::deque<Read> reads;
+  /// The time of the last turn.
+  std::int64_t clock = 0;
   dds::Reader<wire::ServiceReply> replies;
   dds::Reader<wire::AccountEvent> events;
   /// What other gateways pass on to this one or answer, and the writers to them.
@@ -410,6 +497,7 @@ void Connection::wake(dds::Waker& waker) {
 
 std::size_t Connection::poll(std::int64_t now) {
   State& state = *state_;
+  state.clock = now;
   std::size_t taken = state.reference.take([&](const wire::ReferenceRecord& record) {
     if (record.kind() == wire::ReferenceKind::MARKET_RECORD) {
       const wire::Market& market = record.body().market();
@@ -442,6 +530,8 @@ std::size_t Connection::poll(std::int64_t now) {
   taken += state.node_statuses.take([&](const wire::NodeStatus& status) {
     if (status.kind() == wire::NodeKind::NODE_GATEWAY) {
       state.meet_gateway(status.node_id());
+    } else {
+      state.meet_data_service(status, now);
     }
     state.hear(
         {.kind = status.kind() == wire::NodeKind::NODE_GATEWAY ? Node::Kind::gateway
@@ -494,6 +584,11 @@ std::size_t Connection::poll(std::int64_t now) {
     taken += state.follow(link, now);
   }
   taken += state.replies.take([&](const wire::ServiceReply& reply) {
+    if (reply.requester_id() == state.options.sessions.gateway_id) {
+      std::erase_if(state.reads, [&](const auto& read) {
+        return read.correlation_id == reply.correlation_id();
+      });
+    }
     if ((reply.correlation_id() & kOthers) == 0) {
       state.sessions.on_reply(reply, now);
     } else if (state.others != nullptr &&
@@ -507,6 +602,7 @@ std::size_t Connection::poll(std::int64_t now) {
       [&](const wire::RelayMessage& message) { state.sessions.on_relay(message, now); });
   state.sessions.tick(now);
   state.forget_gateways(now);
+  state.mind_copies(now);
   return taken;
 }
 
@@ -515,7 +611,9 @@ std::uint64_t Connection::ask(wire::ServiceRequest request) {
   request.protocol_version(wire::PROTOCOL_VERSION);
   request.requester_id(state.options.sessions.gateway_id);
   request.correlation_id(kOthers | ++state.asked);
-  state.to_data_service(request);
+  if (!state.ask_a_copy(request, state.clock)) {
+    state.to_data_service(request);
+  }
   return request.correlation_id();
 }
 
@@ -586,6 +684,11 @@ std::vector<Connection::Node> Connection::nodes(std::int64_t now) const {
     return std::tuple{order(a.kind), a.name, a.id} < std::tuple{order(b.kind), b.name, b.id};
   });
   return nodes;
+}
+
+std::uint64_t Connection::data_service(std::int64_t now) const noexcept {
+  constexpr std::int64_t kGoneAfter = 2'000'000'000;
+  return now - state_->leader_heard < kGoneAfter ? state_->leader : 0;
 }
 
 std::size_t Connection::other_gateways() const noexcept { return state_->peers.size(); }

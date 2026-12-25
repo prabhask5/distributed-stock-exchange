@@ -18,6 +18,8 @@ namespace dse::data {
 struct CopiesOptions {
   /// Who this copy is, for as long as its volume lives; never 0.
   std::uint64_t id = 0;
+  /// Which run of it this is: another number each time.
+  std::uint64_t life = 0;
   /// How many there are meant to be, with this one: when all of them are heard, nobody else is
   /// waited for.
   std::size_t of = 2;
@@ -69,6 +71,8 @@ class Copies {
   [[nodiscard]] std::uint64_t leader() const noexcept;
   /// It cannot follow its leader, whose database is of a newer version than this program.
   [[nodiscard]] bool outdated() const noexcept;
+  /// Another one has this one's number: its volume was made from this one's, or this one's from it.
+  [[nodiscard]] bool has_a_twin() const noexcept;
   /// Of a leader: how many copies are in step with it.
   [[nodiscard]] std::size_t copies_in_step() const noexcept;
 
@@ -94,8 +98,8 @@ class Copies {
   // --- leaving ---
 
   /// This copy is to stop. A leader says so to the copy that has everything, which leads from then
-  /// on; another says that it follows nobody. Called with each turn until it is true: nobody is left to wait for. The caller writes
-  /// nothing any more.
+  /// on; another says that it follows nobody. Called with each turn until it is true: nobody is
+  /// left to wait for. The caller writes nothing any more.
   [[nodiscard]] bool leave(std::int64_t now);
 
  private:

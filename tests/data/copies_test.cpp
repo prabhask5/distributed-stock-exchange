@@ -158,6 +158,10 @@ class Together {
         }
       }
     }
+    // Its last word is on its way for a moment more.
+    for (int turn = 0; turn < 50; ++turn) {
+      deliver();
+    }
     down(i, 3'600'000);
   }
   void kill(std::size_t i, std::int64_t milliseconds) { down(i, milliseconds); }
