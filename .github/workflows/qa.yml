@@ -7,22 +7,16 @@ permissions:
   contents: read
   packages: read
 jobs:
-  bench:
-    name: turns ${{ matrix.n }}
-    strategy: { fail-fast: false, matrix: { n: [1, 2] } }
+  silent:
+    name: silent ${{ matrix.lanes }}
+    strategy: { fail-fast: false, matrix: { lanes: [1, 4] } }
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/prabhask5/dse-toolchain:01b318e2fe4e9a7a@sha256:c3407820988c5a3af5e98701370717a46a3866416cbfd4fa2b92c2a7a1597964
       credentials: { username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
     steps:
       - uses: actions/checkout@v5
-        with: { ref: before-release, path: synced }
-      - uses: actions/checkout@v5
-        with: { ref: before-release, path: unsynced }
-      - uses: actions/checkout@v5
-        with: { ref: main, path: main }
       - shell: bash
         run: |
-          set +e; sed -i 's/synchronous=FULL/synchronous=NORMAL/' unsynced/data-service/src/database.cpp; df -T . | tail -1
-          for d in synced unsynced main; do (cd $d; cmake --preset release >/dev/null; cmake --build --preset release --target dse-matching-engine dse-data-service dse-fix-gateway dse-loadgen >/tmp/b.log 2>&1 || grep -A12 "error:" /tmp/b.log | head -40); done
-          for i in 1 2 3 4 5 6; do for k in session session-batch; do for d in synced unsynced main; do echo "TURN $i $k $d $(cd $d; tests/bench/e2e_latency.sh build/release $k 2>&1 | grep -E '(p50|p99|max|refused) |catchup' | sed 's/e2e.session[_a-z]*.//' | tr '\n' ' ')"; sleep 2; done; done; done
+          cmake --preset release >/dev/null; cmake --build --preset release --target dse-matching-engine dse-data-service dse-fix-gateway dse-all-in-one >/tmp/b.log 2>&1 || { grep -A12 "error:" /tmp/b.log | head -40; exit 1; }
+          DSE_BUILD_DIR=build/release python3 qa_silent.py 40 ${{ matrix.lanes }}
