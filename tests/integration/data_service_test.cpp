@@ -460,6 +460,10 @@ TEST(Rpc, AGatewayMakesAGuestLoadsItResetsItAndIsToldOfTheReset) {
   ASSERT_EQ(loaded.body().account().positions().size(), 64U);
   EXPECT_FALSE(loaded.body().account().last_page());
   EXPECT_EQ(loaded.body().account().cash(), kStartingBalance - (std::int64_t{70} * 100'000));
+  // It says how far the market's reports are in that.
+  ASSERT_EQ(loaded.body().account().counted().size(), 1U);
+  EXPECT_EQ(loaded.body().account().counted()[0].market_id(), 1);
+  EXPECT_EQ(loaded.body().account().counted()[0].report_seq(), 70U);
   EXPECT_STREQ(loaded.body().account().positions()[63].symbol().c_str(), "S063");
   loaded = exchange.ask(Exchange::account_load(account, "S063"));
   ASSERT_EQ(loaded.body().account().positions().size(), 6U);
@@ -799,6 +803,7 @@ TEST(Rpc, HistoryAndOrderStatusAreServedNewestFirstInPages) {
   ASSERT_EQ(reply.body().order_status().orders().size(), 64U);
   EXPECT_EQ(reply.body().order_status().orders()[0].order_id(), 1U);
   EXPECT_EQ(reply.body().order_status().next_cursor(), 64U);
+  ASSERT_EQ(reply.body().order_status().counted().size(), 1U);
   orders.cursor(64);
   status.body().order_status(orders);
   reply = exchange.ask(status);

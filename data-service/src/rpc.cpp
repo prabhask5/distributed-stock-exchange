@@ -266,6 +266,29 @@ wire::RpcStatus history_page(Store& store, const wire::HistoryRequest& request,
   });
 }
 
+/// How far each market's reports are counted in what the database says now. False when it cannot
+/// be read.
+bool read_counted(Database& database, std::vector<wire::Counted>& counted) {
+  auto applied = database.prepare("SELECT market_id, report_seq FROM applied ORDER BY market_id");
+  if (!applied) {
+    return false;
+  }
+  while (counted.size() < wire::RPC_PAGE_ROWS) {
+    const auto more = applied->step();
+    if (!more) {
+      return false;
+    }
+    if (!*more) {
+      break;
+    }
+    wire::Counted market;
+    market.market_id(static_cast<std::uint16_t>(applied->integer(0)));
+    market.report_seq(static_cast<std::uint64_t>(applied->integer(1)));
+    counted.push_back(market);
+  }
+  return true;
+}
+
 /// The latest state of an account's orders, by order id.
 wire::RpcStatus order_status_page(Store& store, const wire::OrderStatusRequest& request,
                                   wire::OrderStatusPage& page) {
@@ -275,7 +298,7 @@ wire::RpcStatus order_status_page(Store& store, const wire::OrderStatusRequest& 
   return store.read([&](Database& database) {
     const auto rows = order_status(database, static_cast<std::int64_t>(request.account_id()),
                                    request.open_only(), request.cursor(), wire::RPC_PAGE_ROWS);
-    if (!rows) {
+    if (!rows || !read_counted(database, page.counted())) {
       return wire::RpcStatus::RPC_BUSY;
     }
     for (const Execution& row : rows->rows) {
@@ -452,7 +475,7 @@ wire::RpcStatus account_page(Store& store, const wire::AccountLoadRequest& reque
     auto positions = database.prepare(
         "SELECT symbol, quantity, cost FROM positions WHERE account_id = ? AND symbol > ?"
         " ORDER BY symbol LIMIT ?");
-    if (!account || !positions) {
+    if (!account || !positions || !read_counted(database, page.counted())) {
       return wire::RpcStatus::RPC_BUSY;
     }
     account->bind(1, id);

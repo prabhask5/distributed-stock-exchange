@@ -1606,6 +1606,100 @@ void register_OrderStatusRequest_type_identifier(
         }
     }
 }// TypeIdentifier is returned by reference: dependent structures/unions are registered in this same method
+void register_Counted_type_identifier(
+        TypeIdentifierPair& type_ids_Counted)
+{
+
+    ReturnCode_t return_code_Counted {eprosima::fastdds::dds::RETCODE_OK};
+    return_code_Counted =
+        eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+        "dse::wire::Counted", type_ids_Counted);
+    if (eprosima::fastdds::dds::RETCODE_OK != return_code_Counted)
+    {
+        StructTypeFlag struct_flags_Counted = TypeObjectUtils::build_struct_type_flag(eprosima::fastdds::dds::xtypes::ExtensibilityKind::APPENDABLE,
+                false, false);
+        QualifiedTypeName type_name_Counted = "dse::wire::Counted";
+        eprosima::fastcdr::optional<AppliedBuiltinTypeAnnotations> type_ann_builtin_Counted;
+        eprosima::fastcdr::optional<AppliedAnnotationSeq> ann_custom_Counted;
+        AppliedAnnotationSeq tmp_ann_custom_Counted;
+        if (!tmp_ann_custom_Counted.empty())
+        {
+            ann_custom_Counted = tmp_ann_custom_Counted;
+        }
+
+        CompleteTypeDetail detail_Counted = TypeObjectUtils::build_complete_type_detail(type_ann_builtin_Counted, ann_custom_Counted, type_name_Counted.to_string());
+        CompleteStructHeader header_Counted;
+        header_Counted = TypeObjectUtils::build_complete_struct_header(TypeIdentifier(), detail_Counted);
+        CompleteStructMemberSeq member_seq_Counted;
+        {
+            TypeIdentifierPair type_ids_market_id;
+            ReturnCode_t return_code_market_id {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_market_id =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint16_t", type_ids_market_id);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_market_id)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "market_id Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_market_id = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_market_id = 0x00000000;
+            bool common_market_id_ec {false};
+            CommonStructMember common_market_id {TypeObjectUtils::build_common_struct_member(member_id_market_id, member_flags_market_id, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_market_id, common_market_id_ec))};
+            if (!common_market_id_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure market_id member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_market_id = "market_id";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_market_id;
+            ann_custom_Counted.reset();
+            CompleteMemberDetail detail_market_id = TypeObjectUtils::build_complete_member_detail(name_market_id, member_ann_builtin_market_id, ann_custom_Counted);
+            CompleteStructMember member_market_id = TypeObjectUtils::build_complete_struct_member(common_market_id, detail_market_id);
+            TypeObjectUtils::add_complete_struct_member(member_seq_Counted, member_market_id);
+        }
+        {
+            TypeIdentifierPair type_ids_report_seq;
+            ReturnCode_t return_code_report_seq {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_report_seq =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint64_t", type_ids_report_seq);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_report_seq)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "report_seq Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_report_seq = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_report_seq = 0x00000001;
+            bool common_report_seq_ec {false};
+            CommonStructMember common_report_seq {TypeObjectUtils::build_common_struct_member(member_id_report_seq, member_flags_report_seq, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_report_seq, common_report_seq_ec))};
+            if (!common_report_seq_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure report_seq member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_report_seq = "report_seq";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_report_seq;
+            ann_custom_Counted.reset();
+            CompleteMemberDetail detail_report_seq = TypeObjectUtils::build_complete_member_detail(name_report_seq, member_ann_builtin_report_seq, ann_custom_Counted);
+            CompleteStructMember member_report_seq = TypeObjectUtils::build_complete_struct_member(common_report_seq, detail_report_seq);
+            TypeObjectUtils::add_complete_struct_member(member_seq_Counted, member_report_seq);
+        }
+        CompleteStructType struct_type_Counted = TypeObjectUtils::build_complete_struct_type(struct_flags_Counted, header_Counted, member_seq_Counted);
+        if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                TypeObjectUtils::build_and_register_struct_type_object(struct_type_Counted, type_name_Counted.to_string(), type_ids_Counted))
+        {
+            EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                    "dse::wire::Counted already registered in TypeObjectRegistry for a different type.");
+        }
+    }
+}// TypeIdentifier is returned by reference: dependent structures/unions are registered in this same method
 void register_OrderStatusPage_type_identifier(
         TypeIdentifierPair& type_ids_OrderStatusPage)
 {
@@ -1720,6 +1814,66 @@ void register_OrderStatusPage_type_identifier(
             CompleteMemberDetail detail_next_cursor = TypeObjectUtils::build_complete_member_detail(name_next_cursor, member_ann_builtin_next_cursor, ann_custom_OrderStatusPage);
             CompleteStructMember member_next_cursor = TypeObjectUtils::build_complete_struct_member(common_next_cursor, detail_next_cursor);
             TypeObjectUtils::add_complete_struct_member(member_seq_OrderStatusPage, member_next_cursor);
+        }
+        {
+            TypeIdentifierPair type_ids_counted;
+            ReturnCode_t return_code_counted {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_counted =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "anonymous_sequence_dse_wire_Counted_64", type_ids_counted);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_counted)
+            {
+                return_code_counted =
+                    eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                    "dse::wire::Counted", type_ids_counted);
+
+                if (eprosima::fastdds::dds::RETCODE_OK != return_code_counted)
+                {
+                    ::dse::wire::register_Counted_type_identifier(type_ids_counted);
+                }
+                bool element_identifier_anonymous_sequence_dse_wire_Counted_64_ec {false};
+                TypeIdentifier* element_identifier_anonymous_sequence_dse_wire_Counted_64 {new TypeIdentifier(TypeObjectUtils::retrieve_complete_type_identifier(type_ids_counted, element_identifier_anonymous_sequence_dse_wire_Counted_64_ec))};
+                if (!element_identifier_anonymous_sequence_dse_wire_Counted_64_ec)
+                {
+                    EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Sequence element TypeIdentifier inconsistent.");
+                    return;
+                }
+                EquivalenceKind equiv_kind_anonymous_sequence_dse_wire_Counted_64 = EK_COMPLETE;
+                if (TK_NONE == type_ids_counted.type_identifier2()._d())
+                {
+                    equiv_kind_anonymous_sequence_dse_wire_Counted_64 = EK_BOTH;
+                }
+                CollectionElementFlag element_flags_anonymous_sequence_dse_wire_Counted_64 = 0;
+                PlainCollectionHeader header_anonymous_sequence_dse_wire_Counted_64 = TypeObjectUtils::build_plain_collection_header(equiv_kind_anonymous_sequence_dse_wire_Counted_64, element_flags_anonymous_sequence_dse_wire_Counted_64);
+                {
+                    SBound bound = static_cast<SBound>(64);
+                    PlainSequenceSElemDefn seq_sdefn = TypeObjectUtils::build_plain_sequence_s_elem_defn(header_anonymous_sequence_dse_wire_Counted_64, bound,
+                                eprosima::fastcdr::external<TypeIdentifier>(element_identifier_anonymous_sequence_dse_wire_Counted_64));
+                    if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                            TypeObjectUtils::build_and_register_s_sequence_type_identifier(seq_sdefn, "anonymous_sequence_dse_wire_Counted_64", type_ids_counted))
+                    {
+                        EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                            "anonymous_sequence_dse_wire_Counted_64 already registered in TypeObjectRegistry for a different type.");
+                    }
+                }
+            }
+            StructMemberFlag member_flags_counted = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_counted = 0x00000002;
+            bool common_counted_ec {false};
+            CommonStructMember common_counted {TypeObjectUtils::build_common_struct_member(member_id_counted, member_flags_counted, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_counted, common_counted_ec))};
+            if (!common_counted_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure counted member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_counted = "counted";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_counted;
+            ann_custom_OrderStatusPage.reset();
+            CompleteMemberDetail detail_counted = TypeObjectUtils::build_complete_member_detail(name_counted, member_ann_builtin_counted, ann_custom_OrderStatusPage);
+            CompleteStructMember member_counted = TypeObjectUtils::build_complete_struct_member(common_counted, detail_counted);
+            TypeObjectUtils::add_complete_struct_member(member_seq_OrderStatusPage, member_counted);
         }
         CompleteStructType struct_type_OrderStatusPage = TypeObjectUtils::build_complete_struct_type(struct_flags_OrderStatusPage, header_OrderStatusPage, member_seq_OrderStatusPage);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
@@ -2299,6 +2453,66 @@ void register_AccountPage_type_identifier(
             CompleteMemberDetail detail_github_id = TypeObjectUtils::build_complete_member_detail(name_github_id, member_ann_builtin_github_id, ann_custom_AccountPage);
             CompleteStructMember member_github_id = TypeObjectUtils::build_complete_struct_member(common_github_id, detail_github_id);
             TypeObjectUtils::add_complete_struct_member(member_seq_AccountPage, member_github_id);
+        }
+        {
+            TypeIdentifierPair type_ids_counted;
+            ReturnCode_t return_code_counted {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_counted =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "anonymous_sequence_dse_wire_Counted_64", type_ids_counted);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_counted)
+            {
+                return_code_counted =
+                    eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                    "dse::wire::Counted", type_ids_counted);
+
+                if (eprosima::fastdds::dds::RETCODE_OK != return_code_counted)
+                {
+                    ::dse::wire::register_Counted_type_identifier(type_ids_counted);
+                }
+                bool element_identifier_anonymous_sequence_dse_wire_Counted_64_ec {false};
+                TypeIdentifier* element_identifier_anonymous_sequence_dse_wire_Counted_64 {new TypeIdentifier(TypeObjectUtils::retrieve_complete_type_identifier(type_ids_counted, element_identifier_anonymous_sequence_dse_wire_Counted_64_ec))};
+                if (!element_identifier_anonymous_sequence_dse_wire_Counted_64_ec)
+                {
+                    EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Sequence element TypeIdentifier inconsistent.");
+                    return;
+                }
+                EquivalenceKind equiv_kind_anonymous_sequence_dse_wire_Counted_64 = EK_COMPLETE;
+                if (TK_NONE == type_ids_counted.type_identifier2()._d())
+                {
+                    equiv_kind_anonymous_sequence_dse_wire_Counted_64 = EK_BOTH;
+                }
+                CollectionElementFlag element_flags_anonymous_sequence_dse_wire_Counted_64 = 0;
+                PlainCollectionHeader header_anonymous_sequence_dse_wire_Counted_64 = TypeObjectUtils::build_plain_collection_header(equiv_kind_anonymous_sequence_dse_wire_Counted_64, element_flags_anonymous_sequence_dse_wire_Counted_64);
+                {
+                    SBound bound = static_cast<SBound>(64);
+                    PlainSequenceSElemDefn seq_sdefn = TypeObjectUtils::build_plain_sequence_s_elem_defn(header_anonymous_sequence_dse_wire_Counted_64, bound,
+                                eprosima::fastcdr::external<TypeIdentifier>(element_identifier_anonymous_sequence_dse_wire_Counted_64));
+                    if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                            TypeObjectUtils::build_and_register_s_sequence_type_identifier(seq_sdefn, "anonymous_sequence_dse_wire_Counted_64", type_ids_counted))
+                    {
+                        EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                            "anonymous_sequence_dse_wire_Counted_64 already registered in TypeObjectRegistry for a different type.");
+                    }
+                }
+            }
+            StructMemberFlag member_flags_counted = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_counted = 0x00000008;
+            bool common_counted_ec {false};
+            CommonStructMember common_counted {TypeObjectUtils::build_common_struct_member(member_id_counted, member_flags_counted, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_counted, common_counted_ec))};
+            if (!common_counted_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure counted member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_counted = "counted";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_counted;
+            ann_custom_AccountPage.reset();
+            CompleteMemberDetail detail_counted = TypeObjectUtils::build_complete_member_detail(name_counted, member_ann_builtin_counted, ann_custom_AccountPage);
+            CompleteStructMember member_counted = TypeObjectUtils::build_complete_struct_member(common_counted, detail_counted);
+            TypeObjectUtils::add_complete_struct_member(member_seq_AccountPage, member_counted);
         }
         CompleteStructType struct_type_AccountPage = TypeObjectUtils::build_complete_struct_type(struct_flags_AccountPage, header_AccountPage, member_seq_AccountPage);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==

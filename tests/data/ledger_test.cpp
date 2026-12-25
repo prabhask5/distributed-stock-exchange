@@ -266,6 +266,16 @@ TEST(Ledger, EveryKindOfReportIsKeptAndOnlyThoseAboutAnOrderChangeIt) {
   EXPECT_EQ(cash_of(books.database, 1), 1'000 * kDollar);
 }
 
+TEST(Ledger, ThatAGatewayTookAnAccountIsCountedAndNotKept) {
+  Books books;
+  books.account(41, 100'000);
+  EXPECT_EQ(books.ledger.apply(books.report(code::kOrdersTaken, 41, 0)), true);
+  EXPECT_EQ(books.count("executions"), 0);
+  auto applied = books.database.prepare("SELECT report_seq FROM applied WHERE market_id = 1");
+  ASSERT_EQ(applied->step(), true);
+  EXPECT_EQ(applied->integer(0), 1);
+}
+
 TEST(Ledger, ABrokenTradeGivesBackWhatTheTradeMoved) {
   Books books;
   books.account(1, 1'000);

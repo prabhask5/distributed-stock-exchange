@@ -12,6 +12,7 @@ Notable changes to the exchange. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
+- An account whose order was filled in the moment a gateway was replaced could keep that order open, with its cash too high, until its next sign-in: the fill was told to the gateway that had gone. The new one now takes the orders over first and loads the account when the data service counts all that was told before. A fill during a reset, a credit or a change of settings can no longer be lost or counted twice either.
 - When the last reports of a burst of orders were lost between the engine and the gateway, nothing showed it: the orders were told `exchange busy` after five seconds though the engine had them, and an account with 500 of them could send nothing meanwhile. The gateway asks for them after half a second.
 - A symbol could be quoted and not traded for minutes: the simulated people who trade at once met the waiting orders of those who do not, which were the same account's. They have an account of their own now.
 - The simulated traders would have run out of cash or shares after some weeks and left books with one side. They now start with a trillion dollars and a hundred million shares of each company.

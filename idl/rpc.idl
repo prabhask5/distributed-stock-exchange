@@ -101,10 +101,19 @@ struct OrderStatusRequest {
   uint64 cursor;
 };
 
+/// How far an answer counts a market's execution reports: up to and with `report_seq`.
+@appendable
+struct Counted {
+  uint16 market_id;
+  uint64 report_seq;
+};
+
 @appendable
 struct OrderStatusPage {
   sequence<ExecutionReport, RPC_PAGE_ROWS> orders;
   uint64 next_cursor;
+  /// The markets this page counts reports of.
+  sequence<Counted, RPC_PAGE_ROWS> counted;
 };
 
 @appendable
@@ -140,6 +149,8 @@ struct AccountPage {
   boolean last_page;
   /// Of a GitHub account: the user's id at GitHub; 0 otherwise.
   uint64 github_id;
+  /// The markets whose reports the cash and the shares count.
+  sequence<Counted, RPC_PAGE_ROWS> counted;
 };
 
 enum AccountAction {

@@ -2490,6 +2490,166 @@ private:
 
 };
 /*!
+ * @brief This class represents the structure Counted defined by the user in the IDL file.
+ * @ingroup rpc
+ */
+class Counted
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport Counted()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~Counted()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object Counted that will be copied.
+     */
+    eProsima_user_DllExport Counted(
+            const Counted& x)
+    {
+                    m_market_id = x.m_market_id;
+
+                    m_report_seq = x.m_report_seq;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object Counted that will be copied.
+     */
+    eProsima_user_DllExport Counted(
+            Counted&& x) noexcept
+    {
+        m_market_id = x.m_market_id;
+        m_report_seq = x.m_report_seq;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object Counted that will be copied.
+     */
+    eProsima_user_DllExport Counted& operator =(
+            const Counted& x)
+    {
+
+                    m_market_id = x.m_market_id;
+
+                    m_report_seq = x.m_report_seq;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object Counted that will be copied.
+     */
+    eProsima_user_DllExport Counted& operator =(
+            Counted&& x) noexcept
+    {
+
+        m_market_id = x.m_market_id;
+        m_report_seq = x.m_report_seq;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x Counted object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const Counted& x) const
+    {
+        return (m_market_id == x.m_market_id &&
+           m_report_seq == x.m_report_seq);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x Counted object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const Counted& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function sets a value in member market_id
+     * @param _market_id New value for member market_id
+     */
+    eProsima_user_DllExport void market_id(
+            uint16_t _market_id)
+    {
+        m_market_id = _market_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member market_id
+     * @return Value of member market_id
+     */
+    eProsima_user_DllExport uint16_t market_id() const
+    {
+        return m_market_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member market_id
+     * @return Reference to member market_id
+     */
+    eProsima_user_DllExport uint16_t& market_id()
+    {
+        return m_market_id;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member report_seq
+     * @param _report_seq New value for member report_seq
+     */
+    eProsima_user_DllExport void report_seq(
+            uint64_t _report_seq)
+    {
+        m_report_seq = _report_seq;
+    }
+
+    /*!
+     * @brief This function returns the value of member report_seq
+     * @return Value of member report_seq
+     */
+    eProsima_user_DllExport uint64_t report_seq() const
+    {
+        return m_report_seq;
+    }
+
+    /*!
+     * @brief This function returns a reference to member report_seq
+     * @return Reference to member report_seq
+     */
+    eProsima_user_DllExport uint64_t& report_seq()
+    {
+        return m_report_seq;
+    }
+
+
+
+private:
+
+    uint16_t m_market_id{0};
+    uint64_t m_report_seq{0};
+
+};
+/*!
  * @brief This class represents the structure OrderStatusPage defined by the user in the IDL file.
  * @ingroup rpc
  */
@@ -2522,6 +2682,8 @@ public:
 
                     m_next_cursor = x.m_next_cursor;
 
+                    m_counted = x.m_counted;
+
     }
 
     /*!
@@ -2533,6 +2695,7 @@ public:
     {
         m_orders = std::move(x.m_orders);
         m_next_cursor = x.m_next_cursor;
+        m_counted = std::move(x.m_counted);
     }
 
     /*!
@@ -2547,6 +2710,8 @@ public:
 
                     m_next_cursor = x.m_next_cursor;
 
+                    m_counted = x.m_counted;
+
         return *this;
     }
 
@@ -2560,6 +2725,7 @@ public:
 
         m_orders = std::move(x.m_orders);
         m_next_cursor = x.m_next_cursor;
+        m_counted = std::move(x.m_counted);
         return *this;
     }
 
@@ -2571,7 +2737,8 @@ public:
             const OrderStatusPage& x) const
     {
         return (m_orders == x.m_orders &&
-           m_next_cursor == x.m_next_cursor);
+           m_next_cursor == x.m_next_cursor &&
+           m_counted == x.m_counted);
     }
 
     /*!
@@ -2652,11 +2819,51 @@ public:
     }
 
 
+    /*!
+     * @brief This function copies the value in member counted
+     * @param _counted New value to be copied in member counted
+     */
+    eProsima_user_DllExport void counted(
+            const std::vector<Counted>& _counted)
+    {
+        m_counted = _counted;
+    }
+
+    /*!
+     * @brief This function moves the value in member counted
+     * @param _counted New value to be moved in member counted
+     */
+    eProsima_user_DllExport void counted(
+            std::vector<Counted>&& _counted)
+    {
+        m_counted = std::move(_counted);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member counted
+     * @return Constant reference to member counted
+     */
+    eProsima_user_DllExport const std::vector<Counted>& counted() const
+    {
+        return m_counted;
+    }
+
+    /*!
+     * @brief This function returns a reference to member counted
+     * @return Reference to member counted
+     */
+    eProsima_user_DllExport std::vector<Counted>& counted()
+    {
+        return m_counted;
+    }
+
+
 
 private:
 
     std::vector<ExecutionReport> m_orders;
     uint64_t m_next_cursor{0};
+    std::vector<Counted> m_counted;
 
 };
 /*!
@@ -3091,6 +3298,8 @@ public:
 
                     m_github_id = x.m_github_id;
 
+                    m_counted = x.m_counted;
+
     }
 
     /*!
@@ -3108,6 +3317,7 @@ public:
         m_positions = std::move(x.m_positions);
         m_last_page = x.m_last_page;
         m_github_id = x.m_github_id;
+        m_counted = std::move(x.m_counted);
     }
 
     /*!
@@ -3134,6 +3344,8 @@ public:
 
                     m_github_id = x.m_github_id;
 
+                    m_counted = x.m_counted;
+
         return *this;
     }
 
@@ -3153,6 +3365,7 @@ public:
         m_positions = std::move(x.m_positions);
         m_last_page = x.m_last_page;
         m_github_id = x.m_github_id;
+        m_counted = std::move(x.m_counted);
         return *this;
     }
 
@@ -3170,7 +3383,8 @@ public:
            m_cash == x.m_cash &&
            m_positions == x.m_positions &&
            m_last_page == x.m_last_page &&
-           m_github_id == x.m_github_id);
+           m_github_id == x.m_github_id &&
+           m_counted == x.m_counted);
     }
 
     /*!
@@ -3435,6 +3649,45 @@ public:
     }
 
 
+    /*!
+     * @brief This function copies the value in member counted
+     * @param _counted New value to be copied in member counted
+     */
+    eProsima_user_DllExport void counted(
+            const std::vector<Counted>& _counted)
+    {
+        m_counted = _counted;
+    }
+
+    /*!
+     * @brief This function moves the value in member counted
+     * @param _counted New value to be moved in member counted
+     */
+    eProsima_user_DllExport void counted(
+            std::vector<Counted>&& _counted)
+    {
+        m_counted = std::move(_counted);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member counted
+     * @return Constant reference to member counted
+     */
+    eProsima_user_DllExport const std::vector<Counted>& counted() const
+    {
+        return m_counted;
+    }
+
+    /*!
+     * @brief This function returns a reference to member counted
+     * @return Reference to member counted
+     */
+    eProsima_user_DllExport std::vector<Counted>& counted()
+    {
+        return m_counted;
+    }
+
+
 
 private:
 
@@ -3446,6 +3699,7 @@ private:
     std::vector<Position> m_positions;
     bool m_last_page{false};
     uint64_t m_github_id{0};
+    std::vector<Counted> m_counted;
 
 };
 /*!

@@ -13,6 +13,8 @@ namespace {
 /// number make one key.
 constexpr std::uint64_t kSessionOrderIds = std::uint64_t{1} << 40U;
 constexpr std::int64_t kAcquireAgain = 500'000'000;
+/// The longest between two looks at whether the data service has caught up.
+constexpr std::int64_t kBehindAtMost = 500'000'000;
 
 std::uint64_t key_of(SessionId session, std::uint64_t session_order_id) noexcept {
   return (session << 40U) | session_order_id;
@@ -37,6 +39,9 @@ struct Order {
   std::uint64_t replacement_session_order_id = 0;
   /// The exchange's id of it, once a report has said it.
   std::uint64_t exchange_id = 0;
+  /// Of an order that was loaded with the account: the number (`report_seq`) of the last report
+  /// about it that is in what was loaded.
+  std::uint64_t as_of = 0;
 };
 
 /// A cancel, replace or mass cancel on its way, by the gateway's id for the request.
@@ -67,7 +72,34 @@ struct Waiting {
   std::uint64_t id = 0;
 };
 
-enum class Step : std::uint8_t { acquiring, account, orders, active, reloading };
+enum class Step : std::uint8_t { acquiring, taking, account, orders, active, reloading };
+
+/// What is known of one market's reports about an account, by their numbers (`report_seq`, which
+/// runs over all of a market's reports).
+struct Mark {
+  std::uint16_t market_id = 0;
+  /// The engine has said that the account's orders are this gateway's: every report about the
+  /// account after that one, `taken`, comes here.
+  bool answered = false;
+  std::uint64_t taken = 0;
+  /// The last report that the account's cash and shares, and its open orders, count since they
+  /// were loaded.
+  std::uint64_t counted = 0;
+  std::uint64_t orders_as_of = 0;
+  /// The last fill that was applied here.
+  std::uint64_t last_fill = 0;
+  /// What the data service must count before its word on the account is taken.
+  std::uint64_t at_least = 0;
+};
+
+/// A fill that was applied here while the account's cash and shares were asked for again.
+struct Fill {
+  std::uint16_t market_id = 0;
+  std::uint64_t report_seq = 0;
+  SymbolKey symbol = 0;
+  std::int64_t shares = 0;
+  std::int64_t price = 0;
+};
 
 struct Account {
   std::uint64_t account_id = 0;
@@ -90,7 +122,35 @@ struct Account {
   std::vector<wire::ExecutionReport> open_orders;
   /// The markets it has had orders in: where a mass cancel of everything goes.
   std::vector<std::uint16_t> markets;
+  std::vector<Mark> marks;
+  /// Until when the engines may say that they have taken its orders over.
+  std::int64_t taking_until = 0;
+  /// When the data service is asked for it again from the start, because it was behind; 0 when
+  /// not.
+  std::int64_t load_at = 0;
+  std::int64_t behind_for = 0;
+  /// What the first page of the answer counts: every page must count the same.
+  std::vector<wire::Counted> page_counts;
+  /// The reports about it that came while it was being loaded.
+  std::vector<wire::ExecutionReport> early;
+  std::vector<Fill> meanwhile;
+  /// It was changed again from outside while it was being loaded again.
+  bool changed_again = false;
+
+  Mark& mark(std::uint16_t market_id) {
+    const auto found = std::ranges::find(marks, market_id, &Mark::market_id);
+    return found != marks.end() ? *found : marks.emplace_back(Mark{.market_id = market_id});
+  }
 };
+
+std::uint64_t counted_of(const std::vector<wire::Counted>& counted, std::uint16_t market_id) {
+  for (const wire::Counted& market : counted) {
+    if (market.market_id() == market_id) {
+      return market.report_seq();
+    }
+  }
+  return 0;
+}
 
 struct Session {
   SessionOptions options;
@@ -141,6 +201,8 @@ struct Sessions::State {
   std::unordered_map<std::uint16_t, std::uint64_t> gateway_seq;
   std::uint64_t last_id = 0;
   std::uint64_t last_correlation = 0;
+  /// The time as last told: a report comes without one.
+  std::int64_t clock = 0;
   SessionId last_session = 0;
 
   /// Ids rise with the clock, so that a gateway started again never gives
@@ -203,6 +265,103 @@ struct Sessions::State {
   }
 
   // --- accounts -------------------------------------------------------------------
+
+  /// The lease is this gateway's: the engines are told, so that what happens to the account's
+  /// orders from here on is told to it.
+  void take_over(Account& account, std::int64_t now) {
+    account.step = Step::taking;
+    account.asking = false;
+    account.taking_until = now + options.taken_within;
+    for (const std::uint16_t market_id : ports->markets(now)) {
+      account.mark(market_id);
+      take(account.account_id, market_id, now);
+    }
+    load_when_taken(account, now);
+  }
+
+  /// Loads the account once every engine has answered, or has had its time to.
+  void load_when_taken(Account& account, std::int64_t now) {
+    if (now < account.taking_until && !std::ranges::all_of(account.marks, &Mark::answered)) {
+      return;
+    }
+    load(account, Step::account, now);
+  }
+
+  /// Asks the data service for the account from the start: `Step::account` with its open orders
+  /// after, `Step::reloading` for its cash and shares alone.
+  void load(Account& account, Step step, std::int64_t now) {
+    account.step = step;
+    account.load_at = 0;
+    account.holdings.clear();
+    ask_account(account, "", now);
+  }
+
+  /// The account's cash and shares may be other than what is kept here. What the data service
+  /// says must count every fill applied so far; those applied until it answers are kept beside.
+  void load_again(Account& account, std::int64_t now) {
+    if (account.step == Step::reloading) {
+      account.changed_again = true;
+      return;
+    }
+    if (account.step == Step::account || account.step == Step::orders) {
+      load(account, Step::account, now);  // what was answered may be from before the change
+      return;
+    }
+    if (account.step != Step::active) {
+      return;  // not asked for yet
+    }
+    account.meanwhile.clear();
+    for (Mark& mark : account.marks) {
+      mark.at_least = std::max(mark.taken, mark.last_fill);
+    }
+    load(account, Step::reloading, now);
+  }
+
+  /// Whether an answer is of use: it counts what it must, and the same as the page before it.
+  static bool is_whole(const Account& account, const std::vector<wire::Counted>& counted,
+                       bool first) {
+    return (first || counted == account.page_counts) &&
+           std::ranges::all_of(account.marks, [&](const Mark& mark) {
+             return counted_of(counted, mark.market_id) >= mark.at_least;
+           });
+  }
+
+  /// An engine has said that the account's orders are this gateway's from here on. False when
+  /// the account cannot be kept: it was loaded before that, and what happened to its orders in
+  /// between was told to nobody.
+  bool taken(Account& account, const wire::ExecutionReport& report, std::int64_t now) {
+    Mark& mark = account.mark(report.market_id());
+    if (mark.answered && report.affected_orders() == 0) {
+      return true;  // asked twice
+    }
+    mark.answered = true;
+    mark.taken = report.report_seq();
+    mark.at_least = std::max(mark.at_least, mark.taken);
+    switch (account.step) {
+      case Step::acquiring:
+        return true;
+      case Step::taking:
+        load_when_taken(account, now);
+        return true;
+      case Step::account:
+      case Step::orders:
+        load(account, Step::account, now);
+        return true;
+      case Step::active:
+      case Step::reloading:
+        break;
+    }
+    bool loaded_there = report.affected_orders() > 0;
+    orders.for_each([&](std::uint64_t, const Order& order) {
+      loaded_there = loaded_there || (order.account_id == account.account_id &&
+                                      order.market_id == mark.market_id && order.as_of != 0);
+    });
+    if (loaded_there) {
+      return false;
+    }
+    load_again(account, now);
+    return true;
+  }
 
   /// Ends every session of the account and forgets it; its orders stay at the engine.
   void drop(std::uint64_t account_id, EndReason reason, bool release, std::int64_t now) {
@@ -275,18 +434,72 @@ struct Sessions::State {
     }
   }
 
-  /// The account's cash, shares and open orders are known: it trades from here.
-  void activate(Account& account, std::int64_t now) {
+  /// Whether a report about an order of the account is in what was loaded of its orders.
+  static bool is_known(const Mark& mark, const Order* order, std::uint64_t report_seq) {
+    return report_seq != 0 && report_seq <= (order != nullptr ? order->as_of : mark.orders_as_of);
+  }
+
+  /// A fill has been applied, or is counted already: what is asked for again must count it too.
+  static void note_fill(Account& account, const wire::ExecutionReport& report) {
+    Mark& mark = account.mark(report.market_id());
+    mark.last_fill = std::max(mark.last_fill, report.report_seq());
+    if (account.step == Step::reloading) {
+      account.meanwhile.push_back({.market_id = report.market_id(),
+                                   .report_seq = report.report_seq(),
+                                   .symbol = symbol_key(report.symbol().c_str()),
+                                   .shares = shares_of(report),
+                                   .price = report.last_price()});
+    }
+  }
+
+  /// A report that is in what was loaded of its order: its fill may yet be missing in the cash and
+  /// the shares, which were loaded before the orders. True when it was.
+  static bool count_known(Account& account, const wire::ExecutionReport& report) {
+    if (report.exec_type() != wire::ExecType::TRADE ||
+        report.report_seq() <= account.mark(report.market_id()).counted) {
+      return false;
+    }
+    account.risk->moved(symbol_key(report.symbol().c_str()), shares_of(report),
+                        report.last_price());
+    note_fill(account, report);
+    return true;
+  }
+
+  /// Every session of the account that is ready is told that its cash or shares are others.
+  void tell_changed(const Account& account) {
+    for (const SessionId told : account.sessions) {
+      if (const auto session = sessions.find(told);
+          session != sessions.end() && session->second.ready) {
+        session->second.sink->changed();
+      }
+    }
+  }
+
+  /// The account's cash, shares and open orders are known: it trades from here. Gives back the
+  /// reports that came meanwhile and are not in what was loaded.
+  std::vector<wire::ExecutionReport> activate(Account& account, std::int64_t now) {
     account.risk = std::make_unique<AccountRisk>(account.cash, account.holdings, options.limits);
     for (const wire::ExecutionReport& open : account.open_orders) {
       adopt(account, open);
+      if (Order* const order = orders.find(open.client_order_id())) {
+        order->as_of = open.report_seq();
+      }
     }
     account.open_orders.clear();
-    // Its open orders were placed through another gateway, or through this one before it
-    // started again: the engines are told that they are this gateway's now, so that what
-    // happens to them is told here.
+    std::vector<wire::ExecutionReport> after;
+    for (const wire::ExecutionReport& report : std::exchange(account.early, {})) {
+      if (is_known(account.mark(report.market_id()), orders.find(report.client_order_id()),
+                   report.report_seq())) {
+        count_known(account, report);
+      } else {
+        after.push_back(report);
+      }
+    }
+    // An engine that has not answered yet is told again until it does.
     for (const std::uint16_t market_id : account.markets) {
-      take(account.account_id, market_id, now);
+      if (!account.mark(market_id).answered) {
+        take(account.account_id, market_id, now);
+      }
     }
     account.step = Step::active;
     account.asking = false;
@@ -298,6 +511,12 @@ struct Sessions::State {
         session->second.sink->ready();
       }
     }
+    return after;
+  }
+
+  /// How many shares a fill gave its account: fewer than none when it sold.
+  static std::int64_t shares_of(const wire::ExecutionReport& report) {
+    return report.side() == wire::Side::BUY ? report.last_quantity() : -report.last_quantity();
   }
 
   /// An order that is open at the engine and was not placed through this account's sessions.
@@ -455,7 +674,7 @@ struct Sessions::State {
     }
     Account& account = held->second;
     std::erase(account.sessions, id);
-    if (gone.cancel_on_disconnect && account.step == Step::active) {
+    if (gone.cancel_on_disconnect && account.risk) {
       for (const std::uint16_t market_id : account.markets) {
         wire::OrderMassCancel body;
         body.account_id(account.account_id);
@@ -487,6 +706,7 @@ Sessions::~Sessions() = default;
 
 SessionId Sessions::open(const SessionOptions& options, SessionSink& sink, std::int64_t now) {
   State& state = *state_;
+  state.clock = now;
   const SessionId id = ++state.last_session;
   state.sessions.emplace(
       id, Session{.options = options,
@@ -788,6 +1008,7 @@ void Sessions::mass_cancel(SessionId id, const wire::OrderMassCancel& cancel, st
 
 void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
   State& state = *state_;
+  state.clock = now;
   if (reply.requester_id() != state.options.gateway_id) {
     return;
   }
@@ -834,9 +1055,9 @@ void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
           return;
         }
         account.lease_expires = reply.body().lease().expires_at();
-        account.step = Step::account;
-        account.holdings.clear();
-        state.ask_account(account, "", now);
+        state.take_over(account, now);
+        return;
+      case Step::taking:
         return;
       case Step::account:
       case Step::reloading: {
@@ -844,6 +1065,18 @@ void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
           return;
         }
         const wire::AccountPage& page = reply.body().account();
+        const bool first = account.asked.body().account_load().after_symbol().size() == 0;
+        if (!State::is_whole(account, page.counted(), first)) {
+          // Soon the first time, when a commit is all that is missing; then ever later, for as
+          // long as the data service has much to catch up with.
+          account.asking = false;
+          account.behind_for =
+              std::clamp(account.behind_for * 2, state.options.ask_when_behind, kBehindAtMost);
+          account.load_at = now + account.behind_for;
+          return;
+        }
+        account.page_counts = page.counted();
+        account.behind_for = 0;
         account.cash = page.cash();
         account.self_trade = page.self_trade_prevention();
         for (const wire::Position& position : page.positions()) {
@@ -855,18 +1088,24 @@ void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
           state.ask_account(account, page.positions().back().symbol().c_str(), now);
           return;
         }
+        for (const wire::Counted& market : page.counted()) {
+          account.mark(market.market_id()).counted = market.report_seq();
+        }
         if (account.step == Step::reloading) {
           // Its cash and shares were changed from outside: what it has now, with its orders as they
-          // are.
+          // are, and with the fills that the data service had not counted yet.
           account.risk->reset_to(account.cash, account.holdings);
-          account.step = Step::active;
-          account.asking = false;
-          for (const SessionId told : account.sessions) {
-            if (const auto session = state.sessions.find(told);
-                session != state.sessions.end() && session->second.ready) {
-              session->second.sink->changed();
+          for (const Fill& fill : std::exchange(account.meanwhile, {})) {
+            if (fill.report_seq > account.mark(fill.market_id).counted) {
+              account.risk->moved(fill.symbol, fill.shares, fill.price);
             }
           }
+          account.step = Step::active;
+          account.asking = false;
+          if (std::exchange(account.changed_again, false)) {
+            state.load_again(account, now);
+          }
+          state.tell_changed(account);
           return;
         }
         account.step = Step::orders;
@@ -879,13 +1118,20 @@ void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
           return;
         }
         const wire::OrderStatusPage& page = reply.body().order_status();
+        if (account.asked.body().order_status().cursor() == 0) {
+          for (const wire::Counted& market : page.counted()) {
+            account.mark(market.market_id()).orders_as_of = market.report_seq();
+          }
+        }
         account.open_orders.insert(account.open_orders.end(), page.orders().begin(),
                                    page.orders().end());
         if (page.next_cursor() != 0) {
           state.ask_orders(account, page.next_cursor(), now);
           return;
         }
-        state.activate(account, now);
+        for (const wire::ExecutionReport& report : state.activate(account, now)) {
+          on_report(report);
+        }
         return;
       }
       case Step::active:
@@ -896,6 +1142,7 @@ void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
 
 void Sessions::on_event(const wire::AccountEvent& event, std::int64_t now) {
   State& state = *state_;
+  state.clock = now;
   const auto found = state.accounts.find(event.account_id());
   if (found == state.accounts.end()) {
     return;
@@ -913,11 +1160,7 @@ void Sessions::on_event(const wire::AccountEvent& event, std::int64_t now) {
     case wire::AccountEventKind::ACCOUNT_RESET:
     case wire::AccountEventKind::ACCOUNT_CREDITED:
     case wire::AccountEventKind::ACCOUNT_CHANGED:
-      if (account.step == Step::active) {
-        account.step = Step::reloading;
-        account.holdings.clear();
-        state.ask_account(account, "", now);
-      }
+      state.load_again(account, now);
       return;
   }
 }
@@ -928,27 +1171,43 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
     return;
   }
   const auto held = state.accounts.find(report.account_id());
-  if (held == state.accounts.end() || !held->second.risk) {
+  if (held == state.accounts.end()) {
     return;  // an account this gateway no longer holds: its next gateway loads it
   }
   Account& account = held->second;
-  AccountRisk& risk = *account.risk;
   const wire::ExecType type = report.exec_type();
+  if (type == wire::ExecType::ORDERS_TAKEN) {
+    // The engine's answer to this gateway taking the account's orders: no session's affair.
+    state.requests.erase(report.client_order_id());
+    if (!state.taken(account, report, state.clock)) {
+      state.drop(report.account_id(), EndReason::lease_lost, true, state.clock);
+    }
+    return;
+  }
+  if (!account.risk) {
+    if (account.step != Step::acquiring) {
+      account.early.push_back(report);
+    }
+    return;
+  }
+  AccountRisk& risk = *account.risk;
   // A cancel, a replace and their refusals name the request first and the order second.
   const bool by_request = report.original_client_order_id() != 0 &&
                           (type == wire::ExecType::CANCELED || type == wire::ExecType::REPLACED ||
                            type == wire::ExecType::CANCEL_REJECTED);
   const std::uint64_t order_id =
       by_request ? report.original_client_order_id() : report.client_order_id();
-  if (type == wire::ExecType::ORDERS_TAKEN) {
-    // The engine's answer to this gateway taking the account's orders: no session's affair.
-    state.requests.erase(report.client_order_id());
-    return;
-  }
   const Request* const request = by_request || type == wire::ExecType::MASS_CANCEL_DONE
                                      ? state.requests.find(report.client_order_id())
                                      : nullptr;
   Order* order = state.orders.find(order_id);
+  Mark& mark = account.mark(report.market_id());
+  if (State::is_known(mark, order, report.report_seq())) {
+    if (State::count_known(account, report)) {
+      state.tell_changed(account);
+    }
+    return;
+  }
   if (order == nullptr &&
       (type == wire::ExecType::ORDER_ACCEPTED || type == wire::ExecType::TRADE)) {
     // One the gateway had given up waiting for, or never knew: it is open all the same.
@@ -981,16 +1240,22 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
         state.known_as(order_id, *order, report.order_id());
       }
       break;
-    case wire::ExecType::TRADE:
+    case wire::ExecType::TRADE: {
+      const bool counted = report.report_seq() != 0 && report.report_seq() <= mark.counted;
       if (order != nullptr) {
         order->awaiting = false;
         state.known_as(order_id, *order, report.order_id());
-        risk.filled(order_id, report.last_quantity(), report.last_price());
+        risk.filled(order_id, report.last_quantity(), report.last_price(), counted);
         if (!risk.is_open(order_id)) {
           state.forget(order_id);
         }
+      } else if (!counted) {
+        risk.moved(symbol_key(report.symbol().c_str()), State::shares_of(report),
+                   report.last_price());
       }
+      State::note_fill(account, report);
       break;
+    }
     case wire::ExecType::CANCELED:
     case wire::ExecType::EXPIRED:
     case wire::ExecType::REJECTED:
@@ -1124,6 +1389,7 @@ std::int64_t Sessions::unanswered_since() {
 
 void Sessions::tick(std::int64_t now) {
   State& state = *state_;
+  state.clock = now;
   // What has waited too long for the engine is answered here.
   while (!state.waiting.empty() && state.waiting.front().deadline <= now) {
     const std::uint64_t id = state.waiting.front().id;
@@ -1148,7 +1414,7 @@ void Sessions::tick(std::int64_t now) {
       if (gone.kind == Request::Kind::take) {
         // The engine did not answer: asked again, for as long as the account is held.
         if (const auto account = state.accounts.find(gone.account_id);
-            account != state.accounts.end() && account->second.step == Step::active) {
+            account != state.accounts.end() && account->second.step != Step::acquiring) {
           state.take(gone.account_id, static_cast<std::uint16_t>(gone.symbol), now);
         }
         continue;
@@ -1197,6 +1463,12 @@ void Sessions::tick(std::int64_t now) {
         now >= account.give_up_at) {
       lost.emplace_back(id, EndReason::lease_lost);
       continue;
+    }
+    if (account.step == Step::taking) {
+      state.load_when_taken(account, now);
+    }
+    if (account.load_at != 0 && now >= account.load_at) {
+      state.load(account, account.step, now);
     }
     if (account.asking && now - account.asked_at >= state.options.ask_again) {
       // No answer: the same request again, which the data service answers the same.
