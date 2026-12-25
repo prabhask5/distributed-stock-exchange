@@ -294,7 +294,7 @@ struct Simulator::State {
       // Half the spread: wider with volatility, with how much it holds, and for each maker,
       // at least half a tick, which on the grid is two ticks across.
       const double half =
-          std::max(0.5 * tick / fair_value, 0.0004 + (0.08 * day_volatility(listing))) *
+          std::max(0.5 * tick / fair_value, 0.0002 + (0.03 * day_volatility(listing))) *
           (1 + (0.25 * static_cast<double>(m))) * (1 + (0.5 * std::abs(lean)));
       halves.at(m) = half;
       const double step = std::max(tick, 0.5 * half * fair_value);
@@ -328,7 +328,7 @@ struct Simulator::State {
           } else if (quote.status == Status::live) {
             // A deeper level may drift further before it is moved.
             const double allowed =
-                std::max(tick, 0.25 * half * fair_value) * static_cast<double>(1 + level);
+                std::max(tick, 0.6 * half * fair_value) * static_cast<double>(1 + level);
             const double drift = static_cast<double>(std::abs(quote.price - price)) / allowed;
             if (drift >= 1) {
               wants.push_back(
