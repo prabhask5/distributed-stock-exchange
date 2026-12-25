@@ -34,6 +34,11 @@ struct RetentionOptions {
   std::int64_t prints = 7 * kDay;
   /// The simulated traders' executions, and their orders that are over.
   std::int64_t bots = 6 * kHour;
+  /// How many executions of a person's account are kept: its newest. Whoever lets a program
+  /// send orders day and night has more, and could fill the disk with them.
+  std::int64_t reports = 10'000;
+  /// People's accounts a trim looks at: all of them have their turn.
+  std::int64_t accounts_at_once = 50;
   /// Rows of each kind a trim deletes at most: recording waits meanwhile.
   std::int64_t rows_at_once = 5'000;
   /// Guest accounts deleted in one go at most: the writer has other work.
@@ -56,8 +61,7 @@ struct Pruned {
 /// last execution. One that still has an order open, or that a gateway
 /// holds, is left: its orders are the engines' to end. A guest that was
 /// merged into a GitHub account stays for good: its trades are that
-/// account's. Executions and orders of people's accounts are never deleted
-/// but with the account: balances are what the executions add up to.
+/// account's.
 [[nodiscard]] std::expected<Pruned, std::string> prune(Database& database, std::int64_t now,
                                                        const RetentionOptions& options);
 
@@ -68,15 +72,20 @@ struct Trimmed {
   std::int64_t candles = 0;
   /// `rows_at_once` was reached: there is more to let go of.
   bool more = false;
+  /// The person's account the next trim goes on after.
+  std::int64_t after = 0;
 
   friend bool operator==(const Trimmed&, const Trimmed&) = default;
 };
 
 /// What comes in all day long, let go of a little at a time, in the caller's
 /// transaction: the simulated traders' executions, and with an order's last one
-/// the order; prints; candles. The oldest go first. What a bot's executions came
-/// to is kept (`let_go_cash`, `let_go_shares`), so its balances still add up.
+/// the order; the same of people's accounts that have more than are kept of one;
+/// prints; candles. The oldest go first. What the executions came to is kept
+/// (`let_go_cash`, `let_go_shares`), so balances still add up. `after` is where the
+/// trim before left the people's accounts (`Trimmed::after`).
 [[nodiscard]] std::expected<Trimmed, std::string> trim(Database& database, std::int64_t now,
-                                                       const RetentionOptions& options);
+                                                       const RetentionOptions& options,
+                                                       std::int64_t after = 0);
 
 }  // namespace dse::data

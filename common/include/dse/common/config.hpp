@@ -72,6 +72,8 @@ struct Config {
   std::uint32_t retention_days = 0;
   std::uint32_t print_days = 0;
   std::uint32_t bot_history_hours = 0;
+  /// Execution reports kept of a person's account.
+  std::uint32_t account_history = 0;
 
   // The gateway's own (spec 07).
   /// Where FIX clients connect.
