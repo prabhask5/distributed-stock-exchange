@@ -18,7 +18,7 @@ jobs:
       - run: |
           set +e; lscpu | grep "Model name"
           cat >build.sh <<'S'
-          t=x64-linux-release; keep=$DSE_VCPKG_INSTALLED_DIR; git config --global --add safe.directory '*'
+          (apt-get update; apt-get install -y patch) >/dev/null 2>&1; which patch || exit 1; t=x64-linux-release; keep=$DSE_VCPKG_INSTALLED_DIR; git config --global --add safe.directory '*'
           git clone -q https://github.com/eProsima/Fast-DDS /tmp/f
           for c in v3.6.2 2bad9bcca 27aa5073d 1eb667d95 100825354 0ad990cd5 cf92048fd 83b98ce84; do
             cd /tmp/f; git checkout -qf $c; git clean -qfdx; git submodule update -q --init 2>/dev/null
@@ -26,15 +26,15 @@ jobs:
             tree=/tmp/all; rm -rf $tree; cp -r $keep $tree
             cmake -B b -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-fPIC -DCMAKE_C_FLAGS=-fPIC -DBUILD_SHARED_LIBS=OFF -DSECURITY=ON -DFORCE_CXX=14 -DCMAKE_PREFIX_PATH=$keep/$t -DCMAKE_INSTALL_PREFIX=/tmp/i >/tmp/fc.log 2>&1 || tail -20 /tmp/fc.log
             rm -rf /tmp/i; cmake --build b --target install >/tmp/fb.log 2>&1 || tail -20 /tmp/fb.log
-            cp /tmp/i/lib/libfastdds*.a $tree/$t/lib/; ls /tmp/i/lib $tree/$t/lib | grep fastdds; rm -rf $tree/$t/include/fastdds; cp -r /tmp/i/include/fastdds $tree/$t/include/
+            ls /tmp/i/lib/libfastdds*.a || exit 1; cp /tmp/i/lib/libfastdds*.a $tree/$t/lib/; ls /tmp/i/lib $tree/$t/lib | grep fastdds; rm -rf $tree/$t/include/fastdds; cp -r /tmp/i/include/fastdds $tree/$t/include/
             cd /w; rm -rf $c; cp -r now $c; cd $c
             export DSE_VCPKG_INSTALLED_DIR=$tree; cmake --preset release >/dev/null 2>/tmp/c.log || tail -20 /tmp/c.log
             cmake --build --preset release --target dse-matching-engine dse-data-service dse-fix-gateway dse-loadgen >/tmp/b.log 2>&1 || grep -A8 "error:" /tmp/b.log | head -30
             ls -la build/release/fix-gateway/dse-fix-gateway; echo "BUILT $c $(date +%T)"
           done
           S
-          docker run --rm -v "$PWD:/w" -w /w ghcr.io/prabhask5/dse-toolchain:69e06ef59344e52b@sha256:8b4bb293fd0452056a3bba0ece8c6de8bcdf43e694f79d0174eef2480693289c bash build.sh
+          docker run --rm -v "$PWD:/w" -w /w ghcr.io/prabhask5/dse-toolchain:69e06ef59344e52b@sha256:8b4bb293fd0452056a3bba0ece8c6de8bcdf43e694f79d0174eef2480693289c bash build.sh || exit 1
           cat >turns.sh <<'S'
-          for i in $(seq 8); do for mode in session session-udp session-batch; do for d in v3.6.2 2bad9bcca 27aa5073d 1eb667d95 100825354 0ad990cd5 cf92048fd 83b98ce84; do echo "TURN $i $mode $d $(cd $d; tests/bench/e2e_latency.sh build/release $mode 2>&1 | grep -E '(p50|p99|max|refused) |were refused|catchup' | sed 's/e2e.session[_a-z]*.//' | tr '\n' ' ')"; sleep 1; done; done; done
+          for i in $(seq 6); do for mode in session-udp session-batch; do for d in v3.6.2 2bad9bcca 27aa5073d 1eb667d95 100825354 0ad990cd5 cf92048fd 83b98ce84; do echo "TURN $i $mode $d $(cd $d; tests/bench/e2e_latency.sh build/release $mode 2>&1 | grep -E '(p50|p99|max|refused) |were refused|catchup' | sed 's/e2e.session[_a-z]*.//' | tr '\n' ' ')"; sleep 1; done; done; done
           S
           docker run --rm --ipc=host --shm-size=2g -v "$PWD:/w" -w /w ghcr.io/prabhask5/dse-toolchain:69e06ef59344e52b@sha256:8b4bb293fd0452056a3bba0ece8c6de8bcdf43e694f79d0174eef2480693289c bash turns.sh
