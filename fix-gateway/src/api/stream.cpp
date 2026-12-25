@@ -394,16 +394,45 @@ struct WebSocketApi::State {
     wire::ServiceRequest request;
     request.body().credential_check(check);
     connection.who = Who::asking;
-    ask(std::move(request), [this, id](const wire::ServiceReply* reply) { checked(id, reply); });
+    ask_for(id, request, &State::checked);
   }
 
-  /// The data service has said whose the credential is, or has not answered.
+  /// A question on the way to a connection's account. Without an answer the connection goes on
+  /// as one that nobody can say of yet: what waits is not kept waiting, except to follow the
+  /// account, and the question is asked again until there is an answer (the data service may be
+  /// starting, and a connection that has nothing else to do would never be asked for again).
+  void ask_for(WsId id, const wire::ServiceRequest& request,
+               void (State::*then)(WsId, const wire::ServiceReply*)) {
+    ask(request, [this, id, request, then](const wire::ServiceReply* reply) {
+      if (reply != nullptr && reply->status() != wire::RpcStatus::RPC_BUSY) {
+        (this->*then)(id, reply);
+        return;
+      }
+      Connection* const connection = find(id);
+      if (connection == nullptr || connection->who != Who::asking) {
+        return;
+      }
+      std::erase_if(connection->held, [&](const std::string& text) {
+        const auto message = read(text);
+        if (message && std::holds_alternative<Subscribe>(*message)) {
+          return false;
+        }
+        if (message) {
+          refuse(id, id_of(*message), wire::RejectReason::EXCHANGE_BUSY);
+        }
+        return true;
+      });
+      ask_for(id, request, then);
+    });
+  }
+
+  /// The data service has said whose the credential is.
   void checked(WsId id, const wire::ServiceReply* reply) {
     Connection* const connection = find(id);
     if (connection == nullptr || connection->who != Who::asking) {
       return;
     }
-    if (reply == nullptr || reply->status() != wire::RpcStatus::RPC_OK ||
+    if (reply->status() != wire::RpcStatus::RPC_OK ||
         reply->body()._d() != wire::RpcKind::CREDENTIAL_CHECK ||
         !reply->body().credential_check().valid()) {
       nobody(id, *connection);
@@ -426,7 +455,7 @@ struct WebSocketApi::State {
     load.account_id(said.account_id());
     wire::ServiceRequest request;
     request.body().account_load(load);
-    ask(std::move(request), [this, id](const wire::ServiceReply* loaded) { open(id, loaded); });
+    ask_for(id, request, &State::open);
   }
 
   void open(WsId id, const wire::ServiceReply* reply) {
@@ -434,7 +463,7 @@ struct WebSocketApi::State {
     if (connection == nullptr || connection->who != Who::asking) {
       return;
     }
-    if (reply == nullptr || reply->status() != wire::RpcStatus::RPC_OK ||
+    if (reply->status() != wire::RpcStatus::RPC_OK ||
         reply->body()._d() != wire::RpcKind::ACCOUNT_LOAD) {
       nobody(id, *connection);
       return;

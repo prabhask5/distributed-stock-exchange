@@ -64,8 +64,8 @@ class Connection {
 
   /// A question to the data service that is not the sessions' own (a
   /// credential to check). Returns the correlation id its answer will
-  /// carry; the answer goes to `replies`. Nothing asks again: who asked
-  /// gives up after a while.
+  /// carry; the answer goes to `replies`. One that changes nothing is asked
+  /// again for a few seconds; who asked gives up after a while.
   std::uint64_t ask(wire::ServiceRequest request);
   void answers_to(Replies* replies) noexcept;
 

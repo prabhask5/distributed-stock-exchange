@@ -52,8 +52,28 @@ constexpr std::int64_t kHeardWithin = 5'000'000'000;
 constexpr std::int64_t kForgetGateway = 60'000'000'000;
 /// A copy of the data service that has said nothing for this long is not asked.
 constexpr std::int64_t kCopyHeardWithin = 2'500'000'000;
-/// What a copy has not answered by then is asked of the data service that leads.
+/// A question that changes nothing and has no answer by then is asked again, of the data service
+/// that leads, and so many times: who asked gives up after five seconds.
 constexpr std::int64_t kReadAgain = 1'000'000'000;
+constexpr int kReadsAgain = 4;
+
+/// Whether the question can be asked twice and nothing comes of it but a second answer.
+constexpr bool changes_nothing(wire::RpcKind kind) {
+  switch (kind) {
+    case wire::RpcKind::LEASE:
+    case wire::RpcKind::ACCOUNT_CHANGE:
+    case wire::RpcKind::CREDENTIAL_CHANGE:
+      return false;
+    case wire::RpcKind::LAST_PRICES:
+    case wire::RpcKind::HISTORY:
+    case wire::RpcKind::ORDER_STATUS:
+    case wire::RpcKind::ACCOUNT_LOAD:
+    case wire::RpcKind::CREDENTIAL_CHECK:
+    case wire::RpcKind::LEADERBOARD:
+      return true;
+  }
+  return false;
+}
 /// Up to wherever a stream has come.
 constexpr std::uint64_t kToTheEnd = ~std::uint64_t{0};
 
@@ -145,19 +165,23 @@ struct Connection::State final : Ports {
       last_copy = copy->first;
       if (now - copy->second.heard < kCopyHeardWithin && copy->second.requests.matched() > 0 &&
           copy->second.requests.write(request)) {
-        reads.push_back(
-            {.correlation_id = request.correlation_id(), .request = request, .at = now});
         return true;
       }
     }
     return false;
   }
 
-  /// What a copy has not answered is asked of the one that leads; copies that are gone are let go.
+  /// What has not been answered is asked again, of the one that leads: a question can be lost with
+  /// the data service it went to. Copies that are gone are let go.
   void mind_copies(std::int64_t now) {
     while (!reads.empty() && now - reads.front().at >= kReadAgain) {
-      to_data_service(reads.front().request);
+      Read read = std::move(reads.front());
       reads.pop_front();
+      to_data_service(read.request);
+      read.at = now;
+      if (++read.times < kReadsAgain) {
+        reads.push_back(std::move(read));
+      }
     }
     std::erase_if(copies, [&](auto& copy) {
       if (now - copy.second.heard < kForgetGateway) {
@@ -408,11 +432,11 @@ struct Connection::State final : Ports {
   /// The copies that are in step with it, by their numbers, and the one last asked.
   std::map<std::uint64_t, Copy> copies;
   std::uint64_t last_copy = 0;
-  /// What copies were asked and have not answered, the oldest first.
+  /// The questions that change nothing and have no answer yet, the one asked longest ago first.
   struct Read {
-    std::uint64_t correlation_id = 0;
     wire::ServiceRequest request;
     std::int64_t at = 0;
+    int times = 0;
   };
   std::deque<Read> reads;
   /// The time of the last turn.
@@ -586,7 +610,7 @@ std::size_t Connection::poll(std::int64_t now) {
   taken += state.replies.take([&](const wire::ServiceReply& reply) {
     if (reply.requester_id() == state.options.sessions.gateway_id) {
       std::erase_if(state.reads, [&](const auto& read) {
-        return read.correlation_id == reply.correlation_id();
+        return read.request.correlation_id() == reply.correlation_id();
       });
     }
     if ((reply.correlation_id() & kOthers) == 0) {
@@ -613,6 +637,9 @@ std::uint64_t Connection::ask(wire::ServiceRequest request) {
   request.correlation_id(kOthers | ++state.asked);
   if (!state.ask_a_copy(request, state.clock)) {
     state.to_data_service(request);
+  }
+  if (changes_nothing(request.body()._d())) {
+    state.reads.push_back({.request = request, .at = state.clock});
   }
   return request.correlation_id();
 }

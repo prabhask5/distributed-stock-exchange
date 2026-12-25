@@ -19,6 +19,7 @@ namespace {
 
 using ::testing::ElementsAre;
 using ::testing::IsEmpty;
+using ::testing::StartsWith;
 
 constexpr std::uint16_t kMain = 1;
 constexpr WsId kOne = 11;
@@ -765,7 +766,7 @@ TEST(ApiStream, ACookieIsBelievedFromAnAllowedOriginOnlyAndAForgedOneNotAtAll) {
   EXPECT_STREQ(asked[0].body().credential_check().secret().c_str(), "dse_FAKEFAKEFAKEFAKEFAKE");
 }
 
-TEST(ApiStream, ATokenThatIsNobodysOrIsNotAnsweredForLeavesTheConnectionWithoutAnAccount) {
+TEST(ApiStream, ATokenThatIsNobodysLeavesTheConnectionWithoutAnAccount) {
   House house;
   house.connect(kOne);
   house.api.message(kOne, R"({"type":"order.mass_cancel","v":1,"id":"m1"})");
@@ -773,16 +774,36 @@ TEST(ApiStream, ATokenThatIsNobodysOrIsNotAnsweredForLeavesTheConnectionWithoutA
   EXPECT_THAT(
       house.wire.take(),
       ElementsAre(std::string{R"(send 11 {"type":"error","v":1,"id":"m1",)"} + kNotSignedIn));
-  // The data service says nothing for five seconds.
-  house.connect(kTwo);
-  house.api.message(kTwo, R"({"type":"order.mass_cancel","v":1,"id":"m2"})");
+  EXPECT_THAT(house.gateway.world.take_asked(), IsEmpty()) << "no account was asked for";
+}
+
+TEST(ApiStream, WhoseAConnectionIsIsAskedUntilTheDataServiceAnswers) {
+  House house;
+  house.connect(kOne);
+  house.api.message(kOne, R"({"type":"subscribe","v":1,"id":"s1","channels":["account"]})");
+  house.api.message(kOne, R"({"type":"order.mass_cancel","v":1,"id":"m1"})");
+  EXPECT_EQ(house.desk.take().size(), 1U);
+  // The data service says nothing for five seconds: an order is not kept waiting for longer.
   house.api.tick(house.gateway.now + (4 * kSecond));
   EXPECT_THAT(house.wire.take(), IsEmpty());
-  house.api.tick(house.gateway.now + (5 * kSecond));
-  EXPECT_THAT(
-      house.wire.take(),
-      ElementsAre(std::string{R"(send 12 {"type":"error","v":1,"id":"m2",)"} + kNotSignedIn));
-  EXPECT_THAT(house.gateway.world.take_asked(), IsEmpty()) << "no account was asked for";
+  house.gateway.now += 5 * kSecond;
+  house.api.tick(house.gateway.now);
+  EXPECT_THAT(house.wire.take(),
+              ElementsAre(StartsWith(
+                  R"(send 11 {"type":"error","v":1,"id":"m1","code":"exchange_busy")")));
+  // It is asked again, and what follows the account waits for as long as it takes.
+  for (int i = 0; i < 3; ++i) {
+    EXPECT_EQ(house.desk.take().size(), 1U);
+    house.gateway.now += 5 * kSecond;
+    house.api.tick(house.gateway.now);
+    EXPECT_THAT(house.wire.take(), IsEmpty());
+  }
+  house.whose(true);
+  house.of_kind(wire::AccountKind::GUEST);
+  house.gateway.load();
+  EXPECT_EQ(house.api.signed_in(), 1U);
+  EXPECT_THAT(house.wire.take(), ElementsAre(R"(send 11 {"type":"ack","v":1,"id":"s1"})",
+                                             std::string{"send 11 "} + kAccountAtStart));
 }
 
 TEST(ApiStream, AnOrderGoesToTheEngineAndWhatBecomesOfItIsToldAsExec) {
