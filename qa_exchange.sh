@@ -8,6 +8,12 @@ s = re.sub(r'(name = "(?:main|growth|micro)"\n)', r'\1closed_seconds = %s\npre_o
 open(sys.argv[2], 'w').write(s)
 PY
 shift 4
+if [ -n "${DISK:-}" ]; then
+  # d and e on small disks of their own, which are filled for a while each.
+  mkdir $W/d $W/e; mount -t tmpfs -o size=400m tmpfs $W/d; mount -t tmpfs -o size=900m tmpfs $W/e
+  ( sleep 100; echo "$(date +%T) FULL data" ; dd if=/dev/zero of=$W/d/fill bs=1M 2>/dev/null; sleep 45; df -m $W/d | tail -1; rm $W/d/fill; echo "$(date +%T) ROOM data"
+    sleep 90; echo "$(date +%T) FULL engine"; dd if=/dev/zero of=$W/e/fill bs=1M 2>/dev/null; sleep 45; df -m $W/e | tail -1; rm $W/e/fill; echo "$(date +%T) ROOM engine" ) &
+fi
 export DSE_DISCOVERY=127.0.0.1:28931 DSE_DOMAIN_ID=131 HTTP=28946
 keep() { ( while [ ! -e $W/end ]; do "$2" >>$W/$1.log 2>&1 & p=$!; echo $p >$W/$1.pid; wait $p; echo "ENDED $1 $?" >>$W/ends; sleep 1; done ) & }
 DSE_DATA_DIR=$W/d DSE_SEED_DIR=$W/seed DSE_DISCOVERY_SERVER=127.0.0.1:28931 DSE_HEALTH_ADDR=127.0.0.1:28932 keep data $B/data-service/dse-data-service
