@@ -22,7 +22,7 @@ jobs:
           git clone -q https://github.com/eProsima/Fast-DDS /tmp/f
           for c in v3.6.2 v3.6.3 quiet; do
             cd /tmp/f; if [ $c = quiet ]; then git checkout -qf v3.6.3; else git checkout -qf $c; fi; git clean -qfdx; git submodule update -q --init 2>/dev/null
-            for p in /w/qa/fpatches/*.patch; do patch -s -p1 <$p || exit 1; done; if [ $c = quiet ]; then patch -p1 </w/qa/qpatch/quiet-gaps.patch || exit 1; fi
+            dir=npatches; [ $c = v3.6.2 ] && dir=fpatches; for p in /w/qa/$dir/*.patch; do patch -s -p1 <$p || exit 1; done; if [ $c = quiet ]; then patch -p1 </w/qa/qpatch/quiet-gaps.patch || exit 1; fi
             tree=/tmp/all; rm -rf $tree; cp -r $keep $tree
             cmake -B b -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-fPIC -DCMAKE_C_FLAGS=-fPIC -DBUILD_SHARED_LIBS=OFF -DSECURITY=ON -DFORCE_CXX=14 -DCMAKE_PREFIX_PATH=$keep/$t -DCMAKE_INSTALL_PREFIX=/tmp/i >/tmp/fc.log 2>&1 || tail -20 /tmp/fc.log
             rm -rf /tmp/i; cmake --build b --target install >/tmp/fb.log 2>&1 || tail -20 /tmp/fb.log
