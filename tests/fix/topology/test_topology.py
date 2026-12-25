@@ -3,13 +3,15 @@ whatever order they start. Each test here starts an exchange of its own."""
 
 import itertools
 import json
+import sqlite3
 import time
 import urllib.request
 
 import pytest
 
-from conftest import Exchange
+from conftest import ORIGIN, Exchange
 from fixclient import has
+from wsclient import WebSocket
 
 MARKETS = {
     "main": {"MAINA": "100.00"},
@@ -81,6 +83,125 @@ def test_two_gateways_and_three_engines_each_with_a_market_trade_every_market():
         has(first_seller.receive(), {35: "0", 112: "no-second-report"})
         for client in (first_seller, second_seller, first_buyer, second_buyer):
             client.close()
+    finally:
+        exchange.stop()
+
+
+def guest(exchange):
+    """A new guest account's session cookie, which every gateway takes."""
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{exchange.http_ports[0]}/api/v1/auth/guest",
+        data=b"{}",
+        headers={"Origin": ORIGIN, "Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=10) as answer:
+        return answer.headers["Set-Cookie"].split(";")[0]
+
+
+def trading(exchange, cookie, gateway):
+    """A connection of the cookie's account at one of the gateways, once it trades."""
+    web = WebSocket(exchange.http_ports[gateway], {"Cookie": cookie, "Origin": ORIGIN})
+    web.send({"type": "subscribe", "v": 1, "id": "s1", "channels": ["account"]})
+    account = web.until(lambda message: message["type"] == "account", timeout=40)
+    assert account is not None
+    return web, account
+
+
+def test_an_account_goes_on_when_the_gateway_that_has_it_is_gone():
+    exchange = Exchange(gateways=2)
+    try:
+        cookie = guest(exchange)
+        first, _ = trading(exchange, cookie, gateway=0)
+        second, _ = trading(exchange, cookie, gateway=1)
+        second.send(
+            {"type": "order.new", "v": 1, "id": "o1", "symbol": "TESTB", "side": "buy", "order_type": "limit",
+             "time_in_force": "day", "quantity": 10, "price": "17.00"}
+        )
+        order = second.until(lambda message: message.get("exec_type") == "accepted")["order_id"]
+        process = exchange.started["gateway-0"][0]
+        process.kill()
+        process.wait(timeout=10)
+        exchange.processes.remove(process)
+        # The other finds out by its silence, and says so to the client it served through it.
+        kicked = second.until(lambda message: message["type"] == "kick", timeout=20)
+        assert kicked == {"type": "kick", "v": 1, "reason": "reconnect"}
+        # Which comes back, and has its account once the dead gateway's lease has run out.
+        again, account = trading(exchange, cookie, gateway=1)
+        assert account["buying_power"] == "99830.00"
+        again.send({"type": "order.cancel", "v": 1, "id": "o2", "order_id": order})
+        canceled = again.until(lambda message: message.get("exec_type") == "canceled")
+        assert canceled["order_id"] == order
+        assert again.until(lambda message: message["type"] == "account")["buying_power"] == "100000.00"
+        again.close()
+    finally:
+        exchange.stop()
+
+
+def test_a_gateway_that_is_stopped_gives_its_accounts_to_the_others_at_once():
+    exchange = Exchange(gateways=2)
+    try:
+        cookie = guest(exchange)
+        first, _ = trading(exchange, cookie, gateway=0)
+        second, _ = trading(exchange, cookie, gateway=1)
+        process = exchange.started["gateway-0"][0]
+        process.terminate()
+        assert second.until(lambda message: message["type"] == "kick", timeout=20)["reason"] == "reconnect"
+        assert first.until(lambda message: message["type"] == "kick", timeout=20)["reason"] == "reconnect"
+        began = time.monotonic()
+        again, _ = trading(exchange, cookie, gateway=1)
+        assert time.monotonic() - began < 5, "its lease was given back, not left to run out"
+        again.close()
+        process.wait(timeout=20)
+        exchange.processes.remove(process)
+    finally:
+        exchange.stop()
+
+
+def bids(exchange, gateway, seconds):
+    """How often the best levels of TESTA changed, as a client of that gateway sees it."""
+    web = WebSocket(exchange.http_ports[gateway], {"Origin": ORIGIN})
+    web.send({"type": "subscribe", "v": 1, "id": "b", "channels": ["book:TESTA"]})
+    deadline = time.monotonic() + seconds
+    updates = 0
+    while time.monotonic() < deadline:
+        message = web.receive(timeout=1)
+        updates += message is not None and message["type"] == "book.update"
+    web.close()
+    return updates
+
+
+def test_the_market_makers_run_on_one_gateway_and_move_to_another_when_it_is_gone():
+    """`DSE_SIM=on` on every gateway: one of them runs the bots, and which is nobody's to choose."""
+    exchange = Exchange(gateways=2, gateway_settings={"DSE_SIM": "on", "DSE_SIM_SEED": "7"})
+    try:
+        deadline = time.monotonic() + 40
+        while not bids(exchange, 0, 2):
+            assert time.monotonic() < deadline, exchange.logs()
+        # The second gateway trades nothing of its own: the six bots' accounts are on the first or
+        # on the second, all of them.
+        with sqlite3.connect(f"file:{exchange.directory / 'data' / 'dse.db'}?mode=ro", uri=True) as database:
+            holders = database.execute(
+                "SELECT gateway_id, count(*) FROM leases JOIN accounts USING (account_id)"
+                " WHERE kind = 'bot' GROUP BY gateway_id"
+            ).fetchall()
+        assert [count for _, count in holders] == [6], holders
+        # Whichever has them is killed: the other makes the market from then on.
+        for number in (0, 1):
+            process = exchange.started[f"gateway-{number}"][0]
+            process.kill()
+            process.wait(timeout=10)
+            exchange.processes.remove(process)
+            other = 1 - number
+            deadline = time.monotonic() + 40
+            while not bids(exchange, other, 2):
+                assert time.monotonic() < deadline, exchange.logs()
+            if number == 0:
+                exchange.start(*[exchange.started["gateway-0"][1], "gateway-0"], **exchange.started["gateway-0"][2])
+                deadline = time.monotonic() + 30
+                while not exchange.is_ready():
+                    assert time.monotonic() < deadline, exchange.logs()
+                    time.sleep(0.2)
     finally:
         exchange.stop()
 

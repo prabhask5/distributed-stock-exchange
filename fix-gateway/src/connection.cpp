@@ -188,7 +188,7 @@ struct Connection::State final : Ports {
       if (told.exec_type() == wire::ExecType::ORDER_ACCEPTED) {
         // The number the gateway gave the order is the time it sent it, in microseconds
         // (`Sessions`, `next_id`).
-        link.acks.add(now - (static_cast<std::int64_t>(told.client_order_id()) * 1000));
+        link.acks.add(now - Sessions::given_at(told.client_order_id()));
       }
       if (told.stream_seq() == 0) {
         // An answer that is in no stream (the engine had no room for the request).

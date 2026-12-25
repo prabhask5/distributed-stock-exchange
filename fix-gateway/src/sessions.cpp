@@ -190,6 +190,9 @@ constexpr std::uint64_t mixed(std::uint64_t id) noexcept {
   return id ^ (id >> 31U);
 }
 
+/// Of an id, those that are the gateway's own. The clock fits above them until 2112.
+constexpr unsigned kOwnBits = 11;
+
 struct Session {
   SessionOptions options;
   SessionSink* sink = nullptr;
@@ -297,7 +300,6 @@ struct Sessions::State {
   /// gateway's own: two that are asked in the same microsecond give different
   /// ones, and an account can take its open orders from one to the other.
   std::uint64_t next_id(std::int64_t now) noexcept {
-    constexpr unsigned kOwnBits = 11;  // the clock fits above them until 2112
     last_moment = std::max(last_moment + 1, static_cast<std::uint64_t>(now / 1000));
     return (last_moment << kOwnBits) | (mixed(options.gateway_id) >> (64U - kOwnBits));
   }
@@ -1977,6 +1979,10 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
     return;
   }
   state.deliver(account, report, owner, their_request, their_order);
+}
+
+std::int64_t Sessions::given_at(std::uint64_t id) noexcept {
+  return static_cast<std::int64_t>(id >> kOwnBits) * 1000;
 }
 
 void Sessions::leave(std::int64_t now) {

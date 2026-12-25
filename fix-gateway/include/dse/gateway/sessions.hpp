@@ -222,6 +222,9 @@ class Sessions {
   /// When the oldest request went to an engine that nothing has answered; 0 when none waits.
   [[nodiscard]] std::int64_t unanswered_since();
 
+  /// When this gateway gave an order or a request its id, in Unix nanoseconds: ids carry the clock.
+  [[nodiscard]] static std::int64_t given_at(std::uint64_t id) noexcept;
+
   /// The gateway is stopping: the sessions it serves for other gateways end at once, so that
   /// their clients go on where the account is taken next, and it serves no more of them. Its own
   /// clients are their front ends' to log out.

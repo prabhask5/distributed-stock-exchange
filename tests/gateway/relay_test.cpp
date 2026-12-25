@@ -291,9 +291,6 @@ class Exchange {
 
   /// A gateway is gone at once, with what was on its way to it, and another takes its place.
   void die(std::size_t gateway) {
-    if (std::getenv("TRACE") != nullptr) {
-      std::printf("dies gw %lu\n", gateways_[gateway]->id);
-    }
     for (const auto& person : people_) {
       if (person->is_open && person->gateway == gateway) {
         person->is_open = person->is_ready = false;
@@ -380,15 +377,6 @@ class Exchange {
     report.gateway_id(owner_[report.account_id()]);
     report.report_seq(log_.size() + 1);
     log_.push_back(report);
-    if (std::getenv("TRACE") != nullptr) {
-      std::printf(
-          "engine seq %d account %d gw %d type %d order %d client %lu original %lu side %d qty %d "
-          "leaves %d last %d affected %u\n",
-          int(report.report_seq()), int(report.account_id()), int(report.gateway_id()),
-          int(report.exec_type()), int(report.order_id()), report.client_order_id(),
-          report.original_client_order_id(), int(report.side()), int(report.quantity()),
-          int(report.leaves_quantity()), int(report.last_quantity()), report.affected_orders());
-    }
     log_length_ = log_.size();
     for (const auto& gateway : gateways_) {
       if (gateway->id == report.gateway_id()) {
@@ -540,9 +528,6 @@ class Exchange {
     }
     const wire::ExecutionReport report = node.told.front();
     node.told.pop_front();
-    if (std::getenv("TRACE") != nullptr) {
-      std::printf("   told gw %lu seq %d\n", node.id, int(report.report_seq()));
-    }
     node.sessions->on_report(report);
     return true;
   }
@@ -558,13 +543,6 @@ class Exchange {
     }
     const wire::RelayMessage message = waiting.front();
     waiting.pop_front();
-    if (std::getenv("TRACE") != nullptr) {
-      std::printf(
-          "%d relay %lu -> %lu seq %lu session %lu kind %d end %d\n",
-          int((now_ - kStart) / 1000000), message.from_gateway(), node.id, message.relay_seq(),
-          message.session(), int(message.body()._d()),
-          message.body()._d() == wire::RelayKind::SESSION_ENDED ? int(message.body().ended()) : -1);
-    }
     node.sessions->on_relay(message, now_);
     return true;
   }
@@ -683,18 +661,6 @@ class Exchange {
           break;
         }
       }
-      if (std::getenv("TRACE") != nullptr) {
-        std::printf(
-            "   answers gw %lu kind %d counted %d granted %d holder %d instead %d\n", node.id,
-            int(request.body()._d()), int(counted_),
-            request.body()._d() == wire::RpcKind::LEASE ? int(reply.body().lease().granted()) : -1,
-            request.body()._d() == wire::RpcKind::LEASE
-                ? int(reply.body().lease().holder_gateway_id())
-                : -1,
-            request.body()._d() == wire::RpcKind::LEASE
-                ? int(request.body().lease().instead_of_gateway_id())
-                : -1);
-      }
       node.answers.push_back(reply);
     }
   }
@@ -746,7 +712,7 @@ TEST(Relay, WhereverItsClientsAreAnAccountIsOneAndEveryClientIsToldOfAllOfIt) {
   for (std::uint64_t seed = first(); seed <= draws(300); ++seed) {
     SCOPED_TRACE("seed " + std::to_string(seed));
     Exchange exchange(seed, false);
-    exchange.run(std::getenv("STEPS") != nullptr ? std::atoi(std::getenv("STEPS")) : 4000);
+    exchange.run(4000);
     // Nobody is thrown out for coming in on another gateway.
     EXPECT_EQ(exchange.ended(EndReason::kicked), 0);
     exchange.settle();
@@ -764,7 +730,7 @@ TEST(Relay, WhenGatewaysDieAndMessagesBetweenThemAreLostWhoComesBackFindsItAllRi
   for (std::uint64_t seed = first(); seed <= draws(300); ++seed) {
     SCOPED_TRACE("seed " + std::to_string(seed));
     Exchange exchange(seed, true);
-    exchange.run(std::getenv("STEPS") != nullptr ? std::atoi(std::getenv("STEPS")) : 6000);
+    exchange.run(6000);
     exchange.settle();
     exchange.expect_right();
     cut += exchange.ended(EndReason::lease_lost);
