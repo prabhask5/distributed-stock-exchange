@@ -4,7 +4,8 @@
 # good if the process was killed while it was reading, and its successor hears nothing.
 # quiet-gaps.patch: a writer that skips a reader (its filter does not want the sample) tells
 # it so without asking for an answer. Since 3.6.3 it asked with every sample, and the answers
-# of every other gateway cost an engine a quarter more for each report.
+# of every other gateway made each report later. Discovery still asks: the discovery server
+# goes on only when its messages are answered.
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO eProsima/Fast-DDS
