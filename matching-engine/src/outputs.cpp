@@ -112,8 +112,9 @@ bool Outbox::load(std::span<const std::byte>& in) {
   };
   std::uint64_t market_id = 0;
   std::uint64_t count = 0;
-  if (market_seq_ != begins_after_ || !get(market_id) || market_id != market_id_ || !get(begins_after_) ||
-      !get(market_seq_) || !get(market_data_seq_) || !get(count) || count * 2 > gateways_.size()) {
+  if (market_seq_ != begins_after_ || !get(market_id) || market_id != market_id_ ||
+      !get(begins_after_) || !get(market_seq_) || !get(market_data_seq_) || !get(count) ||
+      count * 2 > gateways_.size()) {
     return false;
   }
   for (std::uint64_t i = 0; i < count; ++i) {
