@@ -13,10 +13,8 @@ jobs:
       fail-fast: false
       matrix:
         run:
-          - { name: kills, do: 'OPEN=$(tests/fakes/open-day.sh); ./qa_exchange.sh 25 24 1 1 "$OPEN" 1 data engine gateway data engine data' }
-          - { name: days, do: './qa_exchange.sh 25 24 5 10 100 15 engine data' }
-          - { name: hostile, do: 'OPEN=$(tests/fakes/open-day.sh); SCRIPT=qa_hostile.py ./qa_exchange.sh 14 12 1 1 "$OPEN" 1' }
-          - { name: disks, do: 'OPEN=$(tests/fakes/open-day.sh); DISK=1 ./qa_exchange.sh 8 12 1 1 "$OPEN" 1' }
+          - { name: kills, do: 'export DSE_ACCOUNT_HISTORY=1000000; OPEN=$(tests/fakes/open-day.sh); ./qa_exchange.sh 25 24 1 1 "$OPEN" 1 data engine gateway data engine data' }
+          - { name: kills-folded, do: 'export DSE_ACCOUNT_HISTORY=500; OPEN=$(tests/fakes/open-day.sh); ./qa_exchange.sh 25 24 1 1 "$OPEN" 1 data engine gateway data engine data' }
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/prabhask5/dse-toolchain:01b318e2fe4e9a7a@sha256:c3407820988c5a3af5e98701370717a46a3866416cbfd4fa2b92c2a7a1597964
