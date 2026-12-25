@@ -24,7 +24,7 @@
 
 #include "rpc.hpp"
 
-constexpr uint32_t dse_wire_AccountPage_max_cdr_typesize {2688UL};
+constexpr uint32_t dse_wire_AccountPage_max_cdr_typesize {3720UL};
 constexpr uint32_t dse_wire_AccountPage_max_key_cdr_typesize {0UL};
 
 constexpr uint32_t dse_wire_LastPricesPage_max_cdr_typesize {2569UL};
@@ -72,14 +72,17 @@ constexpr uint32_t dse_wire_LeaderboardPage_max_key_cdr_typesize {0UL};
 constexpr uint32_t dse_wire_LastPrice_max_cdr_typesize {40UL};
 constexpr uint32_t dse_wire_LastPrice_max_key_cdr_typesize {0UL};
 
-constexpr uint32_t dse_wire_OrderStatusPage_max_cdr_typesize {13848UL};
+constexpr uint32_t dse_wire_OrderStatusPage_max_cdr_typesize {14880UL};
 constexpr uint32_t dse_wire_OrderStatusPage_max_key_cdr_typesize {0UL};
 
+constexpr uint32_t dse_wire_Counted_max_cdr_typesize {16UL};
+constexpr uint32_t dse_wire_Counted_max_key_cdr_typesize {0UL};
 
 
 
 
-constexpr uint32_t dse_wire_ServiceReply_max_cdr_typesize {13888UL};
+
+constexpr uint32_t dse_wire_ServiceReply_max_cdr_typesize {14912UL};
 constexpr uint32_t dse_wire_ServiceReply_max_key_cdr_typesize {0UL};
 
 
@@ -163,6 +166,10 @@ eProsima_user_DllExport void serialize_key(
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,
         const dse::wire::OrderStatusRequest& data);
+
+eProsima_user_DllExport void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::Counted& data);
 
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,
