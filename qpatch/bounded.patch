@@ -1,0 +1,64 @@
+diff --git a/src/cpp/rtps/writer/StatefulWriter.cpp b/src/cpp/rtps/writer/StatefulWriter.cpp
+index 552616949..b37be93f8 100644
+--- a/src/cpp/rtps/writer/StatefulWriter.cpp
++++ b/src/cpp/rtps/writer/StatefulWriter.cpp
+@@ -507,7 +507,7 @@ bool StatefulWriter::change_removed_by_history(
+                 try
+                 {
+                     RTPSMessageGroup group(mp_RTPSParticipant, this, reader->message_sender());
+-                    send_heartbeat_nts_(1u, group, true);  // Final Heartbeat
++                    announce_removed_irrelevants(*reader, group, true);  // Final Heartbeat
+                     add_gaps_for_removed_irrelevants(*reader, group);
+                 }
+                 catch (const RTPSMessageGroup::timeout&)
+@@ -682,7 +682,7 @@ DeliveryRetCode StatefulWriter::deliver_sample_to_network(
+             {
+                 // Send GAP with irrelevant changes that are not in history.
+                 group.sender(this, (*remote_reader)->message_sender());
+-                send_heartbeat_nts_(1u, group, disable_positive_acks_);
++                announce_removed_irrelevants(**remote_reader, group, disable_positive_acks_);
+                 add_gaps_for_removed_irrelevants(**remote_reader, group);
+                 group.sender(this, &locator_selector);             // This makes the flush_and_reset().
+             }
+@@ -2321,6 +2321,25 @@ bool StatefulWriter::get_connections(
+ 
+ #endif // ifdef FASTDDS_STATISTICS
+ 
++void StatefulWriter::announce_removed_irrelevants(
++        const ReaderProxy& reader,
++        RTPSMessageGroup& group,
++        bool final)
++{
++    const SequenceNumber_t first = get_seq_num_min();
++    if (getGuid().is_builtin() || SequenceNumber_t::unknown() == first)
++    {
++        // Discovery waits for the answers.
++        send_heartbeat_nts_(1u, group, final);
++        return;
++    }
++
++    // The reader takes a GAP only as far as a heartbeat has announced. Announcing no more than the
++    // GAP, and asking for no answer, leaves it nothing to answer; the periodic heartbeat does ask.
++    increment_hb_count();
++    group.add_heartbeat(first, (std::max)(reader.last_irrelevant_removed(), first - 1), heartbeat_count_, true, false);
++}
++
+ void StatefulWriter::add_gaps_for_removed_irrelevants(
+         ReaderProxy& remoteReaderProxy,
+         RTPSMessageGroup& group)
+diff --git a/src/cpp/rtps/writer/StatefulWriter.hpp b/src/cpp/rtps/writer/StatefulWriter.hpp
+index 069a5bef2..4bbbc82b8 100644
+--- a/src/cpp/rtps/writer/StatefulWriter.hpp
++++ b/src/cpp/rtps/writer/StatefulWriter.hpp
+@@ -413,6 +413,11 @@ private:
+     void prepare_datasharing_delivery(
+             CacheChange_t* change);
+ 
++    void announce_removed_irrelevants(
++            const ReaderProxy& reader,
++            RTPSMessageGroup& group,
++            bool final);
++
+     void add_gaps_for_removed_irrelevants(
+             ReaderProxy& remoteReaderProxy,
+             RTPSMessageGroup& group);

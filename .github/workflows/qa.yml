@@ -5,7 +5,7 @@ permissions: { contents: read, packages: read }
 jobs:
   bisect:
     name: bisect ${{ matrix.n }}
-    strategy: { fail-fast: false, matrix: { n: [1, 2, 3] } }
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4] } }
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -20,9 +20,9 @@ jobs:
           cat >build.sh <<'S'
           (apt-get update; apt-get install -y patch) >/dev/null 2>&1; which patch || exit 1; t=x64-linux-release; keep=$DSE_VCPKG_INSTALLED_DIR; git config --global --add safe.directory '*'
           git clone -q https://github.com/eProsima/Fast-DDS /tmp/f
-          for c in v3.6.2 v3.6.3 quiet; do
-            cd /tmp/f; if [ $c = quiet ]; then git checkout -qf v3.6.3; else git checkout -qf $c; fi; git clean -qfdx; git submodule update -q --init 2>/dev/null
-            dir=npatches; [ $c = v3.6.2 ] && dir=fpatches; for p in /w/qa/$dir/*.patch; do patch -s -p1 <$p || exit 1; done; if [ $c = quiet ]; then patch -p1 </w/qa/qpatch/quiet-gaps.patch || exit 1; fi
+          for c in v3.6.2 v3.6.3 quiet2 bounded; do
+            cd /tmp/f; case $c in v*) git checkout -qf $c;; *) git checkout -qf v3.6.3;; esac; git clean -qfdx; git submodule update -q --init 2>/dev/null
+            dir=npatches; [ $c = v3.6.2 ] && dir=fpatches; for p in /w/qa/$dir/*.patch; do patch -s -p1 <$p || exit 1; done; case $c in v*) ;; *) patch -p1 </w/qa/qpatch/$c.patch || exit 1;; esac
             tree=/tmp/all; rm -rf $tree; cp -r $keep $tree
             cmake -B b -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-fPIC -DCMAKE_C_FLAGS=-fPIC -DBUILD_SHARED_LIBS=OFF -DSECURITY=ON -DFORCE_CXX=14 -DCMAKE_PREFIX_PATH=$keep/$t -DCMAKE_INSTALL_PREFIX=/tmp/i >/tmp/fc.log 2>&1 || tail -20 /tmp/fc.log
             rm -rf /tmp/i; cmake --build b --target install >/tmp/fb.log 2>&1 || tail -20 /tmp/fb.log
@@ -35,6 +35,6 @@ jobs:
           S
           docker run --rm -v "$PWD:/w" -w /w ghcr.io/prabhask5/dse-toolchain:69e06ef59344e52b@sha256:8b4bb293fd0452056a3bba0ece8c6de8bcdf43e694f79d0174eef2480693289c bash build.sh || exit 1
           cat >turns.sh <<'S'
-          for i in $(seq 15); do for mode in session session-udp session-batch; do for d in v3.6.2 v3.6.3 quiet; do echo "TURN $i $mode $d $(cd $d; tests/bench/e2e_latency.sh build/release $mode 2>&1 | grep -E '(p50|p99|max|refused) |were refused|catchup' | sed 's/e2e.session[_a-z]*.//' | tr '\n' ' ')"; sleep 1; done; done; done
+          for i in $(seq 10); do for mode in session session-udp session-batch; do for d in v3.6.2 v3.6.3 quiet2 bounded; do echo "TURN $i $mode $d $(cd $d; tests/bench/e2e_latency.sh build/release $mode 2>&1 | grep -E '(p50|p99|max|refused) |were refused|catchup' | sed 's/e2e.session[_a-z]*.//' | tr '\n' ' ')"; sleep 1; done; done; done
           S
           docker run --rm --ipc=host --shm-size=2g -v "$PWD:/w" -w /w ghcr.io/prabhask5/dse-toolchain:69e06ef59344e52b@sha256:8b4bb293fd0452056a3bba0ece8c6de8bcdf43e694f79d0174eef2480693289c bash turns.sh
