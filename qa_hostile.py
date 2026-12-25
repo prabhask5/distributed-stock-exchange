@@ -18,6 +18,11 @@ def raw(data, port=PORT, wait=3, chunks=None):
         return got
     except (OSError, socket.timeout): return got if 'got' in dir() else b''
     finally: s.close()
+dumped = []
+def dump():
+    if dumped: return
+    dumped.append(1); import subprocess
+    for n in ('data', 'gateway'): print('STACKS', n, subprocess.run(['gdb', '-p', open(f'{W}/{n}.pid').read().strip(), '-batch', '-ex', 'set pagination off', '-ex', 'thread apply all bt 12'], capture_output=True, text=True).stdout[-16000:], flush=True)
 def guest():
     c = http.client.HTTPConnection('127.0.0.1', PORT, timeout=20); c.request('POST', '/api/v1/auth/guest', '{}', {'Origin': ORIGIN, 'Content-Type': 'application/json'}); r = c.getresponse(); r.read(); return r.getheader('Set-Cookie').split(';')[0]
 class Honest(threading.Thread):
@@ -36,7 +41,7 @@ class Honest(threading.Thread):
             def mine(m): s.heard = s.heard[-5:] + [(round(time.time(), 2), m)]; return m['type'] == 'exec' and m.get('client_id') == f'h{n}'
             m = ws.until(mine, timeout=15)
             if m is None:
-                s.bad += 1; print('   UNANSWERED customer', s.n, 'order', n, 'at', time.strftime('%H:%M:%S', time.gmtime(t)), 'closed' if ws.closed else 'silent', json.dumps(s.heard)[-1500:], flush=True)
+                s.bad += 1; dump(); print('   UNANSWERED customer', s.n, 'order', n, 'at', time.strftime('%H:%M:%S', time.gmtime(t)), 'closed' if ws.closed else 'silent', json.dumps(s.heard)[-1500:], flush=True)
                 for x in ('gateway', 'engine', 'data'): print('   LOG', x, ' || '.join(open(f'{W}/{x}.log').read().splitlines()[-4:])[-1000:], flush=True)
                 ws = s.open()
             else: s.times.append((time.time() - t) * 1000)

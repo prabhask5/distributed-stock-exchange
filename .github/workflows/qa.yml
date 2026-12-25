@@ -8,6 +8,8 @@ permissions:
   packages: read
 jobs:
   hostile:
+    name: hostile ${{ matrix.board }}
+    strategy: { fail-fast: false, matrix: { board: [new, old] } }
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/prabhask5/dse-toolchain:01b318e2fe4e9a7a@sha256:c3407820988c5a3af5e98701370717a46a3866416cbfd4fa2b92c2a7a1597964
@@ -16,5 +18,5 @@ jobs:
       - uses: actions/checkout@v5
       - shell: bash
         run: |
-          (apt-get update && apt-get install -y gdb) >/dev/null 2>&1; which gdb; cmake --preset release >/dev/null; cmake --build --preset release --target dse-data-service dse-matching-engine dse-fix-gateway >/tmp/b.log 2>&1 || { grep -A12 "error:" /tmp/b.log | head -80; exit 1; }
-          SCRIPT=qa_guests.py ./qa_exchange.sh 14 12 1 1 "$(tests/fakes/open-day.sh)" 1
+          (apt-get update && apt-get install -y gdb) >/dev/null 2>&1; which gdb; [ ${{ matrix.board }} = old ] && cp qa_old_leaderboard.cpp data-service/src/leaderboard.cpp; cmake --preset release >/dev/null; cmake --build --preset release --target dse-data-service dse-matching-engine dse-fix-gateway >/tmp/b.log 2>&1 || { grep -A12 "error:" /tmp/b.log | head -80; exit 1; }
+          SCRIPT=qa_hostile.py ./qa_exchange.sh 14 12 1 1 "$(tests/fakes/open-day.sh)" 1
