@@ -1,6 +1,6 @@
 # Specification
 
-What the exchange must do, and the tests that prove it. Each section ends with **acceptance criteria**; a milestone in `docs/milestones.md` is done when the criteria of the sections it names are met, each ticked box naming the test that holds it.
+What the exchange must do, and the tests that prove it. Each section ends with **acceptance criteria**, each ticked box naming the test that holds it.
 
 | # | Section | Covers |
 |---|---|---|

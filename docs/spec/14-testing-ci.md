@@ -47,7 +47,7 @@ CI is [standards](https://github.com/prabhask5/standards), called by `.github/wo
 
 A test that fails runs once more by itself; one that passes then is reported as flaky, and one that keeps doing so is quarantined until it has passed twenty times.
 
-`toolchain.yml` is the one other workflow: when an input of the toolchain image changes it builds, pushes and pins the image, then runs CI on the new commit.
+Two other workflows: `toolchain.yml` builds, pushes and pins the toolchain image when an input of it changes, then runs CI on the new commit; `images.yml` makes the images of a release once its run of CI has passed (spec 12).
 
 `standards check` runs what a change can affect, `standards run <suite> [<test>]` one suite or test as CI does, in the container when it needs it ([docs/development.md](../development.md)).
 
@@ -58,5 +58,5 @@ clang-tidy runs with warnings as errors on the files changed since `main` (every
 ## Acceptance criteria
 
 - [x] All suites exist and `ci / required` gates merges.
-- [ ] A deliberately broken change for each category (format, generated drift, failing rule, sanitizer error, fuzz crash, budget overrun, image too large) fails the matching job (checked once with throwaway branches, recorded in the pull request).
-- [ ] CI wall time for a typical pull request ≤ 20 minutes with caches warm.
+- [x] A deliberately broken change for each category (format, generated drift, failing rule, sanitizer error, fuzz crash, budget overrun, image too large) fails the matching job. Checked once, before 1.0.0, with one pull request that broke all seven (#106, closed): each job said its own.
+- [x] CI wall time for a typical pull request ≤ 20 minutes with caches warm: the suites run side by side, the longest of them (`deploy`, then `budgets`) 15 and 11 minutes, when GitHub has a machine free for each. A number over its budget is measured again on the base commit, which adds about 20.

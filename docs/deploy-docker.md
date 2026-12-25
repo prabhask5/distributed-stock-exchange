@@ -1,6 +1,6 @@
 # Running the exchange with Docker
 
-Four ways, from the least to the most to set up. All of them build the images from this repository; nothing is pulled but the toolchain image the build happens in and Debian.
+Four ways, from the least to the most to set up. Every release has its images on GHCR for amd64 and arm64, `ghcr.io/prabhask5/dse-fix-gateway`, `dse-matching-engine` and `dse-data-service`, each as its version (`1.0.0`) and as `latest`; and each way below can build them from this repository instead. `gh attestation verify oci://ghcr.io/prabhask5/dse-fix-gateway:latest --repo prabhask5/distributed-stock-exchange` shows that an image was built here.
 
 What works today is FIX 4.4 on port 9878 and the web API on port 8080: HTTP ([http-api.md](http-api.md)) and a WebSocket ([websocket-api.md](websocket-api.md)). The simulator's bots make a market in every symbol: in the single container unless `DSE_SIM=off`, and in `deploy/compose.yml`, where its gateway has `DSE_SIM=on`.
 
@@ -20,9 +20,10 @@ The session cookie is `Secure` for a page that came over HTTPS. Opened over plai
 The gateway's image holds all three programs and a small supervisor, `dse-all-in-one`, and by default runs them as an exchange of its own:
 
 ```bash
-docker build -f fix-gateway/Dockerfile -t dse-fix-gateway .
-docker run --rm -p 8080:8080 -p 9878:9878 dse-fix-gateway
+docker run --rm -p 8080:8080 -p 9878:9878 ghcr.io/prabhask5/dse-fix-gateway
 ```
+
+From source: `docker build -f fix-gateway/Dockerfile -t dse-fix-gateway .`, and `dse-fix-gateway` in place of the image's address.
 
 - The three services talk to one another on the container's loopback only, in a DDS domain chosen at random at each start: two such containers on one host, or one beside a real deployment, do not find each other.
 - The container is healthy when the gateway is ready, which is when the other two are up. If any of the three ends, the container ends, with a line that says which and how.
@@ -32,7 +33,14 @@ docker run --rm -p 8080:8080 -p 9878:9878 dse-fix-gateway
 
 ## One host, a container each: Compose
 
-`deploy/compose.yml` is the deployment, on a laptop and on a server alike:
+`deploy/compose.yml` is the deployment, on a laptop and on a server alike. It is a file of every release too, and runs that release's images by itself:
+
+```bash
+curl -fLO https://github.com/prabhask5/distributed-stock-exchange/releases/latest/download/compose.yml
+docker compose -f compose.yml up -d
+```
+
+In a clone of the repository it builds them:
 
 ```bash
 docker compose -f deploy/compose.yml up -d --build
@@ -47,9 +55,9 @@ The gateway's image is told `DSE_MODE=gateway` here: it is the gateway of this e
 ### Settings on a plain server
 
 - **Where it listens.** `PUBLISH_HTTP` and `PUBLISH_FIX` (in the shell, or in `deploy/.env`) say where the two ports are published. Behind a reverse proxy on the same host, `PUBLISH_HTTP=127.0.0.1:8080` keeps the web off the network; route the web name (`exchange.example.com`) to it with TLS.
-- **Settings and secrets.** Each component reads `deploy/<service>.env` if it is there (`fix-gateway.env`, `data-service.env`, `matching-engine.env`; never committed). Every setting has a default that suits a single server; [configuration.md](configuration.md) lists them all.
+- **Settings and secrets.** Each component reads `<service>.env` beside the compose file if it is there (`fix-gateway.env`, `data-service.env`, `matching-engine.env`; never committed). Every setting has a default that suits a single server; [configuration.md](configuration.md) lists them all.
 - **DNS.** The web name, proxied or not, and the FIX name (`fix.exchange.example.com`) **DNS only**: an HTTP proxy such as Cloudflare's does not carry raw TCP.
-- **Updating.** `git pull`, then `docker compose -f deploy/compose.yml up -d --build`. Only the components whose image changed are replaced. Any one can be deployed or rolled back without the others (`… up -d --build fix-gateway`): the messages between them are compatible across releases, and the database and the journal stay readable by the release before. To roll one back, check out the earlier commit and rebuild that service.
+- **Updating.** `docker compose -f compose.yml pull`, then `up -d`; from source `git pull`, then `docker compose -f deploy/compose.yml up -d --build`. Only the components whose image changed are replaced. Any one can be deployed or rolled back without the others (`… up -d --build fix-gateway`): the messages between them are compatible across releases, and the database and the journal stay readable by the release before. To roll one back, name the earlier release (`DSE_VERSION=1.0.0 docker compose -f compose.yml up -d fix-gateway`), or check out the earlier commit and rebuild that service.
 - **Stopping and replacing.** Compose stops a container before it starts its replacement. That is what the data service and the engine need (each is the one writer of its volume). The gateway logs its FIX clients out with `gateway restarting` and lets go of their accounts, which can take eight seconds; the compose file gives it 15. Clients log on again once the new one is healthy. To replace a gateway while it serves, without that gap, run one app per component with `start-first` (below).
 
 ## On a platform: one app per component

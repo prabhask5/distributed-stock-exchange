@@ -25,8 +25,14 @@ endif()
 
 project(
   distributed-stock-exchange
-  VERSION 0.1.0
+  VERSION 1.0.0
   LANGUAGES CXX)
+
+# What the programs say they are. The build of a release's images is told (images.yml); any other is
+# built from source, after the version above.
+set(DSE_VERSION
+    ""
+    CACHE STRING "The release this is a build of; empty for a build from source")
 
 set(DSE_SANITIZER
     ""

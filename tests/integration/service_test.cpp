@@ -14,7 +14,7 @@
 #include "dse/common/http.hpp"
 #include "process.hpp"
 
-// What every binary does as a process (milestone M0): start, read its
+// What every binary does as a process: start, read its
 // configuration, serve /health and /metrics, stop on SIGTERM, and answer the
 // healthcheck subcommand. Each test runs against all three binaries.
 
@@ -310,8 +310,9 @@ TEST_P(Service, HealthcheckFailsWhenTheInstanceIsNotReady) {
 TEST_P(Service, VersionPrintsNameAndVersion) {
   Process process(GetParam().path, {"version"}, {});
   EXPECT_EQ(process.wait_for_exit(kExitTimeout), 0);
+  // Built from source, it says so: only a release's images say the bare version (spec 12).
   EXPECT_THAT(process.standard_output(),
-              MatchesRegex(binary_name() + " [0-9]+\\.[0-9]+\\.[0-9]+\n"));
+              MatchesRegex(binary_name() + " [0-9]+\\.[0-9]+\\.[0-9]+\\+source\n"));
 }
 
 TEST_P(Service, UnknownArgumentsPrintUsageAndExitWithStatus2) {

@@ -57,16 +57,23 @@ Measured by CI on GitHub's four-processor runners, and held there by [`budgets.t
 ## Run it
 
 ```bash
-docker build -f fix-gateway/Dockerfile -t dse-fix-gateway . && docker run --rm -p 8080:8080 -p 9878:9878 dse-fix-gateway
+docker run --rm -p 8080:8080 -p 9878:9878 ghcr.io/prabhask5/dse-fix-gateway
 ```
 
-That is the whole exchange in one container. Open `http://localhost:8080`. For one container for each service:
+That is the whole exchange in one container. Open `http://localhost:8080`. For one container for each service, with the [compose file](deploy/compose.yml) of the newest release:
 
 ```bash
-docker compose -f deploy/compose.yml up --build
+curl -fLO https://github.com/prabhask5/distributed-stock-exchange/releases/latest/download/compose.yml
+docker compose -f compose.yml up -d
 ```
 
-[docs/deploy-docker.md](docs/deploy-docker.md) covers both, several gateways and engines, and a reverse proxy with TLS. Read [docs/security.md](docs/security.md) before it faces the internet. [docs/configuration.md](docs/configuration.md) lists every setting.
+From source, in a clone of this repository (the compiler comes as an image; about four minutes the first time):
+
+```bash
+docker compose -f deploy/compose.yml up -d --build
+```
+
+[docs/deploy-docker.md](docs/deploy-docker.md) covers all of these, several gateways and engines, and a reverse proxy with TLS. Read [docs/security.md](docs/security.md) before it faces the internet. [docs/configuration.md](docs/configuration.md) lists every setting.
 
 ### A FIX credential
 
@@ -78,8 +85,7 @@ session=$(curl -si -X POST "${json[@]}" -d '{}' http://localhost:8080/api/v1/aut
 curl -s -X POST "${json[@]}" -H "Cookie: $session" -d '{"label":"my bot"}' http://localhost:8080/api/v1/credentials/fix
 ```
 
-## Work on it
-
+## Development
 
 Docker and [the `standards` command](https://github.com/prabhask5/standards#on-your-computer) are the only requirements. The compiler, build tools and every dependency live in a toolchain image.
 
@@ -115,6 +121,8 @@ Each service is configured by environment variables, optionally overlaid on a TO
 | `GET /health` | `200 ok` when ready, otherwise `503 starting: <what>` or `503 degraded: <why>` |
 | `GET /metrics` | Prometheus text |
 
+[docs/development.md](docs/development.md) has every command; [ARCHITECTURE.md](ARCHITECTURE.md) explains how it works; [CLAUDE.md](CLAUDE.md) holds the rules; [docs/spec/](docs/spec/README.md) is the required behaviour. Every change comes with its tests, and `standards check` is green before it is pushed.
+
 ## Repository
 
 ```
@@ -127,10 +135,6 @@ tests/        every test, benchmark and fuzz target
 scripts/      the generators of what is committed
 docs/         the specification and guides
 ```
-
-## Development
-
-[docs/development.md](docs/development.md) has every command; [ARCHITECTURE.md](ARCHITECTURE.md) explains how it works; [CLAUDE.md](CLAUDE.md) holds the rules; [docs/spec/](docs/spec/README.md) is the required behaviour, and [docs/milestones.md](docs/milestones.md) the order of work. Every change comes with its tests, and `standards check` is green before it is pushed.
 
 Vulnerabilities: see [SECURITY.md](SECURITY.md).
 
