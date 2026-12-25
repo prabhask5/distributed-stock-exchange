@@ -167,7 +167,10 @@ class Exchange {
           << "account " << person->account << " on gateway " << person->gateway;
       const Known all = known(person->account, log_.size());
       const auto standing = at(person->gateway).sessions->standing_of(person->account);
-      ASSERT_TRUE(standing.has_value());
+      if (!standing) {
+        ADD_FAILURE() << "account " << person->account << " has no standing on its gateway";
+        return;
+      }
       EXPECT_EQ(standing->cash, all.cash);
       Money reserved = 0;
       std::int64_t shares_reserved = 0;
@@ -848,9 +851,7 @@ TEST(Relay, AClientOnAnotherGatewayTradesThroughTheOneThatHasItsAccount) {
   told = first.take();
   ASSERT_EQ(told.size(), 1U);
   EXPECT_EQ(told[0].client_order_id(), 0U);
-  const auto standing = gateways.there.standing_of(kAccount);
-  ASSERT_TRUE(standing.has_value());
-  EXPECT_EQ(standing->reserved_cash, 5'000 * kDollar);
+  EXPECT_EQ(gateways.there.standing_of(kAccount).value().reserved_cash, 5'000 * kDollar);
 
   // Its client goes: nothing is left of it where it was served.
   gateways.there.close(session, gateways.now);
