@@ -1,11 +1,7 @@
-# The vcpkg port of Fast DDS 3.6.3 with two more patches (docs/spec/03-messaging.md):
+# The vcpkg port of Fast DDS 3.6.3 with one more patch (docs/spec/03-messaging.md):
 # zombie-port-writers.patch tells whoever still writes to the shared-memory port of a
 # killed process that the port is dead. Without it they write to the removed segment for
 # good if the process was killed while it was reading, and its successor hears nothing.
-# quiet-gaps.patch: a writer that skips a reader (its filter does not want the sample) tells
-# it so without asking for an answer. Since 3.6.3 it asked with every sample, and the answers
-# of every other gateway made each report later. Discovery still asks: the discovery server
-# goes on only when its messages are answered.
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO eProsima/Fast-DDS
@@ -19,7 +15,6 @@ vcpkg_from_github(
         disable-test.patch
         disable-werror.patch
         zombie-port-writers.patch
-        quiet-gaps.patch
 )
 
 set(extra_opts "")

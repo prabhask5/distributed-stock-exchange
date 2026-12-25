@@ -6,7 +6,7 @@ Every dependency has a line here saying why; adding one means adding its line in
 
 | Dependency | Why | Replaces |
 |---|---|---|
-| Fast DDS 3.x, Fast CDR, `fastddsgen` | Inter-node messaging (spec 03). Both come from overlay ports in `deploy/vcpkg-ports`, the vcpkg ports plus our patches: one for Fast CDR (spec 03, hostile padding), which is also a release ahead of vcpkg's (hostile lengths), two for Fast DDS (spec 03, the port of a killed process, and what a skipped reader is told), each to be dropped when a release contains its fix | same, upgraded and configured for Discovery Server |
+| Fast DDS 3.x, Fast CDR, `fastddsgen` | Inter-node messaging (spec 03). Both come from overlay ports in `deploy/vcpkg-ports`, the vcpkg ports plus our patches: one for Fast CDR (spec 03, hostile padding), which is also a release ahead of vcpkg's (hostile lengths), one for Fast DDS (spec 03, the port of a killed process), each to be dropped when a release contains its fix | same, upgraded and configured for Discovery Server |
 | QuickFIX (C++) 1.16.0 | FIX 4.4 session layer (spec 07) | same; file logs and stores replaced |
 | uWebSockets 20.81.0 (+ uSockets 0.8.8) | HTTP and WebSocket server on an event loop, among the fastest available | new |
 | glaze 9.1.0 | JSON (de)serialization and JSON Schema from C++ structs | new |
