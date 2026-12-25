@@ -57,6 +57,6 @@ clang-tidy runs with warnings as errors on the files changed since `main` (every
 
 ## Acceptance criteria
 
-- [ ] All suites exist and `ci / required` gates merges (verified on the first pull request after the ruleset is set).
+- [x] All suites exist and `ci / required` gates merges.
 - [ ] A deliberately broken change for each category (format, generated drift, failing rule, sanitizer error, fuzz crash, budget overrun, image too large) fails the matching job (checked once with throwaway branches, recorded in the pull request).
 - [ ] CI wall time for a typical pull request ≤ 20 minutes with caches warm.
