@@ -5,11 +5,13 @@
 #include <csignal>
 #include <format>
 #include <fstream>
+#include <optional>
 #include <regex>
 #include <thread>
 
 #include "dds_loopback.hpp"
 #include "dse/common/http.hpp"
+#include "dse/dds/sequence.hpp"
 #include "dse/dds/topics.hpp"
 #include "dse/engine/process.hpp"
 #include "dse/engine/snapshot.hpp"
@@ -392,6 +394,163 @@ TEST(EngineProcess, KilledAndStartedAgainItHasItsOrdersAndCountsOn) {
   EXPECT_EQ(reports[0].report_seq(), 3U);
   EXPECT_EQ(reports[0].stream_seq(), 3U);
   second.stop();
+}
+
+/// What the data service answers the test, which asks as a gateway does.
+template <class Fill>
+wire::ServiceReply ask_data_service(const Exchange& exchange, const Fill& fill) {
+  static std::uint64_t correlation = 0;
+  const std::vector<std::string> shard{dds::shard_partition(0)};
+  auto requests = exchange.gateway->writer(dds::kRpcRequests, shard.front()).value();
+  auto replies = exchange.gateway->reader(dds::kRpcReplies, shard).value();
+  wire::ServiceRequest request;
+  request.protocol_version(wire::PROTOCOL_VERSION);
+  request.requester_id(kGateway);
+  request.correlation_id(++correlation);
+  fill(request.body());
+  std::optional<wire::ServiceReply> answer;
+  // Asked again until it is answered, as everyone does: the two may not have found each other.
+  EXPECT_TRUE(eventually([&] {
+    [[maybe_unused]] const bool written = requests.write(request);
+    for (int wait = 0; wait < 20 && !answer; ++wait) {
+      [[maybe_unused]] const bool arrived = replies.wait(std::chrono::milliseconds(20));
+      replies.take([&](const wire::ServiceReply& reply) {
+        if (reply.requester_id() == kGateway && reply.correlation_id() == correlation) {
+          answer = reply;
+        }
+      });
+    }
+    return answer.has_value();
+  }));
+  exchange.gateway->close(replies);
+  exchange.gateway->close(requests);
+  return answer.value_or(wire::ServiceReply{});
+}
+
+/// How far the data service's record of market 1 goes.
+std::uint64_t recorded(const Exchange& exchange) {
+  return ask_data_service(exchange,
+                          [](wire::RpcRequestBody& body) {
+                            wire::LastPricesRequest prices;
+                            prices.market_id(1);
+                            body.last_prices(prices);
+                          })
+      .body()
+      .last_prices()
+      .recorded();
+}
+
+/// An account's orders as the data service has them.
+std::vector<wire::ExecutionReport> orders_of(const Exchange& exchange, std::uint64_t account,
+                                             bool open_only) {
+  const wire::ServiceReply answer = ask_data_service(exchange, [&](wire::RpcRequestBody& body) {
+    wire::OrderStatusRequest orders;
+    orders.account_id(account);
+    orders.open_only(open_only);
+    body.order_status(orders);
+  });
+  const auto& orders = answer.body().order_status().orders();
+  return {orders.begin(), orders.end()};
+}
+
+// Spec 04: the volume with the journal is lost, or the market is given to another engine. The new
+// journal goes on where the record ends: nothing is taken for something seen before, no number is
+// given twice, and nobody is left with an order that no engine has.
+TEST(EngineProcess, WithoutItsJournalItGoesOnFromTheRecordAndClosesTheOrdersThatWereOpen) {
+  Exchange exchange;
+  std::uint64_t traded_order = 0;
+  {
+    const Engine first(exchange, "engine", {{"DSE_MARKETS", "main"}});
+    ASSERT_TRUE(first.ready()) << first.process->standard_error();
+    ASSERT_TRUE(connected(exchange, 1));
+    exchange.send(1, Exchange::order(1, wire::Side::BUY));
+    exchange.send(1, Exchange::order(2, wire::Side::SELL));
+    exchange.send(1, Exchange::order(3, wire::Side::BUY, kPrice - 100));
+    const auto reports = exchange.next_reports(1, 5);
+    ASSERT_EQ(reports.size(), 5U);
+    traded_order = reports[0].order_id();
+    ASSERT_TRUE(eventually([&] { return orders_of(exchange, 100, true).size() == 1; }));
+    first.kill();
+  }
+  ASSERT_TRUE(
+      eventually([&] { return exchange.orders[0].matched() == 0; }, std::chrono::seconds(30)));
+  const std::uint64_t before = recorded(exchange);
+  EXPECT_GE(before, 5U);
+
+  // Another directory: nothing of the first engine's.
+  const Engine second(exchange, "another", {{"DSE_MARKETS", "main"}});
+  ASSERT_TRUE(second.ready()) << second.process->standard_error();
+  auto reports = exchange.next_reports(1, 1);
+  ASSERT_EQ(reports.size(), 1U);
+  EXPECT_EQ(reports[0].exec_type(), wire::ExecType::CANCELED);
+  EXPECT_EQ(reports[0].order_status(), wire::OrderStatus::CLOSED_CANCELED);
+  EXPECT_EQ(reports[0].client_order_id(), 3U);
+  EXPECT_EQ(reports[0].account_id(), 100U);
+  EXPECT_EQ(reports[0].gateway_id(), kGateway);
+  EXPECT_EQ(reports[0].report_seq(), dds::kJournalStride + 1);
+  EXPECT_TRUE(eventually([&] { return orders_of(exchange, 100, true).empty(); }))
+      << "the data service has the cancel";
+
+  // What trades now is recorded, and no order or trade has a number of before.
+  ASSERT_TRUE(connected(exchange, 1));
+  exchange.send(1, Exchange::order(4, wire::Side::BUY));
+  exchange.send(1, Exchange::order(5, wire::Side::SELL));
+  reports = exchange.next_reports(1, 4);
+  ASSERT_EQ(reports.size(), 4U);
+  EXPECT_GT(reports[0].order_id(), traded_order);
+  EXPECT_EQ(reports[0].order_id() & 0xFFFF'FFFFU, 1U);
+  EXPECT_TRUE(eventually([&] {
+    const auto orders = orders_of(exchange, 200, false);
+    return orders.size() == 2 && orders[1].order_status() == wire::OrderStatus::FILLED &&
+           orders[1].order_id() != orders[0].order_id();
+  }));
+
+  // Killed and started again it is an engine like any other.
+  second.kill();
+  ASSERT_TRUE(
+      eventually([&] { return exchange.orders[0].matched() == 0; }, std::chrono::seconds(30)));
+  const Engine third(exchange, "another", {{"DSE_MARKETS", "main"}});
+  ASSERT_TRUE(third.ready()) << third.process->standard_error();
+  ASSERT_TRUE(connected(exchange, 1));
+  exchange.send(1, Exchange::order(6, wire::Side::BUY));
+  reports = exchange.next_reports(1, 1);
+  ASSERT_EQ(reports.size(), 1U) << "and closes nothing a second time";
+  EXPECT_EQ(reports[0].client_order_id(), 6U);
+  EXPECT_EQ(reports[0].report_seq(), dds::kJournalStride + 6);
+  third.stop();
+}
+
+TEST(EngineProcess, AJournalThatIsNotTheNewestOfItsMarketIsRefused) {
+  Exchange exchange;
+  const std::filesystem::path directory = exchange.scratch.directory() / "engine";
+  {
+    const Engine first(exchange, "engine", {{"DSE_MARKETS", "main"}});
+    ASSERT_TRUE(first.ready()) << first.process->standard_error();
+    ASSERT_TRUE(connected(exchange, 1));
+    exchange.send(1, Exchange::order(1, wire::Side::BUY));
+    ASSERT_EQ(exchange.next_reports(1, 1).size(), 1U);
+    first.stop();
+  }
+  // A copy of the volume from now, put back after the exchange went on.
+  std::filesystem::copy(directory, exchange.scratch.directory() / "copy",
+                        std::filesystem::copy_options::recursive);
+  ASSERT_TRUE(
+      eventually([&] { return exchange.orders[0].matched() == 0; }, std::chrono::seconds(30)));
+  {
+    const Engine second(exchange, "engine", {{"DSE_MARKETS", "main"}});
+    ASSERT_TRUE(second.ready()) << second.process->standard_error();
+    ASSERT_TRUE(connected(exchange, 1));
+    const std::uint64_t before = recorded(exchange);
+    exchange.send(1, Exchange::order(2, wire::Side::BUY));
+    ASSERT_EQ(exchange.next_reports(1, 1).size(), 1U);
+    ASSERT_TRUE(eventually([&] { return recorded(exchange) > before; }));
+    second.stop();
+  }
+  ASSERT_TRUE(
+      eventually([&] { return exchange.orders[0].matched() == 0; }, std::chrono::seconds(30)));
+  const Engine old(exchange, "copy", {{"DSE_MARKETS", "main"}});
+  EXPECT_EQ(old.process->wait_for_exit(std::chrono::seconds(40)), 2);
+  EXPECT_THAT(old.process->standard_error(), HasSubstr("not the newest of market main"));
 }
 
 TEST(EngineProcess, SnapshotsEverySoManyRecordsAndStartsAgainFromTheOneBeforeTheNewest) {

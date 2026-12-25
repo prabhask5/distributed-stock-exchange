@@ -92,4 +92,16 @@ struct TradeRow {
                                                                        std::uint64_t cursor,
                                                                        std::size_t limit);
 
+/// Every account's open orders in a market, as `order_status` gives them, each with the gateway
+/// that holds the lease of its account now, or the one it came from when none does.
+[[nodiscard]] std::expected<Page<Execution>, std::string> open_orders(Database& database,
+                                                                      std::uint16_t market_id,
+                                                                      std::uint64_t cursor,
+                                                                      std::size_t limit);
+
+/// The greatest of the numbers a market's recorded reports and market data have (`report_seq`,
+/// `stream_seq`, `market_seq`); 0 when nothing of it is recorded.
+[[nodiscard]] std::expected<std::uint64_t, std::string> recorded(Database& database,
+                                                                 std::uint16_t market_id);
+
 }  // namespace dse::data

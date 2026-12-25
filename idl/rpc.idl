@@ -30,6 +30,9 @@ struct LastPrice {
 struct LastPricesPage {
   sequence<LastPrice, RPC_PAGE_ROWS> prices;
   boolean last_page;
+  /// The greatest number of the market's reports and market data the data service has recorded;
+  /// 0 when it has nothing of the market. An engine without a journal counts on from beyond it.
+  uint64 recorded;
 };
 
 enum HistoryKind {
@@ -93,12 +96,15 @@ struct HistoryPage {
   uint64 next_cursor;
 };
 
-/// The latest state of an account's orders, as execution reports.
+/// The latest state of an account's orders, as execution reports; or, with an `account_id` of 0,
+/// of every account's open orders in `market_id`, each under the gateway that has its account now:
+/// what an engine closes that starts without the journal they were in.
 @appendable
 struct OrderStatusRequest {
   uint64 account_id;
   boolean open_only;
   uint64 cursor;
+  uint16 market_id;
 };
 
 /// How far an answer counts a market's execution reports: up to and with `report_seq`.

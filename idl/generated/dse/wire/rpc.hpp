@@ -472,6 +472,8 @@ public:
 
                     m_last_page = x.m_last_page;
 
+                    m_recorded = x.m_recorded;
+
     }
 
     /*!
@@ -483,6 +485,7 @@ public:
     {
         m_prices = std::move(x.m_prices);
         m_last_page = x.m_last_page;
+        m_recorded = x.m_recorded;
     }
 
     /*!
@@ -497,6 +500,8 @@ public:
 
                     m_last_page = x.m_last_page;
 
+                    m_recorded = x.m_recorded;
+
         return *this;
     }
 
@@ -510,6 +515,7 @@ public:
 
         m_prices = std::move(x.m_prices);
         m_last_page = x.m_last_page;
+        m_recorded = x.m_recorded;
         return *this;
     }
 
@@ -521,7 +527,8 @@ public:
             const LastPricesPage& x) const
     {
         return (m_prices == x.m_prices &&
-           m_last_page == x.m_last_page);
+           m_last_page == x.m_last_page &&
+           m_recorded == x.m_recorded);
     }
 
     /*!
@@ -602,11 +609,41 @@ public:
     }
 
 
+    /*!
+     * @brief This function sets a value in member recorded
+     * @param _recorded New value for member recorded
+     */
+    eProsima_user_DllExport void recorded(
+            uint64_t _recorded)
+    {
+        m_recorded = _recorded;
+    }
+
+    /*!
+     * @brief This function returns the value of member recorded
+     * @return Value of member recorded
+     */
+    eProsima_user_DllExport uint64_t recorded() const
+    {
+        return m_recorded;
+    }
+
+    /*!
+     * @brief This function returns a reference to member recorded
+     * @return Reference to member recorded
+     */
+    eProsima_user_DllExport uint64_t& recorded()
+    {
+        return m_recorded;
+    }
+
+
 
 private:
 
     std::vector<LastPrice> m_prices;
     bool m_last_page{false};
+    uint64_t m_recorded{0};
 
 };
 /*!
@@ -2327,6 +2364,8 @@ public:
 
                     m_cursor = x.m_cursor;
 
+                    m_market_id = x.m_market_id;
+
     }
 
     /*!
@@ -2339,6 +2378,7 @@ public:
         m_account_id = x.m_account_id;
         m_open_only = x.m_open_only;
         m_cursor = x.m_cursor;
+        m_market_id = x.m_market_id;
     }
 
     /*!
@@ -2355,6 +2395,8 @@ public:
 
                     m_cursor = x.m_cursor;
 
+                    m_market_id = x.m_market_id;
+
         return *this;
     }
 
@@ -2369,6 +2411,7 @@ public:
         m_account_id = x.m_account_id;
         m_open_only = x.m_open_only;
         m_cursor = x.m_cursor;
+        m_market_id = x.m_market_id;
         return *this;
     }
 
@@ -2381,7 +2424,8 @@ public:
     {
         return (m_account_id == x.m_account_id &&
            m_open_only == x.m_open_only &&
-           m_cursor == x.m_cursor);
+           m_cursor == x.m_cursor &&
+           m_market_id == x.m_market_id);
     }
 
     /*!
@@ -2481,12 +2525,42 @@ public:
     }
 
 
+    /*!
+     * @brief This function sets a value in member market_id
+     * @param _market_id New value for member market_id
+     */
+    eProsima_user_DllExport void market_id(
+            uint16_t _market_id)
+    {
+        m_market_id = _market_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member market_id
+     * @return Value of member market_id
+     */
+    eProsima_user_DllExport uint16_t market_id() const
+    {
+        return m_market_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member market_id
+     * @return Reference to member market_id
+     */
+    eProsima_user_DllExport uint16_t& market_id()
+    {
+        return m_market_id;
+    }
+
+
 
 private:
 
     uint64_t m_account_id{0};
     bool m_open_only{false};
     uint64_t m_cursor{0};
+    uint16_t m_market_id{0};
 
 };
 /*!

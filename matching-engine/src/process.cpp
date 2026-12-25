@@ -48,6 +48,8 @@ constexpr std::chrono::milliseconds kListenerWait{100};
 /// stops. The publisher also has work it is not woken for.
 constexpr std::chrono::milliseconds kLongestSleep{100};
 constexpr std::chrono::milliseconds kPublisherSleep{25};
+/// How long an engine that has its journal waits to hear what is recorded of its markets.
+constexpr std::chrono::milliseconds kRecordPatience{4000};
 /// The data service shard an engine asks for its starting prices: every shard has the reference
 /// data, so the first will do.
 constexpr std::uint32_t kPriceShard = 0;
@@ -148,6 +150,11 @@ class OwnedMarket {
       : sink_(&sink), outbox_(&outbox), market_(setup.config, setup.instruments, sink) {}
 
   [[nodiscard]] std::uint16_t market_id() const noexcept { return market_.market_id(); }
+  /// For a market that had another journal: see `Market` and `Outbox`.
+  void start_after(std::uint64_t number, std::vector<Leftover> leftovers) {
+    market_.start_after(number, std::move(leftovers));
+    outbox_->start_after(number);
+  }
   void process(const Input& input) {
     sink_->begin(market_.market_id(), input.timestamp);
     market_.process(input);
@@ -295,6 +302,9 @@ class Engine final : public RunningService {
     }
     LOG_INFO(logger, "{} markets to own", setups_.size());
 
+    if (auto opened = open_questions(); !opened) {
+      return opened;
+    }
     health_->set_starting("market ownership");
     if (auto free = check_ownership(); !free) {
       return free;
@@ -311,14 +321,17 @@ class Engine final : public RunningService {
     const bool first_start =
         list_snapshots(snapshot_directory).empty() && !std::filesystem::exists(journal_directory);
     if (first_start) {
-      // Nothing on disk: the markets start from the last prices the data service has.
+      // Nothing on disk: the markets start from what the data service has of them.
       health_->set_starting("prices");
-      if (auto priced = read_starting_prices(); !priced) {
-        return priced;
+      if (auto read = read_starting_state(); !read) {
+        return read;
       }
-      if (stopping_) {
-        return {};
-      }
+    } else {
+      read_recorded();
+    }
+    close_questions();
+    if (stopping_) {
+      return {};
     }
 
     health_->set_starting("recovery");
@@ -353,6 +366,15 @@ class Engine final : public RunningService {
       MatchingThread& thread = *matching_[i % matching_.size()];
       markets_.push_back(std::make_unique<OwnedMarket>(
           setups_[i], thread.sink, *publisher_->outbox(setups_[i].config.market_id)));
+      if (const std::uint64_t after = dds::new_journal_after(setups_[i].recorded);
+          first_start && after != 0) {
+        // It had a journal before, which is lost or another engine's (spec 04).
+        LOG_WARNING(logger,
+                    "market {} has a record and no journal here: a new one begins, numbered from "
+                    "{}, and the {} orders that were open are cancelled",
+                    setups_[i].name, after + 1, setups_[i].leftovers.size());
+        markets_.back()->start_after(after, std::exchange(setups_[i].leftovers, {}));
+      }
       thread.markets.push_back(markets_.back().get());
       owned_.push_back(markets_.back().get());
     }
@@ -394,6 +416,9 @@ class Engine final : public RunningService {
     }
     for (const auto& thread : matching_) {
       thread->sink.replay_into(nullptr, nullptr);
+    }
+    if (auto newest = check_journal_is_the_newest(); !newest) {
+      return newest;
     }
     journal_ = std::move(recovered->journal);
     snapshot_directory_ = snapshot_directory;
@@ -596,53 +621,72 @@ class Engine final : public RunningService {
     return found;
   }
 
-  /// Asks the data service for each market's last prices: a symbol's previous
-  /// close is what its market starts from.
-  [[nodiscard]] std::expected<void, ServiceFailure> read_starting_prices() {
+  /// Opens the way to the data service, before the engine listens for others: by the time it
+  /// has a question the two have found each other.
+  [[nodiscard]] std::expected<void, ServiceFailure> open_questions() {
     const std::vector<std::string> partition{dds::shard_partition(kPriceShard)};
     auto requests = participant_->writer(dds::kRpcRequests, partition.front());
     auto replies = participant_->reader(dds::kRpcReplies, partition);
     if (!requests || !replies) {
       return Failure(!requests ? requests.error() : replies.error());
     }
-    auto read = ask_starting_prices(*requests, *replies);
-    // Every answer to a gateway comes to this reader too. Left open and never read, it filled:
-    // the data service then kept each answer for it, and in the end refused them (spec 03).
-    participant_->close(*replies);
-    participant_->close(*requests);
-    return read;
+    questions_ = *requests;
+    answers_ = std::move(*replies);
+    return {};
   }
 
-  [[nodiscard]] std::expected<void, ServiceFailure> ask_starting_prices(
-      dds::Writer<wire::ServiceRequest>& requests, dds::Reader<wire::ServiceReply>& replies) {
-    std::uint64_t correlation = 0;
+  /// Every answer to a gateway comes to this reader too. Left open and never read, it filled:
+  /// the data service then kept each answer for it, and in the end refused them (spec 03).
+  void close_questions() {
+    participant_->close(answers_);
+    participant_->close(questions_);
+  }
+
+  /// The data service's answer to a request whose body `fill` writes, asked again until it comes;
+  /// nothing when the engine is stopping, or after `patience` if that is not 0.
+  template <class Fill>
+  [[nodiscard]] std::optional<wire::ServiceReply> ask(
+      const Fill& fill, std::chrono::milliseconds patience = std::chrono::milliseconds(0)) {
+    wire::ServiceRequest request;
+    request.protocol_version(wire::PROTOCOL_VERSION);
+    request.requester_id(engine_id_);
+    request.correlation_id(++questions_asked_);
+    fill(request.body());
+    const auto began = std::chrono::steady_clock::now();
+    std::optional<wire::ServiceReply> answer;
+    // Asked again with the same id until it is answered: the data service may not be up yet, or
+    // may not have been able to read just then.
+    while (!answer && !stopping_ &&
+           (patience.count() == 0 || std::chrono::steady_clock::now() - began < patience)) {
+      [[maybe_unused]] const bool written = questions_.write(request);
+      const auto until = std::chrono::steady_clock::now() + kRpcTimeout;
+      while (!answer && !stopping_ && std::chrono::steady_clock::now() < until) {
+        if (answers_.wait(std::chrono::milliseconds(20))) {
+          answers_.take([&](const wire::ServiceReply& reply) {
+            if (reply.requester_id() == engine_id_ && reply.correlation_id() == questions_asked_ &&
+                reply.status() != wire::RpcStatus::RPC_BUSY) {
+              answer = reply;
+            }
+          });
+        }
+      }
+    }
+    return answer;
+  }
+
+  /// What the markets of a new journal start from, by what the data service has recorded of them:
+  /// a symbol's previous close, the numbers that are taken, and the orders that were open.
+  [[nodiscard]] std::expected<void, ServiceFailure> read_starting_state() {
     for (MarketSetup& setup : setups_) {
       std::string after;
       bool last_page = false;
-      while (!last_page && !stopping_) {
-        wire::LastPricesRequest body;
-        body.market_id(setup.config.market_id);
-        body.after_symbol(after);
-        wire::ServiceRequest request;
-        request.protocol_version(wire::PROTOCOL_VERSION);
-        request.requester_id(engine_id_);
-        request.correlation_id(++correlation);
-        request.body().last_prices(body);
-        // Asked again with the same id until it is answered: the data service may not be up yet.
-        std::optional<wire::ServiceReply> answer;
-        while (!answer && !stopping_) {
-          [[maybe_unused]] const bool written = requests.write(request);
-          const auto until = std::chrono::steady_clock::now() + kRpcTimeout;
-          while (!answer && !stopping_ && std::chrono::steady_clock::now() < until) {
-            if (replies.wait(std::chrono::milliseconds(20))) {
-              replies.take([&](const wire::ServiceReply& reply) {
-                if (reply.requester_id() == engine_id_ && reply.correlation_id() == correlation) {
-                  answer = reply;
-                }
-              });
-            }
-          }
-        }
+      while (!last_page) {
+        const auto answer = ask([&](wire::RpcRequestBody& body) {
+          wire::LastPricesRequest prices;
+          prices.market_id(setup.config.market_id);
+          prices.after_symbol(after);
+          body.last_prices(prices);
+        });
         if (!answer) {
           return {};
         }
@@ -659,7 +703,73 @@ class Engine final : public RunningService {
           }
           after = price.symbol().c_str();
         }
+        setup.recorded = page.recorded();
         last_page = page.last_page() || page.prices().empty();
+      }
+      std::uint64_t cursor = 0;
+      while (setup.recorded != 0) {
+        const auto answer = ask([&](wire::RpcRequestBody& body) {
+          wire::OrderStatusRequest orders;
+          orders.market_id(setup.config.market_id);
+          orders.open_only(true);
+          orders.cursor(cursor);
+          body.order_status(orders);
+        });
+        if (!answer) {
+          return {};
+        }
+        if (answer->status() != wire::RpcStatus::RPC_OK) {
+          return Failure(
+              std::format("the data service does not say what is open in market {}", setup.name));
+        }
+        const wire::OrderStatusPage& page = answer->body().order_status();
+        for (const wire::ExecutionReport& order : page.orders()) {
+          setup.leftovers.push_back(leftover_from(order));
+        }
+        cursor = page.next_cursor();
+        if (cursor == 0) {
+          break;
+        }
+      }
+    }
+    return {};
+  }
+
+  /// How far each market is recorded, for an engine that has its journal. It does not wait long
+  /// for it: the journal is all it needs, and this only finds one that is not the newest.
+  void read_recorded() {
+    for (MarketSetup& setup : setups_) {
+      const auto answer = ask(
+          [&](wire::RpcRequestBody& body) {
+            wire::LastPricesRequest prices;
+            prices.market_id(setup.config.market_id);
+            body.last_prices(prices);
+          },
+          kRecordPatience);
+      if (answer && answer->status() == wire::RpcStatus::RPC_OK) {
+        setup.recorded = answer->body().last_prices().recorded();
+      } else if (!stopping_) {
+        LOG_WARNING(log::logger(),
+                    "the data service did not say what it has recorded of market {}: starting "
+                    "from the journal as it is",
+                    setup.name);
+      }
+    }
+  }
+
+  /// A journal that ends before what the data service has recorded is an old one: its market
+  /// would give numbers again that are taken, and what it does then would count as seen.
+  [[nodiscard]] std::expected<void, ServiceFailure> check_journal_is_the_newest() const {
+    for (const MarketSetup& setup : setups_) {
+      const std::uint64_t have = publisher_->outbox(setup.config.market_id)->market_seq();
+      if (have < setup.recorded) {
+        return Failure(ServiceFailure(
+            std::format("the journal in {} is not the newest of market {}: it ends at output {} "
+                        "and the data service has recorded {}. Put the newest back, or start "
+                        "with an empty data directory: the market goes on from what is recorded, "
+                        "and its open orders are cancelled",
+                        config_.data_dir.string(), setup.name, have, setup.recorded),
+            2));
       }
     }
     return {};
@@ -1000,6 +1110,10 @@ class Engine final : public RunningService {
   std::atomic<bool> publisher_paused_{false};
   std::unique_ptr<Publisher> publisher_;
   dds::Reader<wire::OrderRequest> orders_;
+  /// To the data service and back, only while the engine starts.
+  dds::Writer<wire::ServiceRequest> questions_;
+  dds::Reader<wire::ServiceReply> answers_;
+  std::uint64_t questions_asked_ = 0;
   dds::Reader<wire::EngineStatus> status_reader_;
   dds::Writer<wire::EngineStatus> status_;
 

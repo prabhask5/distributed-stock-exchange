@@ -19,6 +19,7 @@ constexpr std::string_view kExecutionColumns =
     " e.stop_price, e.quantity, e.last_price, e.last_quantity, e.cumulative_quantity,"
     " e.leaves_quantity, e.cumulative_notional, e.trade_id, e.aggressor, e.trade_condition,"
     " e.affected_orders";
+constexpr int kExecutionColumnCount = 30;
 
 /// The account and the guests merged into it.
 constexpr std::string_view kMembers =
@@ -233,6 +234,54 @@ std::expected<Page<Execution>, std::string> order_status(Database& database,
     page.next_cursor = static_cast<std::uint64_t>(page.rows.back().order_id);
   }
   return page;
+}
+
+std::expected<Page<Execution>, std::string> open_orders(Database& database, std::uint16_t market_id,
+                                                        std::uint64_t cursor, std::size_t limit) {
+  // A market's order ids are its id in the high 16 bits and a number: a range of the key.
+  const auto first = static_cast<std::uint64_t>(market_id) << 48U;
+  auto rows = database.prepare(std::format(
+      "SELECT {}, COALESCE((SELECT l.gateway_id FROM leases l WHERE l.account_id ="
+      " COALESCE((SELECT a.merged_into FROM accounts a WHERE a.account_id = o.account_id),"
+      " o.account_id)), o.gateway_id)"
+      " FROM orders o JOIN executions e ON e.market_id = o.market_id"
+      " AND e.report_seq = o.updated_seq"
+      " WHERE o.order_id > ?1 AND o.order_id < ?2 AND o.status IN (0, 1)"
+      " ORDER BY o.order_id LIMIT ?3",
+      kExecutionColumns));
+  if (!rows) {
+    return Error(std::move(rows.error()));
+  }
+  rows->bind(1, static_cast<std::int64_t>(std::max(cursor, first)))
+      .bind(2, static_cast<std::int64_t>(first + (std::uint64_t{1} << 48U)))
+      .bind(3, static_cast<std::int64_t>(limit) + 1);
+  Page<Execution> page;
+  const auto more = take(*rows, limit, page.rows, [](const Statement& row) {
+    Execution order = execution_of(row);
+    order.gateway_id = row.integer(kExecutionColumnCount);
+    return order;
+  });
+  if (!more) {
+    return Error(more.error());
+  }
+  if (*more) {
+    page.next_cursor = static_cast<std::uint64_t>(page.rows.back().order_id);
+  }
+  return page;
+}
+
+std::expected<std::uint64_t, std::string> recorded(Database& database, std::uint16_t market_id) {
+  auto row = database.prepare(
+      "SELECT MAX(COALESCE((SELECT MAX(report_seq, md_stream_seq) FROM applied"
+      " WHERE market_id = ?1), 0), COALESCE((SELECT market_seq FROM executions"
+      " WHERE market_id = ?1 ORDER BY report_seq DESC LIMIT 1), 0))");
+  if (!row) {
+    return Error(std::move(row.error()));
+  }
+  if (const auto found = row->bind(1, std::int64_t{market_id}).step(); !found) {
+    return Error(found.error());
+  }
+  return static_cast<std::uint64_t>(row->integer(0));
 }
 
 }  // namespace dse::data

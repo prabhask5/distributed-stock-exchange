@@ -27,7 +27,7 @@
 constexpr uint32_t dse_wire_AccountPage_max_cdr_typesize {3720UL};
 constexpr uint32_t dse_wire_AccountPage_max_key_cdr_typesize {0UL};
 
-constexpr uint32_t dse_wire_LastPricesPage_max_cdr_typesize {2569UL};
+constexpr uint32_t dse_wire_LastPricesPage_max_cdr_typesize {2584UL};
 constexpr uint32_t dse_wire_LastPricesPage_max_key_cdr_typesize {0UL};
 
 
@@ -49,7 +49,7 @@ constexpr uint32_t dse_wire_LeaseRequest_max_key_cdr_typesize {0UL};
 constexpr uint32_t dse_wire_AccountLoadRequest_max_cdr_typesize {29UL};
 constexpr uint32_t dse_wire_AccountLoadRequest_max_key_cdr_typesize {0UL};
 
-constexpr uint32_t dse_wire_OrderStatusRequest_max_cdr_typesize {32UL};
+constexpr uint32_t dse_wire_OrderStatusRequest_max_cdr_typesize {34UL};
 constexpr uint32_t dse_wire_OrderStatusRequest_max_key_cdr_typesize {0UL};
 
 constexpr uint32_t dse_wire_LeaderboardRequest_max_cdr_typesize {16UL};

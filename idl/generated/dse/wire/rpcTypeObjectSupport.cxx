@@ -371,6 +371,36 @@ void register_LastPricesPage_type_identifier(
             CompleteStructMember member_last_page = TypeObjectUtils::build_complete_struct_member(common_last_page, detail_last_page);
             TypeObjectUtils::add_complete_struct_member(member_seq_LastPricesPage, member_last_page);
         }
+        {
+            TypeIdentifierPair type_ids_recorded;
+            ReturnCode_t return_code_recorded {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_recorded =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint64_t", type_ids_recorded);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_recorded)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "recorded Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_recorded = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_recorded = 0x00000002;
+            bool common_recorded_ec {false};
+            CommonStructMember common_recorded {TypeObjectUtils::build_common_struct_member(member_id_recorded, member_flags_recorded, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_recorded, common_recorded_ec))};
+            if (!common_recorded_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure recorded member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_recorded = "recorded";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_recorded;
+            ann_custom_LastPricesPage.reset();
+            CompleteMemberDetail detail_recorded = TypeObjectUtils::build_complete_member_detail(name_recorded, member_ann_builtin_recorded, ann_custom_LastPricesPage);
+            CompleteStructMember member_recorded = TypeObjectUtils::build_complete_struct_member(common_recorded, detail_recorded);
+            TypeObjectUtils::add_complete_struct_member(member_seq_LastPricesPage, member_recorded);
+        }
         CompleteStructType struct_type_LastPricesPage = TypeObjectUtils::build_complete_struct_type(struct_flags_LastPricesPage, header_LastPricesPage, member_seq_LastPricesPage);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
                 TypeObjectUtils::build_and_register_struct_type_object(struct_type_LastPricesPage, type_name_LastPricesPage.to_string(), type_ids_LastPricesPage))
@@ -1596,6 +1626,36 @@ void register_OrderStatusRequest_type_identifier(
             CompleteMemberDetail detail_cursor = TypeObjectUtils::build_complete_member_detail(name_cursor, member_ann_builtin_cursor, ann_custom_OrderStatusRequest);
             CompleteStructMember member_cursor = TypeObjectUtils::build_complete_struct_member(common_cursor, detail_cursor);
             TypeObjectUtils::add_complete_struct_member(member_seq_OrderStatusRequest, member_cursor);
+        }
+        {
+            TypeIdentifierPair type_ids_market_id;
+            ReturnCode_t return_code_market_id {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_market_id =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint16_t", type_ids_market_id);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_market_id)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "market_id Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_market_id = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_market_id = 0x00000003;
+            bool common_market_id_ec {false};
+            CommonStructMember common_market_id {TypeObjectUtils::build_common_struct_member(member_id_market_id, member_flags_market_id, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_market_id, common_market_id_ec))};
+            if (!common_market_id_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure market_id member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_market_id = "market_id";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_market_id;
+            ann_custom_OrderStatusRequest.reset();
+            CompleteMemberDetail detail_market_id = TypeObjectUtils::build_complete_member_detail(name_market_id, member_ann_builtin_market_id, ann_custom_OrderStatusRequest);
+            CompleteStructMember member_market_id = TypeObjectUtils::build_complete_struct_member(common_market_id, detail_market_id);
+            TypeObjectUtils::add_complete_struct_member(member_seq_OrderStatusRequest, member_market_id);
         }
         CompleteStructType struct_type_OrderStatusRequest = TypeObjectUtils::build_complete_struct_type(struct_flags_OrderStatusRequest, header_OrderStatusRequest, member_seq_OrderStatusRequest);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==

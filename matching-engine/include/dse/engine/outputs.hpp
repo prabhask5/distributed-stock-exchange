@@ -112,6 +112,13 @@ class Outbox {
 
   [[nodiscard]] std::uint16_t market_id() const noexcept { return market_id_; }
 
+  /// Counts from after `number` in every stream, a gateway's that has had no report yet too: for a
+  /// new outbox whose market had another journal before (spec 04).
+  void start_after(std::uint64_t number) noexcept {
+    begins_after_ = market_seq_ = market_data_seq_ = reports_before_ = number;
+    overflow_.stream_seq = number;
+  }
+
   /// Numbers the output and keeps it. The reference is valid until the next call.
   const Numbered& add(const OutputRecord& output) noexcept;
 
@@ -257,6 +264,8 @@ class Outbox {
   [[nodiscard]] std::uint64_t newest_of(std::uint64_t gateway_id) const noexcept;
 
   std::uint16_t market_id_;
+  /// What a gateway's stream begins after.
+  std::uint64_t begins_after_ = 0;
   std::uint64_t market_seq_ = 0;
   std::uint64_t market_data_seq_ = 0;
   /// The reports put out before this outbox began: those of before the

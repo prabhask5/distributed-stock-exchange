@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -122,6 +123,13 @@ class Market {
   }
 
   [[nodiscard]] std::uint32_t open_orders() const noexcept { return pool_.live(); }
+  /// For a new market that had another journal before (spec 04): its orders, executions and trades
+  /// are numbered from after `number`, and the first input it gets closes `leftovers`.
+  void start_after(std::uint64_t number, std::vector<Leftover> leftovers) {
+    last_order_number_ = last_exec_id_ = last_trade_id_ = number;
+    leftovers_ = std::move(leftovers);
+  }
+
   [[nodiscard]] std::uint16_t market_id() const noexcept { return market_id_; }
   /// The phase the market is in; `closed` before its first input.
   [[nodiscard]] Phase phase() const noexcept { return phase_; }
@@ -196,6 +204,10 @@ class Market {
                       .phase = phase_,
                       .started = static_cast<std::uint8_t>(started_ ? 1 : 0),
                       .doubled = static_cast<std::uint8_t>(doubled_ ? 1 : 0)});
+    put(out, static_cast<std::uint32_t>(leftovers_.size()));
+    for (const Leftover& leftover : leftovers_) {
+      put(out, leftover);
+    }
     put(out, static_cast<std::uint32_t>(books_.size()));
     for (const Book& book : books_) {
       put(out, book.symbol.key);
@@ -251,11 +263,21 @@ class Market {
     std::uint32_t version = 0;
     std::uint16_t market_id = 0;
     std::uint32_t books = 0;
+    std::uint32_t leftovers = 0;
     SavedDay day;
     if (pool_.live() != 0 || !get(in, version) || version != kSnapshotVersion ||
         !get(in, market_id) || market_id != market_id_ || !get(in, last_order_number_) ||
         !get(in, last_exec_id_) || !get(in, last_trade_id_) || !get(in, day) ||
-        day.phase > Phase::closing_call || !get(in, books) || books != books_.size()) {
+        day.phase > Phase::closing_call || !get(in, leftovers)) {
+      return false;
+    }
+    leftovers_.clear();
+    for (std::uint32_t i = 0; i < leftovers; ++i) {
+      if (!get(in, leftovers_.emplace_back())) {
+        return false;
+      }
+    }
+    if (!get(in, books) || books != books_.size()) {
       return false;
     }
     window_ = {.phase = day.phase,
@@ -429,7 +451,7 @@ class Market {
  private:
   static constexpr std::uint16_t kNoBook = 0xFFFF;
   static constexpr unsigned kOrderIdBits = 48;
-  static constexpr std::uint32_t kSnapshotVersion = 3;
+  static constexpr std::uint32_t kSnapshotVersion = 4;
   /// The widest band an operator can set for a symbol: 50 %, in hundredths of a percent.
   static constexpr std::int64_t kMaxBandPercent = 5'000;
 
@@ -1165,8 +1187,32 @@ class Market {
 
   void start() {
     started_ = true;
+    for (const Leftover& leftover : std::exchange(leftovers_, {})) {
+      close_leftover(leftover);
+    }
     enter_phase(phase_at(schedule_, now_));
     settle_all();
+  }
+
+  /// Tells the owner of an order that was open in a journal that is lost that it is cancelled.
+  void close_leftover(const Leftover& order) {
+    Report report;
+    report.gateway_id = order.gateway_id;
+    report.account_id = order.account_id;
+    report.client_order_id = order.client_order_id;
+    report.order_id = order.order_id;
+    report.symbol = order.symbol;
+    report.price = order.limit_price;
+    report.stop_price = order.stop_price;
+    report.quantity = order.quantity;
+    report.cumulative_quantity = order.cumulative_quantity;
+    report.cumulative_notional = order.cumulative_notional;
+    report.side = order.side;
+    report.type = order.type;
+    report.time_in_force = order.time_in_force;
+    report.exec_type = ExecType::canceled;
+    report.order_status = OrderStatus::closed_canceled;
+    emit(report);
   }
 
   /// Everything a change of phase or of the bands leaves to do in each book.
@@ -2283,6 +2329,8 @@ class Market {
   std::vector<Handle> scratch_handles_;
   std::vector<LevelUpdate> changed_bids_;
   std::vector<LevelUpdate> changed_asks_;
+  /// What the first input closes; empty from then on.
+  std::vector<Leftover> leftovers_;
   std::uint64_t last_order_number_ = 0;
   std::uint64_t last_exec_id_ = 0;
   std::uint64_t last_trade_id_ = 0;

@@ -2,7 +2,7 @@
 
 Four ways, from the least to the most to set up. Every release has its images on GHCR for amd64 and arm64, `ghcr.io/prabhask5/dse-fix-gateway`, `dse-matching-engine` and `dse-data-service`, each as its version (`1.0.0`) and as `latest`; and each way below can build them from this repository instead. `gh attestation verify oci://ghcr.io/prabhask5/dse-fix-gateway:latest --repo prabhask5/distributed-stock-exchange` shows that an image was built here.
 
-What works today is FIX 4.4 on port 9878 and the web API on port 8080: HTTP ([http-api.md](http-api.md)) and a WebSocket ([websocket-api.md](websocket-api.md)). The simulator's bots make a market in every symbol: in the single container unless `DSE_SIM=off`, and in `deploy/compose.yml`, where its gateway has `DSE_SIM=on`.
+Port 8080 has the website, the HTTP API ([http-api.md](http-api.md)) and the WebSocket ([websocket-api.md](websocket-api.md)); port 9878 has FIX 4.4 ([fix-api.md](fix-api.md)). The simulator's bots make a market in every symbol: in the single container unless `DSE_SIM=off`, and in `deploy/compose.yml`, where its gateway has `DSE_SIM=on`.
 
 **Accounts from a browser or a script.** A guest is made with `POST /api/v1/auth/guest` and from then on is its session cookie; a FIX credential or an API token is made by that session (the README has the three `curl` lines). Nothing needs to be set for this on one gateway reached at its own address. Set these on the gateway when it applies:
 
@@ -109,13 +109,24 @@ On the **gateway app only**, if the platform offers pull request previews: enabl
 DSE_MODE=all-in-one
 DSE_SEED=reset
 DSE_JOURNAL_SYNC=none
+DSE_TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
 ```
+
+Behind Cloudflare also `DSE_CLIENT_ADDRESS_HEADER=CF-Connecting-IP`, as for the exchange itself. A platform may not give a preview the app's own settings: enter all of them. The port of the preview is 8080.
 
 A preview is then the whole exchange built from the pull request, in one container with a DDS domain of its own: it cannot reach the real exchange, and the real exchange cannot reach it.
 
 ### Rolling back
 
 Roll back the one app that needs it, to its previous image. Nothing else has to move with it: the messages between components are compatible across releases, and the database and the journal stay readable by the release before.
+
+## More engines, and a lost volume
+
+A market has one engine, and an engine has the markets of its `DSE_MARKETS`: `main`, `growth` and `micro` in the seed, or `all`. So the exchange runs with one, two or three engines, each an app with a volume of its own. From outside it is one exchange however many there are.
+
+**To split or join them later:** stop the engines, give each one that will have other markets than before an **empty volume** and its `DSE_MARKETS`, and start them. An engine without a journal goes on from what the data service has recorded: prices, history and accounts are as they were, and the orders that were open are cancelled and their owners told. The same happens when an engine's volume is lost. Do it while the markets are closed and there is little to cancel.
+
+An engine that finds its journal older than the record (a backup of the volume put back) does not start and says so: put the newest back, or empty the volume. **If the data service's volume is lost, empty the engines' volumes too:** their orders are of accounts that are no more.
 
 ## Many clients
 
