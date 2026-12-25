@@ -157,6 +157,8 @@ const char* bot_name(Bot bot) noexcept {
       return "maker-3";
     case Bot::noise:
       return "noise";
+    case Bot::taker:
+      return "taker";
     case Bot::momentum:
       return "momentum";
   }
@@ -439,7 +441,7 @@ struct Simulator::State {
         const Price price = fit(
             symbol,
             static_cast<double>(side == Side::buy ? touch + (2 * tick) : touch - (2 * tick)), side);
-        send(Bot::noise,
+        send(Bot::taker,
              {.symbol = index,
               .side = side,
               .kind = Kind::limit,

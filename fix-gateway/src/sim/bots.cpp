@@ -293,9 +293,12 @@ struct Bots::State : Desk {
     if (!ready) {
       return;
     }
-    // Then the market.
+    // Then the market; made anew when there is more of it than it was made for.
     if (!simulator) {
       start(books, instruments, markets);
+    } else if (symbols.size() != instruments.size()) {
+      lost = true;
+      return;
     }
     for (std::size_t index = 0; index < symbols.size(); ++index) {
       const Book* const book = books.find(symbols[index]);
