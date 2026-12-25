@@ -276,6 +276,7 @@ class Gateway final : public RunningService,
     std::size_t happened = 1;
     while (!stopping_.load(std::memory_order_relaxed)) {
       now_ = unix_now();
+      health_->beat();
       fix_->tick(now_);
       // A turn that found something looks again before it sleeps: more may have come meanwhile.
       happened = tcp_->poll(*this, happened != 0 ? 0 : kLongestSleepMs);

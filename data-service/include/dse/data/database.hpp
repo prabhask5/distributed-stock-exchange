@@ -69,6 +69,11 @@ class Database {
   /// Whether a transaction is open on this connection.
   [[nodiscard]] bool in_transaction() const noexcept;
 
+  /// Whether a statement of this connection has ever failed for the file's sake and not its own:
+  /// the disk is full or gone, the file damaged, someone else's lock on it. What was to be
+  /// written then was right, and is not there.
+  [[nodiscard]] bool failed_to_write() const noexcept;
+
   /// How many rows the last insert, update or delete changed.
   [[nodiscard]] std::int64_t changes() const noexcept;
 

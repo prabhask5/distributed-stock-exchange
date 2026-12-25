@@ -71,7 +71,7 @@ Component-specific variables are in specs 04, 06 and 07.
 
 Each component serves, on `DSE_HEALTH_ADDR` (internal network only):
 
-- `GET /health` → `200 ok` when ready, `503 starting: <what>` or `503 degraded: <why>` otherwise; the body is that text and a newline, as `text/plain`; strings held by golden tests. Used by Docker's health check (through the binary's `healthcheck` subcommand, so images need no `curl`) and by a Swarm's automatic rollback of a failed update. `healthcheck` reads the same configuration, asks `/health` on `DSE_HEALTH_ADDR` (through loopback when that is a wildcard address), prints the body, and exits 0 only for `200`.
+- `GET /health` → `200 ok` when ready, `503 starting: <what>` or `503 degraded: <why>` otherwise (`no progress for <n> s` when the loop of a gateway or data service has not come round for more than 30 s); the body is that text and a newline, as `text/plain`; strings held by golden tests. Used by Docker's health check (through the binary's `healthcheck` subcommand, so images need no `curl`) and by a Swarm's automatic rollback of a failed update. `healthcheck` reads the same configuration, asks `/health` on `DSE_HEALTH_ADDR` (through loopback when that is a wildcard address), prints the body, and exits 0 only for `200`.
 - `GET /metrics` → Prometheus text: message rates, queue depths, latency histograms (HDR), journal lag, DDS discovery state. Every component exports `dse_build_info{component,version}` and `dse_start_time_seconds`.
 - Anything else: another path is `404`, another method on those two paths is `405`, a malformed request is `400`, and a request head over 4 KB is `431`. The listener answers one connection at a time and gives a client 2 s to send its request.
 

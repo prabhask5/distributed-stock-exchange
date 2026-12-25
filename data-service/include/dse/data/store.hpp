@@ -49,6 +49,9 @@ class Store {
   /// A write that returns an error is a mistake in the service, not in its
   /// input: its batch is rolled back and written again one write to a
   /// transaction, so that only the failing one is lost, and it is counted.
+  ///
+  /// A write that fails because the file cannot be written (`broken`) is no such mistake, and
+  /// none after it is tried: what comes later must not be recorded over what is missing.
   void write(Write work, std::size_t rows = 1);
 
   /// Writes in a transaction of its own and returns when it is committed,
@@ -72,8 +75,17 @@ class Store {
     std::uint64_t writes = 0;
     std::uint64_t failed_writes = 0;
     std::size_t queued = 0;
+    /// What the last write that failed said.
+    std::string last_error;
+    /// The longest a batch has taken to write.
+    std::chrono::milliseconds longest{0};
   };
   [[nodiscard]] Counters counters() const;
+
+  /// Whether the file could not be written: a full disk, one that is gone, a damaged file.
+  /// Nothing has been written from then on and nothing will be; opened again, the store goes
+  /// on from what was committed.
+  [[nodiscard]] bool broken() const noexcept;
 
  private:
   struct State;

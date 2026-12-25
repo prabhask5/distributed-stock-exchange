@@ -7,6 +7,34 @@
 
 namespace dse::data {
 
+namespace {
+
+/// Where a connection keeps that its file has failed it: its statements know the connection.
+constexpr const char* kFailed = "dse.failed";
+
+/// After an error: whether it was the file's.
+void mind_error(sqlite3* handle) {
+  switch (sqlite3_errcode(handle)) {
+    case SQLITE_FULL:
+    case SQLITE_IOERR:
+    case SQLITE_READONLY:
+    case SQLITE_CANTOPEN:
+    case SQLITE_CORRUPT:
+    case SQLITE_NOTADB:
+    case SQLITE_NOMEM:
+    case SQLITE_BUSY:
+    case SQLITE_LOCKED:
+    case SQLITE_PROTOCOL:
+      // Any address that is not null will do.
+      sqlite3_set_clientdata(handle, kFailed, handle, nullptr);
+      break;
+    default:
+      break;
+  }
+}
+
+}  // namespace
+
 std::expected<Database, std::string> Database::open(const std::filesystem::path& file,
                                                     Access access) {
   sqlite3* handle = nullptr;
@@ -52,6 +80,7 @@ std::expected<void, std::string> Database::execute(std::string_view sql) {
   if (sqlite3_exec(handle_, text.c_str(), nullptr, nullptr, &message) != SQLITE_OK) {
     std::string what = message != nullptr ? message : error();
     sqlite3_free(message);
+    mind_error(handle_);
     return std::unexpected(std::move(what));
   }
   return {};
@@ -64,6 +93,10 @@ std::expected<Statement, std::string> Database::prepare(std::string_view sql) {
     return std::unexpected(std::format("{} in: {}", error(), sql));
   }
   return Statement(statement);
+}
+
+bool Database::failed_to_write() const noexcept {
+  return sqlite3_get_clientdata(handle_, kFailed) != nullptr;
 }
 
 bool Database::in_transaction() const noexcept { return sqlite3_get_autocommit(handle_) == 0; }
@@ -108,6 +141,7 @@ std::expected<bool, std::string> Statement::step() {
     return false;
   }
   std::string what = sqlite3_errmsg(sqlite3_db_handle(handle_));
+  mind_error(sqlite3_db_handle(handle_));
   sqlite3_reset(handle_);
   return std::unexpected(std::move(what));
 }

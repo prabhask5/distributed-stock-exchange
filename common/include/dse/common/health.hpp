@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -23,8 +25,14 @@ class HealthState {
   /// Running but impaired because of `why`.
   void set_degraded(std::string_view why);
 
+  /// The service's own loop has come round once more. From the first time on, a ready service
+  /// whose loop has not for `kLongestTurn` is degraded: it is there and does nothing.
+  void beat(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+  static constexpr std::chrono::seconds kLongestTurn{30};
+
   /// `200 ok`, `503 starting: <what>` or `503 degraded: <why>`.
-  [[nodiscard]] HttpResponse response() const;
+  [[nodiscard]] HttpResponse response(
+      std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) const;
 
   enum class Phase : std::uint8_t { starting, ready, degraded };
   /// Which of the three it is now.
@@ -32,6 +40,7 @@ class HealthState {
 
  private:
   mutable std::mutex mutex_;
+  std::atomic<std::int64_t> beat_{0};
   Phase phase_ = Phase::starting;
   std::string detail_ = "startup";
 };

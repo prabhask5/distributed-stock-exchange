@@ -28,6 +28,9 @@ constexpr std::string_view kDatabaseFile = "dse.db";
 constexpr std::chrono::nanoseconds kUnheardFor = std::chrono::seconds(15);
 /// Joining anew interrupts the gateways for a moment: not more often than this.
 constexpr std::int64_t kRejoinEvery = 60'000'000'000;
+/// How the writes went is looked at this often; a batch that took this long is said.
+constexpr std::int64_t kWritesSaidEvery = 10'000'000'000;
+constexpr std::chrono::milliseconds kSlowBatch{2'000};
 
 class DataService final : public RunningService {
  public:
@@ -109,7 +112,13 @@ class DataService final : public RunningService {
         "dse_data_refused_answers",
         "Answers that were not sent because a reader of them has stopped taking any");
 
-    rpc_thread_ = std::thread([this, health = &context.health, held = &held, rejoined = &rejoined,
+    Gauge& failed_writes = context.metrics.gauge(
+        "dse_data_failed_writes", "Writes that the database refused and that are not in it");
+    Gauge& longest_batch = context.metrics.gauge(
+        "dse_data_longest_batch_ms", "The longest a batch of writes has taken, in milliseconds");
+
+    rpc_thread_ = std::thread([this, failed_writes = &failed_writes, longest_batch = &longest_batch,
+                               health = &context.health, held = &held, rejoined = &rejoined,
                                refused = &refused, config = &context.config,
                                metrics = &context.metrics, stop = &context.stop] {
       std::uint64_t lost = 0;
@@ -120,7 +129,10 @@ class DataService final : public RunningService {
       std::int64_t board_due = 0;
       std::int64_t prune_due = 0;
       std::int64_t trim_due = 0;
+      Store::Counters said;
+      std::int64_t say_after = 0;
       while (!stopping_) {
+        health->beat();
         // The leaderboard, with the next batch of writes: at the start and every 10 s.
         if (const std::int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
                                          std::chrono::system_clock::now().time_since_epoch())
@@ -174,6 +186,30 @@ class DataService final : public RunningService {
         recorder_->poll(turn);
         held->set(static_cast<std::int64_t>(recorder_->held()));
         refused->set(static_cast<std::int64_t>(rpc_->refused_replies()));
+        if (store_->broken()) {
+          // The disk is full, or the file is not to be written: what the engines published since
+          // is not in it, and nothing later may be recorded over that. Started again, the
+          // service asks for all of it (spec 06).
+          stop->fail(
+              std::format("the database cannot be written: {}", store_->counters().last_error));
+          return;
+        }
+        if (turn >= say_after) {
+          const Store::Counters writes = store_->counters();
+          failed_writes->set(static_cast<std::int64_t>(writes.failed_writes));
+          longest_batch->set(writes.longest.count());
+          if (writes.failed_writes != said.failed_writes) {
+            LOG_ERROR(log::logger(), "{} writes failed and are lost, the last with: {}",
+                      writes.failed_writes - said.failed_writes, writes.last_error);
+          }
+          if (writes.longest > said.longest && writes.longest >= kSlowBatch) {
+            LOG_WARNING(log::logger(),
+                        "a batch of writes took {} ms: nobody was answered meanwhile",
+                        writes.longest.count());
+          }
+          say_after = turn + kWritesSaidEvery;
+          said = writes;
+        }
         if (turn >= rejoin_after && recorder_->unheard(turn, kUnheardFor)) {
           // This process stood still for longer than its lease, or the network did: the others
           // have let go of it, and it does not know (spec 03).
