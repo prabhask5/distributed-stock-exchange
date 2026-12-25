@@ -100,6 +100,7 @@ int run_publish(dds::Participant& participant) {
   auto rpc_requests = participant.writer(dds::kRpcRequests, shard).value();
   auto rpc_replies = participant.writer(dds::kRpcReplies, shard).value();
   auto account_events = participant.writer(dds::kAccountEvents, shard).value();
+  auto relayed = participant.writer(dds::kRelay, dds::gateway_partition(kGateway)).value();
   say("publishing");
 
   for (std::uint64_t count = 1; g_stop == 0; ++count) {
@@ -186,6 +187,14 @@ int run_publish(dds::Participant& participant) {
     event.amount(static_cast<std::int64_t>(count));
     written = account_events.write(event) && written;
 
+    wire::RelayMessage relay;
+    relay.protocol_version(wire::PROTOCOL_VERSION);
+    relay.from_gateway(kOtherGateway);
+    relay.to_gateway(kGateway);
+    relay.relay_seq(count);
+    relay.body().report(report(kOtherGateway, count));
+    written = relayed.write(relay) && written;
+
     if (!written && orders.matched() > 0) {
       say("a write was refused");
     }
@@ -248,6 +257,8 @@ int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout) {
   auto rpc_requests = participant.reader(dds::kRpcRequests, shard).value();
   auto rpc_replies = participant.reader(dds::kRpcReplies, shard).value();
   auto account_events = participant.reader(dds::kAccountEvents, shard).value();
+  const std::vector<std::string> own{dds::gateway_partition(kGateway)};
+  auto relayed = participant.reader(dds::kRelay, own).value();
 
   std::vector<Expectation> expectations;
   expectations.reserve(dds::kAllTopics.size());
@@ -308,6 +319,10 @@ int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout) {
     });
     account_events.take([&](const wire::AccountEvent& s) {
       check(11, s.kind() == wire::AccountEventKind::ACCOUNT_CREDITED, "unexpected account event");
+    });
+    relayed.take([&](const wire::RelayMessage& s) {
+      check(12, version(s.protocol_version()) && s.to_gateway() == kGateway,
+            "a message for another gateway");
     });
 
     bool done = true;

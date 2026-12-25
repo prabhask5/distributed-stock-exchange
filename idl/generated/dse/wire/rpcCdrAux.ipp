@@ -2136,6 +2136,9 @@ eProsima_user_DllExport size_t calculate_serialized_size(
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(2),
                 data.gateway_id(), current_alignment);
 
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(3),
+                data.instead_of_gateway_id(), current_alignment);
+
 
     calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
 
@@ -2159,6 +2162,7 @@ eProsima_user_DllExport void serialize(
         << eprosima::fastcdr::MemberId(0) << data.action()
         << eprosima::fastcdr::MemberId(1) << data.account_id()
         << eprosima::fastcdr::MemberId(2) << data.gateway_id()
+        << eprosima::fastcdr::MemberId(3) << data.instead_of_gateway_id()
 ;
     scdr.end_serialize_type(current_state);
 }
@@ -2175,6 +2179,8 @@ eProsima_user_DllExport void deserialize(
         data.account_id(0);
 
         data.gateway_id(0);
+
+        data.instead_of_gateway_id(0);
 
 
     cdr.deserialize_type(eprosima::fastcdr::CdrVersion::XCDRv2 == cdr.get_cdr_version() ?
@@ -2195,6 +2201,10 @@ eProsima_user_DllExport void deserialize(
 
                                         case 2:
                                                 dcdr >> data.gateway_id();
+                                            break;
+
+                                        case 3:
+                                                dcdr >> data.instead_of_gateway_id();
                                             break;
 
                     default:
@@ -2218,6 +2228,8 @@ void serialize_key(
                         scdr << data.account_id();
 
                         scdr << data.gateway_id();
+
+                        scdr << data.instead_of_gateway_id();
 
 }
 

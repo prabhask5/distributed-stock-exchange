@@ -39,8 +39,10 @@ struct Books {
   }
 
   /// The request of `gateway` at `seconds` after the start.
-  LeaseAnswer ask(LeaseAction action, std::int64_t gateway, std::int64_t seconds) {
-    const auto answer = lease(database, action, account, gateway, kStart + (seconds * kSecond));
+  LeaseAnswer ask(LeaseAction action, std::int64_t gateway, std::int64_t seconds,
+                  std::int64_t instead_of = 0) {
+    const auto answer =
+        lease(database, action, account, gateway, kStart + (seconds * kSecond), instead_of);
     EXPECT_TRUE(answer.has_value());
     return answer.value_or(LeaseAnswer{});
   }
@@ -70,8 +72,8 @@ TEST(Lease, AnAccountNobodyHoldsIsGivenAndItsHolderKeepsItByRenewing) {
 TEST(Lease, AnotherGatewayIsRefusedAndTheHolderIsToldOnceToLetGo) {
   Books books;
   ASSERT_TRUE(books.ask(LeaseAction::acquire, kA, 0).granted);
-  EXPECT_EQ(books.ask(LeaseAction::acquire, kB, 1), Books::held_by(kA, 15, false));
-  EXPECT_EQ(books.ask(LeaseAction::acquire, kB, 2), Books::held_by(kA, 15, false));
+  EXPECT_EQ(books.ask(LeaseAction::acquire, kB, 1, kA), Books::held_by(kA, 15, false));
+  EXPECT_EQ(books.ask(LeaseAction::acquire, kB, 2, kA), Books::held_by(kA, 15, false));
   EXPECT_THAT(unpublished_events(books.database).value(),
               ElementsAre(AccountEventRow{.account_id = books.account,
                                           .event_seq = 1,
@@ -82,10 +84,20 @@ TEST(Lease, AnotherGatewayIsRefusedAndTheHolderIsToldOnceToLetGo) {
   EXPECT_EQ(unpublished_events(books.database).value().size(), 1U);
 }
 
+TEST(Lease, TheHolderIsToldNothingByOneThatDoesNotNameIt) {
+  Books books;
+  ASSERT_TRUE(books.ask(LeaseAction::acquire, kA, 0).granted);
+  // One that only asks who has the account, and one that means a gateway that had it before.
+  EXPECT_EQ(books.ask(LeaseAction::acquire, kB, 1), Books::held_by(kA, 15, false));
+  EXPECT_EQ(books.ask(LeaseAction::acquire, kB, 2, 777), Books::held_by(kA, 15, false));
+  EXPECT_THAT(unpublished_events(books.database).value(), IsEmpty());
+  EXPECT_EQ(books.ask(LeaseAction::renew, kA, 5), Books::held_by(kA, 20, true));
+}
+
 TEST(Lease, ALeaseThatIsWantedIsNotExtendedAndPassesWhenItRunsOut) {
   Books books;
   ASSERT_TRUE(books.ask(LeaseAction::acquire, kA, 0).granted);
-  ASSERT_FALSE(books.ask(LeaseAction::acquire, kB, 4).granted);
+  ASSERT_FALSE(books.ask(LeaseAction::acquire, kB, 4, kA).granted);
   // The holder never heard the kick, or ignores it: its renewals stop counting.
   EXPECT_EQ(books.ask(LeaseAction::renew, kA, 5), Books::held_by(kA, 15, false));
   EXPECT_EQ(books.ask(LeaseAction::renew, kA, 10), Books::held_by(kA, 15, false));
@@ -98,7 +110,7 @@ TEST(Lease, ALeaseThatIsWantedIsNotExtendedAndPassesWhenItRunsOut) {
 TEST(Lease, AReleasedAccountIsTheNextGatewaysAtOnce) {
   Books books;
   ASSERT_TRUE(books.ask(LeaseAction::acquire, kA, 0).granted);
-  ASSERT_FALSE(books.ask(LeaseAction::acquire, kB, 1).granted);
+  ASSERT_FALSE(books.ask(LeaseAction::acquire, kB, 1, kA).granted);
   // Only the holder releases.
   EXPECT_EQ(books.ask(LeaseAction::release, kB, 2), Books::held_by(kA, 15, false));
   EXPECT_EQ(books.ask(LeaseAction::release, kA, 2), LeaseAnswer{});
@@ -118,7 +130,7 @@ TEST(Lease, ALeaseThatRanOutIsAnyonesAndTheOldHoldersToo) {
 
 TEST(Lease, OnlyAnAccountSomeoneCanUseIsHeld) {
   Books books;
-  const auto unknown = lease(books.database, LeaseAction::acquire, 5, kA, kStart);
+  const auto unknown = lease(books.database, LeaseAction::acquire, 5, kA, kStart, 0);
   ASSERT_TRUE(unknown.has_value());
   EXPECT_FALSE(unknown->known);
   // A guest given up at sign-in is nobody's to hold.
@@ -155,6 +167,7 @@ TEST(Lease, HoweverTheMessagesAreDelayedOnlyOneGatewayAcceptsOrders) {
     LeaseAction action = LeaseAction::acquire;
     /// Counts the gateway's releases: an answer from before its last release is stale.
     std::uint64_t epoch = 0;
+    std::int64_t instead_of = 0;
     LeaseAnswer answer;
   };
   struct Gateway {
@@ -184,7 +197,8 @@ TEST(Lease, HoweverTheMessagesAreDelayedOnlyOneGatewayAcceptsOrders) {
       while (!gateway.requests.empty() && gateway.requests.front().due <= now) {
         Message message = gateway.requests.front();
         gateway.requests.pop_front();
-        const auto answer = lease(books.database, message.action, books.account, gateway.id, now);
+        const auto answer = lease(books.database, message.action, books.account, gateway.id, now,
+                                  message.instead_of);
         ASSERT_TRUE(answer.has_value());
         message.answer = *answer;
         message.due =
@@ -206,7 +220,10 @@ TEST(Lease, HoweverTheMessagesAreDelayedOnlyOneGatewayAcceptsOrders) {
             {.due = std::max(now + delay(),
                              gateway.requests.empty() ? 0 : gateway.requests.back().due),
              .action = action,
-             .epoch = gateway.epoch});
+             .epoch = gateway.epoch,
+             // Any of the three: the one that has it, one that had it, or itself.
+             .instead_of = 601 + static_cast<std::int64_t>(random() % 3),
+             .answer = {}});
       };
       switch (random() % 12) {
         case 0:

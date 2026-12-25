@@ -1,0 +1,109 @@
+// dse.relay.v1: gateway → gateway, partition = the gateway it is for.
+//
+// An account is on one gateway at a time (spec 07). A client of it that has come to another
+// gateway, through a load balancer for one, has its session there passed on to the one that has
+// the account: what the client asks goes over, and what the session is told comes back.
+
+#ifndef DSE_IDL_RELAY_IDL
+#define DSE_IDL_RELAY_IDL
+
+#include "orders.idl"
+#include "exec.idl"
+
+module dse {
+module wire {
+
+enum RelaySessionKind {
+  RELAY_FIX,
+  RELAY_WEB,
+  RELAY_GUEST
+};
+
+/// The client's gateway: open a session of this account for me. Said again until it is answered.
+@appendable
+struct RelayOpen {
+  uint64 account_id;
+  RelaySessionKind kind;
+  boolean cancel_on_disconnect;
+};
+
+/// Why a session that was passed on is over, or was not opened.
+enum RelayEnd {
+  /// The account is not here (any more): ask for it yourself.
+  RELAY_NOT_HERE,
+  RELAY_LEASE_LOST,
+  RELAY_NO_ACCOUNT
+};
+
+@appendable
+struct RelayPosition {
+  Symbol symbol;
+  int64 quantity;
+  int64 reserved;
+  int64 cost;
+};
+
+/// What the account has now, in place of what was said before; a page of it.
+@appendable
+struct RelayAccount {
+  int64 cash;
+  int64 reserved_cash;
+  sequence<RelayPosition, 64> positions;
+  boolean first_page;
+  boolean last_page;
+};
+
+enum RelayKind {
+  /// From the client's gateway.
+  OPEN_SESSION,
+  /// The client has gone.
+  CLOSE_SESSION,
+  /// What the client asks: its session's own numbers in it.
+  SESSION_ORDER,
+  /// From the account's gateway: it is opening the session.
+  SESSION_OPENED,
+  /// The session trades from now on.
+  SESSION_READY,
+  SESSION_REPORT,
+  SESSION_ACCOUNT,
+  SESSION_ENDED,
+  /// Either way, once a second while there is a session between the two: a message that was lost
+  /// with nothing after it is found by the number of this one.
+  RELAY_ALIVE
+};
+
+@appendable
+union RelayBody switch (RelayKind) {
+  case OPEN_SESSION:
+    RelayOpen open;
+  case SESSION_ORDER:
+    OrderRequestBody order;
+  case SESSION_REPORT:
+    ExecutionReport report;
+  case SESSION_ACCOUNT:
+    RelayAccount account;
+  case SESSION_ENDED:
+    RelayEnd ended;
+  case CLOSE_SESSION:
+  case SESSION_OPENED:
+  case SESSION_READY:
+  case RELAY_ALIVE:
+    boolean nothing;
+};
+
+@appendable
+struct RelayMessage {
+  uint32 protocol_version;
+  uint64 from_gateway;
+  uint64 to_gateway;
+  /// Counts the messages of the one gateway to the other from 1, without gaps.
+  uint64 relay_seq;
+  /// The session, by the number the client's gateway has for it.
+  uint64 session;
+  RelayBody body;
+};
+
+};
+};
+
+#endif

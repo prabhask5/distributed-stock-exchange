@@ -279,16 +279,23 @@ struct Bots::State : Desk {
     if (!accounts) {
       return;
     }
-    // Then their sessions.
+    // Then their sessions. The first bot's account decides which of several gateways runs them
+    // all: it is on one gateway at a time, and the others wait for it here, for as long as it
+    // takes. Whoever has it opens the rest.
     bool ready = true;
     for (Seat& seat : seats) {
       if (!seat.open) {
-        seat.session = sessions->open(
-            {.account_id = seat.account_id, .kind = SessionKind::bot, .cancel_on_disconnect = true},
-            seat, now);
         seat.open = true;
+        seat.session = sessions->open({.account_id = seat.account_id,
+                                       .kind = SessionKind::bot,
+                                       .cancel_on_disconnect = true,
+                                       .only_here = true},
+                                      seat, now);
       }
       ready = ready && seat.ready_;
+      if (!ready) {
+        break;
+      }
     }
     if (!ready) {
       return;

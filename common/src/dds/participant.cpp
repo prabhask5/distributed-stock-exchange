@@ -206,6 +206,7 @@ std::string partition_error(const TopicDescription& topic, bool has_partition) {
 std::string market_partition(std::uint16_t market_id) { return std::format("m{}", market_id); }
 
 std::string shard_partition(std::uint32_t shard) { return std::format("s{}", shard); }
+std::string gateway_partition(std::uint64_t gateway_id) { return std::format("g{}", gateway_id); }
 
 ContentFilter gateway_filter(std::uint64_t gateway_id) {
   return {.expression = "gateway_id = %0",

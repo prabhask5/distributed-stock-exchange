@@ -117,8 +117,8 @@ class Gateway final : public RunningService,
     }
     connection_ = std::move(*connection);
     connection_->answers_to(this);
-    auto announcer =
-        dds::NodeAnnouncer::create(*participant_, wire::NodeKind::NODE_GATEWAY, config_->node_name);
+    auto announcer = dds::NodeAnnouncer::create(*participant_, wire::NodeKind::NODE_GATEWAY,
+                                                config_->node_name, id);
     if (!announcer) {
       return std::unexpected(std::move(announcer.error()));
     }

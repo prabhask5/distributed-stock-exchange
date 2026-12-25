@@ -4443,6 +4443,8 @@ public:
 
                     m_gateway_id = x.m_gateway_id;
 
+                    m_instead_of_gateway_id = x.m_instead_of_gateway_id;
+
     }
 
     /*!
@@ -4455,6 +4457,7 @@ public:
         m_action = x.m_action;
         m_account_id = x.m_account_id;
         m_gateway_id = x.m_gateway_id;
+        m_instead_of_gateway_id = x.m_instead_of_gateway_id;
     }
 
     /*!
@@ -4471,6 +4474,8 @@ public:
 
                     m_gateway_id = x.m_gateway_id;
 
+                    m_instead_of_gateway_id = x.m_instead_of_gateway_id;
+
         return *this;
     }
 
@@ -4485,6 +4490,7 @@ public:
         m_action = x.m_action;
         m_account_id = x.m_account_id;
         m_gateway_id = x.m_gateway_id;
+        m_instead_of_gateway_id = x.m_instead_of_gateway_id;
         return *this;
     }
 
@@ -4497,7 +4503,8 @@ public:
     {
         return (m_action == x.m_action &&
            m_account_id == x.m_account_id &&
-           m_gateway_id == x.m_gateway_id);
+           m_gateway_id == x.m_gateway_id &&
+           m_instead_of_gateway_id == x.m_instead_of_gateway_id);
     }
 
     /*!
@@ -4597,12 +4604,42 @@ public:
     }
 
 
+    /*!
+     * @brief This function sets a value in member instead_of_gateway_id
+     * @param _instead_of_gateway_id New value for member instead_of_gateway_id
+     */
+    eProsima_user_DllExport void instead_of_gateway_id(
+            uint64_t _instead_of_gateway_id)
+    {
+        m_instead_of_gateway_id = _instead_of_gateway_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member instead_of_gateway_id
+     * @return Value of member instead_of_gateway_id
+     */
+    eProsima_user_DllExport uint64_t instead_of_gateway_id() const
+    {
+        return m_instead_of_gateway_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member instead_of_gateway_id
+     * @return Reference to member instead_of_gateway_id
+     */
+    eProsima_user_DllExport uint64_t& instead_of_gateway_id()
+    {
+        return m_instead_of_gateway_id;
+    }
+
+
 
 private:
 
     LeaseAction m_action{LeaseAction::ACQUIRE};
     uint64_t m_account_id{0};
     uint64_t m_gateway_id{0};
+    uint64_t m_instead_of_gateway_id{0};
 
 };
 /*!

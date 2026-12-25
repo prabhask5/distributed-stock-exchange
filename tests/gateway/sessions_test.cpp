@@ -286,6 +286,111 @@ TEST(Sessions, AReplacementTheEngineRefusesLeavesTheOrderAsItWas) {
   EXPECT_THAT(client.take(), IsEmpty());
 }
 
+TEST(Sessions, AnOrderThatFillsWhileItsReplacementIsRefusedIsGone) {
+  Gateway gateway;
+  Client client;
+  const SessionId session = gateway.open(client);
+  const wire::OrderRequest placed =
+      gateway.placed(session, client, Gateway::order(1, wire::Side::BUY, 100, 50));
+  wire::OrderReplace replace;
+  replace.client_order_id(2);
+  replace.original_client_order_id(1);
+  replace.symbol("QUILO");
+  replace.price(40 * kDollar);
+  replace.quantity(100);
+  gateway.sessions.replace(session, replace, gateway.now);
+  const auto sent = gateway.world.take_orders();
+  // The engine fills it, and then has nothing to replace.
+  wire::ExecutionReport filled = Gateway::from_engine(placed, ExecType::TRADE);
+  filled.last_quantity(100);
+  filled.last_price(50 * kDollar);
+  filled.leaves_quantity(0);
+  gateway.sessions.on_report(filled);
+  EXPECT_EQ(gateway.sessions.open_orders(), 1U) << "until the engine has said what it did";
+  gateway.sessions.on_report(Gateway::from_engine(sent[0], ExecType::CANCEL_REJECTED));
+  EXPECT_EQ(gateway.sessions.open_orders(), 0U);
+  const AccountRisk& risk = *gateway.sessions.risk_of(kAccount);
+  EXPECT_EQ(risk.open_orders(), 0U) << "one that stayed would count against the 500";
+  EXPECT_EQ(risk.reserved_cash(), 0);
+}
+
+// An engine that stood still for longer than the gateway waits: the replacement was refused to
+// its session, and is made all the same.
+TEST(Sessions, AReplacementThatIsMadeAfterItWasGivenUpOnChangesTheOrder) {
+  Gateway gateway;
+  Client client;
+  const SessionId session = gateway.open(client);
+  gateway.placed(session, client, Gateway::order(1, wire::Side::BUY, 100, 50));
+  wire::OrderReplace replace;
+  replace.client_order_id(2);
+  replace.original_client_order_id(1);
+  replace.symbol("QUILO");
+  replace.price(40 * kDollar);
+  replace.quantity(200);
+  gateway.sessions.replace(session, replace, gateway.now);
+  const auto first = gateway.world.take_orders();
+  gateway.now += 5 * kSecond;
+  gateway.sessions.tick(gateway.now);
+  auto told = client.take();
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0].exec_type(), ExecType::CANCEL_REJECTED);
+  EXPECT_EQ(told[0].reject_reason(), RejectReason::EXCHANGE_BUSY);
+  const AccountRisk& risk = *gateway.sessions.risk_of(kAccount);
+  EXPECT_EQ(risk.reserved_cash(), 5'000 * kDollar);
+  // The client asks once more, for something else.
+  replace.client_order_id(3);
+  replace.quantity(300);
+  gateway.sessions.replace(session, replace, gateway.now);
+  const auto second = gateway.world.take_orders();
+  ASSERT_EQ(second.size(), 1U);
+
+  // And the engine is back: it had made the first, and does not know the order of the second.
+  wire::ExecutionReport replaced = Gateway::from_engine(first[0], ExecType::REPLACED);
+  gateway.sessions.on_report(replaced);
+  told = client.take();
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0].exec_type(), ExecType::RESTATED) << "nobody is waiting for a replacement";
+  EXPECT_EQ(told[0].client_order_id(), 1U);
+  EXPECT_EQ(told[0].quantity(), 200);
+  gateway.sessions.on_report(Gateway::from_engine(second[0], ExecType::CANCEL_REJECTED));
+  told = client.take();
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0].client_order_id(), 3U);
+  EXPECT_EQ(gateway.sessions.open_orders(), 1U);
+  EXPECT_EQ(risk.open_orders(), 1U);
+  EXPECT_EQ(risk.reserved_cash(), 8'000 * kDollar) << "200 at $40";
+
+  // The order is still 1 for its client, and the engine knows it by the replacement's id.
+  wire::OrderCancel cancel;
+  cancel.client_order_id(4);
+  cancel.original_client_order_id(1);
+  gateway.sessions.cancel(session, cancel, gateway.now);
+  const auto canceled = gateway.world.take_orders();
+  ASSERT_EQ(canceled.size(), 1U);
+  EXPECT_EQ(canceled[0].body().cancel().original_client_order_id(),
+            first[0].body().replace().client_order_id());
+  gateway.sessions.on_report(Gateway::from_engine(canceled[0], ExecType::CANCELED));
+  EXPECT_EQ(gateway.sessions.open_orders(), 0U);
+  EXPECT_EQ(risk.reserved_cash(), 0);
+}
+
+TEST(Sessions, ARefusalThatComesAfterTheGatewaysOwnIsNotToldAgain) {
+  Gateway gateway;
+  Client client;
+  const SessionId session = gateway.open(client);
+  gateway.placed(session, client, Gateway::order(1, wire::Side::BUY, 100, 50));
+  wire::OrderCancel cancel;
+  cancel.client_order_id(2);
+  cancel.original_client_order_id(1);
+  gateway.sessions.cancel(session, cancel, gateway.now);
+  const auto sent = gateway.world.take_orders();
+  gateway.sessions.tick(gateway.now + (5 * kSecond));
+  EXPECT_EQ(client.take().size(), 1U);
+  gateway.sessions.on_report(Gateway::from_engine(sent[0], ExecType::CANCEL_REJECTED));
+  EXPECT_THAT(client.take(), IsEmpty());
+  EXPECT_EQ(gateway.sessions.open_orders(), 1U);
+}
+
 TEST(Sessions, ARequestTheEngineDoesNotAnswerIsAnsweredByTheGateway) {
   Gateway gateway;
   Client client;
@@ -692,6 +797,7 @@ TEST_F(Taking, TheAccountIsAskedForUntilWhatWasToldElsewhereIsCounted) {
   taken.market_id(1);
   taken.gateway_id(kGateway);
   taken.account_id(kAccount);
+  taken.client_order_id(std::numeric_limits<std::uint64_t>::max());  // asked again since
   taken.exec_type(ExecType::ORDERS_TAKEN);
   taken.affected_orders(1);
   taken.report_seq(12);
@@ -777,6 +883,55 @@ TEST_F(Taking, AChangeWhileItIsBeingLoadedAgainHasItLoadedOnceMore) {
   account(1, 120'000, 500);
   EXPECT_EQ(risk().cash(), 120'000 * kDollar);
   EXPECT_THAT(gateway.world.take_asked(), IsEmpty());
+}
+
+// A client that goes and comes back at once: the engine's answer to the first time arrives while
+// the account is asked for again, and what is reported until it is given is heard by nobody.
+TEST_F(Taking, AnAnswerFromBeforeTheAccountWasLetGoDoesNotCount) {
+  gateway.world.at_work = {1};
+  const auto grant = [&](const wire::ServiceRequest& asked) {
+    wire::LeaseReply lease;
+    lease.granted(true);
+    lease.expires_at(gateway.now + (15 * kSecond));
+    wire::ServiceReply reply = Gateway::reply_to(asked);
+    reply.body().lease(lease);
+    gateway.sessions.on_reply(reply, gateway.now);
+  };
+  const auto answer = [&](const wire::OrderRequest& take, std::uint64_t seq,
+                          std::uint32_t affected) {
+    wire::ExecutionReport report;
+    report.market_id(1);
+    report.gateway_id(kGateway);
+    report.account_id(kAccount);
+    report.client_order_id(take.body().take().client_order_id());
+    report.exec_type(ExecType::ORDERS_TAKEN);
+    report.affected_orders(affected);
+    report.report_seq(seq);
+    gateway.sessions.on_report(report);
+  };
+  const SessionId first = gateway.sessions.open({.account_id = kAccount}, client, gateway.now);
+  grant(gateway.world.take_asked().at(0));
+  const auto before = gateway.world.take_orders();
+  ASSERT_EQ(before.size(), 1U);
+  gateway.sessions.close(first, gateway.now);
+  gateway.sessions.open({.account_id = kAccount}, client, gateway.now);
+  const auto asked = gateway.world.take_asked();
+  ASSERT_EQ(asked.size(), 2U) << "it is given back, and asked for";
+  answer(before[0], 10, 1);
+  gateway.sessions.on_report(bought(11, 30, 70));
+  grant(asked[1]);
+  const auto after = gateway.world.take_orders();
+  ASSERT_EQ(after.size(), 1U);
+  answer(after[0], 12, 0);
+  // The data service has not counted the fill, nor has the gateway: it is asked again.
+  account(10, 100'000, 500);
+  gateway.now += kSecond;
+  gateway.sessions.tick(gateway.now);
+  EXPECT_EQ(client.readies, 0);
+  account(12, 98'800, 530);
+  open_orders(12, {bought(11, 30, 70)});
+  EXPECT_EQ(client.readies, 1);
+  EXPECT_EQ(risk().cash(), 98'800 * kDollar);
 }
 
 TEST_F(Taking, AnEngineThatDoesNotAnswerIsNotWaitedForAndItsMarketIsMadeSureOfLater) {

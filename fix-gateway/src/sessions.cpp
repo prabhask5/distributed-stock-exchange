@@ -2,8 +2,12 @@
 
 #include <algorithm>
 #include <deque>
+#include <limits>
+#include <map>
 #include <unordered_map>
 #include <utility>
+
+#include "dse/gateway/relay.hpp"
 
 namespace dse::gateway {
 
@@ -15,6 +19,8 @@ constexpr std::uint64_t kSessionOrderIds = std::uint64_t{1} << 40U;
 constexpr std::int64_t kAcquireAgain = 500'000'000;
 /// The longest between two looks at whether the data service has caught up.
 constexpr std::int64_t kBehindAtMost = 500'000'000;
+/// Positions in one message to another gateway.
+constexpr std::size_t kRelayPage = 64;
 
 std::uint64_t key_of(SessionId session, std::uint64_t session_order_id) noexcept {
   return (session << 40U) | session_order_id;
@@ -39,8 +45,8 @@ struct Order {
   std::uint64_t replacement_session_order_id = 0;
   /// The exchange's id of it, once a report has said it.
   std::uint64_t exchange_id = 0;
-  /// Of an order that was loaded with the account: the number (`report_seq`) of the last report
-  /// about it that is in what was loaded.
+  /// Of an order that was not placed here with this lease: the number (`report_seq`) of the last
+  /// report about it that is in what was loaded, or that came before the one that told of it.
   std::uint64_t as_of = 0;
 };
 
@@ -72,12 +78,23 @@ struct Waiting {
   std::uint64_t id = 0;
 };
 
-enum class Step : std::uint8_t { acquiring, taking, account, orders, active, reloading };
+enum class Step : std::uint8_t {
+  acquiring,
+  taking,
+  account,
+  orders,
+  active,
+  reloading,
+  /// Another gateway has the account: its sessions are passed on to that one.
+  passed_on,
+};
 
 /// What is known of one market's reports about an account, by their numbers (`report_seq`, which
 /// runs over all of a market's reports).
 struct Mark {
   std::uint16_t market_id = 0;
+  /// The first request with this lease that says so to the engine.
+  std::uint64_t asked_from = 0;
   /// The engine has said that the account's orders are this gateway's: every report about the
   /// account after that one, `taken`, comes here.
   bool answered = false;
@@ -136,6 +153,20 @@ struct Account {
   std::vector<Fill> meanwhile;
   /// It was changed again from outside while it was being loaded again.
   bool changed_again = false;
+  /// The other gateway that was last found to have it, since when, and whether that one is told
+  /// to let go of it, because it could not be passed on to it.
+  std::uint64_t held_by = 0;
+  std::int64_t held_since = 0;
+  bool insisting = false;
+  /// While it is passed on: the gateway that has it, when it was last asked, and what the account
+  /// has as it last said.
+  std::uint64_t host = 0;
+  std::int64_t host_asked_at = 0;
+  bool host_told = false;
+  Money host_cash = 0;
+  Money host_reserved_cash = 0;
+  std::vector<AccountRisk::Position> host_positions;
+  std::vector<AccountRisk::Position> host_page;
 
   Mark& mark(std::uint16_t market_id) {
     const auto found = std::ranges::find(marks, market_id, &Mark::market_id);
@@ -152,11 +183,22 @@ std::uint64_t counted_of(const std::vector<wire::Counted>& counted, std::uint16_
   return 0;
 }
 
+/// Spreads what tells two gateways' ids apart over all of the bits.
+constexpr std::uint64_t mixed(std::uint64_t id) noexcept {
+  id = (id ^ (id >> 30U)) * 0xBF58476D1CE4E5B9ULL;
+  id = (id ^ (id >> 27U)) * 0x94D049BB133111EBULL;
+  return id ^ (id >> 31U);
+}
+
 struct Session {
   SessionOptions options;
   SessionSink* sink = nullptr;
   RateLimiter limiter;
   bool ready = false;
+  /// Of an account that is passed on: the gateway that has it has said that it opens it there.
+  bool opened_there = false;
+  /// Of another gateway, which has held its client to the rate.
+  bool counted_there = false;
 };
 
 RateLimit rate_of(const SessionsOptions& options, SessionKind kind) noexcept {
@@ -176,13 +218,53 @@ RateLimit rate_of(const SessionsOptions& options, SessionKind kind) noexcept {
 }  // namespace
 
 struct Sessions::State {
+  /// A session of another gateway that is served here: what it is told goes there.
+  struct Served final : SessionSink {
+    Served(State& owner, std::uint64_t gateway, std::uint64_t number, std::uint64_t account)
+        : state(&owner), peer(gateway), theirs(number), account_id(account) {}
+    void ready() override {
+      is_ready = true;
+      state->served_account(*this);
+      state->tell(peer, theirs, wire::RelayKind::SESSION_READY);
+    }
+    void report(const wire::ExecutionReport& report) override {
+      wire::RelayBody body;
+      body.report(report);
+      if (!state->links.send(peer, theirs, body, state->clock)) {
+        lost = true;  // it is ended with the next `tick`: not from within a report
+      }
+      told = false;
+    }
+    void ended(EndReason reason) override {
+      wire::RelayBody body;
+      body.ended(reason == EndReason::no_account ? wire::RelayEnd::RELAY_NO_ACCOUNT
+                                                 : wire::RelayEnd::RELAY_LEASE_LOST);
+      [[maybe_unused]] const bool sent = state->links.send(peer, theirs, body, state->clock);
+      over = true;
+    }
+    void changed() override { told = false; }
+
+    State* state;
+    std::uint64_t peer;
+    std::uint64_t theirs;
+    std::uint64_t account_id;
+    SessionId ours = 0;
+    bool is_ready = false;
+    /// The other gateway knows what the account has.
+    bool told = true;
+    bool lost = false;
+    bool over = false;
+  };
+
   State(const SessionsOptions& given, Ports& world)
       : options(given),
         ports(&world),
         orders(given.max_orders),
         requests(given.max_orders),
         by_session(given.max_orders * 2),
-        by_exchange(given.max_orders * 2) {}
+        by_exchange(given.max_orders * 2),
+        links(given.gateway_id,
+              [this](const wire::RelayMessage& message) { return ports->to_gateway(message); }) {}
 
   SessionsOptions options;
   Ports* ports;
@@ -199,17 +281,23 @@ struct Sessions::State {
   std::unordered_map<std::uint64_t, Account> accounts;
   std::unordered_map<SessionId, Session> sessions;
   std::unordered_map<std::uint16_t, std::uint64_t> gateway_seq;
-  std::uint64_t last_id = 0;
+  std::uint64_t last_moment = 0;
   std::uint64_t last_correlation = 0;
   /// The time as last told: a report comes without one.
   std::int64_t clock = 0;
   SessionId last_session = 0;
+  RelayLinks links;
+  /// By the gateway and its number for the session.
+  std::map<std::pair<std::uint64_t, std::uint64_t>, std::unique_ptr<Served>> served;
 
   /// Ids rise with the clock, so that a gateway started again never gives
-  /// one that an order of its predecessor still has.
+  /// one that an order of its predecessor still has. Their last bits are the
+  /// gateway's own: two that are asked in the same microsecond give different
+  /// ones, and an account can take its open orders from one to the other.
   std::uint64_t next_id(std::int64_t now) noexcept {
-    last_id = std::max(last_id + 1, static_cast<std::uint64_t>(now / 1000));
-    return last_id;
+    constexpr unsigned kOwnBits = 11;  // the clock fits above them until 2112
+    last_moment = std::max(last_moment + 1, static_cast<std::uint64_t>(now / 1000));
+    return (last_moment << kOwnBits) | (mixed(options.gateway_id) >> (64U - kOwnBits));
   }
 
   // --- the data service ---------------------------------------------------------
@@ -229,6 +317,8 @@ struct Sessions::State {
     body.action(action);
     body.account_id(account.account_id);
     body.gateway_id(options.gateway_id);
+    body.instead_of_gateway_id(
+        action == wire::LeaseAction::ACQUIRE && account.insisting ? account.held_by : 0);
     wire::ServiceRequest request;
     request.body().lease(body);
     if (action == wire::LeaseAction::ACQUIRE) {
@@ -330,6 +420,12 @@ struct Sessions::State {
   /// the account cannot be kept: it was loaded before that, and what happened to its orders in
   /// between was told to nobody.
   bool taken(Account& account, const wire::ExecutionReport& report, std::int64_t now) {
+    if (const Mark& asked = account.mark(report.market_id());
+        asked.asked_from == 0 || report.client_order_id() < asked.asked_from) {
+      // The answer to when the account was here before: what was reported since may not have been
+      // kept, or not have come here at all. The engine is asked with every lease, and answers.
+      return true;
+    }
     Mark& mark = account.mark(report.market_id());
     if (mark.answered && report.affected_orders() == 0) {
       return true;  // asked twice
@@ -338,8 +434,6 @@ struct Sessions::State {
     mark.taken = report.report_seq();
     mark.at_least = std::max(mark.at_least, mark.taken);
     switch (account.step) {
-      case Step::acquiring:
-        return true;
       case Step::taking:
         load_when_taken(account, now);
         return true;
@@ -349,6 +443,8 @@ struct Sessions::State {
         return true;
       case Step::active:
       case Step::reloading:
+      case Step::acquiring:
+      case Step::passed_on:
         break;
     }
     bool loaded_there = report.affected_orders() > 0;
@@ -363,6 +459,379 @@ struct Sessions::State {
     return true;
   }
 
+  // --- between gateways ------------------------------------------------------------
+
+  bool tell(std::uint64_t peer, std::uint64_t session, wire::RelayKind kind) {
+    wire::RelayBody body;
+    body.nothing(true);
+    body._d(kind);
+    return links.send(peer, session, body, clock);
+  }
+
+  /// Whether every session of the account is one that waits for it to be free.
+  bool waits(const Account& account) const {
+    return std::ranges::all_of(account.sessions, [&](SessionId id) {
+      const auto session = sessions.find(id);
+      return session == sessions.end() || session->second.options.only_here;
+    });
+  }
+
+  /// Whether a session of the account trades: then it is not asked for anew under it.
+  bool trades(const Account& account) const {
+    return std::ranges::any_of(account.sessions, [&](SessionId id) {
+      const auto session = sessions.find(id);
+      return session != sessions.end() && session->second.ready;
+    });
+  }
+
+  /// Another gateway has the account.
+  void held_elsewhere(Account& account, std::uint64_t holder, std::int64_t now) {
+    if (holder != account.held_by) {
+      account.held_by = holder;
+      account.held_since = now;
+      account.insisting = false;
+    }
+    if (waits(account)) {
+      account.give_up_at = now + options.start_timeout;
+    } else if (holder != 0 && !account.insisting) {
+      if (now - account.held_since < options.relay_patience) {
+        if (pass_on(account, holder, now)) {
+          return;
+        }
+      } else {
+        // It is there for the data service and not for this gateway: it has to let go.
+        account.insisting = true;
+        ask_lease(account, wire::LeaseAction::ACQUIRE, now);
+        return;
+      }
+    }
+    // Asked again shortly.
+    account.asked_at = now - options.ask_again + kAcquireAgain;
+  }
+
+  /// Asks the gateway that has the account to open its sessions. False when it is not reached.
+  bool pass_on(Account& account, std::uint64_t holder, std::int64_t now) {
+    bool reached = false;
+    for (const SessionId id : account.sessions) {
+      const auto session = sessions.find(id);
+      if (session == sessions.end() || session->second.options.only_here) {
+        continue;
+      }
+      session->second.opened_there = false;
+      reached = ask_to_open(holder, id, session->second.options, now) || reached;
+    }
+    if (!reached) {
+      return false;
+    }
+    account.step = Step::passed_on;
+    account.asking = false;
+    account.host = holder;
+    account.host_asked_at = now;
+    account.host_told = false;
+    return true;
+  }
+
+  /// Whether the gateway that has the account has yet to answer for one of its sessions: that or
+  /// the answer may be lost.
+  bool unanswered(const Account& account) const {
+    return std::ranges::any_of(account.sessions, [&](SessionId id) {
+      const auto session = sessions.find(id);
+      return session != sessions.end() && !session->second.opened_there &&
+             !session->second.options.only_here;
+    });
+  }
+
+  /// Asks again for those sessions of an account that has others that trade.
+  void ask_the_rest(Account& account, std::int64_t now) {
+    account.host_asked_at = now;
+    for (const SessionId id : account.sessions) {
+      if (const auto session = sessions.find(id); session != sessions.end() &&
+                                                  !session->second.opened_there &&
+                                                  !session->second.options.only_here) {
+        ask_to_open(account.host, id, session->second.options, now);
+      }
+    }
+  }
+
+  bool ask_to_open(std::uint64_t holder, SessionId id, const SessionOptions& session,
+                   std::int64_t now) {
+    wire::RelayOpen open;
+    open.account_id(session.account_id);
+    open.kind(session.kind == SessionKind::fix     ? wire::RelaySessionKind::RELAY_FIX
+              : session.kind == SessionKind::guest ? wire::RelaySessionKind::RELAY_GUEST
+                                                   : wire::RelaySessionKind::RELAY_WEB);
+    open.cancel_on_disconnect(session.cancel_on_disconnect);
+    wire::RelayBody body;
+    body.open(open);
+    return links.send(holder, id, body, now);
+  }
+
+  /// The account is not where it was passed on to, and none of its sessions has traded there:
+  /// the data service is asked who has it now.
+  void ask_anew(Account& account, std::int64_t now) {
+    account.step = Step::acquiring;
+    account.host = 0;
+    account.host_told = false;
+    ask_lease(account, wire::LeaseAction::ACQUIRE, now);
+  }
+
+  /// A client's request to the gateway that has its account. `refuse` is called when it does not
+  /// get there.
+  template <class Refuse>
+  void pass_request(const Account& account, SessionId id, const wire::OrderRequestBody& order,
+                    std::int64_t now, const Refuse& refuse) {
+    wire::RelayBody body;
+    body.order(order);
+    if (!links.send(account.host, id, body, now)) {
+      refuse(wire::RejectReason::EXCHANGE_BUSY);
+    }
+  }
+
+  /// What the account has now, to the gateway of a session that is served here.
+  void served_account(Served& session) {
+    const auto account = accounts.find(session.account_id);
+    if (account == accounts.end() || !account->second.risk) {
+      return;
+    }
+    const AccountRisk& risk = *account->second.risk;
+    const std::span<const AccountRisk::Position> all = risk.positions();
+    std::size_t next = 0;
+    do {
+      wire::RelayAccount page;
+      page.cash(risk.cash());
+      page.reserved_cash(risk.reserved_cash());
+      page.first_page(next == 0);
+      for (; next < all.size() && page.positions().size() < kRelayPage; ++next) {
+        wire::RelayPosition position;
+        position.symbol(symbol_text(all[next].symbol));
+        position.quantity(all[next].quantity);
+        position.reserved(all[next].reserved);
+        position.cost(all[next].cost);
+        page.positions().push_back(position);
+      }
+      page.last_page(next == all.size());
+      wire::RelayBody body;
+      body.account(page);
+      if (!links.send(session.peer, session.theirs, body, clock)) {
+        session.lost = true;
+        return;
+      }
+    } while (next < all.size());
+    session.told = true;
+  }
+
+  /// A session of gateway `peer` that is to be opened here, or is open here and asked for again.
+  void serve(std::uint64_t peer, std::uint64_t theirs, const wire::RelayOpen& open,
+             Sessions& self) {
+    const auto account = accounts.find(open.account_id());
+    if (account == accounts.end() || account->second.step == Step::acquiring ||
+        account->second.step == Step::passed_on) {
+      wire::RelayBody body;
+      body.ended(wire::RelayEnd::RELAY_NOT_HERE);
+      [[maybe_unused]] const bool sent = links.send(peer, theirs, body, clock);
+      return;
+    }
+    tell(peer, theirs, wire::RelayKind::SESSION_OPENED);
+    const auto known = served.find({peer, theirs});
+    if (known != served.end() && known->second->over) {
+      served.erase(known);  // it ended here and is opened anew
+    } else if (known != served.end()) {
+      if (known->second->is_ready) {
+        known->second->ready();  // the first word of it did not get there
+      }
+      return;
+    }
+    const auto made = served
+                          .emplace(std::pair{peer, theirs},
+                                   std::make_unique<Served>(*this, peer, theirs, open.account_id()))
+                          .first;
+    Served& session = *made->second;
+    session.ours =
+        self.open({.account_id = open.account_id(),
+                   .kind = open.kind() == wire::RelaySessionKind::RELAY_FIX     ? SessionKind::fix
+                           : open.kind() == wire::RelaySessionKind::RELAY_GUEST ? SessionKind::guest
+                                                                                : SessionKind::web,
+                   .cancel_on_disconnect = open.cancel_on_disconnect()},
+                  session, clock);
+    if (const auto opened = sessions.find(session.ours); opened != sessions.end()) {
+      opened->second.counted_there = true;
+    }
+  }
+
+  /// A request of a client of another gateway, to a session that is served here.
+  static void ask_for(Sessions& self, SessionId ours, const wire::OrderRequestBody& body,
+                      std::int64_t now) {
+    switch (body._d()) {
+      case wire::OrderRequestKind::NEW_ORDER:
+        self.submit(ours, body.new_order(), now);
+        return;
+      case wire::OrderRequestKind::CANCEL_ORDER:
+        self.cancel(ours, body.cancel(), now);
+        return;
+      case wire::OrderRequestKind::REPLACE_ORDER:
+        self.replace(ours, body.replace(), now);
+        return;
+      case wire::OrderRequestKind::MASS_CANCEL:
+        self.mass_cancel(ours, body.mass_cancel(), now);
+        return;
+      case wire::OrderRequestKind::ADMIN:
+      case wire::OrderRequestKind::TAKE_ORDERS:
+        return;  // no client's
+    }
+  }
+
+  /// Ends what there is between this gateway and another: that one is gone, or something it said
+  /// is lost and no session between the two is what either takes it to be.
+  void cut_off(std::uint64_t peer, std::int64_t now) {
+    std::vector<SessionId> ending;
+    for (auto& [key, session] : served) {
+      if (key.first == peer && !session->over) {
+        session->ended(EndReason::lease_lost);
+        ending.push_back(session->ours);
+      }
+    }
+    for (const SessionId id : ending) {
+      end_session(id, now);
+    }
+    std::vector<std::uint64_t> there;
+    std::vector<std::uint64_t> asked;
+    for (const auto& [id, account] : accounts) {
+      if (account.step == Step::passed_on && account.host == peer) {
+        (trades(account) ? there : asked).push_back(id);
+      }
+    }
+    for (const std::uint64_t id : there) {
+      drop(id, EndReason::lease_lost, false, now);
+    }
+    for (const std::uint64_t id : asked) {
+      ask_anew(accounts.at(id), now);
+    }
+  }
+
+  /// What comes back of a session that was passed on.
+  void told_by_host(std::uint64_t peer, const wire::RelayMessage& message, std::int64_t now) {
+    const auto session = sessions.find(message.session());
+    if (session == sessions.end()) {
+      return;  // its client has gone
+    }
+    const auto held = accounts.find(session->second.options.account_id);
+    if (held == accounts.end() || held->second.step != Step::passed_on ||
+        held->second.host != peer) {
+      return;
+    }
+    Account& account = held->second;
+    SessionSink* const sink = session->second.sink;
+    switch (message.body()._d()) {
+      case wire::RelayKind::SESSION_OPENED:
+        session->second.opened_there = true;
+        return;
+      case wire::RelayKind::SESSION_READY:
+        account.give_up_at = std::numeric_limits<std::int64_t>::max();
+        session->second.opened_there = true;
+        if (!std::exchange(session->second.ready, true)) {
+          sink->ready();
+        }
+        return;
+      case wire::RelayKind::SESSION_REPORT:
+        if (session->second.ready) {
+          sink->report(message.body().report());
+        }
+        return;
+      case wire::RelayKind::SESSION_ACCOUNT: {
+        const wire::RelayAccount& page = message.body().account();
+        if (page.first_page()) {
+          account.host_page.clear();
+        }
+        for (const wire::RelayPosition& position : page.positions()) {
+          account.host_page.push_back({.symbol = symbol_key(position.symbol().c_str()),
+                                       .quantity = position.quantity(),
+                                       .reserved = position.reserved(),
+                                       .cost = position.cost()});
+        }
+        if (page.last_page()) {
+          account.host_cash = page.cash();
+          account.host_reserved_cash = page.reserved_cash();
+          account.host_positions = std::exchange(account.host_page, {});
+          account.host_told = true;
+          if (session->second.ready) {
+            sink->changed();
+          }
+        }
+        return;
+      }
+      case wire::RelayKind::SESSION_ENDED: {
+        const wire::RelayEnd why = message.body().ended();
+        if (why != wire::RelayEnd::RELAY_NO_ACCOUNT && !trades(account)) {
+          ask_anew(account, now);
+          return;
+        }
+        const std::uint64_t account_id = account.account_id;
+        std::erase(account.sessions, session->first);
+        const bool last = account.sessions.empty();
+        sessions.erase(session);
+        if (last) {
+          accounts.erase(account_id);
+        }
+        sink->ended(why == wire::RelayEnd::RELAY_NO_ACCOUNT ? EndReason::no_account
+                                                            : EndReason::lease_lost);
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  /// Time has passed between this gateway and the others.
+  void tick_relay(std::int64_t now) {
+    std::vector<std::uint64_t> peers;
+    std::vector<SessionId> ending;
+    for (auto at = served.begin(); at != served.end();) {
+      Served& session = *at->second;
+      if (session.lost && !session.over) {
+        session.ended(EndReason::lease_lost);
+        ending.push_back(session.ours);
+      }
+      if (session.over) {
+        at = served.erase(at);
+        continue;
+      }
+      if (session.is_ready && !session.told) {
+        served_account(session);
+      }
+      peers.push_back(at->first.first);
+      ++at;
+    }
+    for (const SessionId id : ending) {
+      end_session(id, now);
+    }
+    std::vector<std::uint64_t> silent;
+    for (auto& [id, account] : accounts) {
+      if (account.step != Step::passed_on) {
+        continue;
+      }
+      peers.push_back(account.host);
+      if (now - account.host_asked_at >= kAcquireAgain && unanswered(account)) {
+        silent.push_back(id);
+      }
+    }
+    for (const std::uint64_t id : silent) {
+      Account& account = accounts.at(id);
+      if (trades(account)) {
+        // Only a session that came later waits: for as long as the other gateway is there.
+        ask_the_rest(account, now);
+      } else if (now - account.held_since >= options.relay_patience ||
+                 !pass_on(account, account.host, now)) {
+        ask_anew(account, now);
+      }
+    }
+    std::ranges::sort(peers);
+    const auto repeated = std::ranges::unique(peers);
+    peers.erase(repeated.begin(), repeated.end());
+    for (const std::uint64_t peer : links.tick(peers, now)) {
+      cut_off(peer, now);
+    }
+  }
+
   /// Ends every session of the account and forgets it; its orders stay at the engine.
   void drop(std::uint64_t account_id, EndReason reason, bool release, std::int64_t now) {
     const auto found = accounts.find(account_id);
@@ -370,7 +839,11 @@ struct Sessions::State {
       return;
     }
     Account& account = found->second;
-    if (release) {
+    if (account.step == Step::passed_on) {
+      for (const SessionId id : account.sessions) {
+        tell(account.host, id, wire::RelayKind::CLOSE_SESSION);
+      }
+    } else if (release) {
       ask_lease(account, wire::LeaseAction::RELEASE, now);
     }
     const std::vector<SessionId> ending = std::move(account.sessions);
@@ -419,6 +892,51 @@ struct Sessions::State {
         by_exchange.erase(order->exchange_id);
       }
       orders.erase(id);
+    }
+  }
+
+  /// The replacement of an order that was on its way is not made: the order is as it was, or
+  /// gone if it filled meanwhile.
+  void replacement_refused(AccountRisk& risk, std::uint64_t id, Order& order) {
+    risk.replace_refused(id);
+    if (!risk.is_open(id)) {
+      forget(id);
+      return;
+    }
+    if (order.replacement_session != 0) {
+      by_session.erase(key_of(order.replacement_session, order.replacement_session_order_id));
+    }
+    order.replacement = 0;
+    order.replacement_session = 0;
+    order.replacement_session_order_id = 0;
+  }
+
+  /// The engine made a replacement that this gateway had given up on, and told its session so:
+  /// the order goes on under the replacement's id and terms, and under the number that its
+  /// session has for it. One that was asked for since is still on its way.
+  void replaced_late(AccountRisk& risk, std::uint64_t id, const wire::ExecutionReport& report) {
+    const Order next = *orders.find(id);
+    const std::uint64_t now_is = report.client_order_id();
+    const std::optional<SymbolInfo> info = ports->symbol(next.symbol);
+    const std::int64_t reserve =
+        next.has_limit ? report.price() : info.value_or(SymbolInfo{}).far_band;
+    risk.became(id, {.client_order_id = now_is,
+                     .quantity = report.quantity(),
+                     .reserve_price = std::max<std::int64_t>(reserve, 1)});
+    forget(id);
+    if (!risk.is_open(now_is) || orders.insert(now_is, next) == nullptr) {
+      return;
+    }
+    if (next.exchange_id != 0) {
+      by_exchange.insert(next.exchange_id, now_is);
+    }
+    if (next.session != 0) {
+      by_session.insert(key_of(next.session, next.session_order_id), now_is);
+    }
+    if (Request* const later = requests.find(next.replacement)) {
+      later->order = now_is;
+      by_session.insert(key_of(next.replacement_session, next.replacement_session_order_id),
+                        now_is);
     }
   }
 
@@ -530,11 +1048,13 @@ struct Sessions::State {
     const bool has_limit = report.price() > 0;
     const std::int64_t band = info.value_or(SymbolInfo{}).far_band;
     const std::int64_t reserve = has_limit ? report.price() : band > 0 ? band : report.stop_price();
-    Order* const adopted = orders.insert(id, Order{.account_id = account.account_id,
-                                                   .symbol = symbol,
-                                                   .market_id = report.market_id(),
-                                                   .has_limit = has_limit,
-                                                   .awaiting = false});
+    Order* const adopted =
+        orders.insert(id, Order{.account_id = account.account_id,
+                                .symbol = symbol,
+                                .market_id = report.market_id(),
+                                .has_limit = has_limit,
+                                .awaiting = false,
+                                .as_of = std::max<std::uint64_t>(report.report_seq(), 1) - 1});
     if (adopted == nullptr) {
       return;
     }
@@ -561,6 +1081,10 @@ struct Sessions::State {
     if (requests.insert(request_id, Request{.kind = Request::Kind::take,
                                             .account_id = account_id,
                                             .symbol = market_id}) != nullptr) {
+      if (const auto account = accounts.find(account_id); account != accounts.end()) {
+        Mark& mark = account->second.mark(market_id);
+        mark.asked_from = mark.asked_from == 0 ? request_id : mark.asked_from;
+      }
       send(market_id, request);
       waiting.push_back({.deadline = now + options.report_timeout, .id = request_id});
     }
@@ -637,7 +1161,7 @@ struct Sessions::State {
       return nullptr;
     }
     Session& session = found->second;
-    switch (session.limiter.message(now)) {
+    switch (session.counted_there ? RateLimiter::Verdict::allowed : session.limiter.message(now)) {
       case RateLimiter::Verdict::allowed:
         break;
       case RateLimiter::Verdict::refused:
@@ -674,6 +1198,13 @@ struct Sessions::State {
     }
     Account& account = held->second;
     std::erase(account.sessions, id);
+    if (account.step == Step::passed_on) {
+      tell(account.host, id, wire::RelayKind::CLOSE_SESSION);
+      if (account.sessions.empty()) {
+        accounts.erase(held);
+      }
+      return;
+    }
     if (gone.cancel_on_disconnect && account.risk) {
       for (const std::uint16_t market_id : account.markets) {
         wire::OrderMassCancel body;
@@ -722,6 +1253,9 @@ SessionId Sessions::open(const SessionOptions& options, SessionSink& sink, std::
   } else if (account.step == Step::active || account.step == Step::reloading) {
     state.sessions.at(id).ready = true;
     sink.ready();
+  } else if (account.step == Step::passed_on && !options.only_here) {
+    // One that does not get there is asked for again.
+    state.ask_to_open(account.host, id, options, now);
   }
   return id;
 }
@@ -740,6 +1274,12 @@ void Sessions::submit(SessionId id, wire::OrderNew order, std::int64_t now) {
     state.refuse(*session, wire::ExecType::REJECTED, reason, theirs, 0, symbol, now);
   };
   Account& account = state.accounts.at(session->options.account_id);
+  if (account.step == Step::passed_on) {
+    wire::OrderRequestBody body;
+    body.new_order(order);
+    state.pass_request(account, id, body, now, refuse);
+    return;
+  }
   const SymbolKey key = symbol_key(symbol);
   const std::optional<SymbolInfo> info = state.ports->symbol(key);
   if (!info) {
@@ -810,6 +1350,13 @@ void Sessions::cancel(SessionId id, const wire::OrderCancel& cancel, std::int64_
     state.refuse(*session, wire::ExecType::CANCEL_REJECTED, reason, theirs, their_order, symbol,
                  now);
   };
+  if (const Account& account = state.accounts.at(session->options.account_id);
+      account.step == Step::passed_on) {
+    wire::OrderRequestBody body;
+    body.cancel(cancel);
+    state.pass_request(account, id, body, now, refuse);
+    return;
+  }
   // By the session's own number for it, or by the exchange's id for an order of the account
   // that the session did not place.
   const std::uint64_t* const ours = their_order != 0
@@ -858,6 +1405,13 @@ void Sessions::replace(SessionId id, const wire::OrderReplace& replace, std::int
     state.refuse(*session, wire::ExecType::CANCEL_REJECTED, reason, theirs, their_order, symbol,
                  now);
   };
+  if (const Account& passed = state.accounts.at(session->options.account_id);
+      passed.step == Step::passed_on) {
+    wire::OrderRequestBody body;
+    body.replace(replace);
+    state.pass_request(passed, id, body, now, refuse);
+    return;
+  }
   // As a cancel names it: by the session's own number, or by the exchange's id for an order of
   // the account that the session did not place, which is the session's once it is replaced.
   const std::uint64_t* const found = their_order != 0
@@ -948,6 +1502,14 @@ void Sessions::mass_cancel(SessionId id, const wire::OrderMassCancel& cancel, st
     return;
   }
   Account& account = state.accounts.at(session->options.account_id);
+  if (account.step == Step::passed_on) {
+    wire::OrderRequestBody body;
+    body.mass_cancel(cancel);
+    state.pass_request(account, id, body, now, [&](wire::RejectReason reason) {
+      state.refuse(*session, wire::ExecType::CANCEL_REJECTED, reason, theirs, 0, symbol, now);
+    });
+    return;
+  }
   // The symbol's market, or every market the account has had orders in.
   std::vector<std::uint16_t> markets;
   if (cancel.scope() == wire::MassCancelScope::SYMBOL_ORDERS) {
@@ -1050,14 +1612,14 @@ void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
           return;
         }
         if (!reply.body().lease().granted()) {
-          // Held by another gateway, which has now been told: asked again shortly.
-          account.asked_at = now - state.options.ask_again + kAcquireAgain;
+          state.held_elsewhere(account, reply.body().lease().holder_gateway_id(), now);
           return;
         }
         account.lease_expires = reply.body().lease().expires_at();
         state.take_over(account, now);
         return;
       case Step::taking:
+      case Step::passed_on:
         return;
       case Step::account:
       case Step::reloading: {
@@ -1165,6 +1727,44 @@ void Sessions::on_event(const wire::AccountEvent& event, std::int64_t now) {
   }
 }
 
+void Sessions::on_relay(const wire::RelayMessage& message, std::int64_t now) {
+  State& state = *state_;
+  state.clock = now;
+  const std::uint64_t peer = message.from_gateway();
+  switch (state.links.hear(message, now)) {
+    case RelayLinks::Heard::nothing:
+      return;
+    case RelayLinks::Heard::after_a_gap:
+      state.cut_off(peer, now);
+      break;
+    case RelayLinks::Heard::next:
+      break;
+  }
+  switch (message.body()._d()) {
+    case wire::RelayKind::OPEN_SESSION:
+      state.serve(peer, message.session(), message.body().open(), *this);
+      return;
+    case wire::RelayKind::CLOSE_SESSION:
+    case wire::RelayKind::SESSION_ORDER: {
+      const auto found = state.served.find({peer, message.session()});
+      if (found == state.served.end() || found->second->over) {
+        return;
+      }
+      const SessionId ours = found->second->ours;
+      if (message.body()._d() == wire::RelayKind::SESSION_ORDER) {
+        State::ask_for(*this, ours, message.body().order(), now);
+      } else {
+        found->second->over = true;
+        close(ours, now);
+      }
+      return;
+    }
+    default:
+      state.told_by_host(peer, message, now);
+      return;
+  }
+}
+
 void Sessions::on_report(const wire::ExecutionReport& report) {
   State& state = *state_;
   if (report.gateway_id() != state.options.gateway_id) {
@@ -1185,7 +1785,7 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
     return;
   }
   if (!account.risk) {
-    if (account.step != Step::acquiring) {
+    if (account.step != Step::acquiring && account.step != Step::passed_on) {
       account.early.push_back(report);
     }
     return;
@@ -1195,11 +1795,18 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
   const bool by_request = report.original_client_order_id() != 0 &&
                           (type == wire::ExecType::CANCELED || type == wire::ExecType::REPLACED ||
                            type == wire::ExecType::CANCEL_REJECTED);
-  const std::uint64_t order_id =
-      by_request ? report.original_client_order_id() : report.client_order_id();
   const Request* const request = by_request || type == wire::ExecType::MASS_CANCEL_DONE
                                      ? state.requests.find(report.client_order_id())
                                      : nullptr;
+  if (type == wire::ExecType::CANCEL_REJECTED && request == nullptr) {
+    return;  // the gateway had given up waiting for it, and told its session that it is refused
+  }
+  // The order of a replacement that is refused may have another id by now.
+  const bool of_replacement = request != nullptr && request->kind == Request::Kind::replace &&
+                              type == wire::ExecType::CANCEL_REJECTED;
+  const std::uint64_t order_id = of_replacement ? request->order
+                                 : by_request   ? report.original_client_order_id()
+                                                : report.client_order_id();
   Order* order = state.orders.find(order_id);
   Mark& mark = account.mark(report.market_id());
   if (State::is_known(mark, order, report.report_seq())) {
@@ -1300,18 +1907,15 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
         } else if (next.session != 0) {
           state.by_session.erase(key_of(next.session, next.session_order_id));
         }
+      } else if (order != nullptr) {
+        state.replaced_late(risk, order_id, report);
+      } else {
+        state.adopt(account, report);
       }
       break;
     case wire::ExecType::CANCEL_REJECTED:
-      if (request != nullptr && request->kind == Request::Kind::replace && order != nullptr) {
-        risk.replace_refused(order_id);
-        if (order->replacement_session != 0) {
-          state.by_session.erase(
-              key_of(order->replacement_session, order->replacement_session_order_id));
-        }
-        order->replacement = 0;
-        order->replacement_session = 0;
-        order->replacement_session_order_id = 0;
+      if (of_replacement && order != nullptr && order->replacement == report.client_order_id()) {
+        state.replacement_refused(risk, order_id, *order);
       }
       break;
     case wire::ExecType::RESTATED:
@@ -1329,6 +1933,13 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
     case wire::ExecType::TRADE_BREAK:
     case wire::ExecType::ORDERS_TAKEN:
       break;
+  }
+  if (type == wire::ExecType::REPLACED && request == nullptr) {
+    // Its session was told that it is refused: for all of them the order has changed by itself.
+    wire::ExecutionReport changed = report;
+    changed.exec_type(wire::ExecType::RESTATED);
+    state.deliver(account, changed, owner, their_request, 0);
+    return;
   }
   const std::uint64_t group = request != nullptr ? request->group : 0;
   if (request != nullptr && !swept) {
@@ -1366,7 +1977,9 @@ void Sessions::reports_lost(std::int64_t now) {
   std::vector<std::uint64_t> held;
   held.reserve(state.accounts.size());
   for (const auto& [id, account] : state.accounts) {
-    held.push_back(id);
+    if (account.step != Step::passed_on) {
+      held.push_back(id);
+    }
   }
   for (const std::uint64_t id : held) {
     state.drop(id, EndReason::lease_lost, true, now);
@@ -1433,15 +2046,11 @@ void Sessions::tick(std::int64_t now) {
         state.masses.erase(mass);
       }
       if (gone.kind == Request::Kind::replace) {
-        if (Order* const order = state.orders.find(gone.order)) {
-          if (const auto account = state.accounts.find(gone.account_id);
-              account != state.accounts.end() && account->second.risk) {
-            account->second.risk->replace_refused(gone.order);
-          }
-          state.by_session.erase(key_of(gone.session, gone.session_request_id));
-          order->replacement = 0;
-          order->replacement_session = 0;
-          order->replacement_session_order_id = 0;
+        Order* const order = state.orders.find(gone.order);
+        const auto account = state.accounts.find(gone.account_id);
+        if (order != nullptr && order->replacement == id && account != state.accounts.end() &&
+            account->second.risk) {
+          state.replacement_refused(*account->second.risk, gone.order, *order);
         }
       }
       if (const auto session = state.sessions.find(gone.session); session != state.sessions.end()) {
@@ -1453,8 +2062,9 @@ void Sessions::tick(std::int64_t now) {
   }
 
   std::vector<std::pair<std::uint64_t, EndReason>> lost;
+  state.tick_relay(now);
   for (auto& [id, account] : state.accounts) {
-    const bool has_lease = account.step != Step::acquiring;
+    const bool has_lease = account.step != Step::acquiring && account.step != Step::passed_on;
     if (has_lease && now >= account.lease_expires - state.options.lease_margin) {
       lost.emplace_back(id, EndReason::lease_lost);
       continue;
@@ -1493,5 +2103,34 @@ const AccountRisk* Sessions::risk_of(std::uint64_t account_id) const noexcept {
   const auto found = state_->accounts.find(account_id);
   return found != state_->accounts.end() ? found->second.risk.get() : nullptr;
 }
+
+std::optional<AccountStanding> Sessions::standing_of(std::uint64_t account_id) const noexcept {
+  const auto found = state_->accounts.find(account_id);
+  if (found == state_->accounts.end()) {
+    return std::nullopt;
+  }
+  const Account& account = found->second;
+  if (account.risk) {
+    return AccountStanding{.cash = account.risk->cash(),
+                           .reserved_cash = account.risk->reserved_cash(),
+                           .positions = account.risk->positions()};
+  }
+  if (account.host_told) {
+    return AccountStanding{.cash = account.host_cash,
+                           .reserved_cash = account.host_reserved_cash,
+                           .positions = account.host_positions};
+  }
+  return std::nullopt;
+}
+
+std::size_t Sessions::passed_on() const noexcept {
+  std::size_t sessions = 0;
+  for (const auto& [id, account] : state_->accounts) {
+    sessions += account.step == Step::passed_on ? account.sessions.size() : 0;
+  }
+  return sessions;
+}
+
+std::size_t Sessions::served_for_others() const noexcept { return state_->served.size(); }
 
 }  // namespace dse::gateway

@@ -213,8 +213,9 @@ struct Exchange {
   }
 
   static wire::ServiceRequest lease(wire::LeaseAction action, std::uint64_t account,
-                                    std::uint64_t gateway) {
+                                    std::uint64_t gateway, std::uint64_t instead_of = 0) {
     wire::LeaseRequest body;
+    body.instead_of_gateway_id(instead_of);
     body.action(action);
     body.account_id(account);
     body.gateway_id(gateway);
@@ -587,7 +588,7 @@ TEST(Rpc, AnAccountIsOneGatewaysAtATimeAndTheHolderIsToldWhenAnotherWantsIt) {
   EXPECT_GT(expires, 1'700'000'000'000'000'000) << "Unix nanoseconds";
 
   const wire::ServiceReply second =
-      exchange.ask(Exchange::lease(wire::LeaseAction::ACQUIRE, account, 502));
+      exchange.ask(Exchange::lease(wire::LeaseAction::ACQUIRE, account, 502, 501));
   ASSERT_EQ(second.status(), wire::RpcStatus::RPC_OK);
   EXPECT_FALSE(second.body().lease().granted());
   EXPECT_EQ(second.body().lease().holder_gateway_id(), 501U);

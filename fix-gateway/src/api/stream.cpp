@@ -625,15 +625,15 @@ struct WebSocketApi::State {
     if (!connection.subscriptions.contains("account")) {
       return;
     }
-    const AccountRisk* const risk = accounts.sessions->risk_of(connection.account);
-    if (risk == nullptr) {
+    const std::optional<AccountStanding> has = accounts.sessions->standing_of(connection.account);
+    if (!has) {
       return;
     }
     Account account{.v = kVersion,
-                    .cash = price_text(risk->cash()),
-                    .buying_power = price_text(risk->buying_power()),
+                    .cash = price_text(has->cash),
+                    .buying_power = price_text(has->buying_power()),
                     .positions = {}};
-    for (const AccountRisk::Position& position : risk->positions()) {
+    for (const AccountRisk::Position& position : has->positions) {
       if (position.quantity != 0 || position.reserved != 0) {
         account.positions.push_back(
             {.symbol = symbol_text(position.symbol),

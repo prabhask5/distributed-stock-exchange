@@ -40,7 +40,7 @@ constexpr uint32_t dse_wire_HistoryPage_max_key_cdr_typesize {0UL};
 constexpr uint32_t dse_wire_LeaseReply_max_cdr_typesize {24UL};
 constexpr uint32_t dse_wire_LeaseReply_max_key_cdr_typesize {0UL};
 
-constexpr uint32_t dse_wire_LeaseRequest_max_cdr_typesize {24UL};
+constexpr uint32_t dse_wire_LeaseRequest_max_cdr_typesize {32UL};
 constexpr uint32_t dse_wire_LeaseRequest_max_key_cdr_typesize {0UL};
 
 
