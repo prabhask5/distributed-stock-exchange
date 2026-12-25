@@ -7,7 +7,7 @@ import type { AccountView, Executions } from '@dse/api';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../../data/http';
 import { balances, fills, me, reset, setSelfTrade, stats, want } from '../../data/store';
-import { clock, money, price, quantity } from '../../format';
+import { clock, money, price, quantity, ratio } from '../../format';
 import { follow } from '../../router';
 import { Button, Dialog, Empty, Select, tone } from '../../ui';
 import { Logo } from '../../ui/Logo';
@@ -34,9 +34,17 @@ const kKinds: Record<string, string> = {
   expired: 'Expired',
   restated: 'Restated',
   cancel_rejected: 'Cancel refused',
-  mass_cancel_done: 'Cancel all done',
   trade_break: 'Fill broken',
 };
+
+/** A page of the account's reports about its orders: that a "cancel all" is done is about none. */
+async function ofOrders(before?: string): Promise<Executions> {
+  const page = await api.executions(before);
+  return {
+    ...page,
+    executions: page.executions.filter((report) => report.exec_type !== 'mass_cancel_done'),
+  };
+}
 
 /** A field of CSV: quoted when it must be. */
 function field(value: string | number | undefined): string {
@@ -49,7 +57,7 @@ async function executionsCsv(): Promise<string> {
   const rows: Report[] = [];
   let before: string | undefined;
   do {
-    const page = await api.executions(before);
+    const page = await ofOrders(before);
     rows.push(...page.executions);
     before = page.next;
   } while (before !== undefined);
@@ -136,7 +144,7 @@ function History() {
   }, [changes]);
   const more = () => {
     if (next !== undefined) {
-      void api.executions(next).then((page) => {
+      void ofOrders(next).then((page) => {
         setRows((had) => [...(had ?? []), ...page.executions]);
         setNext(page.next);
       });
@@ -316,7 +324,7 @@ export function Portfolio() {
           />
           <Figure
             label="Return"
-            value={known ? `${total > 0 ? '+' : ''}${((total / kStart) * 100).toFixed(2)}%` : '–'}
+            value={known ? ratio(total / kStart) : '–'}
             direction={direction(known ? total : undefined)}
           />
           <Figure
@@ -340,7 +348,7 @@ export function Portfolio() {
                 <th>Symbol</th>
                 <th class={css.number}>Shares</th>
                 <th class={`${css.number} ${css.wide}`}>Average cost</th>
-                <th class={css.number}>Last</th>
+                <th class={`${css.number} ${css.last}`}>Last</th>
                 <th class={css.number}>Value</th>
                 <th class={css.number}>Gain</th>
               </tr>
@@ -367,7 +375,7 @@ export function Portfolio() {
                     </th>
                     <td class={css.number}>{quantity(position.quantity)}</td>
                     <td class={`${css.number} ${css.wide}`}>{price(position.average_cost)}</td>
-                    <td class={css.number}>{price(last)}</td>
+                    <td class={`${css.number} ${css.last}`}>{price(last)}</td>
                     <td class={css.number}>{money(worth)}</td>
                     <td class={`${css.number} ${tone(direction(gain))}`}>
                       {gain === undefined ? '–' : signed(gain)}

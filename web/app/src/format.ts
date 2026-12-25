@@ -28,6 +28,13 @@ export function money(value: string | number | undefined): string {
   return `${sign}$${whole.replace(kThousands, ',')}.${cents}`;
 }
 
+/** A share of one as `+2.63%`, `−0.40%`; what rounds to nothing has no sign. */
+export function ratio(value: number): string {
+  const text = Math.abs(value * 100).toFixed(2);
+  const sign = Number(text) === 0 ? '' : value > 0 ? '+' : '−';
+  return `${sign}${text}%`;
+}
+
 export interface Change {
   /** `+1.25`, `−0.40`, `0.00`. */
   amount: string;
@@ -47,7 +54,7 @@ export function change(last: string | undefined, from: string | undefined): Chan
   const sign = direction === 'up' ? '+' : direction === 'down' ? '−' : '';
   return {
     amount: `${sign}${Math.abs(difference).toFixed(decimals)}`,
-    percent: `${sign}${Math.abs((difference / Number(from)) * 100).toFixed(2)}%`,
+    percent: ratio(difference / Number(from)),
     direction,
   };
 }

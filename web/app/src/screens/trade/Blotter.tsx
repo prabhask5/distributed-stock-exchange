@@ -216,7 +216,7 @@ function OpenOrders() {
                 </td>
                 <td class={css.number}>{quantity(order.quantity)}</td>
                 <td class={css.number}>{quantity(order.filled)}</td>
-                <td class={css.number}>
+                <td class={`${css.number} ${css.does}`}>
                   <Button
                     kind="quiet"
                     aria-label={`Change ${order.side} ${order.quantity} ${order.symbol} at ${price(order.price)}`}
