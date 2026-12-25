@@ -7,8 +7,8 @@ permissions:
   contents: read
   packages: read
 jobs:
-  turns:
-    name: turns ${{ matrix.n }}
+  budgets:
+    name: budgets ${{ matrix.n }}
     strategy: { fail-fast: false, matrix: { n: [1, 2, 3] } }
     runs-on: ubuntu-24.04
     container:
@@ -19,8 +19,9 @@ jobs:
         with: { ref: before-release, path: now }
       - uses: actions/checkout@v5
         with: { ref: main, path: main }
+      - uses: actions/checkout@v5
+        with: { path: qa }
       - shell: bash
         run: |
-          set +e
-          for d in now main; do (cd $d; cmake --preset release >/dev/null; cmake --build --preset release --target dse-matching-engine dse-data-service dse-fix-gateway dse-loadgen >/tmp/b.log 2>&1 || grep -A12 "error:" /tmp/b.log | head -40); done
-          for i in $(seq 25); do for d in now main; do echo "TURN $i $d $(cd $d; tests/bench/e2e_latency.sh build/release session 2>&1 | grep -E '(p50|p99|max|refused) |were refused' | sed 's/e2e.session[_a-z]*.//' | tr '\n' ' ')"; sleep 1; done; done
+          set +e; lscpu | grep "Model name"
+          for d in now main; do (cd $d; tests/bench/run.sh >/tmp/$d.txt 2>/tmp/$d.err; echo "== $d"; python3 ../qa/qa_budgets.py /tmp/$d.txt; grep -E "refused|error|stolen" /tmp/$d.err | tail -5); done
