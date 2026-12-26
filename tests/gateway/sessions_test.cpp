@@ -995,6 +995,63 @@ TEST_F(Taking, AnAnswerFromBeforeTheAccountWasLetGoDoesNotCount) {
   EXPECT_EQ(risk().cash(), 98'800 * kDollar);
 }
 
+TEST_F(Taking, ALeaseThatRanOutWhileTheGatewayStoodStillIsNotToldToTheEngines) {
+  gateway.sessions.open({.account_id = kAccount}, client, gateway.now);
+  const auto asked = gateway.world.take_asked();
+  ASSERT_EQ(asked.size(), 1U);
+  wire::LeaseReply lease;
+  lease.granted(true);
+  lease.holder_gateway_id(kGateway);
+  lease.expires_at(gateway.now + (15 * kSecond));
+  wire::ServiceReply reply = Gateway::reply_to(asked[0]);
+  reply.body().lease(lease);
+  // The answer was there at once, and is read half a minute later.
+  gateway.now += 31 * kSecond;
+  gateway.sessions.on_reply(reply, gateway.now);
+  EXPECT_THAT(gateway.world.take_orders(), IsEmpty()) << "the account may be another's since";
+  const auto again = gateway.world.take_asked();
+  ASSERT_EQ(again.size(), 1U);
+  EXPECT_EQ(again[0].body().lease().action(), wire::LeaseAction::ACQUIRE);
+  gateway.grant(again[0]);
+  account(0, 100'000, 500);
+  open_orders(0, {});
+  EXPECT_EQ(client.readies, 1);
+}
+
+TEST_F(Taking, AnEngineThatWasToldOtherwiseSaysSoAndTheAccountIsLoadedAnew) {
+  const SessionId session = gateway.open(client);
+  gateway.placed(session, client, Gateway::order(1, wire::Side::BUY, 10, 50));
+  const auto keep = [&](std::int64_t seconds) {
+    for (std::int64_t i = 0; i < seconds; ++i) {
+      gateway.now += kSecond;
+      gateway.sessions.tick(gateway.now);
+      for (const wire::ServiceRequest& request : gateway.world.take_asked()) {
+        if (request.body()._d() == wire::RpcKind::LEASE &&
+            request.body().lease().action() == wire::LeaseAction::RENEW) {
+          wire::LeaseReply lease;
+          lease.granted(true);
+          lease.expires_at(gateway.now + (15 * kSecond));
+          wire::ServiceReply reply = Gateway::reply_to(request);
+          reply.body().lease(lease);
+          gateway.sessions.on_reply(reply, gateway.now);
+        }
+      }
+    }
+  };
+  keep(20);
+  EXPECT_THAT(gateway.world.take_orders(), IsEmpty());
+  keep(12);
+  // The engine of the market it has an order in, and no other; it knows, and nothing changes.
+  ASSERT_EQ(gateway.world.to_engines.size(), 1U);
+  EXPECT_EQ(gateway.world.to_engines[0].market_id(), 1);
+  gateway.taken();
+  EXPECT_THAT(client.ends, IsEmpty());
+  // Another gateway, that thought the account its own, has taken them meanwhile.
+  keep(30);
+  gateway.taken(1);
+  EXPECT_THAT(client.ends, ::testing::ElementsAre(EndReason::lease_lost));
+}
+
 TEST_F(Taking, AnEngineThatDoesNotAnswerIsNotWaitedForAndItsMarketIsMadeSureOfLater) {
   gateway.sessions.open({.account_id = kAccount}, client, gateway.now);
   wire::LeaseReply lease;

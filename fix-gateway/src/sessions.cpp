@@ -21,6 +21,8 @@ constexpr std::int64_t kLongestLease = 15'000'000'000;
 constexpr std::int64_t kAcquireAgain = 500'000'000;
 /// The longest between two looks at whether the data service has caught up.
 constexpr std::int64_t kBehindAtMost = 500'000'000;
+/// How often the engines are told again whose the orders of an account are.
+constexpr std::int64_t kTakenAgainAfter = 30'000'000'000;
 /// Positions in one message to another gateway.
 constexpr std::size_t kRelayPage = 64;
 
@@ -140,6 +142,8 @@ struct Account {
   std::int64_t give_up_at = 0;
   std::int64_t lease_expires = 0;
   std::int64_t renew_at = 0;
+  /// When the engines were last told that its orders are this gateway's.
+  std::int64_t taken_at = 0;
   std::uint64_t renewal = 0;
   /// What the data service has said of it so far.
   Money cash = 0;
@@ -1089,6 +1093,7 @@ struct Sessions::State {
     account.step = Step::active;
     account.asking = false;
     account.renew_at = now + options.lease_renewal;
+    account.taken_at = now;
     for (const SessionId id : account.sessions) {
       if (const auto session = sessions.find(id);
           session != sessions.end() && !session->second.ready) {
@@ -1727,6 +1732,12 @@ void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
           state.held_elsewhere(account, reply.body().lease().holder_gateway_id(), now);
           return;
         }
+        if (reply.body().lease().expires_at() <= now) {
+          // This process stood still since, and the account is another's by now perhaps: the
+          // engines must not be told that its orders are this gateway's.
+          state.ask_lease(account, wire::LeaseAction::ACQUIRE, now);
+          return;
+        }
         account.lease_expires = reply.body().lease().expires_at();
         state.take_over(account, now);
         return;
@@ -2234,6 +2245,15 @@ void Sessions::tick(std::int64_t now) {
         now >= account.renew_at) {
       account.renew_at = now + state.options.lease_renewal;
       state.ask_lease(account, wire::LeaseAction::RENEW, now);
+      if (account.step == Step::active && now - account.taken_at >= kTakenAgainAfter) {
+        // The engines are told now and then whose the orders are. Usually they know; one that was
+        // told otherwise since, by a gateway that did not know better, says so, and the account is
+        // loaded anew (`taken`).
+        account.taken_at = now;
+        for (const std::uint16_t market_id : std::vector(account.markets)) {
+          state.take(id, market_id, now);
+        }
+      }
     }
   }
   for (const auto& [id, reason] : lost) {
