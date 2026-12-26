@@ -3,10 +3,12 @@ live and answer what is only read, and one of them leads when it is gone."""
 
 import json
 import shutil
+import sqlite3
+import subprocess
 import time
 import urllib.request
 
-from conftest import ORIGIN, Exchange
+from conftest import BUILD, ORIGIN, Exchange
 from test_topology import guest, trading
 
 
@@ -169,6 +171,42 @@ def test_one_that_is_stopped_hands_over_at_once():
         trader.check()
         exchange.again(first)
         in_step(exchange, 1)
+        trader.check()
+        trader.close()
+    finally:
+        exchange.stop()
+
+
+def test_what_is_rebuilt_in_one_while_all_are_stopped_reaches_the_others():
+    exchange = Exchange(data_services=2)
+    try:
+        in_step(exchange, 1)
+        trader = Trader(exchange)
+        trader.trade()
+        trader.check()
+        names = data_services(exchange)
+        for name in names:
+            exchange.end(name)
+        files = {name: exchange.started[name][2]["DSE_DATA_DIR"] + "/dse.db" for name in names}
+        for file in files.values():
+            with sqlite3.connect(file) as database:
+                database.execute("UPDATE balances SET cash = cash + 1")
+        rebuilt = subprocess.run(
+            [BUILD / "data-service/dse-data-service", "rebuild"],
+            env={**exchange.environment, **exchange.started[names[1]][2]},
+            capture_output=True, text=True, timeout=60, check=True,
+        )
+        assert "were rebuilt" in rebuilt.stdout
+        # The one that was not rebuilt is there first, and is given the other's all the same.
+        for name in names:
+            exchange.start(exchange.started[name][1], name, **exchange.started[name][2])
+        in_step(exchange, 1, within=40)
+        assert leader(exchange) == names[1]
+        held = []
+        for file in files.values():
+            with sqlite3.connect(f"file:{file}?mode=ro", uri=True) as database:
+                held.append(database.execute("SELECT account_id, cash FROM balances ORDER BY 1").fetchall())
+        assert held[0] == held[1]
         trader.check()
         trader.close()
     finally:

@@ -179,4 +179,10 @@ class Store {
   std::unique_ptr<State> state_;
 };
 
+/// Part of a transaction that changes a database while no service has it (`rebuild`): the copies of
+/// a data service must not take theirs for the same afterwards. Nothing for one that has none.
+/// `now` in Unix nanoseconds.
+[[nodiscard]] std::expected<void, std::string> changed_beside_copies(Database& database,
+                                                                     std::int64_t now);
+
 }  // namespace dse::data

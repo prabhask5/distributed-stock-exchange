@@ -295,8 +295,8 @@ class DataService final : public RunningService {
     participant_->wake_on_data(from_copies_, bell_);
     const auto recorded = store_->read([](Database& database) -> std::uint64_t {
       auto row = database.prepare(
-          "SELECT (SELECT COUNT(*) FROM accounts) + (SELECT COALESCE(SUM(report_seq), 0) FROM"
-          " applied)");
+          "SELECT (SELECT COUNT(*) FROM markets) + (SELECT COUNT(*) FROM accounts) + (SELECT"
+          " COALESCE(SUM(report_seq), 0) FROM applied)");
       return row && row->step().value_or(false) ? static_cast<std::uint64_t>(row->integer(0)) : 0;
     });
     copies_ = std::make_unique<Copies>(
@@ -710,8 +710,15 @@ int rebuild_command(const Config& config, std::string& output, std::string& erro
     output = "balances and positions match the executions\n";
     return 0;
   }
-  if (const auto rebuilt = consistent ? rebuild(*database) : std::unexpected(consistent.error());
-      !rebuilt) {
+  const auto rebuilt = consistent
+                           ? database->transaction([&]() -> std::expected<void, std::string> {
+                               if (auto done = rebuild(*database); !done) {
+                                 return done;
+                               }
+                               return changed_beside_copies(*database, unix_now());
+                             })
+                           : std::unexpected(consistent.error());
+  if (!rebuilt) {
     error = rebuilt.error();
     return 1;
   }

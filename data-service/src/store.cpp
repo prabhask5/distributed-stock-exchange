@@ -341,6 +341,18 @@ Point Store::point() const {
   return state_->point;
 }
 
+std::expected<void, std::string> changed_beside_copies(Database& database, std::int64_t now) {
+  if (auto counted =
+          database.execute("UPDATE copied SET seq = seq + 1 WHERE EXISTS (SELECT 1 FROM terms)");
+      !counted) {
+    return counted;
+  }
+  auto began = database.prepare(
+      "INSERT INTO terms (term, leader, began, at) SELECT term + 1, leader, (SELECT seq FROM"
+      " copied), ?1 FROM terms ORDER BY term DESC LIMIT 1");
+  return began ? began->bind(1, now).run() : std::unexpected(std::move(began.error()));
+}
+
 std::expected<void, std::string> Store::begin_term(std::int64_t leader, std::int64_t now,
                                                    std::int64_t heard_of) {
   const auto begun = write_for_good([&](Database& database) -> std::expected<void, std::string> {

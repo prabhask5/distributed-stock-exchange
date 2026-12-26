@@ -150,21 +150,25 @@ struct Copies::State {
   Send send;
 
   Role role = Role::looking;
+  /// Of a copy: the leader says so of it; its program is too old for the leader's database; a
+  /// commit did not fit; the leader's database is here.
+  bool in_step = false;
+  bool outdated = false;
+  bool differs = false;
+  bool arrived = false;
+  bool say_now = true;
+  bool twin = false;
+  std::uint32_t arriving_part = 0;
   /// Since when it is looking.
   std::int64_t since;
   std::uint64_t leader = 0;
   std::int64_t heard_leader;
   std::int64_t leader_term = 0;
-  /// The leader says so of this copy.
-  bool in_step = false;
-  bool outdated = false;
   std::map<std::uint64_t, Other> others;
   std::int64_t last_term = 0;  // the last anyone has said
   std::uint64_t witness_of = 0;
   std::int64_t witnessed_at = 0;
   std::int64_t said_at = 0;
-  bool say_now = true;
-  bool twin = false;
 
   // As the leader:
   /// Commits up to this one were told to whoever asked for them with no copy having them.
@@ -176,11 +180,8 @@ struct Copies::State {
 
   // As a copy:
   std::int64_t arriving_seq = 0;
-  std::uint32_t arriving_part = 0;
   std::vector<std::uint8_t> arriving;
-  bool differs = false;
   std::optional<Receiving> receiving;
-  bool arrived = false;
 
   // --- saying ----------------------------------------------------------------------
 
@@ -474,7 +475,7 @@ struct Copies::State {
     }
   }
 
-  void pass_on(std::uint64_t id, const Commit& commit) {
+  void pass_on(std::uint64_t id, const Commit& commit) const {
     const std::vector<std::uint8_t>& patch = *commit.patch;
     const std::size_t parts =
         std::max<std::size_t>(1, (patch.size() + wire::COPY_BYTES - 1) / wire::COPY_BYTES);
@@ -627,16 +628,15 @@ struct Copies::State {
       return;
     }
     LOG_INFO(log::logger(), "asking copy {} for the whole database", leader);
-    receiving.emplace();
-    ask_for_file(now);
+    ask_for_file(receiving.emplace(), now);
   }
 
-  void ask_for_file(std::int64_t now) {
+  void ask_for_file(Receiving& file, std::int64_t now) const {
     wire::CopyWantsFile wants;
-    wants.file_id(receiving->id);
-    wants.offset(receiving->have);
-    receiving->asked_at = now;
-    receiving->asked_to = receiving->have + options.file_window;
+    wants.file_id(file.id);
+    wants.offset(file.have);
+    file.asked_at = now;
+    file.asked_to = file.have + options.file_window;
     wire::CopyMessage one = message(leader);
     one.body().wants_file(wants);
     send(one);
@@ -669,7 +669,7 @@ struct Copies::State {
     file.asked_at = now;
     if (file.have < file.size) {
       if (file.have >= std::min(file.asked_to, file.size)) {
-        ask_for_file(now);
+        ask_for_file(file, now);
       }
       return;
     }
@@ -836,7 +836,7 @@ void Copies::tick(std::int64_t now) {
       break;
     case Role::following:
       if (state.receiving && now - state.receiving->asked_at > kAgainAfter) {
-        state.ask_for_file(now);
+        state.ask_for_file(*state.receiving, now);
       }
       state.mind_the_leader(now);
       break;
