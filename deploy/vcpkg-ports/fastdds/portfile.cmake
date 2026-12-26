@@ -9,9 +9,9 @@
 # given, and not one that has the same name or stands where it should. Without it a take
 # never comes back once a writer that was away for longer than its lease, and is matched
 # again, has sent once more what the reader had not taken yet.
-# who-died-with-the-server.patch has every participant let go of one that died together with
-# the discovery servers it was known from, and a server watch who comes to it also when another
-# server spoke of it first. Without it such a participant stays matched for good.
+# watch-who-comes-later.patch has a discovery server notice when a client falls silent also
+# if another server spoke of the client before it came. Without it, once every server was
+# restarted, a client that dies stays matched in all the others for good.
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO eProsima/Fast-DDS
@@ -27,7 +27,7 @@ vcpkg_from_github(
         zombie-port-writers.patch
         tcp-port-before-connect.patch
         remove-this-change.patch
-        who-died-with-the-server.patch
+        watch-who-comes-later.patch
 )
 
 set(extra_opts "")

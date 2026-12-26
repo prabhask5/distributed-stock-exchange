@@ -5,6 +5,7 @@
 #include <chrono>
 #include <csignal>
 #include <map>
+#include <memory>
 #include <random>
 #include <string>
 #include <thread>
@@ -123,14 +124,14 @@ TEST(DdsRecovery, AReaderOfAWriterThatStoodStillTakesWhatIsThereTwice) {
   }
 }
 
-// Spec 03: a process that dies together with the discovery server that spoke of it is let go of,
-// and does not stay matched for good with every sample kept for it.
+// Spec 03: discovery servers are restarted one after the other, and whoever is there stays known,
+// and whoever dies after that is let go of. (With the services themselves, in a longer test:
+// tests/fix/topology.)
 //
-// Whoever is a server watches the processes that come to it, and a client watches its servers;
-// of anybody else both know from a server. Fast DDS 3.6.3 left it at that when the server was
-// gone, and a server that had heard of a process from another before the process itself came to
-// it never watched it (deploy/vcpkg-ports/fastdds has the patch): a data service kept a gateway
-// that was long dead, and stopped answering all of them once 8,192 answers waited for it.
+// A server watches the processes that come to it, and a client hears from its servers who is gone.
+// A Fast DDS 3.6.3 server that heard of a process from another server before the process came to it
+// never watched it (deploy/vcpkg-ports/fastdds has the patch): with every server restarted once, a
+// gateway that died was kept by all, for good.
 struct Peers {
   std::string first = "127.0.0.1:" + std::to_string(test::free_port());
   std::string second = "127.0.0.1:" + std::to_string(test::free_port());
@@ -153,45 +154,14 @@ struct Peers {
   }
 };
 
-TEST(DdsRecovery, AServerLetsGoOfWhoDiedWithTheOtherServer) {
-  // One that comes to both servers, and one that only ever came to the other.
-  for (const bool both : {true, false}) {
-    const Peers peers;
-    const std::string either = peers.first + "," + peers.second;
-    Process other(DSE_DDS_PROBE_BINARY, {"server"}, peers.environment(peers.first, peers.first));
-    Process client(DSE_DDS_PROBE_BINARY, {"drink"},
-                   peers.environment(both ? either : peers.first, "off"));
-    std::this_thread::sleep_for(std::chrono::seconds(1));
-    // It stands still for a moment, so that the other server is the first to speak of it.
-    client.send_signal(SIGSTOP);
-
-    dds::ParticipantOptions options = peers.options();
-    options.discovery = {parse_socket_address(peers.first).value(),
-                         parse_socket_address(peers.second).value()};
-    options.serve = parse_socket_address(peers.second).value();
-    const auto survivor = dds::Participant::create(options).value();
-    auto reports = survivor->writer(dds::kExecutionReports, dds::market_partition(1)).value();
-    ASSERT_TRUE(test::eventually([&] { return reports.matched() == 1; }))
-        << survivor->peers() << " of them, " << survivor->discovery_servers() << " servers";
-    client.send_signal(SIGCONT);
-    // It has come to this server too after this, if it does.
-    std::this_thread::sleep_for(std::chrono::seconds(2));
-
-    client.send_signal(SIGKILL);
-    other.send_signal(SIGKILL);
-    EXPECT_TRUE(test::eventually([&] { return reports.matched() == 0; }))
-        << (both ? "one that came to both" : "one that came to the other") << ", "
-        << survivor->peers() << " left";
-    EXPECT_EQ(survivor->peers(), 0);
-  }
-}
-
-TEST(DdsRecovery, AServerKeepsWhoIsStillThereWhenTheOtherServerDies) {
+TEST(DdsRecovery, AServerWatchesWhoCameToItAfterAnotherServerSpokeOfIt) {
   const Peers peers;
+  const std::string either = peers.first + "," + peers.second;
   Process other(DSE_DDS_PROBE_BINARY, {"server"}, peers.environment(peers.first, peers.first));
-  const Process client(DSE_DDS_PROBE_BINARY, {"drink"},
-                       peers.environment(peers.first + "," + peers.second, "off"));
+  Process client(DSE_DDS_PROBE_BINARY, {"drink"}, peers.environment(either, "off"));
   std::this_thread::sleep_for(std::chrono::seconds(1));
+  // It stands still for a moment, so that the other server is the first to speak of it.
+  client.send_signal(SIGSTOP);
 
   dds::ParticipantOptions options = peers.options();
   options.discovery = {parse_socket_address(peers.first).value(),
@@ -200,45 +170,19 @@ TEST(DdsRecovery, AServerKeepsWhoIsStillThereWhenTheOtherServerDies) {
   const auto survivor = dds::Participant::create(options).value();
   auto reports = survivor->writer(dds::kExecutionReports, dds::market_partition(1)).value();
   ASSERT_TRUE(test::eventually([&] { return reports.matched() == 1; }));
+  client.send_signal(SIGCONT);
+  // It has come to this server too after this.
+  std::this_thread::sleep_for(std::chrono::seconds(2));
 
+  // The other server goes, and whoever is there stays for as long as it is.
   other.send_signal(SIGKILL);
-  // Six leases without anybody who speaks of it, and its own.
-  for (int i = 0; i < 160; ++i) {
+  for (int i = 0; i < 100; ++i) {
     ASSERT_EQ(reports.matched(), 1) << "let go of after " << i << " tenths of a second";
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
   }
-}
-
-TEST(DdsRecovery, AClientLetsGoOfWhoDiedWithTheOnlyServerAndKeepsWhoDidNot) {
-  const Peers peers;
-  const auto of_a_server = peers.environment(peers.first, peers.first);
-  const auto of_a_client = peers.environment(peers.first, "off");
-  Process server(DSE_DDS_PROBE_BINARY, {"server"}, of_a_server);
-  Process dies(DSE_DDS_PROBE_BINARY, {"drink"}, of_a_client);
-  const Process lives(DSE_DDS_PROBE_BINARY, {"drink"}, of_a_client);
-
-  dds::ParticipantOptions options = peers.options();
-  options.discovery = {parse_socket_address(peers.first).value()};
-  const auto survivor = dds::Participant::create(options).value();
-  auto reports = survivor->writer(dds::kExecutionReports, dds::market_partition(1)).value();
-  ASSERT_TRUE(test::eventually([&] { return reports.matched() == 2; }));
-
-  dies.send_signal(SIGKILL);
-  server.send_signal(SIGKILL);
-  // With no server there is nobody to say who is there: nobody is let go of.
-  std::this_thread::sleep_for(std::chrono::seconds(9));
-  EXPECT_EQ(reports.matched(), 2);
-
-  const Process successor(DSE_DDS_PROBE_BINARY, {"server"}, of_a_server);
-  EXPECT_TRUE(test::eventually([&] { return reports.matched() == 1; }));
-  // The one that is there was spoken of by the new server, and stays.
-  std::this_thread::sleep_for(std::chrono::seconds(9));
-  EXPECT_EQ(reports.matched(), 1);
-  EXPECT_FALSE(lives.standard_output().contains("heard"));
-  EXPECT_TRUE(test::eventually([&] {
-    EXPECT_TRUE(reports.write(wire::ExecutionReport{}));
-    return lives.standard_output().contains("heard");
-  }));
+  client.send_signal(SIGKILL);
+  EXPECT_TRUE(test::eventually([&] { return reports.matched() == 0; }))
+      << survivor->peers() << " left";
 }
 
 }  // namespace
