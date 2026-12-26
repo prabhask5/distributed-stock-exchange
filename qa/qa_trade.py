@@ -220,7 +220,7 @@ def ledger(db):
     if cash != start: bad('cash in all is not what was given', cash - start)
     if one and not folded: time.sleep(2); one = q(f'select count(*) from (select market_id, {tid} from executions where {lq} > 0 group by 1, 2 having count(*) != 2)')[0][0] if one < 5 else one  # one side is written a moment after the other
     if one and not folded: bad('trades without two equal sides in the record', one, q(f'select market_id, {tid}, count(*), group_concat(account_id), group_concat({lq}) from executions where {lq} > 0 group by 1, 2 having count(*) != 2 limit 3'))
-    a, b = q(f'select count(distinct market_id || "-" || {tid}) from executions where {lq} > 0')[0][0], q('select count(*) from trades')[0][0]
+    a, b = q(f'select (select count(distinct market_id || "-" || {tid}) from executions where {lq} > 0), (select count(*) from trades)')[0]
     for r in q('select * from (select market_id, lag(report_seq) over w p, report_seq r, lag(time) over w pt, time t from executions window w as (partition by market_id order by report_seq)) where r - p > 60'): print('JUMP market', r[0], r[1], '->', r[2], 'missing', r[2] - r[1] - 1, time.strftime('%T', time.localtime(r[3] // 10**9)), r[3] % 10**9 // 10**6, time.strftime('%T', time.localtime(r[4] // 10**9)), r[4] % 10**9 // 10**6)
     all_ = {}
     for d in sorted(glob.glob(os.path.dirname(os.path.dirname(db)) + '/d*/dse.db')):
