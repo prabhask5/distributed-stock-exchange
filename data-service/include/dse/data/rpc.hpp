@@ -38,8 +38,9 @@ class RpcServer {
   RpcServer& operator=(RpcServer&&) = delete;
   ~RpcServer();
 
-  /// Answers every request that has arrived. Returns how many.
-  std::size_t poll();
+  /// Answers every request that has arrived, but begins no further one after `longest`. Returns
+  /// how many.
+  std::size_t poll(std::chrono::milliseconds longest = std::chrono::hours(1));
 
   /// Publishes the account events (`dse.account.v1`) that have not been:
   /// those of the changes just made, and at a start those a crash kept back.

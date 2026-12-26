@@ -530,6 +530,51 @@ test.describe('the chart', () => {
     expect(wanted).toContain('candles:QUILO:1');
     expect(wanted).not.toContain('candles:QUILO:86400');
   });
+
+  test('moves with the candle that is being made, also on a page that opens before its symbols are there', async ({
+    page,
+    visit,
+    exchange,
+  }, info) => {
+    // The page is drawn first, and the list of instruments comes after it: a first visit.
+    await page.route('**/api/v1/instruments', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      await route.continue();
+    });
+    await visit('/s/QUILO');
+    await settled(page);
+    if (!desk(info.project.name)) {
+      await page
+        .getByRole('navigation', { name: 'Parts of the trade screen' })
+        .getByRole('button', { name: 'Chart' })
+        .click();
+    }
+    await expect(page.getByText('Loading the chart…')).toHaveCount(0);
+    const chart = page.getByRole('img', { name: 'Candles of QUILO' });
+    const drawn = () =>
+      chart
+        .locator('canvas')
+        .evaluateAll((all) => all.map((one) => (one as HTMLCanvasElement).toDataURL()).join());
+    // The clock of the tests stands still, and so does the chart until something is said.
+    await expect.poll(async () => (await drawn()) === (await drawn())).toBe(true);
+    let before = await drawn();
+    for (const close of ['48.90', '47.10']) {
+      await exchange.say({
+        type: 'candle',
+        v: 1,
+        symbol: 'QUILO',
+        interval: 60,
+        time: '2036-01-01T15:00:00.000000Z',
+        open: '48.00',
+        high: '49.00',
+        low: '47.00',
+        close,
+        volume: 1200,
+      });
+      await expect.poll(async () => (await drawn()) === before).toBe(false);
+      before = await drawn();
+    }
+  });
 });
 
 test.describe('the ticket', () => {

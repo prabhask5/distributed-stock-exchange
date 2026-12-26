@@ -9,6 +9,7 @@ import {
   price,
   quantity,
   stepPrice,
+  onTheClock,
 } from '../../web/app/src/format';
 import { parse } from '../../web/app/src/routes';
 
@@ -28,6 +29,14 @@ describe('figures', () => {
     expect(duration(1_250_000)).toBe('1.3 s');
   });
 
+  it("puts a time on the chart where the reader's clock has it", () => {
+    const noon = '2026-12-26T12:00:00.000000Z';
+    const utc = Date.UTC(2026, 11, 26, 12) / 1000;
+    expect(onTheClock(noon, 0)).toBe(utc);
+    // New York is 300 minutes behind, and reads 07:00; Kolkata 330 ahead, 17:30.
+    expect(onTheClock(noon, 300)).toBe(Date.UTC(2026, 11, 26, 7) / 1000);
+    expect(onTheClock(noon, -330)).toBe(Date.UTC(2026, 11, 26, 17, 30) / 1000);
+  });
   it('counts down as a clock does, and stops at nothing', () => {
     const now = Date.parse('2026-12-02T14:30:00Z');
     expect(countdown('2026-12-02T14:42:05.000000Z', now)).toBe('12:05');

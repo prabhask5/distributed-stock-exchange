@@ -474,6 +474,9 @@ class Gateway final : public RunningService,
     constexpr std::int64_t kLongest = 8'000'000'000;
     // What was last written (the releases of the leases) is given this long to leave.
     constexpr std::int64_t kSettle = 200'000'000;
+    // And the word that they have arrived this long: another data service may be taking over from
+    // the one they went to, or the whole exchange is stopping and there is none.
+    constexpr std::int64_t kReleased = 3'000'000'000;
     health_->set_degraded("draining");
     tcp_->stop_listening();
     // The bots leave first, as clients do: their orders are cancelled and their leases go.
@@ -499,7 +502,9 @@ class Gateway final : public RunningService,
       }
       if (done_at == 0) {
         done_at = now_;
-      } else if (now_ - done_at >= kSettle) {
+      }
+      const bool released = connection_->sessions().releasing() == 0;
+      if (now_ - done_at >= (released ? kSettle : kReleased)) {
         break;
       }
     }

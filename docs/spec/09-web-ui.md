@@ -14,7 +14,7 @@ A trading terminal that feels fast and professional on a laptop and works on a p
 
 **Trade** (desktop: chart centre, depth ladder and tape right, ticket left, blotter bottom; phone: tabs, opening on the chart)
 - Header: symbol switcher with search, last price and change, session phase badge and session clock, bands, limit-state or halt banner with countdown, indicative price and imbalance during calls.
-- Chart: intervals 1 s / 1 m / 5 m / 1 h / 1 D, volume, live candle, auction prints marked.
+- Chart: intervals 1 s / 1 m / 5 m / 1 h / 1 D, volume, live candle (on a page that was open before its symbols were there too), auction prints marked; times by the reader's own clock, as on the tape, and a day by its date.
 - Depth ladder: price, size, order count, cumulative size bars, own orders marked at their levels; click a price to fill the ticket; spread and mid.
 - Trade tape: time, price, size, aggressor colour, condition. It has the day's trades from before the visitor came, from `GET /trades`: those that make up the day's volume, and what the page missed while its connection was away.
 - Ticket: buy/sell, type (limit, market, stop, stop limit), price and stop fields with tick-aware steppers, quantity with round-lot shortcuts, TIF (only those valid now enabled, with a reason on hover for the rest), all-or-none, STP mode override, estimated notional and buying-power check, keyboard shortcuts (B/S, Enter, Esc). Rejections show the spec 05 reason inline.

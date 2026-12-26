@@ -751,8 +751,9 @@ std::expected<std::unique_ptr<RpcServer>, std::string> RpcServer::create(
   return std::unique_ptr<RpcServer>(new RpcServer(std::move(state)));
 }
 
-std::size_t RpcServer::poll() {
-  return state_->requests.take([this](const wire::ServiceRequest& request) {
+std::size_t RpcServer::poll(std::chrono::milliseconds longest) {
+  const auto began = std::chrono::steady_clock::now();
+  const auto one = [this](const wire::ServiceRequest& request) {
     const std::int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
                                  std::chrono::system_clock::now().time_since_epoch())
                                  .count();
@@ -766,7 +767,15 @@ std::size_t RpcServer::poll() {
     const wire::RpcKind kind = request.body()._d();
     state_->changes +=
         kind == wire::RpcKind::ACCOUNT_CHANGE || kind == wire::RpcKind::LEASE ? 1 : 0;
-  });
+  };
+  std::size_t taken = 0;
+  while (state_->requests.take(one, 1) != 0) {
+    ++taken;
+    if (std::chrono::steady_clock::now() - began >= longest) {
+      break;
+    }
+  }
+  return taken;
 }
 
 std::size_t RpcServer::publish_events() {

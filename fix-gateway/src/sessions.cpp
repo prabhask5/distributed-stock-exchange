@@ -16,6 +16,8 @@ namespace {
 /// A session's own order numbers are below this, so that a session and a
 /// number make one key.
 constexpr std::uint64_t kSessionOrderIds = std::uint64_t{1} << 40U;
+/// How long a lease lasts (spec 06).
+constexpr std::int64_t kLongestLease = 15'000'000'000;
 constexpr std::int64_t kAcquireAgain = 500'000'000;
 /// The longest between two looks at whether the data service has caught up.
 constexpr std::int64_t kBehindAtMost = 500'000'000;
@@ -284,6 +286,13 @@ struct Sessions::State {
   std::deque<Waiting> waiting;
   std::unordered_map<std::uint64_t, Account> accounts;
   std::unordered_map<SessionId, Session> sessions;
+  /// Accounts let go of that the data service has not said it knows of.
+  struct Release {
+    wire::ServiceRequest request;
+    std::int64_t since = 0;
+    std::int64_t asked_at = 0;
+  };
+  std::vector<Release> releases;
   std::unordered_map<std::uint16_t, std::uint64_t> gateway_seq;
   std::uint64_t last_moment = 0;
   std::uint64_t last_correlation = 0;
@@ -339,6 +348,8 @@ struct Sessions::State {
     request.correlation_id(++last_correlation);
     if (action == wire::LeaseAction::RENEW) {
       account.renewal = request.correlation_id();
+    } else {
+      releases.push_back({.request = request, .since = now, .asked_at = now});
     }
     ports->to_data_service(request);
   }
@@ -1288,6 +1299,10 @@ SessionId Sessions::open(const SessionOptions& options, SessionSink& sink, std::
   account.sessions.push_back(id);
   if (is_new) {
     account.account_id = options.account_id;
+    // It wants the account again: what let go of it before is not said once more.
+    std::erase_if(state.releases, [&](const State::Release& release) {
+      return release.request.body().lease().account_id() == options.account_id;
+    });
     account.give_up_at = now + state.options.start_timeout;
     state.ask_lease(account, wire::LeaseAction::ACQUIRE, now);
   } else if (account.step == Step::active || account.step == Step::reloading) {
@@ -1616,6 +1631,11 @@ void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
   }
   // A renewal's answer, whichever account it is of.
   if (reply.body()._d() == wire::RpcKind::LEASE) {
+    if (std::erase_if(state.releases, [&](const State::Release& release) {
+          return release.request.correlation_id() == reply.correlation_id();
+        }) != 0) {
+      return;
+    }
     for (auto& [id, account] : state.accounts) {
       if (account.renewal != reply.correlation_id()) {
         continue;
@@ -2118,6 +2138,15 @@ void Sessions::tick(std::int64_t now) {
       sink->ended(EndReason::already_there);
     }
   }
+  // A release that is lost would keep the account from every other gateway until the lease runs
+  // out, which it has by the time this gives up.
+  std::erase_if(state.releases, [&](State::Release& release) {
+    if (now - release.asked_at >= state.options.release_again) {
+      release.asked_at = now;
+      state.ports->to_data_service(release.request);
+    }
+    return now - release.since >= kLongestLease;
+  });
   std::vector<std::pair<std::uint64_t, EndReason>> lost;
   state.tick_relay(now);
   for (auto& [id, account] : state.accounts) {
@@ -2154,6 +2183,7 @@ void Sessions::tick(std::int64_t now) {
 }
 
 std::size_t Sessions::open_orders() const noexcept { return state_->orders.size(); }
+std::size_t Sessions::releasing() const noexcept { return state_->releases.size(); }
 std::size_t Sessions::accounts() const noexcept { return state_->accounts.size(); }
 
 const AccountRisk* Sessions::risk_of(std::uint64_t account_id) const noexcept {

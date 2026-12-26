@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -169,11 +170,13 @@ class Reader {
   /// Hands every sample that has arrived to `handler(const T&)`, in the order
   /// its writer wrote it, and returns how many there were. Does not wait. A
   /// sample that is not `well_formed` is counted in `malformed()` instead.
+  /// Never more than `most`: the rest is there for the next time.
   template <class Handler>
-  std::size_t take(Handler handler) {
+  std::size_t take(Handler handler, std::size_t most = std::numeric_limits<std::size_t>::max()) {
     std::size_t count = 0;
     eprosima::fastdds::dds::SampleInfo info;
-    while (reader_->take_next_sample(&sample_, &info) == eprosima::fastdds::dds::RETCODE_OK) {
+    while (count < most &&
+           reader_->take_next_sample(&sample_, &info) == eprosima::fastdds::dds::RETCODE_OK) {
       if (!info.valid_data) {
         continue;
       }
