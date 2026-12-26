@@ -1,13 +1,14 @@
 // The chart (spec 09): candles and volume of the symbol, the last one moving as it is made.
 // The library draws on a canvas; it is loaded with this screen, not with the page.
 
-import { useSignalEffect } from '@preact/signals';
+import { effect } from '@preact/signals';
 import { token } from '@dse/tokens';
 import type { Trade } from '@dse/api';
 import type { CandlestickData, HistogramData, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api } from '../../data/http';
 import { candles, returns, stats, tapes } from '../../data/store';
+import { onTheClock } from '../../format';
 import { Choice } from '../../ui';
 import { instrument } from './state';
 import css from './trade.module.css';
@@ -40,13 +41,14 @@ interface Bar {
   volume: number;
 }
 
-function seconds(time: string): UTCTimestamp {
-  return Math.floor(new Date(time).getTime() / 1000) as UTCTimestamp;
+/** Where a candle is on the chart: by the reader's clock, and a day's by its date. */
+function place(time: string, interval: Interval): UTCTimestamp {
+  return onTheClock(time, interval === kDay ? 0 : undefined) as UTCTimestamp;
 }
 
-function candle(bar: Bar): CandlestickData<UTCTimestamp> {
+function candle(bar: Bar, interval: Interval): CandlestickData<UTCTimestamp> {
   return {
-    time: seconds(bar.time),
+    time: place(bar.time, interval),
     open: Number(bar.open),
     high: Number(bar.high),
     low: Number(bar.low),
@@ -54,9 +56,14 @@ function candle(bar: Bar): CandlestickData<UTCTimestamp> {
   };
 }
 
-function volume(bar: Bar, up: string, down: string): HistogramData<UTCTimestamp> {
+function volume(
+  bar: Bar,
+  interval: Interval,
+  up: string,
+  down: string,
+): HistogramData<UTCTimestamp> {
   return {
-    time: seconds(bar.time),
+    time: place(bar.time, interval),
     value: bar.volume,
     color: Number(bar.close) >= Number(bar.open) ? up : down,
   };
@@ -170,12 +177,12 @@ export function Chart({
         const marks = charts.createSeriesMarkers(price, []);
         // The exchange answers newest first; the chart wants oldest first.
         const bars = [...history.candles].reverse();
-        price.setData(bars.map(candle));
-        sizes.setData(bars.map((bar) => volume(bar, `${up}66`, `${down}66`)));
+        price.setData(bars.map((bar) => candle(bar, interval)));
+        sizes.setData(bars.map((bar) => volume(bar, interval, `${up}66`, `${down}66`)));
         drawn.current = {
           price,
           volume: sizes,
-          newest: bars.length === 0 ? 0 : seconds(bars[bars.length - 1]?.time ?? ''),
+          newest: bars.length === 0 ? 0 : place(bars[bars.length - 1]?.time ?? '', interval),
           mark: (prints) => {
             const length = Number(interval);
             const own = token('own');
@@ -183,7 +190,12 @@ export function Chart({
               prints
                 .filter((print) => kCrosses[print.condition] !== undefined)
                 .map((print) => ({
-                  time: (Math.floor(seconds(print.time) / length) * length) as UTCTimestamp,
+                  time: place(
+                    new Date(
+                      Math.floor(new Date(print.time).getTime() / 1000 / length) * length * 1000,
+                    ).toISOString(),
+                    interval,
+                  ),
                   position: 'belowBar' as const,
                   shape: 'circle' as const,
                   color: own,
@@ -209,23 +221,36 @@ export function Chart({
     };
   }, [symbol, interval, connection]);
 
+  // What follows is begun anew with the symbol: an effect that has read no signal, for there was no
+  // symbol yet, is never run again.
   // The candle being made.
-  useSignalEffect(() => {
-    const live = symbol === undefined ? undefined : making(symbol, interval);
-    const chart = drawn.current;
-    if (live === undefined || chart === undefined || seconds(live.time) < chart.newest) {
-      return;
-    }
-    chart.newest = seconds(live.time);
-    chart.price.update(candle(live));
-    chart.volume.update(volume(live, `${token('up')}66`, `${token('down')}66`));
-    setState('ready');
-  });
+  useEffect(
+    () =>
+      effect(() => {
+        const live = symbol === undefined ? undefined : making(symbol, interval);
+        const chart = drawn.current;
+        if (
+          live === undefined ||
+          chart === undefined ||
+          place(live.time, interval) < chart.newest
+        ) {
+          return;
+        }
+        chart.newest = place(live.time, interval);
+        chart.price.update(candle(live, interval));
+        chart.volume.update(volume(live, interval, `${token('up')}66`, `${token('down')}66`));
+        setState('ready');
+      }),
+    [symbol, interval],
+  );
   // The auctions among the prints the page has.
-  useSignalEffect(() => {
-    const prints = symbol === undefined ? [] : (tapes.value[symbol] ?? []);
-    drawn.current?.mark(prints);
-  });
+  useEffect(
+    () =>
+      effect(() => {
+        drawn.current?.mark(symbol === undefined ? [] : (tapes.value[symbol] ?? []));
+      }),
+    [symbol],
+  );
 
   return (
     <section class={css.chart} aria-label="Price chart">

@@ -66,6 +66,13 @@ export function clock(time: string): string {
   return `${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`;
 }
 
+/** An exchange's time in seconds for the chart, whose scale knows no time zones: moved by the
+ * reader's own, so that it reads as the clock on the tape does. By the zone's offset now for all
+ * of them, because times that jump back in autumn are not in order. */
+export function onTheClock(time: string, offsetMinutes = new Date().getTimezoneOffset()): number {
+  return Math.floor(new Date(time).getTime() / 1000) - offsetMinutes * 60;
+}
+
 /** How long from `nowMs` until an exchange's time: `6 h 30 min`, `4 min 12 s`, `9 s`, or `a moment`. */
 export function until(time: string, nowMs: number): string {
   const seconds = Math.round((new Date(time).getTime() - nowMs) / 1000);
