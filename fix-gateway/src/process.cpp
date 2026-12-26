@@ -408,15 +408,19 @@ class Gateway final : public RunningService,
     published_at_ = now_;
     const auto& markets = connection_->market_records();
     const auto& instruments = connection_->instruments();
-    std::string body = api::write(api::markets(markets, instruments, connection_->books()));
-    if (body != markets_json_) {
-      markets_json_ = body;
-      http_->publish(kMarketsPath, std::move(body));
-    }
-    body = api::write(api::instruments(markets, instruments, connection_->books()));
-    if (body != instruments_json_) {
-      instruments_json_ = body;
-      http_->publish(kInstrumentsPath, std::move(body));
+    std::string body;
+    // Until all of it is known these are `503`, and not a market with nothing in it.
+    if (!markets_json_.empty() || connection_->knows_what_is_listed(now_)) {
+      body = api::write(api::markets(markets, instruments, connection_->books()));
+      if (body != markets_json_) {
+        markets_json_ = body;
+        http_->publish(kMarketsPath, std::move(body));
+      }
+      body = api::write(api::instruments(markets, instruments, connection_->books()));
+      if (body != instruments_json_) {
+        instruments_json_ = body;
+        http_->publish(kInstrumentsPath, std::move(body));
+      }
     }
     body = api::write(topology());
     if (body != topology_json_) {
