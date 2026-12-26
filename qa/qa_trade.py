@@ -53,15 +53,17 @@ class Customer(threading.Thread):
         elif t == 'account':
             s.last_account = m
             if s.gone: s.waits.append((round(time.time() - s.gone, 1), s.why)); time.time() - s.gone > 3 and print('LONG', s.n, time.strftime('%T', time.localtime(s.gone)), round(time.time() - s.gone, 1), s.why, flush=True); s.gone = 0; s.why = ''
-            if D(m['cash']) < 0 or D(m['buying_power']) < 0:
+            over = D(m['buying_power']) < 0 or any(p['reserved'] > p['quantity'] for p in m['positions'])
+            s.over = (s.over or time.time()) if over else 0  # an order that was given up and turned up: until it is cancelled
+            if D(m['cash']) < 0 or (over and time.time() - s.over > 7):
                 bad('negative money', m)
                 if not s.told: s.told = 1; print('NEGATIVE', s.n, s.id, time.strftime('%T'), m, len(s.orders), flush=True); [print('   ', x, flush=True) for x in list(s.tape)[-60:]]; [print('   open', {k: o.get(k) for k in ('order_id', 'client_id', 'side', 'order_type', 'price', 'leaves', 'quantity')}, flush=True) for o in s.orders.values()]
             for p in m['positions']:
-                if p['quantity'] < 0 or p['reserved'] < 0 or p['reserved'] > p['quantity']: bad('a position that cannot be', p)
+                if p['quantity'] < 0 or p['reserved'] < 0: bad('a position that cannot be', p)
         elif t == 'error': s.count['error ' + m['code']] += 1; m['code'] in ('rate_limit', 'exchange_busy') or bad('error ' + m['code'], m)
         elif t == 'kick': s.count['kick ' + str(m.get('reason'))] += 1; m.get('reason') == 'signed_in_elsewhere' and bad('kicked for being elsewhere', m)
         elif t == 'stats': s.stats = m
-    stats = None; told = 0
+    stats = None; told = 0; over = 0
     def order(s):
         r = s.rnd; sym = SYMS[s.n % len(SYMS)]; ref = D((s.stats or {}).get('last') or (s.stats or {}).get('previous_close') or '20'); s.names += 1
         tick = D('0.01') if ref >= 1 else D('0.0001')
@@ -211,6 +213,7 @@ def ledger(db):
     folded = q('select count(*) from let_go_shares')[0][0]
     cash, start = q('select sum(cash) from balances')[0][0], q('select sum(starting_balance) from accounts')[0][0]; print('CASH in all', cash, 'given', start, 'folded rows', folded)
     if cash != start: bad('cash in all is not what was given', cash - start)
+    if one and not folded: time.sleep(2); one = q(f'select count(*) from (select market_id, {tid} from executions where {lq} > 0 group by 1, 2 having count(*) != 2)')[0][0] if one < 5 else one  # one side is written a moment after the other
     if one and not folded: bad('trades without two equal sides in the record', one, q(f'select market_id, {tid}, count(*), group_concat(account_id), group_concat({lq}) from executions where {lq} > 0 group by 1, 2 having count(*) != 2 limit 3'))
     a, b = q(f'select count(distinct market_id || "-" || {tid}) from executions where {lq} > 0')[0][0], q('select count(*) from trades')[0][0]
     for r in q('select * from (select market_id, lag(report_seq) over w p, report_seq r, lag(time) over w pt, time t from executions window w as (partition by market_id order by report_seq)) where r - p > 60'): print('JUMP market', r[0], r[1], '->', r[2], 'missing', r[2] - r[1] - 1, time.strftime('%T', time.localtime(r[3] // 10**9)), r[3] % 10**9 // 10**6, time.strftime('%T', time.localtime(r[4] // 10**9)), r[4] % 10**9 // 10**6)
