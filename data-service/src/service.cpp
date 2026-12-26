@@ -99,6 +99,9 @@ class DataService final : public RunningService {
         refused_(&context.metrics.gauge(
             "dse_data_refused_answers",
             "Answers that were not sent because a reader of them has stopped taking any")),
+        answered_(&context.metrics.gauge(
+            "dse_data_answered",
+            "Questions answered since this copy of the data service leads or follows")),
         failed_writes_(&context.metrics.gauge(
             "dse_data_failed_writes", "Writes that the database refused and that are not in it")),
         longest_batch_(
@@ -622,6 +625,7 @@ class DataService final : public RunningService {
   /// Its place among the nodes (spec 03): what it has recorded and answered.
   void say_how_it_is(std::int64_t turn) {
     std::uint64_t messages = rpc_ ? rpc_->answered() : 0;
+    answered_->set(static_cast<std::int64_t>(messages));
     if (leads_now_) {
       const Recorder::Counters counted = recorder_->counters();
       messages += counted.reports + counted.market_data;
@@ -644,6 +648,7 @@ class DataService final : public RunningService {
   Gauge* held_;
   Counter* rejoined_;
   Gauge* refused_;
+  Gauge* answered_;
   Gauge* failed_writes_;
   Gauge* longest_batch_;
   Gauge* leads_;

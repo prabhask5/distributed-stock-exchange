@@ -15,6 +15,11 @@ namespace dse::data {
 
 namespace {
 
+/// Whether answering changes nothing, now or for the next asker: any copy of the data can do it.
+bool only_reads(wire::RpcKind kind) noexcept {
+  return kind == wire::RpcKind::HISTORY || kind == wire::RpcKind::LEADERBOARD;
+}
+
 /// One page of a market's symbols with the prices an engine starts from:
 /// what the market data last said, and until the symbol has any, its
 /// reference price as previous close and no last trade.
@@ -692,11 +697,6 @@ wire::ServiceReply answer(Store& store, const wire::ServiceRequest& request, std
       break;
   }
   return reply;
-}
-
-/// Whether answering changes nothing, now or for the next asker: any copy of the data can do it.
-static bool only_reads(wire::RpcKind kind) noexcept {
-  return kind == wire::RpcKind::HISTORY || kind == wire::RpcKind::LEADERBOARD;
 }
 
 struct RpcServer::State {

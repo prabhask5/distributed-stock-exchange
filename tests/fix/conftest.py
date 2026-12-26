@@ -91,8 +91,9 @@ class Exchange:
     """The services of an exchange as processes.
 
     `engines` is what each engine owns (`DSE_MARKETS`), `gateways` how many
-    gateways there are, `data_services` how many copies of the data service, and `order` the order the components are started in
-    (`data`, `engine`, `gateway`), each a moment after the one before."""
+    gateways there are, `data_services` how many copies there are of the data
+    service, and `order` the order the components are started in (`data`,
+    `engine`, `gateway`), each a moment after the one before."""
 
     def __init__(
         self,
@@ -174,6 +175,34 @@ class Exchange:
         """Whether every component that was started last under its name is ready."""
         return all(healthy(port) for _, _, _, port in self.started.values())
 
+    def metric(self, component, name):
+        """What one component counts, or None when it does not answer."""
+        port = self.started[component][3]
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/metrics", timeout=5) as answer:
+                lines = answer.read().decode().splitlines()
+        except OSError:
+            return None
+        return next((float(line.split()[-1]) for line in lines if line.split()[0] == name), None)
+
+    def end(self, component, kill=False):
+        """Stops a component, or kills it, for good or until it is started again (`again`)."""
+        process = self.started[component][0]
+        process.kill() if kill else process.terminate()
+        process.wait(timeout=20)
+        self.processes.remove(process)
+        self.health.remove(self.started[component][3])
+
+    def again(self, component):
+        """Starts a component that was ended, as it was configured; waits until it is ready."""
+        _, binary, settings, _ = self.started[component]
+        self.start(binary, component, **settings)
+        deadline = time.monotonic() + 60
+        while not healthy(self.health[-1]):
+            if time.monotonic() > deadline:
+                raise RuntimeError(component + " did not become ready again\n" + self.logs())
+            time.sleep(0.2)
+
     def logs(self):
         return "\n".join(
             f"--- {path.name}\n{path.read_text()[-2000:]}" for path in sorted(self.directory.glob("*.log"))
@@ -194,17 +223,8 @@ class Exchange:
 
     def restart(self, name):
         """Stops a component and starts it again, as it was configured; waits until it is ready."""
-        process, binary, settings, port = self.started[name]
-        process.terminate()
-        process.wait(timeout=20)
-        self.processes.remove(process)
-        self.health.remove(port)
-        self.start(binary, name, **settings)
-        deadline = time.monotonic() + 60
-        while not healthy(self.health[-1]):
-            if time.monotonic() > deadline:
-                raise RuntimeError(name + " did not become ready again\n" + self.logs())
-            time.sleep(0.2)
+        self.end(name)
+        self.again(name)
 
     def stop(self):
         for process in reversed(self.processes):
@@ -222,7 +242,8 @@ class Exchange:
         With `keep_orders` its orders are not cancelled when its session ends.
 
         `shares` (symbol to quantity) are written beside the running data
-        service, which reads them when the account is first loaded."""
+        services, into each one's database, which read them when the account
+        is first loaded."""
         self.keys += 10
         made = subprocess.run(
             [BUILD / "tests/dse-test-desk", "trader", str(self.keys), PASSWORD]
@@ -234,8 +255,8 @@ class Exchange:
             check=True,
         )
         account, sender = made.stdout.split()
-        if shares:
-            with sqlite3.connect(self.directory / "data" / "dse.db", timeout=30) as database:
+        for file in self.directory.glob("data*/dse.db") if shares else ():
+            with sqlite3.connect(file, timeout=30) as database:
                 for symbol, quantity in shares.items():
                     database.execute(
                         "INSERT INTO adjustments (account_id, time, reason, symbol, quantity)"

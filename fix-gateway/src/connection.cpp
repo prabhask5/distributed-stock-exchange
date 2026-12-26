@@ -131,7 +131,11 @@ struct Connection::State final : Ports {
   void meet_data_service(const wire::NodeStatus& status, std::int64_t now) {
     const std::uint64_t id = status.node_id();
     if (status.leads()) {
-      leader = id;
+      if (leader != id) {
+        // Another one, or the same one started again.
+        leader = id;
+        ++leaders;
+      }
       leader_heard = now;
     } else if (leader == id) {
       leader = 0;
@@ -175,14 +179,24 @@ struct Connection::State final : Ports {
   /// the data service it went to. Copies that are gone are let go.
   void mind_copies(std::int64_t now) {
     while (!reads.empty() && now - reads.front().at >= kReadAgain) {
-      Read read = std::move(reads.front());
+      Asked again = std::move(reads.front());
       reads.pop_front();
-      to_data_service(read.request);
-      read.at = now;
-      if (++read.times < kReadsAgain) {
-        reads.push_back(std::move(read));
+      to_data_service(again.request);
+      again.at = now;
+      if (++again.times < kReadsAgain) {
+        reads.push_back(std::move(again));
       }
     }
+    // One that changes something is not asked twice of the same data service, which may only be
+    // slow. When another leads since, the one it went to is gone, and it has most likely died
+    // with it.
+    std::erase_if(changes, [&](Asked& change) {
+      if (change.leaders != leaders && leader != 0) {
+        to_data_service(change.request);
+        change.leaders = leaders;
+      }
+      return now - change.at >= kReadAgain * (kReadsAgain + 1);
+    });
     std::erase_if(copies, [&](auto& copy) {
       if (now - copy.second.heard < kForgetGateway) {
         return false;
@@ -425,6 +439,8 @@ struct Connection::State final : Ports {
   /// The data service that leads, as it says itself; 0 when none has for a while.
   std::uint64_t leader = 0;
   std::int64_t leader_heard = 0;
+  /// How many have led so far: one that was started again counts again.
+  std::uint64_t leaders = 0;
   struct Copy {
     dds::Writer<wire::ServiceRequest> requests;
     std::int64_t heard = 0;
@@ -433,12 +449,15 @@ struct Connection::State final : Ports {
   std::map<std::uint64_t, Copy> copies;
   std::uint64_t last_copy = 0;
   /// The questions that change nothing and have no answer yet, the one asked longest ago first.
-  struct Read {
+  struct Asked {
     wire::ServiceRequest request;
     std::int64_t at = 0;
     int times = 0;
+    std::uint64_t leaders = 0;
   };
-  std::deque<Read> reads;
+  std::deque<Asked> reads;
+  /// And those that change something.
+  std::vector<Asked> changes;
   /// The time of the last turn.
   std::int64_t clock = 0;
   dds::Reader<wire::ServiceReply> replies;
@@ -609,9 +628,11 @@ std::size_t Connection::poll(std::int64_t now) {
   }
   taken += state.replies.take([&](const wire::ServiceReply& reply) {
     if (reply.requester_id() == state.options.sessions.gateway_id) {
-      std::erase_if(state.reads, [&](const auto& read) {
-        return read.request.correlation_id() == reply.correlation_id();
-      });
+      const auto answered = [&](const auto& asked) {
+        return asked.request.correlation_id() == reply.correlation_id();
+      };
+      std::erase_if(state.reads, answered);
+      std::erase_if(state.changes, answered);
     }
     if ((reply.correlation_id() & kOthers) == 0) {
       state.sessions.on_reply(reply, now);
@@ -640,6 +661,8 @@ std::uint64_t Connection::ask(wire::ServiceRequest request) {
   }
   if (changes_nothing(request.body()._d())) {
     state.reads.push_back({.request = request, .at = state.clock});
+  } else {
+    state.changes.push_back({.request = request, .at = state.clock, .leaders = state.leaders});
   }
   return request.correlation_id();
 }

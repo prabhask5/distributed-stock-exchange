@@ -1,0 +1,175 @@
+"""Spec 06, "Copies": several data services are one. One leads and records, the others follow it
+live and answer what is only read, and one of them leads when it is gone."""
+
+import json
+import shutil
+import time
+import urllib.request
+
+from conftest import ORIGIN, Exchange
+from test_topology import guest, trading
+
+
+def ask(exchange, path, cookie, gateway=0):
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{exchange.http_ports[gateway]}{path}", headers={"Cookie": cookie, "Origin": ORIGIN}
+    )
+    with urllib.request.urlopen(request, timeout=20) as answer:
+        return json.loads(answer.read())
+
+
+def data_services(exchange):
+    return [name for name in exchange.started if name.startswith("data-service")]
+
+
+def leader(exchange, within=20):
+    """The data service that leads, once there is exactly one and everybody else follows it."""
+    deadline = time.monotonic() + within
+    while time.monotonic() < deadline:
+        leads = {name: exchange.metric(name, "dse_data_leads") for name in data_services(exchange)}
+        if sorted(leads.values(), key=lambda value: value or 0)[-1] == 1 and list(leads.values()).count(1) == 1:
+            return next(name for name, value in leads.items() if value == 1)
+        time.sleep(0.05)
+    raise AssertionError(exchange.logs())
+
+
+def in_step(exchange, copies, within=20):
+    """Waits until so many copies have everything that the one that leads has."""
+    deadline = time.monotonic() + within
+    while exchange.metric(leader(exchange), "dse_data_copies_in_step") != copies:
+        assert time.monotonic() < deadline, exchange.logs()
+        time.sleep(0.05)
+
+
+class Trader:
+    """A guest who buys what a FIX client sells, and knows what it was told of."""
+
+    def __init__(self, exchange):
+        self.exchange = exchange
+        self.cookie = guest(exchange)
+        self.web, _ = trading(exchange, self.cookie, gateway=0)
+        self.seller = exchange.session(exchange.trader({"TESTA": 100_000}))
+        self.orders = 0
+        self.told = set()
+
+    def trade(self):
+        self.orders += 1
+        self.seller.send(
+            "D", [(11, f"s-{self.orders}"), (55, "TESTA"), (54, 2), (38, 1), (40, 2), (44, "100"), (59, 1)]
+        )
+        self.web.send(
+            {"type": "order.new", "v": 1, "id": f"o{self.orders}", "symbol": "TESTA", "side": "buy",
+             "order_type": "limit", "time_in_force": "day", "quantity": 1, "price": "100.00"}
+        )
+        fill = self.web.until(lambda message: message.get("exec_type") == "trade", timeout=20)
+        assert fill is not None, self.exchange.logs()
+        self.told.add(fill["trade_id"])
+
+    def check(self, within=20):
+        """The record has every fill that was told, and the cash that they make."""
+        deadline = time.monotonic() + within
+        while True:
+            found, before = set(), ""
+            while before is not None:
+                page = ask(self.exchange, f"/api/v1/executions{'?before=' + before if before else ''}", self.cookie)
+                found |= {one["trade_id"] for one in page["executions"] if one["exec_type"] == "trade"}
+                before = page.get("next")
+            if found == self.told:
+                break
+            assert time.monotonic() < deadline, (sorted(found ^ self.told), self.exchange.logs())
+            time.sleep(0.1)
+        account = ask(self.exchange, "/api/v1/account", self.cookie)
+        assert account["cash"] == f"{100_000 - 100 * len(self.told)}.00"
+
+    def close(self):
+        self.web.close()
+        self.seller.close()
+
+
+def test_copies_answer_what_is_only_read_and_the_one_that_leads_answers_when_they_are_gone():
+    exchange = Exchange(data_services=3)
+    try:
+        in_step(exchange, 2)
+        trader = Trader(exchange)
+        for _ in range(5):
+            trader.trade()
+        trader.check()
+        first = leader(exchange)
+        others = [name for name in data_services(exchange) if name != first]
+        before = {name: exchange.metric(name, "dse_data_answered") for name in others}
+        for _ in range(20):
+            assert ask(exchange, "/api/v1/executions", trader.cookie)["executions"]
+        after = {name: exchange.metric(name, "dse_data_answered") for name in others}
+        # Each in turn, and none of it at the one that has the orders to record.
+        for name in others:
+            assert after[name] - before[name] >= 10, (before, after)
+        # A copy that dies with a question costs a second, and no answer.
+        for name in others:
+            exchange.end(name, kill=True)
+            for _ in range(4):
+                assert ask(exchange, "/api/v1/executions", trader.cookie)["executions"]
+        trader.trade()
+        trader.check()
+        trader.close()
+    finally:
+        exchange.stop()
+
+
+def test_another_copy_leads_when_the_one_that_led_is_killed_and_nothing_is_lost():
+    exchange = Exchange(data_services=2)
+    try:
+        in_step(exchange, 1)
+        trader = Trader(exchange)
+        for turn in range(3):
+            for _ in range(5):
+                trader.trade()
+            gone = leader(exchange)
+            exchange.end(gone, kill=True)
+            # Orders do not wait for it: the engines and the gateway go on by themselves.
+            began = time.monotonic()
+            for _ in range(5):
+                trader.trade()
+            assert time.monotonic() - began < 1.5, exchange.logs()
+            # The other has it all, takes new accounts, and the people who had one are known.
+            newcomer = Trader(exchange)
+            assert leader(exchange) != gone
+            newcomer.trade()
+            trader.check()
+            newcomer.check()
+            newcomer.close()
+            if turn == 1:
+                # This time its disk is lost with it: it comes back with nothing, and is given all.
+                shutil.rmtree(exchange.started[gone][2]["DSE_DATA_DIR"])
+            exchange.again(gone)
+            in_step(exchange, 1)
+        trader.check()
+        trader.close()
+    finally:
+        exchange.stop()
+
+
+def test_one_that_is_stopped_hands_over_at_once():
+    exchange = Exchange(data_services=2)
+    try:
+        in_step(exchange, 1)
+        trader = Trader(exchange)
+        trader.trade()
+        first = leader(exchange)
+        exchange.end(first)
+        ended = time.monotonic()
+        second = leader(exchange)
+        assert second != first
+        assert time.monotonic() - ended < 1.0, exchange.logs()
+        trader.trade()
+        trader.check()
+        # And alone: what is committed by one of two that may never come back is still there for it.
+        exchange.end(second)
+        exchange.again(second)
+        trader.trade()
+        trader.check()
+        exchange.again(first)
+        in_step(exchange, 1)
+        trader.check()
+        trader.close()
+    finally:
+        exchange.stop()
