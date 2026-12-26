@@ -4,13 +4,13 @@
 # that trades all day.
 #
 #   tests/bench/e2e_latency.sh <build directory> session [orders a second] [seconds]
-#       the session API: order -> engine -> report, at 10,000 orders a second
+#       the session API: order -> engine -> report, at 10,000 orders a second, the three on one
+#       host and through shared memory (`DSE_DDS_SHARED_MEMORY=on`)
 #   tests/bench/e2e_latency.sh <build directory> session-batch [orders a second] [seconds]
 #       the same with the journal made durable before each acknowledgement (`batch`): its lines
 #       are `e2e.session_batch.*`
 #   tests/bench/e2e_latency.sh <build directory> session-udp [orders a second] [seconds]
-#       the same over UDP: the three on one host but kept off shared memory
-#       (`DSE_DDS_SHARED_MEMORY=off`), as containers on different hosts are; `e2e.session_udp.*`
+#       the same over UDP, as the services talk unless told otherwise; `e2e.session_udp.*`
 #   tests/bench/e2e_latency.sh <build directory> fix [orders a second] [seconds]
 #       a FIX client: D -> gateway -> engine -> gateway -> 8, at 40 a second (a FIX session
 #       may send 50)
@@ -30,6 +30,7 @@ build=$1
 mode=$2
 sync=none
 variant=
+export DSE_DDS_SHARED_MEMORY=on
 case "$mode" in
   session-batch)
     mode=session sync=batch variant=session_batch

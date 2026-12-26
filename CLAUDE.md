@@ -75,7 +75,7 @@ Rules:
 
 ## 4. Key decisions
 
-- **FastDDS stays**, with a Discovery Server (unicast) instead of multicast, shared memory between processes in one container, UDP between containers. Measured cheaper than adding a broker, and it keeps any-topology configuration. Spec 03.
+- **FastDDS stays**, with a Discovery Server (unicast) instead of multicast, and UDP everywhere (shared memory only for measuring: a killed process leaves it locked). Measured cheaper than adding a broker, and it keeps any-topology configuration. Spec 03.
 - **IDL is hand-written for the wire, not generated from the FIX dictionary.** The old FIX-shaped IDL carried strings and headers on every hop; internal messages are compact, integer-keyed and fixed-size. FIX exists only at the gateway edge.
 - **Risk lives in the gateway**, like exchange pre-trade risk controls, and an account is on one gateway at a time (a lease held by the data service), to which any other gateway passes the account's clients on. This keeps the order path to one hop, gateway → engine, for all but those clients, and lets a load balancer send anyone anywhere. Spec 07.
 - **The data service has one writer, and live copies** instead of a cluster of writers: orders do not wait for it, so a second writer would buy nothing, and what a disk or a deployment can take away is on another one. One leads and sends its commits as SQLite patchsets; the others follow, answer what is only read, and take its place. Spec 06.
