@@ -447,7 +447,13 @@ class DataService final : public RunningService {
   /// A commit that someone waits to be told of: it is passed on, and told when a copy has it.
   /// False when this one does not lead any more. Within a call of the service's own thread.
   [[nodiscard]] bool wait_for_a_copy(std::int64_t seq) {
-    if (!copies_ || copies_->kept_by_another(seq)) {
+    if (!copies_) {
+      return true;
+    }
+    if (copies_->role() != Copies::Role::leading) {
+      return false;  // it led when the turn began: what it still writes is dropped
+    }
+    if (copies_->kept_by_another(seq)) {
       return true;
     }
     constexpr std::int64_t kLongest = 1'000'000'000;
@@ -592,6 +598,9 @@ class DataService final : public RunningService {
         bell_.wake();
       }
       const std::int64_t turn = steady_now();
+      if (leads_now_ && copies_ && copies_->role() != Copies::Role::leading) {
+        continue;  // another leads since, as it was found while someone waited for a commit
+      }
       if (leads_now_) {
         if (const std::uint64_t now_changes = rpc_->account_changes(); now_changes != changes_) {
           changes_ = now_changes;
