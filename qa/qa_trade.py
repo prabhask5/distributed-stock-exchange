@@ -24,7 +24,7 @@ def patient(*a, **k):
         time.sleep(.3)
 class Customer(threading.Thread):
     def __init__(s, n, stop):
-        super().__init__(daemon=True); s.n = n; s.stop = stop; s.rnd = random.Random(1000 + n); s.trades = {}; s.orders = {}; s.lost = 0; s.acks = {}; s.ws = None; s.last_account = None; s.count = collections.Counter(); s.names = 0; s.seen_exec = set()
+        super().__init__(daemon=True); s.n = n; s.stop = stop; s.rnd = random.Random(1000 + n); s.trades = {}; s.orders = {}; s.lost = 0; s.acks = {}; s.ws = None; s.last_account = None; s.count = collections.Counter(); s.names = 0; s.seen_exec = set(); s.tape = collections.deque(maxlen=200)
         st, h, d = patient('POST', '/api/v1/auth/guest', body='{}'); s.cookie = h['Set-Cookie'].split(';')[0]; s.start_cash = D(json.loads(d)['cash']); s.id = json.loads(d)['account']['id']
     def connect(s):
         while time.time() < s.stop + 1500:
@@ -36,7 +36,7 @@ class Customer(threading.Thread):
             time.sleep(.5)
         bad('could not connect again', s.n); return False
     def on(s, m):
-        t = m['type']; s.count[t] += 1
+        t = m['type']; s.count[t] += 1; s.tape.append((time.strftime('%T'), round(time.time() % 1, 3), 'two' if m.get('_two') else 'one', t, m.get('exec_type'), m.get('order_id'), m.get('client_id'), m.get('side'), m.get('order_type'), m.get('price'), m.get('leaves'), m.get('last_quantity'), m.get('last_price'), m.get('cash'), m.get('buying_power'), m.get('reason'), m.get('status')))
         if t == 'exec':
             s.count[m['exec_type']] += 1
             if m['exec_type'] == 'rejected': s.count['why ' + str(m.get('reason'))] += 1
@@ -53,13 +53,15 @@ class Customer(threading.Thread):
         elif t == 'account':
             s.last_account = m
             if s.gone: s.waits.append((round(time.time() - s.gone, 1), s.why)); time.time() - s.gone > 3 and print('LONG', s.n, time.strftime('%T', time.localtime(s.gone)), round(time.time() - s.gone, 1), s.why, flush=True); s.gone = 0; s.why = ''
-            if D(m['cash']) < 0 or D(m['buying_power']) < 0: bad('negative money', m)
+            if D(m['cash']) < 0 or D(m['buying_power']) < 0:
+                bad('negative money', m)
+                if not s.told: s.told = 1; print('NEGATIVE', s.n, s.id, time.strftime('%T'), m, len(s.orders), flush=True); [print('   ', x, flush=True) for x in list(s.tape)[-60:]]; [print('   open', {k: o.get(k) for k in ('order_id', 'client_id', 'side', 'order_type', 'price', 'leaves', 'quantity')}, flush=True) for o in s.orders.values()]
             for p in m['positions']:
                 if p['quantity'] < 0 or p['reserved'] < 0 or p['reserved'] > p['quantity']: bad('a position that cannot be', p)
         elif t == 'error': s.count['error ' + m['code']] += 1; m['code'] in ('rate_limit', 'exchange_busy') or bad('error ' + m['code'], m)
         elif t == 'kick': s.count['kick ' + str(m.get('reason'))] += 1; m.get('reason') == 'signed_in_elsewhere' and bad('kicked for being elsewhere', m)
         elif t == 'stats': s.stats = m
-    stats = None
+    stats = None; told = 0
     def order(s):
         r = s.rnd; sym = SYMS[s.n % len(SYMS)]; ref = D((s.stats or {}).get('last') or (s.stats or {}).get('previous_close') or '20'); s.names += 1
         tick = D('0.01') if ref >= 1 else D('0.0001')
@@ -99,7 +101,7 @@ class Customer(threading.Thread):
                 if s.two:
                     try:
                         o = s.two.receive(timeout=.01)
-                        if o: s.on(o)
+                        if o: o['_two'] = 1; s.on(o)
                         elif s.two.closed: s.two = None
                     except (OSError, ConnectionError): s.two = None
                 if s.rnd.random() < .0004: s.count['moved'] += 1; s.why = 'moved'; raise ConnectionError
@@ -108,7 +110,7 @@ class Customer(threading.Thread):
                 elif s.ws.closed or time.time() - (quiet or time.time()) > 45: raise ConnectionError
             except (OSError, ConnectionError, BrokenPipeError):
                 if s.ws is s.two: s.ws, s.two = one, None; continue
-                s.gone = s.gone or time.time(); s.waits = list(s.waits); s.lost += 1; s.ws.close(); s.orders.clear(); quiet = time.time()
+                s.tape.append((time.strftime('%T'), 'CUT', s.why)); s.gone = s.gone or time.time(); s.waits = list(s.waits); s.lost += 1; s.ws.close(); s.orders.clear(); quiet = time.time()
                 if not s.connect(): return
                 s.why = s.why if s.why == 'moved' else 'cut'
     def settle(s):
@@ -211,6 +213,16 @@ def ledger(db):
     if cash != start: bad('cash in all is not what was given', cash - start)
     if one and not folded: bad('trades without two equal sides in the record', one, q(f'select market_id, {tid}, count(*), group_concat(account_id), group_concat({lq}) from executions where {lq} > 0 group by 1, 2 having count(*) != 2 limit 3'))
     a, b = q(f'select count(distinct market_id || "-" || {tid}) from executions where {lq} > 0')[0][0], q('select count(*) from trades')[0][0]
+    for r in q('select * from (select market_id, lag(report_seq) over w p, report_seq r, lag(time) over w pt, time t from executions window w as (partition by market_id order by report_seq)) where r - p > 60'): print('JUMP market', r[0], r[1], '->', r[2], 'missing', r[2] - r[1] - 1, time.strftime('%T', time.localtime(r[3] // 10**9)), r[3] % 10**9 // 10**6, time.strftime('%T', time.localtime(r[4] // 10**9)), r[4] % 10**9 // 10**6)
+    all_ = {}
+    for d in sorted(glob.glob(os.path.dirname(os.path.dirname(db)) + '/d*/dse.db')):
+        for tries in range(5):
+            try:
+                o = sqlite3.connect(f'file:{d}?mode=ro', uri=True); o.execute('begin'); w = lambda x: tuple(o.execute(x).fetchone())
+                at = w('select seq, (select max(term) from terms) from copied'); is_ = tuple(w(x) for x in ('select count(*), sum(report_seq), sum(time) from executions', 'select count(*), sum(updated_seq), sum(leaves_quantity) from orders', 'select count(*), sum(cash) from balances', 'select count(*), sum(trade_id) from trades', 'select count(*), sum(volume), sum(close) from candles', 'select count(*), sum(quantity), sum(cost) from positions', 'select sum(report_seq), sum(md_stream_seq) from applied')); break
+            except sqlite3.Error as e: at, is_ = str(e), None; time.sleep(1)
+        print('COPY', d[-12:], at, is_)
+        if is_ and all_.setdefault(at, (d, is_))[1] != is_: bad('two copies at the same commit differ', at, d, is_, all_[at])
     if abs(a - b) > 40 and not folded: bad('prints and executions differ in number', a, b)  # (counted one after the other while trading goes on)
     print('LEDGER trades', b, 'executions', q('select count(*) from executions')[0][0], 'shares in all', q('select symbol, sum(quantity) from positions group by 1 having sum(quantity) != 0')[:4], 'accounts', q('select kind, count(*) from accounts group by 1'))
 st, _, d = patient('GET', '/api/v1/instruments'); SYMS = [i['symbol'] for i in json.loads(d)['instruments']][::4]; MARKET = {i['symbol']: i['market'] for i in json.loads(d)['instruments']}
