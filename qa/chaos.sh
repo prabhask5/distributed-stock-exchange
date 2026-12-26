@@ -6,8 +6,8 @@ while [ $(date +%s) -lt $end ]; do
   kills=(); for i in $(seq $((RANDOM%12+4))); do kills+=(${kinds[RANDOM%${#kinds[@]}]}); done
   if [ $((RANDOM%2)) = 0 ]; then day="1 1 $(tests/fakes/open-day.sh) 1"; else day="20 20 $((RANDOM%300+120)) 15"; fi
   echo "=== round $round: gateways $GATEWAYS data $DATA engines $ENGINES pause $PAUSE day $day kills ${kills[*]}"
-  bash qa/qa_exchange.sh ${MINUTES:-12} $((RANDOM%40+8)) $day "${kills[@]}" >round.txt 2>&1; s=$?
-  grep -E "KILL|LONG|CASH|LEDGER|CUSTOMERS|WAITS|PROBLEMS|!!|ENDS" round.txt | cut -c1-900
-  if [ $s != 0 ] || ! grep -q "PROBLEMS 0" round.txt; then bad=$((bad+1)); echo "ROUND $round WENT WRONG ($s)"; tail -150 round.txt | cut -c1-600; fi
+  bash qa/qa_exchange.sh ${MINUTES:-12} $((RANDOM%40+8)) $day "${kills[@]}" >/tmp/round.txt 2>&1; s=$?
+  grep -E "KILL|LONG|CASH|LEDGER|CUSTOMERS|WAITS|PROBLEMS|!!|ENDS" /tmp/round.txt | cut -c1-900
+  if [ $s != 0 ] || ! grep -q "PROBLEMS 0" /tmp/round.txt; then bad=$((bad+1)); echo "ROUND $round WENT WRONG ($s)"; tail -150 /tmp/round.txt | cut -c1-600; fi
 done
 echo "$round rounds, $bad wrong"; [ $bad = 0 ]

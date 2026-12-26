@@ -115,6 +115,7 @@ class Customer(threading.Thread):
         "Everything still open is ended, and then the exchange's word is compared with ours."
         if s.two: s.two.close()
         if not s.connect(): return
+        s.gone = 0  # the customers settle one after the other: this is no wait
         end = time.time() + 40
         while time.time() < end:
             st, _, d = patient('GET', '/api/v1/orders', s.cookie); left = json.loads(d).get('orders', [])
@@ -168,7 +169,10 @@ class Watcher(threading.Thread):
                 if ws.closed: return
                 continue
             if m['type'] == 'kick': return
-            if m['type'] == 'phase': phase[m.get('symbol')] = m['phase']; since = time.time()
+            if m['type'] == 'phase':
+                since = time.time()
+                if m.get('symbol') is None or m['phase'] in ('paused', 'halted'): phase[m.get('symbol')] = m['phase']
+                else: phase.pop(m['symbol'], None)
             if m['type'] not in ('book.snapshot', 'book.update'): continue
             if m['type'] == 'book.snapshot': book = {'bids': {}, 'asks': {}}
             elif book is None: bad('an update before the snapshot', m); continue
@@ -179,7 +183,7 @@ class Watcher(threading.Thread):
                     if l['quantity'] == 0: book[side].pop(D(l['price']), None)
                     else: book[side][D(l['price'])] = (l['quantity'], l['orders'])
                     if l['quantity'] < 0 or l['orders'] < 0 or (l['quantity'] > 0) != (l['orders'] > 0): bad('a level that cannot be', l)
-            if phase.get(s.sym, phase.get(None)) == 'continuous' and time.time() - since > 2 and book['bids'] and book['asks'] and max(book['bids']) >= min(book['asks']): s.crossed += 1; bad('a crossed book', s.sym, max(book['bids']), min(book['asks']))
+            if phase.get(s.sym, phase.get(None)) == 'continuous' and time.time() - since > 2 and book['bids'] and book['asks'] and max(book['bids']) >= min(book['asks']): s.crossed += 1; bad('a crossed book', time.strftime('%T'), s.sym, max(book['bids']), min(book['asks']), m['type'], seq, phase, round(time.time() - since, 1), [(str(k), v) for k, v in sorted(book['bids'].items(), reverse=True)[:5]], [(str(k), v) for k, v in sorted(book['asks'].items())[:5]])
             past[seq] = [(p, *book['bids'][p]) for p in sorted(book['bids'], reverse=True)[:10]], [(p, *book['asks'][p]) for p in sorted(book['asks'])[:10]]
             past.pop(seq - 1000, None)
             if other:  # a fresh view, and the update after it: the same book as ours at that number (what a snapshot has beyond its number comes again in the next update)

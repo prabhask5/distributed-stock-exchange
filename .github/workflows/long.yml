@@ -2,7 +2,7 @@
 name: Long
 on:
   push:
-    branches: [long-run]
+    branches: [long-run-2]
 permissions:
   contents: read
   packages: read
