@@ -64,8 +64,9 @@ class Connection {
 
   /// A question to the data service that is not the sessions' own (a
   /// credential to check). Returns the correlation id its answer will
-  /// carry; the answer goes to `replies`. Nothing asks again: who asked
-  /// gives up after a while.
+  /// carry; the answer goes to `replies`. One that changes nothing is asked
+  /// again for a few seconds, one that changes something only of another
+  /// data service than it went to; who asked gives up after a while.
   std::uint64_t ask(wire::ServiceRequest request);
   void answers_to(Replies* replies) noexcept;
 
@@ -130,6 +131,8 @@ class Connection {
     /// Of a gateway.
     std::uint32_t fix_sessions = 0;
     std::uint32_t web_connections = 0;
+    /// Of a data service: it leads, and others are copies of it.
+    bool leads = false;
     /// The version of the protocol it speaks.
     std::uint32_t protocol_version = 0;
   };
@@ -139,6 +142,8 @@ class Connection {
   /// The first engine or data service among them that speaks another version of the
   /// protocol than this gateway (spec 03), in words; empty when all speak the same.
   [[nodiscard]] std::string stranger(std::int64_t now) const;
+  /// The number of the data service that is heard to lead; 0 for none.
+  [[nodiscard]] std::uint64_t data_service(std::int64_t now) const noexcept;
   /// How many other gateways of the exchange are heard of.
   [[nodiscard]] std::size_t other_gateways() const noexcept;
 

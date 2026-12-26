@@ -27,8 +27,10 @@ namespace dse::data {
 
 class RpcServer {
  public:
+  /// `copy` is 0 for the data service that leads, which answers everything; another answers what
+  /// is only read and is asked of it by its number (`dds::copy_partition`).
   [[nodiscard]] static std::expected<std::unique_ptr<RpcServer>, std::string> create(
-      dds::Participant& participant, Store& store, std::uint32_t shard);
+      dds::Participant& participant, Store& store, std::uint32_t shard, std::uint64_t copy = 0);
 
   RpcServer(const RpcServer&) = delete;
   RpcServer& operator=(const RpcServer&) = delete;
@@ -45,6 +47,9 @@ class RpcServer {
   std::size_t publish_events();
   /// How many requests that may have an event to tell (account changes, leases) have come.
   [[nodiscard]] std::uint64_t account_changes() const noexcept;
+
+  /// Wakes `waker` when a request arrives.
+  void wake(dds::Waker& waker);
 
   /// Waits until a request is there; false after `timeout` without one.
   [[nodiscard]] bool wait(std::chrono::milliseconds timeout);

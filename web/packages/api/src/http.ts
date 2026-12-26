@@ -196,6 +196,7 @@ export interface Topology {
     fix_sessions?: number;
     health: string;
     kind: string;
+    leads?: boolean;
     markets?: string[];
     messages_per_second: number;
     name: string;

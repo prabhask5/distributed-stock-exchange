@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # deploy/compose.topology.yml (spec 12): three gateways behind one address, three engines with a
-# market each and one data service come up healthy and are one exchange, as each gateway tells it,
+# market each and two data services come up healthy and are one exchange, as each gateway tells it,
 # and each gateway answers a FIX logon by way of the data service, as does the address of them all.
 # Then people trade through that address, on whichever gateways it sends them to, while one
-# gateway is killed, one is stopped and two are added (balanced_scenario.py). Everything of the
+# gateway is killed, one is stopped, two are added and the data service that leads is killed (balanced_scenario.py). Everything of the
 # run is removed after it.
 #
 #   tests/deploy/topology-test.sh <toolchain image>
@@ -30,11 +30,13 @@ awk -v open="$(tests/fakes/open-day.sh)" '
   }' deploy/seed/exchange.toml >"$context/seed/exchange.toml"
 chmod -R a+rX "$context/seed"
 cat >"$context/open-day.yml" <<YAML
+x-seed: &seed
+  environment:
+    DSE_SEED_DIR: /etc/dse/seed
+  volumes: ["$context/seed:/etc/dse/seed:ro"]
 services:
-  data-service:
-    environment:
-      DSE_SEED_DIR: /etc/dse/seed
-    volumes: ["$context/seed:/etc/dse/seed:ro"]
+  data-service-1: *seed
+  data-service-2: *seed
 YAML
 
 cleanup() {
@@ -101,6 +103,41 @@ sleep 10
 echo "topology-test: and five are asked for"
 "${compose[@]}" up --detach --no-build --scale gateway=5 --wait --wait-timeout 120 >/dev/null 2>&1
 sleep 20
+# Whether a data service says this of itself, `<metric> <value>`, within so many seconds.
+says() {
+  docker run --rm -i --network "container:$1" --entrypoint python3 "$toolchain" - "$2" "$3" <<'PYTHON'
+import sys, time, urllib.request
+deadline = time.monotonic() + float(sys.argv[2])
+while True:
+    with urllib.request.urlopen("http://127.0.0.1:8081/metrics", timeout=10) as answer:
+        if sys.argv[1] in answer.read().decode().splitlines():
+            break
+    if time.monotonic() > deadline:
+        sys.exit(1)
+    time.sleep(0.5)
+PYTHON
+}
+leads="dse_data_leads 1"
+first=$("${compose[@]}" ps -q data-service-1)
+second=$("${compose[@]}" ps -q data-service-2)
+says "$first" "$leads" 0 || { other=$first first=$second second=$other; }
+if ! says "$first" "$leads" 0 || says "$second" "$leads" 0; then
+  echo "topology-test: not exactly one data service leads" >&2
+  exit 1
+fi
+echo "topology-test: the data service that leads is killed, and stays away"
+docker update --restart no "$first" >/dev/null
+docker kill "$first" >/dev/null
+says "$second" "$leads" 15 || {
+  echo "topology-test: the other data service did not take its place" >&2
+  exit 1
+}
+sleep 10
+docker start "$first" >/dev/null
+says "$second" "dse_data_copies_in_step 1" 60 || {
+  echo "topology-test: the data service that came back does not follow the other" >&2
+  exit 1
+}
 docker exec "$client" touch /tmp/enough
 status=$(docker wait "$client")
 docker logs "$client"

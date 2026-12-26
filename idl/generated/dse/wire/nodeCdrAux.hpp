@@ -24,7 +24,7 @@
 
 #include "node.hpp"
 
-constexpr uint32_t dse_wire_NodeStatus_max_cdr_typesize {112UL};
+constexpr uint32_t dse_wire_NodeStatus_max_cdr_typesize {128UL};
 constexpr uint32_t dse_wire_NodeStatus_max_key_cdr_typesize {8UL};
 
 

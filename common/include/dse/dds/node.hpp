@@ -15,6 +15,8 @@ struct NodeCounts {
   std::uint64_t messages = 0;
   std::uint32_t fix_sessions = 0;
   std::uint32_t web_connections = 0;
+  bool leads = false;
+  std::uint64_t hears = 0;
 };
 
 /// A gateway's or a data service's place on `dse.node.v1` (spec 03): it says

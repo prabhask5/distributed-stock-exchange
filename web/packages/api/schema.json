@@ -2337,6 +2337,12 @@
               "kind": {
                 "type": "string"
               },
+              "leads": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
               "markets": {
                 "anyOf": [
                   {

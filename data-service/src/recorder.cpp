@@ -98,6 +98,7 @@ struct Recorder::State {
   };
 
   Store* store = nullptr;
+  dds::Participant* participant = nullptr;
   RecorderOptions options;
   std::vector<std::unique_ptr<Market>> markets;
   SharedLedger ledger = std::make_shared<std::unique_ptr<Ledger>>();
@@ -247,12 +248,28 @@ struct Recorder::State {
 };
 
 Recorder::Recorder(std::unique_ptr<State> state) : state_(std::move(state)) {}
-Recorder::~Recorder() = default;
+Recorder::~Recorder() {
+  for (const auto& market : state_->markets) {
+    state_->participant->close(market->reports);
+    state_->participant->close(market->market_data);
+    state_->participant->close(market->replies);
+    state_->participant->close(market->requests);
+  }
+}
+
+void Recorder::wake(dds::Waker& waker) {
+  for (const auto& market : state_->markets) {
+    state_->participant->wake_on_data(market->reports, waker);
+    state_->participant->wake_on_data(market->market_data, waker);
+    state_->participant->wake_on_data(market->replies, waker);
+  }
+}
 
 std::expected<std::unique_ptr<Recorder>, std::string> Recorder::create(
     dds::Participant& participant, Store& store, RecorderOptions options) {
   auto state = std::make_unique<State>();
   state->store = &store;
+  state->participant = &participant;
   for (const std::uint16_t market_id : options.markets) {
     auto market = std::make_unique<State::Market>();
     market->market_id = market_id;

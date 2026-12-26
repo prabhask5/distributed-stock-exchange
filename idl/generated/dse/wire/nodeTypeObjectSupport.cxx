@@ -428,6 +428,66 @@ void register_NodeStatus_type_identifier(
             CompleteStructMember member_web_connections = TypeObjectUtils::build_complete_struct_member(common_web_connections, detail_web_connections);
             TypeObjectUtils::add_complete_struct_member(member_seq_NodeStatus, member_web_connections);
         }
+        {
+            TypeIdentifierPair type_ids_leads;
+            ReturnCode_t return_code_leads {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_leads =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_bool", type_ids_leads);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_leads)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "leads Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_leads = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_leads = 0x00000008;
+            bool common_leads_ec {false};
+            CommonStructMember common_leads {TypeObjectUtils::build_common_struct_member(member_id_leads, member_flags_leads, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_leads, common_leads_ec))};
+            if (!common_leads_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure leads member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_leads = "leads";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_leads;
+            ann_custom_NodeStatus.reset();
+            CompleteMemberDetail detail_leads = TypeObjectUtils::build_complete_member_detail(name_leads, member_ann_builtin_leads, ann_custom_NodeStatus);
+            CompleteStructMember member_leads = TypeObjectUtils::build_complete_struct_member(common_leads, detail_leads);
+            TypeObjectUtils::add_complete_struct_member(member_seq_NodeStatus, member_leads);
+        }
+        {
+            TypeIdentifierPair type_ids_hears;
+            ReturnCode_t return_code_hears {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_hears =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint64_t", type_ids_hears);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_hears)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "hears Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_hears = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_hears = 0x00000009;
+            bool common_hears_ec {false};
+            CommonStructMember common_hears {TypeObjectUtils::build_common_struct_member(member_id_hears, member_flags_hears, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_hears, common_hears_ec))};
+            if (!common_hears_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure hears member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_hears = "hears";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_hears;
+            ann_custom_NodeStatus.reset();
+            CompleteMemberDetail detail_hears = TypeObjectUtils::build_complete_member_detail(name_hears, member_ann_builtin_hears, ann_custom_NodeStatus);
+            CompleteStructMember member_hears = TypeObjectUtils::build_complete_struct_member(common_hears, detail_hears);
+            TypeObjectUtils::add_complete_struct_member(member_seq_NodeStatus, member_hears);
+        }
         CompleteStructType struct_type_NodeStatus = TypeObjectUtils::build_complete_struct_type(struct_flags_NodeStatus, header_NodeStatus, member_seq_NodeStatus);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
                 TypeObjectUtils::build_and_register_struct_type_object(struct_type_NodeStatus, type_name_NodeStatus.to_string(), type_ids_NodeStatus))

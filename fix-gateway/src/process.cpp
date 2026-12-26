@@ -293,7 +293,8 @@ class Gateway final : public RunningService,
           now_, health_->phase(),
           {.messages = messages_,
            .fix_sessions = static_cast<std::uint32_t>(fix_->logged_on()),
-           .web_connections = static_cast<std::uint32_t>(stream_ ? stream_->connections() : 0)});
+           .web_connections = static_cast<std::uint32_t>(stream_ ? stream_->connections() : 0),
+           .hears = connection_->data_service(now_)});
       if (stream_) {
         // What the books did in this turn goes to the web's subscribers once, at its end.
         stream_->flush();
@@ -438,7 +439,8 @@ class Gateway final : public RunningService,
           .ack_p99_us = std::nullopt,
           .fix_sessions = std::nullopt,
           .web_connections = std::nullopt,
-          .self = std::nullopt};
+          .self = std::nullopt,
+          .leads = std::nullopt};
       if (node.kind == Connection::Node::Kind::engine) {
         std::vector<std::string> owned;
         owned.reserve(node.markets.size());
@@ -457,6 +459,8 @@ class Gateway final : public RunningService,
         if (node.id == announcer_->node_id()) {
           shown.self = true;
         }
+      } else {
+        shown.leads = node.leads;
       }
       body.nodes.push_back(std::move(shown));
     }

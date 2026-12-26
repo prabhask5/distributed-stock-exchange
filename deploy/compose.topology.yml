@@ -1,13 +1,14 @@
 # The exchange in several parts, on one host: three gateways behind one address, three matching
-# engines that own a market each, and one data service. It shows that any number of gateways and
-# engines make one exchange (spec 02); deploy/compose.yml is the one to run for real.
+# engines that own a market each, and two copies of the data service. It shows that any number of
+# each makes one exchange (spec 02); deploy/compose.yml is the one to run for real.
 #
 #   docker compose -f deploy/compose.topology.yml up -d --build
 #
 # The website is on http://localhost:8080 and FIX 4.4 on localhost:9878, whichever gateway a
-# connection comes to: any of them serves any account. "How it works" lists the seven programs.
+# connection comes to: any of them serves any account. "How it works" lists the eight programs.
 # Another gateway: `docker compose -f deploy/compose.topology.yml up -d --scale gateway=4`. Stop
-# one and its clients are on another a moment later; stop an engine and its market alone stops.
+# one and its clients are on another a moment later; stop an engine and its market alone stops;
+# stop the data service that leads and the other one does.
 name: dse-topology
 
 x-service: &service
@@ -19,33 +20,46 @@ x-service: &service
   security_opt: ["no-new-privileges:true"]
   restart: unless-stopped
 
+# Where the data services are, said to everybody: each finds the others there.
+x-discovery: &discovery data-service-1:11811,data-service-2:11811
+
+x-data-service: &data-service
+  <<: *service
+  image: dse-topology-data-service
+  build:
+    context: ..
+    dockerfile: data-service/Dockerfile
+    args: &args
+      # Only to build in another toolchain image than the pinned one (CI's local copy).
+      - TOOLCHAIN
+
 x-engine: &engine
   <<: *service
   image: dse-topology-matching-engine
   build:
     context: ..
     dockerfile: matching-engine/Dockerfile
-    args: &args
-      # Only to build in another toolchain image than the pinned one (CI's local copy).
-      - TOOLCHAIN
+    args: *args
 
 services:
-  data-service:
-    <<: *service
-    image: dse-topology-data-service
-    build:
-      context: ..
-      dockerfile: data-service/Dockerfile
-      args: *args
+  data-service-1:
+    <<: *data-service
     environment:
-      DSE_DISCOVERY: data-service:11811
-      DSE_NODE_NAME: data-service
-    volumes: ["database:/var/lib/dse"]
+      DSE_DISCOVERY: *discovery
+      DSE_NODE_NAME: data-service-1
+    volumes: ["database-1:/var/lib/dse"]
+
+  data-service-2:
+    <<: *data-service
+    environment:
+      DSE_DISCOVERY: *discovery
+      DSE_NODE_NAME: data-service-2
+    volumes: ["database-2:/var/lib/dse"]
 
   engine-main:
     <<: *engine
     environment:
-      DSE_DISCOVERY: data-service:11811
+      DSE_DISCOVERY: *discovery
       DSE_NODE_NAME: engine-main
       DSE_MARKETS: main
     volumes: ["journal-main:/var/lib/dse"]
@@ -53,7 +67,7 @@ services:
   engine-growth:
     <<: *engine
     environment:
-      DSE_DISCOVERY: data-service:11811
+      DSE_DISCOVERY: *discovery
       DSE_NODE_NAME: engine-growth
       DSE_MARKETS: growth
     volumes: ["journal-growth:/var/lib/dse"]
@@ -61,7 +75,7 @@ services:
   engine-micro:
     <<: *engine
     environment:
-      DSE_DISCOVERY: data-service:11811
+      DSE_DISCOVERY: *discovery
       DSE_NODE_NAME: engine-micro
       DSE_MARKETS: micro
     volumes: ["journal-micro:/var/lib/dse"]
@@ -79,7 +93,7 @@ services:
       replicas: 3
     environment:
       DSE_MODE: gateway
-      DSE_DISCOVERY: data-service:11811
+      DSE_DISCOVERY: *discovery
       # The same on every gateway, so that a visitor's session is good at each. One of your own, of
       # 32 characters or more, for anything but a demonstration.
       DSE_SESSION_SECRET: ${SESSION_SECRET:-for-a-demonstration-on-one-host-only}
@@ -103,7 +117,8 @@ services:
     ports: ["${PUBLISH_HTTP:-8080}:8080", "${PUBLISH_FIX:-9878}:9878"]
 
 volumes:
-  database:
+  database-1:
+  database-2:
   journal-main:
   journal-growth:
   journal-micro:

@@ -17,7 +17,7 @@ A stock exchange you can play. It is a real FIX 4.4 exchange with an order book,
 - **A website for people** ([web/](web/)): one press for an account, or sign-in with GitHub. A quick tour, live charts and books, every order type, a portfolio, a leaderboard, and a page that shows the exchange as it runs. At a desk and on a phone.
 - **Interfaces for programs**: [FIX 4.4](docs/fix-api.md), a [WebSocket](docs/websocket-api.md) and an [HTTP API](docs/http-api.md).
 - **Always someone to trade with.** Market makers and other simulated traders keep a price in all 24 symbols, under the same rules as people ([how](docs/spec/10-simulator.md)).
-- **Any topology.** One container, one for each service, or several gateways and engines, found over DDS.
+- **Any topology.** One container, one for each service, or several gateways, engines and live copies of the data service, found over DDS.
 
 ## How it is built
 

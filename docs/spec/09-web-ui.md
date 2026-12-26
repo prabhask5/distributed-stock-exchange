@@ -27,7 +27,7 @@ A trading terminal that feels fast and professional on a laptop and works on a p
 **Leaderboard:** day and all-time return, rank, your rank highlighted.
 
 
-**How it works:** live topology diagram from `/topology` (gateways, engines with their markets, data services, discovery server; health, messages per second; and for an engine how long it took to acknowledge the last orders of the gateway that answers, median and 99th percentile, spec 08), an animated walk through an order's path, the market rules summary, links to the code.
+**How it works:** live topology diagram from `/topology` (gateways, engines with their markets, data services, discovery server; health, messages per second; and for an engine how long it took to acknowledge the last orders of the gateway that answers, median and 99th percentile, spec 08; of several data services which one leads and which are live copies), an animated walk through an order's path, the market rules summary, links to the code.
 
 **First visit:** a welcome over the trade screen says what this is (a game with play money, on an exchange whose companies and prices are not real and whose rules are) and how one wins it. *Start trading* creates the guest account; *Take a quick tour first* does too, and then goes through six stops: the price, the book, the ticket, the visitor's orders, what is behind the page, the leaderboard. Each stop leaves clear what it is about and stands beside it (`shell/place.ts`); a phone turns to the part it speaks of. It can be left at any stop and taken again from the account menu.
 

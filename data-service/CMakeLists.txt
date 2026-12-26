@@ -36,11 +36,12 @@ target_link_libraries(
           dse_warnings)
 
 # The service around the storage: reference data on DDS, the answers to requests, the process.
-add_library(dse_data_service STATIC src/recorder.cpp src/reference.cpp src/rpc.cpp src/service.cpp)
+add_library(dse_data_service STATIC src/copies.cpp src/recorder.cpp src/reference.cpp src/rpc.cpp
+                                    src/service.cpp)
 target_link_libraries(
   dse_data_service
   PUBLIC dse_data dse_dds
-  PRIVATE dse_warnings)
+  PRIVATE unofficial-sodium::sodium dse_warnings)
 
 add_executable(dse-data-service src/main.cpp)
 target_link_libraries(dse-data-service PRIVATE dse_data_service dse_warnings)

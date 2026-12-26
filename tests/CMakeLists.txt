@@ -167,6 +167,7 @@ add_executable(
   dse_data_tests
   data/accounts_test.cpp
   data/candles_test.cpp
+  data/copies_test.cpp
   data/credentials_test.cpp
   data/database_test.cpp
   data/history_test.cpp
@@ -176,9 +177,11 @@ add_executable(
   data/migrations_test.cpp
   data/retention_test.cpp
   data/seed_test.cpp
+  data/store_copy_test.cpp
   data/store_test.cpp)
 target_compile_definitions(dse_data_tests PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-target_link_libraries(dse_data_tests PRIVATE dse_data dse_warnings GTest::gmock GTest::gtest_main)
+target_link_libraries(dse_data_tests PRIVATE dse_data_service dse_warnings GTest::gmock
+                                             GTest::gtest_main)
 gtest_discover_tests(
   dse_data_tests
   PROPERTIES LABELS unit

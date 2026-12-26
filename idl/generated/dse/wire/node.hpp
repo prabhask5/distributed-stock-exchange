@@ -120,6 +120,10 @@ public:
 
                     m_web_connections = x.m_web_connections;
 
+                    m_leads = x.m_leads;
+
+                    m_hears = x.m_hears;
+
     }
 
     /*!
@@ -137,6 +141,8 @@ public:
         m_messages = x.m_messages;
         m_fix_sessions = x.m_fix_sessions;
         m_web_connections = x.m_web_connections;
+        m_leads = x.m_leads;
+        m_hears = x.m_hears;
     }
 
     /*!
@@ -163,6 +169,10 @@ public:
 
                     m_web_connections = x.m_web_connections;
 
+                    m_leads = x.m_leads;
+
+                    m_hears = x.m_hears;
+
         return *this;
     }
 
@@ -182,6 +192,8 @@ public:
         m_messages = x.m_messages;
         m_fix_sessions = x.m_fix_sessions;
         m_web_connections = x.m_web_connections;
+        m_leads = x.m_leads;
+        m_hears = x.m_hears;
         return *this;
     }
 
@@ -199,7 +211,9 @@ public:
            m_health == x.m_health &&
            m_messages == x.m_messages &&
            m_fix_sessions == x.m_fix_sessions &&
-           m_web_connections == x.m_web_connections);
+           m_web_connections == x.m_web_connections &&
+           m_leads == x.m_leads &&
+           m_hears == x.m_hears);
     }
 
     /*!
@@ -454,6 +468,64 @@ public:
     }
 
 
+    /*!
+     * @brief This function sets a value in member leads
+     * @param _leads New value for member leads
+     */
+    eProsima_user_DllExport void leads(
+            bool _leads)
+    {
+        m_leads = _leads;
+    }
+
+    /*!
+     * @brief This function returns the value of member leads
+     * @return Value of member leads
+     */
+    eProsima_user_DllExport bool leads() const
+    {
+        return m_leads;
+    }
+
+    /*!
+     * @brief This function returns a reference to member leads
+     * @return Reference to member leads
+     */
+    eProsima_user_DllExport bool& leads()
+    {
+        return m_leads;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member hears
+     * @param _hears New value for member hears
+     */
+    eProsima_user_DllExport void hears(
+            uint64_t _hears)
+    {
+        m_hears = _hears;
+    }
+
+    /*!
+     * @brief This function returns the value of member hears
+     * @return Value of member hears
+     */
+    eProsima_user_DllExport uint64_t hears() const
+    {
+        return m_hears;
+    }
+
+    /*!
+     * @brief This function returns a reference to member hears
+     * @return Reference to member hears
+     */
+    eProsima_user_DllExport uint64_t& hears()
+    {
+        return m_hears;
+    }
+
+
 
 private:
 
@@ -465,6 +537,8 @@ private:
     uint64_t m_messages{0};
     uint32_t m_fix_sessions{0};
     uint32_t m_web_connections{0};
+    bool m_leads{false};
+    uint64_t m_hears{0};
 
 };
 

@@ -101,6 +101,7 @@ int run_publish(dds::Participant& participant) {
   auto rpc_replies = participant.writer(dds::kRpcReplies, shard).value();
   auto account_events = participant.writer(dds::kAccountEvents, shard).value();
   auto relayed = participant.writer(dds::kRelay, dds::gateway_partition(kGateway)).value();
+  auto copied = participant.writer(dds::kCopies, shard).value();
   say("publishing");
 
   for (std::uint64_t count = 1; g_stop == 0; ++count) {
@@ -195,6 +196,17 @@ int run_publish(dds::Participant& participant) {
     relay.body().report(report(kOtherGateway, count));
     written = relayed.write(relay) && written;
 
+    // As much of a database as goes in one message: many datagrams.
+    wire::CopyChange change;
+    change.seq(count);
+    change.parts(1);
+    change.bytes().assign(wire::COPY_BYTES, 1);
+    wire::CopyMessage copy;
+    copy.protocol_version(wire::PROTOCOL_VERSION);
+    copy.from_copy(1);
+    copy.body().change(change);
+    written = copied.write(copy) && written;
+
     if (!written && orders.matched() > 0) {
       say("a write was refused");
     }
@@ -259,6 +271,7 @@ int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout) {
   auto account_events = participant.reader(dds::kAccountEvents, shard).value();
   const std::vector<std::string> own{dds::gateway_partition(kGateway)};
   auto relayed = participant.reader(dds::kRelay, own).value();
+  auto copied = participant.reader(dds::kCopies, shard).value();
 
   std::vector<Expectation> expectations;
   expectations.reserve(dds::kAllTopics.size());
@@ -323,6 +336,12 @@ int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout) {
     relayed.take([&](const wire::RelayMessage& s) {
       check(12, version(s.protocol_version()) && s.to_gateway() == kGateway,
             "a message for another gateway");
+    });
+    copied.take([&](const wire::CopyMessage& s) {
+      check(13,
+            s.body()._d() == wire::CopyKind::COPY_CHANGE &&
+                s.body().change().bytes().size() == wire::COPY_BYTES,
+            "an incomplete change of a copy");
     });
 
     bool done = true;

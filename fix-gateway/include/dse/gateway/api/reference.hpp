@@ -92,6 +92,8 @@ struct TopologyNode {
   std::optional<std::uint32_t> web_connections;
   /// True of the gateway that answers.
   std::optional<bool> self;
+  /// Of a data service: whether it is the one that records. The others are live copies of it.
+  std::optional<bool> leads;
 };
 
 /// The body of `GET /api/v1/topology`: engines, then gateways, then data

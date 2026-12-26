@@ -15,6 +15,9 @@
 #       a FIX client: D -> gateway -> engine -> gateway -> 8, at 40 a second (a FIX session
 #       may send 50)
 #
+# With DSE_BENCH_DATA_SERVICES=2 (or 3) there are so many copies of the data service, which the
+# budgets are not about: `copy.behind` and `copy.catchup` are then said of the last of them too.
+#
 # Prints `engine.start.ready` (from the engine's start to its health saying ready, its journal
 # empty and the data service running), the load generator's `e2e.<mode>.*` lines and, for the
 # session runs, `data.behind` (the
@@ -70,6 +73,10 @@ volatility = 2000
 SEED
 
 export DSE_DISCOVERY=127.0.0.1:28921 DSE_DOMAIN_ID=121 DSE_LOG_LEVEL=warn
+copies=${DSE_BENCH_DATA_SERVICES:-1}
+for copy in $(seq 2 "$copies"); do
+  DSE_DISCOVERY+=,127.0.0.1:$((28920 + copy * 10))
+done
 ready() {
   DSE_HEALTH_ADDR=127.0.0.1:$1 "$build/data-service/dse-data-service" healthcheck >/dev/null 2>&1
 }
@@ -80,6 +87,13 @@ export DSE_ACCOUNT_HISTORY=1000000000
 DSE_DATA_DIR="$work/data" DSE_SEED_DIR="$work/seed" DSE_DISCOVERY_SERVER=127.0.0.1:28921 \
   DSE_HEALTH_ADDR=127.0.0.1:28922 "$build/data-service/dse-data-service" >"$work/data.log" 2>&1 &
 pids+=($!)
+for copy in $(seq 2 "$copies"); do
+  DSE_DATA_DIR="$work/data-$copy" DSE_SEED_DIR="$work/seed" \
+    DSE_DISCOVERY_SERVER=127.0.0.1:$((28920 + copy * 10)) \
+    DSE_HEALTH_ADDR=127.0.0.1:$((28921 + copy * 10)) \
+    "$build/data-service/dse-data-service" >"$work/data-$copy.log" 2>&1 &
+  pids+=($!)
+done
 for _ in $(seq 1 600); do
   ! ready 28922 || break
   sleep 0.05
@@ -128,9 +142,10 @@ refused=$(awk '$1 == "e2e.session.refused" { print $2 }' "$work/loadgen.out" 2>/
 # The data service records every report (spec 06): how far behind the engine it is when the
 # load ends, and how long it takes to have them all. Each order that reached the engine is two
 # reports, its acceptance and its cancel; one the gateway refused is none.
-python3 - "$work/data/dse.db" "$(((rate * seconds - ${refused:-0}) * 2))" <<'PYTHON'
+behind() {
+  python3 - "$1" "$2" "$(((rate * seconds - ${refused:-0}) * 2))" <<'PYTHON'
 import sqlite3, sys, time
-database, expected = sys.argv[1], int(sys.argv[2])
+what, database, expected = sys.argv[1], sys.argv[2], int(sys.argv[3])
 def recorded():
     with sqlite3.connect(f"file:{database}?mode=ro", uri=True, timeout=30) as connection:
         return connection.execute("SELECT count(*) FROM executions").fetchone()[0]
@@ -142,10 +157,15 @@ have = first
 while have < expected and time.monotonic() - began < 120:
     time.sleep(0.05)
     have = recorded()
-print(f"data.behind {max(0, expected - first)} reports")
-print(f"data.catchup {int((time.monotonic() - began) * 1000)} ms")
+print(f"{what}.behind {max(0, expected - first)} reports")
+print(f"{what}.catchup {int((time.monotonic() - began) * 1000)} ms")
 if have < expected:
     print(f"dse-loadgen: the data service has {have} of {expected} reports", file=sys.stderr)
     sys.exit(1)
 PYTHON
+}
+if ((copies > 1)); then
+  behind copy "$work/data-$copies/dse.db"
+fi
+behind data "$work/data/dse.db"
 [[ "$status" -eq 0 ]]

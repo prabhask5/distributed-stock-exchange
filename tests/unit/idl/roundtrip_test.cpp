@@ -14,6 +14,7 @@
 #include <fastdds/rtps/common/SerializedPayload.hpp>
 
 #include "dse/wire/accountPubSubTypes.hpp"
+#include "dse/wire/copyPubSubTypes.hpp"
 #include "dse/wire/enginePubSubTypes.hpp"
 #include "dse/wire/execPubSubTypes.hpp"
 #include "dse/wire/mdPubSubTypes.hpp"
@@ -837,6 +838,90 @@ TEST(WireAccount, AccountEvent) {
   event.amount(0);
   event.event_seq(5);
   check<AccountEventPubSubType>("account_event", event);
+}
+
+// --- dse.copy.v1 ---------------------------------------------------------------
+
+CopyPosition copy_position(std::uint64_t seq) {
+  CopyPosition position;
+  position.term(3);
+  position.leader(77);
+  position.seq(seq);
+  return position;
+}
+
+CopyMessage copy_with(const CopyBody& body) {
+  CopyMessage message;
+  message.protocol_version(PROTOCOL_VERSION);
+  message.from_copy(77);
+  message.from_life(5);
+  message.to_copy(78);
+  message.body(body);
+  return message;
+}
+
+TEST(WireCopy, Stands) {
+  CopyStands stands;
+  stands.position(copy_position(41));
+  stands.schema(10);
+  stands.recorded(1'000);
+  stands.following(77);
+  stands.complete(true);
+  CopyBody body;
+  body.stands(stands);
+  check<CopyMessagePubSubType>("copy.stands", copy_with(body));
+}
+
+TEST(WireCopy, Leads) {
+  CopyJudged judged;
+  judged.copy(79);
+  judged.at(copy_position(12));
+  CopyLeads leads;
+  leads.position(copy_position(42));
+  leads.schema(10);
+  leads.in_step({78});
+  leads.need_file({judged});
+  CopyBody body;
+  body.leads(leads);
+  check<CopyMessagePubSubType>("copy.leads", copy_with(body));
+}
+
+TEST(WireCopy, Change) {
+  CopyChange change;
+  change.term(3);
+  change.seq(43);
+  change.part(1);
+  change.parts(2);
+  change.bytes({0x54, 0x0B, 0x01});
+  CopyBody body;
+  body.change(change);
+  check<CopyMessagePubSubType>("copy.change", copy_with(body));
+}
+
+TEST(WireCopy, AFileAskedForAndSent) {
+  CopyWantsFile wants;
+  wants.file_id(9);
+  wants.offset(32'768);
+  CopyBody body;
+  body.wants_file(wants);
+  check<CopyMessagePubSubType>("copy.wants_file", copy_with(body));
+  CopyFile file;
+  file.file_id(9);
+  file.size(32'770);
+  file.offset(32'768);
+  file.sha256(std::vector<std::uint8_t>(32, 0xAB));
+  file.bytes({1, 2});
+  body.file(file);
+  check<CopyMessagePubSubType>("copy.file", copy_with(body));
+}
+
+TEST(WireCopy, Leaves) {
+  CopyLeaves leaves;
+  leaves.position(copy_position(44));
+  leaves.heir(78);
+  CopyBody body;
+  body.leaves(leaves);
+  check<CopyMessagePubSubType>("copy.leaves", copy_with(body));
 }
 
 // --- dse.relay.v1 --------------------------------------------------------------
