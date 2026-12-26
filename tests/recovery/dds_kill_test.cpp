@@ -4,8 +4,6 @@
 #include <atomic>
 #include <chrono>
 #include <csignal>
-#include <cstdio>
-#include <cstdlib>
 #include <map>
 #include <random>
 #include <string>
@@ -102,8 +100,7 @@ TEST(DdsRecovery, AReaderOfAWriterThatStoodStillTakesWhatIsThereTwice) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
       }
       if (!back) {
-        std::fputs("a take has not come back for 20 s\n", stderr);
-        std::abort();
+        GTEST_LOG_(FATAL) << "a take has not come back for 20 s";
       }
     });
     heard += reader.take([](const wire::ExecutionReport&) {});
