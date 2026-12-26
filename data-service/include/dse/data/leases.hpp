@@ -33,10 +33,12 @@ struct LeaseAnswer {
 /// another gateway has asked for the account: then it is refused, so that the
 /// account changes hands at the latest when the lease runs out. An
 /// acquisition of an account that another gateway holds is refused, and the
-/// first one from a gateway tells the holder to let go (`LEASE_KICK`).
+/// first one from a gateway that names the holder in `instead_of` tells that
+/// one to let go (`LEASE_KICK`).
 [[nodiscard]] std::expected<LeaseAnswer, std::string> lease(Database& database, LeaseAction action,
                                                             std::int64_t account_id,
                                                             std::int64_t gateway_id,
-                                                            std::int64_t now);
+                                                            std::int64_t now,
+                                                            std::int64_t instead_of);
 
 }  // namespace dse::data

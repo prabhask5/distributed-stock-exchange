@@ -14,7 +14,7 @@ from wsclient import WebSocket
 
 @pytest.fixture(scope="module")
 def exchange():
-    """An exchange of this module's own, with two gateways: an account is one gateway's at a time."""
+    """An exchange of this module's own, with two gateways."""
     made = Exchange(gateways=2)
     yield made
     made.stop()
@@ -164,20 +164,37 @@ def test_a_later_connection_is_told_of_the_accounts_orders_and_cancels_them_by_t
     later.close()
 
 
-def test_a_connection_is_kicked_when_its_account_signs_in_at_another_gateway(exchange):
+def test_an_account_trades_at_two_gateways_at_once(exchange):
+    """A load balancer sends a person's second tab to another gateway: both trade the account."""
     cookie, _ = guest(exchange)
     here, _ = signed_in(exchange, cookie, gateway=0)
     there, account = signed_in(exchange, cookie, gateway=1)
     assert account["cash"] == "100000.00"
-    assert here.until(lambda message: message["type"] == "kick", timeout=20) == {
-        "type": "kick",
-        "v": 1,
-        "reason": "signed_in_elsewhere",
-    }
-    assert here.receive() is None and here.closed
-    # The other goes on.
-    there.send({"type": "ping", "v": 1, "id": "p1"})
-    assert there.receive() == {"type": "pong", "v": 1, "id": "p1"}
+    there.send(limit("t1", "buy", 10, "17.00"))
+    assert there.receive() == {"type": "ack", "v": 1, "id": "t1"}
+    accepted = exec_of(there, "accepted")
+    assert accepted["client_id"] == "t1"
+    # The other tab is told of it, as of an order it did not place, and what it leaves to spend.
+    seen = exec_of(here, "accepted")
+    assert seen["order_id"] == accepted["order_id"] and seen.get("client_id") != "t1"
+    assert here.until(lambda message: message["type"] == "account")["buying_power"] == "99830.00"
+    assert there.until(lambda message: message["type"] == "account")["buying_power"] == "99830.00"
+    # And cancels it.
+    here.send({"type": "order.cancel", "v": 1, "id": "h1", "order_id": accepted["order_id"]})
+    assert exec_of(there, "canceled")["order_id"] == accepted["order_id"]
+    assert exec_of(here, "canceled")["order_id"] == accepted["order_id"]
+    # What neither has is refused on either: the money is counted once.
+    here.send(limit("h2", "buy", 3000, "20.00"))
+    assert exec_of(here, "accepted")["status"] == "open"
+    exec_of(there, "accepted")
+    there.send(limit("t2", "buy", 3000, "20.00"))
+    refused = exec_of(there, "rejected")
+    assert refused["reason"] == "insufficient_buying_power"
+    here.close()
+    # The gateway that had the account goes on with it for the other, or lets it go to that one.
+    there.send({"type": "order.mass_cancel", "v": 1, "id": "t3"})
+    assert there.until(lambda message: message.get("exec_type") == "mass_cancel_done") is not None
+    assert there.until(lambda message: message["type"] == "account")["buying_power"] == "100000.00"
     there.close()
 
 

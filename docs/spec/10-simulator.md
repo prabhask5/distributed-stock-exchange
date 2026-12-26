@@ -1,6 +1,6 @@
 # 10 — Simulator
 
-Bots give every symbol a live, two-sided market so the exchange never looks empty, without any outside data. They run inside a gateway (`DSE_SIM=on`, on exactly one gateway per deployment) as in-process sessions on the internal session API (spec 07), with bot accounts (`kind = bot`, a trillion dollars and a hundred million shares of each instrument, excluded from the leaderboard and marked "bot" wherever an account name shows).
+Bots give every symbol a live, two-sided market so the exchange never looks empty, without any outside data. They run inside a gateway (`DSE_SIM=on`) as in-process sessions on the internal session API (spec 07), with bot accounts (`kind = bot`, a trillion dollars and a hundred million shares of each instrument, excluded from the leaderboard and marked "bot" wherever an account name shows).
 
 ## Price model
 
@@ -30,7 +30,8 @@ The decisions that spec 10 left open, as built (`fix-gateway/include/dse/gateway
 - **Momentum traders**: once a second, a symbol that moved more than 0.4 % over 30 s draws an immediate-or-cancel order the same way.
 - **The rate** (`DSE_SIM_RATE`, 20) is a budget of messages a second a symbol shared by the makers' placing and re-quoting; the best level of each side is placed whatever the budget, so a book is two-sided first. A quiet market spends about half of it (measured: 8.6 a second a symbol over a simulated week).
 - **The bots' rate tier**: a session of kind `bot`, 2,000 messages a second with a burst of 4,000 (spec 13).
-- **On** with `DSE_SIM=on` on exactly one gateway; the all-in-one (and so a preview, and `docker run` of the gateway's image) has it on unless `DSE_SIM=off`; `deploy/compose.yml` turns it on for its gateway.
+- **One gateway runs them.** `DSE_SIM=on` may be set on every gateway of a deployment: the bots' accounts are on one gateway at a time (spec 07), the gateway that has the first one's runs all six, and the others wait for it. When that gateway stops, another makes the market within seconds; when it dies, once its leases have run out (15 s).
+- **On** with `DSE_SIM=on`; the all-in-one (and so a preview, and `docker run` of the gateway's image) has it on unless `DSE_SIM=off`; `deploy/compose.yml` turns it on for its gateway.
 - **The ranges spec 10's criteria hold the market to**: a median spread under 1 % of the price or three ticks, whichever is wider (a cent is half a percent of a $2 stock), the 99th percentile under 5 %; a day's range (high over low) between 0.2 % and 25 %.
 
 Measured over the simulated week (`tests/integration/sim_week_test.cpp`: six symbols of the seed's kinds, five compressed days of 30 minutes' continuous trading, the real matching engine in process): two-sided 99.87 % to 100 % of continuous seconds, never late at the open; median spreads 0.09 % (ZEPHA, $872; QUILO, $48, has 0.16 %: 8 cents) to three ticks (TALLO, $2.10); never more than 10 s without a trade in a symbol that is open; 7 limit states in the week; 2.4 s to run. The whole exchange with the seed's 24 symbols and every market open (`tests/bench/sim_load.sh`, the release build): 13 % of one processor and 310 MB.

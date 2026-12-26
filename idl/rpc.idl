@@ -221,6 +221,10 @@ struct LeaseRequest {
   LeaseAction action;
   uint64 account_id;
   uint64 gateway_id;
+  /// Of an acquisition: the gateway that is told to let go of the account if it has it; 0 for
+  /// none. An asker passes its sessions on to the gateway that has the account (`relay.idl`) and
+  /// names it here only when it cannot reach it.
+  uint64 instead_of_gateway_id;
 };
 
 @appendable

@@ -47,6 +47,8 @@ struct MarketLink {
 constexpr std::int64_t kTailPatience = 500'000'000;
 /// A node that has said nothing for longer is not there any more.
 constexpr std::int64_t kHeardWithin = 5'000'000'000;
+/// After this long nothing is kept for another gateway.
+constexpr std::int64_t kForgetGateway = 60'000'000'000;
 /// Up to wherever a stream has come.
 constexpr std::uint64_t kToTheEnd = ~std::uint64_t{0};
 
@@ -67,6 +69,35 @@ struct Connection::State final : Ports {
     }
     ++refused;
     return false;
+  }
+
+  bool to_gateway(const wire::RelayMessage& message) override {
+    const auto peer = peers.find(message.to_gateway());
+    return peer != peers.end() && peer->second.matched() > 0 && peer->second.write(message);
+  }
+
+  /// Another gateway of the exchange: it can be written to a moment after it is first heard of.
+  void meet_gateway(std::uint64_t gateway_id) {
+    if (gateway_id == options.sessions.gateway_id || peers.contains(gateway_id)) {
+      return;
+    }
+    if (auto writer = participant->writer(dds::kRelay, dds::gateway_partition(gateway_id))) {
+      peers.emplace(gateway_id, *writer);
+    } else {
+      ++refused;
+    }
+  }
+
+  /// Gateways that have not been heard of for a while are not written to any more.
+  void forget_gateways(std::int64_t now) {
+    std::erase_if(peers, [&](auto& peer) {
+      const auto found = heard.find({Node::Kind::gateway, peer.first});
+      if (found != heard.end() && now - found->second.at < kForgetGateway) {
+        return false;
+      }
+      participant->close(peer.second);
+      return true;
+    });
   }
 
   void to_data_service(const wire::ServiceRequest& request) override {
@@ -157,7 +188,7 @@ struct Connection::State final : Ports {
       if (told.exec_type() == wire::ExecType::ORDER_ACCEPTED) {
         // The number the gateway gave the order is the time it sent it, in microseconds
         // (`Sessions`, `next_id`).
-        link.acks.add(now - (static_cast<std::int64_t>(told.client_order_id()) * 1000));
+        link.acks.add(now - Sessions::given_at(told.client_order_id()));
       }
       if (told.stream_seq() == 0) {
         // An answer that is in no stream (the engine had no room for the request).
@@ -301,6 +332,9 @@ struct Connection::State final : Ports {
   dds::Writer<wire::ServiceRequest> requests;
   dds::Reader<wire::ServiceReply> replies;
   dds::Reader<wire::AccountEvent> events;
+  /// What other gateways pass on to this one or answer, and the writers to them.
+  dds::Reader<wire::RelayMessage> relayed;
+  std::unordered_map<std::uint64_t, dds::Writer<wire::RelayMessage>> peers;
   std::vector<MarketLink> links;
   /// Every symbol of the reference data, and its market.
   std::unordered_map<SymbolKey, std::uint16_t> known;
@@ -339,10 +373,13 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
   auto requests = participant.writer(dds::kRpcRequests, shard.front());
   auto replies = participant.reader(dds::kRpcReplies, shard);
   auto events = participant.reader(dds::kAccountEvents, shard);
+  const std::vector<std::string> own{dds::gateway_partition(options.sessions.gateway_id)};
+  auto relayed = participant.reader(dds::kRelay, own);
   for (const std::string* error :
        {reference ? nullptr : &reference.error(), engines ? nullptr : &engines.error(),
         requests ? nullptr : &requests.error(), replies ? nullptr : &replies.error(),
-        events ? nullptr : &events.error(), node_statuses ? nullptr : &node_statuses.error()}) {
+        events ? nullptr : &events.error(), node_statuses ? nullptr : &node_statuses.error(),
+        relayed ? nullptr : &relayed.error()}) {
     if (error != nullptr) {
       return std::unexpected(*error);
     }
@@ -353,6 +390,7 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
   state->requests = *requests;
   state->replies = std::move(*replies);
   state->events = std::move(*events);
+  state->relayed = std::move(*relayed);
   return std::unique_ptr<Connection>(new Connection(std::move(state)));
 }
 
@@ -364,6 +402,7 @@ void Connection::wake(dds::Waker& waker) {
   state.participant->wake_on_data(state.node_statuses, waker);
   state.participant->wake_on_data(state.replies, waker);
   state.participant->wake_on_data(state.events, waker);
+  state.participant->wake_on_data(state.relayed, waker);
   for (const MarketLink& link : state.links) {
     state.watch(link);
   }
@@ -401,6 +440,9 @@ std::size_t Connection::poll(std::int64_t now) {
     state.known[key] = instrument.market_id();
   });
   taken += state.node_statuses.take([&](const wire::NodeStatus& status) {
+    if (status.kind() == wire::NodeKind::NODE_GATEWAY) {
+      state.meet_gateway(status.node_id());
+    }
     state.hear(
         {.kind = status.kind() == wire::NodeKind::NODE_GATEWAY ? Node::Kind::gateway
                                                                : Node::Kind::data_service,
@@ -461,7 +503,10 @@ std::size_t Connection::poll(std::int64_t now) {
   });
   taken += state.events.take(
       [&](const wire::AccountEvent& event) { state.sessions.on_event(event, now); });
+  taken += state.relayed.take(
+      [&](const wire::RelayMessage& message) { state.sessions.on_relay(message, now); });
   state.sessions.tick(now);
+  state.forget_gateways(now);
   return taken;
 }
 
@@ -542,6 +587,8 @@ std::vector<Connection::Node> Connection::nodes(std::int64_t now) const {
   });
   return nodes;
 }
+
+std::size_t Connection::other_gateways() const noexcept { return state_->peers.size(); }
 
 std::string Connection::stranger(std::int64_t now) const {
   for (const auto& [key, entry] : state_->heard) {

@@ -20,7 +20,7 @@ struct Held {
 
 std::expected<LeaseAnswer, std::string> lease(Database& database, LeaseAction action,
                                               std::int64_t account_id, std::int64_t gateway_id,
-                                              std::int64_t now) {
+                                              std::int64_t now, std::int64_t instead_of) {
   auto row =
       database.prepare("SELECT gateway_id, expires_at, wanted_by FROM leases WHERE account_id = ?");
   if (!row) {
@@ -58,8 +58,9 @@ std::expected<LeaseAnswer, std::string> lease(Database& database, LeaseAction ac
   }
 
   if (live && !mine) {
-    // Another gateway's. The first acquisition from this one tells it to let go.
-    if (action == LeaseAction::acquire && held.wanted_by != gateway_id) {
+    // Another gateway's, which is told to let go by the first acquisition that names it.
+    if (action == LeaseAction::acquire && instead_of == held.gateway_id &&
+        held.wanted_by != gateway_id) {
       auto want = database.prepare("UPDATE leases SET wanted_by = ?2 WHERE account_id = ?1");
       if (!want) {
         return Error(std::move(want.error()));

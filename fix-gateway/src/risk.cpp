@@ -170,14 +170,26 @@ void AccountRisk::replaced(std::uint64_t original) {
     return;
   }
   account_for(*order, -1);
+  order->replacing = false;
+  account_for(*order, 1);
+  became(original, {.client_order_id = order->new_id,
+                    .quantity = order->new_quantity,
+                    .reserve_price = order->new_reserve_price});
+}
+
+void AccountRisk::became(std::uint64_t original, const OrderTerms& now_is) {
+  Order* const order = orders_.find(original);
+  if (order == nullptr) {
+    return;
+  }
+  account_for(*order, -1);
   Order next = *order;
-  next.id = order->new_id;
-  next.quantity = order->new_quantity;
-  next.reserve_price = order->new_reserve_price;
-  next.replacing = false;
+  next.id = now_is.client_order_id;
+  next.quantity = now_is.quantity;
+  next.reserve_price = now_is.reserve_price;
   orders_.erase(original);
   // Replaced down to what had already filled, nothing is left open.
-  if (leaves(next.quantity, next.filled) != 0) {
+  if (leaves(next.quantity, next.filled) != 0 || next.replacing) {
     if (const Order* const now = orders_.insert(next.id, next)) {
       account_for(*now, 1);
     }
@@ -191,6 +203,10 @@ void AccountRisk::replace_refused(std::uint64_t original) {
   }
   account_for(*order, -1);
   order->replacing = false;
+  if (leaves(order->quantity, order->filled) == 0) {
+    orders_.erase(original);  // it was kept for the answer alone
+    return;
+  }
   account_for(*order, 1);
 }
 

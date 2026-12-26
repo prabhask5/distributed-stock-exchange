@@ -12,6 +12,7 @@
 #include "dse/wire/nodePubSubTypes.hpp"
 #include "dse/wire/ordersPubSubTypes.hpp"
 #include "dse/wire/refPubSubTypes.hpp"
+#include "dse/wire/relayPubSubTypes.hpp"
 #include "dse/wire/retransmitPubSubTypes.hpp"
 #include "dse/wire/rpcPubSubTypes.hpp"
 #include "dse/wire/snapshotPubSubTypes.hpp"
@@ -30,7 +31,7 @@ enum class Durability : std::uint8_t {
 };
 
 /// What partitions a topic's traffic (spec 02).
-enum class Partitioning : std::uint8_t { none, market, shard };
+enum class Partitioning : std::uint8_t { none, market, shard, gateway };
 
 struct TopicDescription {
   std::string_view name;
@@ -131,8 +132,16 @@ inline constexpr Topic<wire::AccountEventPubSubType> kAccountEvents{{
     .partitioning = Partitioning::shard,
 }};
 
+/// A session of an account that another gateway has (spec 07). Keep-last, as an engine's output is:
+/// a gateway never waits for one that is gone, and one that missed a message sees the gap.
+inline constexpr Topic<wire::RelayMessagePubSubType> kRelay{{
+    .name = "dse.relay.v1",
+    .history_depth = 8192,
+    .partitioning = Partitioning::gateway,
+}};
+
 /// Every topic, in the order of the table in spec 03.
-inline constexpr std::array<const TopicDescription*, 12> kAllTopics{{
+inline constexpr std::array<const TopicDescription*, 13> kAllTopics{{
     &kOrders.description,
     &kExecutionReports.description,
     &kMarketData.description,
@@ -145,6 +154,7 @@ inline constexpr std::array<const TopicDescription*, 12> kAllTopics{{
     &kRpcRequests.description,
     &kRpcReplies.description,
     &kAccountEvents.description,
+    &kRelay.description,
 }};
 
 /// The partition of a market's traffic: `m<market_id>`.
@@ -152,5 +162,8 @@ inline constexpr std::array<const TopicDescription*, 12> kAllTopics{{
 
 /// The partition of a data-service shard's traffic: `s<shard>`.
 [[nodiscard]] std::string shard_partition(std::uint32_t shard);
+
+/// The partition of what is for one gateway: `g<gateway_id>`.
+[[nodiscard]] std::string gateway_partition(std::uint64_t gateway_id);
 
 }  // namespace dse::dds

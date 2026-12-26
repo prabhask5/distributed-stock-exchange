@@ -83,6 +83,8 @@ interface Fixtures {
   exchange: Exchange;
   /** Opens a path of the terminal as a visitor who already has a guest account. */
   visit: (path: string) => Promise<void>;
+  /** The test takes files of the page away: the browser reports those. */
+  filesGoMissing: boolean;
 }
 
 export const test = base.extend<Fixtures>({
@@ -96,12 +98,16 @@ export const test = base.extend<Fixtures>({
   baseURL: async ({ exchange }, use) => {
     await use(exchange.url);
   },
-  page: async ({ page }, use) => {
+  filesGoMissing: [false, { option: true }],
+  page: async ({ page, filesGoMissing }, use) => {
     const errors: string[] = [];
     page.on('console', (message) => {
       // A visitor without a session is told so with a 401, which the browser itself reports.
       const expected =
-        message.text().includes('401') && message.location().url.endsWith('/api/v1/account');
+        (message.text().includes('401') && message.location().url.endsWith('/api/v1/account')) ||
+        (filesGoMissing &&
+          message.text().includes('404') &&
+          message.location().url.includes('/assets/'));
       if (message.type() === 'error' && !expected) {
         const from = message.location();
         errors.push(`${message.text()} (${from.url}:${from.lineNumber})`);

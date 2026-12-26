@@ -50,7 +50,7 @@ One data service, one matching engine that owns every market, one gateway, with 
 
 The gateway's image is told `DSE_MODE=gateway` here: it is the gateway of this exchange, not an exchange of its own. Its first log line says which it is: `dse-all-in-one: domain …, discovery on 127.0.0.1:…` means it is not.
 
-`deploy/compose.topology.yml` runs the same exchange in more parts, to look at: three gateways (web on 8080, 8180 and 8280), three engines that own a market each, and one data service. An order sent to one gateway trades with one sent to another.
+`deploy/compose.topology.yml` runs the same exchange in more parts, to look at: three gateways behind one address (a load balancer has 8080 and 9878), three engines that own a market each, and one data service.
 
 ### Settings on a plain server
 
@@ -85,7 +85,7 @@ Five things in that table are easy to get wrong:
   ```
 
   If a Cloudflare tunnel stands before the proxy, also `DSE_CLIENT_ADDRESS_HEADER=CF-Connecting-IP`. The gateway's log says so if one of the two is missing, at the first request that shows it.
-- **`DSE_SIM=on` on the gateway.** It runs the simulated traders. Without them the books are empty and nobody has anyone to trade with. With several gateways, on exactly one of them.
+- **`DSE_SIM=on` on the gateway.** It runs the simulated traders. Without them the books are empty and nobody has anyone to trade with. With several gateways, set it on all: one of them runs the traders, and another when that one is gone.
 - **`stop-first` for the data service and the engine.** Each is the one writer of its volume. Two at once would be two writers.
 - **15 seconds for the gateway to stop.** Told to stop, the gateway logs its FIX clients out with `gateway restarting`, lets go of their accounts, and exits, which can take eight seconds. Docker kills a container ten seconds after asking it to stop unless told to wait longer.
 
@@ -119,6 +119,19 @@ A preview is then the whole exchange built from the pull request, in one contain
 ### Rolling back
 
 Roll back the one app that needs it, to its previous image. Nothing else has to move with it: the messages between components are compatible across releases, and the database and the journal stay readable by the release before.
+
+## More gateways
+
+One gateway holds thousands of clients ([Many clients](#many-clients)). Several share them, and the others go on when one is replaced or lost. They stand behind one address: turn up the **number of replicas** of the gateway's app (or service), and what is in front of it spreads the connections. Nothing has to stay with the gateway it came to first: any gateway serves any account.
+
+- **`DSE_SESSION_SECRET`**, the same on all of them, which one app's environment is by itself. Without it a visitor who is signed in at one is a stranger at the next; the gateways' logs say so.
+- `DSE_SIM=on` for all of them, as above.
+- `DSE_NODE_NAME=gateway-{{.Task.Slot}}` on a Swarm, if you like them to have names on "How it works"; left out, each has its container's id.
+- The limits of an address (WebSocket connections, guest accounts, requests) are counted by each gateway for itself.
+
+A gateway that is stopped gives its accounts back and its clients are on another in a moment. One that dies takes up to 15 seconds: that long nobody else trades for its accounts, because it might still be there.
+
+`deploy/haproxy.cfg` is a load balancer's configuration for web and FIX that can be taken as it is; Traefik and a Swarm's own service address need none. FIX through a Swarm's address or a TCP proxy: the gateway sees the proxy's address, and its 10 logons a minute for an address are for everyone together (`DSE_FIX_LOGONS_PER_MINUTE`).
 
 ## More engines, and a lost volume
 

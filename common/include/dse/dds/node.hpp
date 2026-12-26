@@ -23,9 +23,12 @@ struct NodeCounts {
 /// says the like of itself on `dse.engine.v1`.
 class NodeAnnouncer {
  public:
+  /// `node_id` is the instance's own where others know it by one (a gateway's, which its orders
+  /// and its leases carry); 0 for one made here, different at every start.
   [[nodiscard]] static std::expected<NodeAnnouncer, std::string> create(Participant& participant,
                                                                         wire::NodeKind kind,
-                                                                        std::string node_name);
+                                                                        std::string node_name,
+                                                                        std::uint64_t node_id = 0);
 
   /// Says it again when a second has passed since the last time. `now` is of
   /// any clock that goes forward, in nanoseconds.

@@ -194,6 +194,7 @@ TEST(RpcProperty, ARequestDeliveredAgainChangesNothingAndAChangeIsAnsweredAsBefo
           body.action(static_cast<wire::LeaseAction>(static_cast<std::uint32_t>(random() % 3)));
           body.account_id(any_account());
           body.gateway_id(501 + (random() % 2));
+          body.instead_of_gateway_id(501 + (random() % 3));
           request.body().lease(body);
           break;
         }

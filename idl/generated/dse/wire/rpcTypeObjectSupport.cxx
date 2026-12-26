@@ -3305,6 +3305,36 @@ void register_LeaseRequest_type_identifier(
             CompleteStructMember member_gateway_id = TypeObjectUtils::build_complete_struct_member(common_gateway_id, detail_gateway_id);
             TypeObjectUtils::add_complete_struct_member(member_seq_LeaseRequest, member_gateway_id);
         }
+        {
+            TypeIdentifierPair type_ids_instead_of_gateway_id;
+            ReturnCode_t return_code_instead_of_gateway_id {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_instead_of_gateway_id =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint64_t", type_ids_instead_of_gateway_id);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_instead_of_gateway_id)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "instead_of_gateway_id Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_instead_of_gateway_id = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_instead_of_gateway_id = 0x00000003;
+            bool common_instead_of_gateway_id_ec {false};
+            CommonStructMember common_instead_of_gateway_id {TypeObjectUtils::build_common_struct_member(member_id_instead_of_gateway_id, member_flags_instead_of_gateway_id, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_instead_of_gateway_id, common_instead_of_gateway_id_ec))};
+            if (!common_instead_of_gateway_id_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure instead_of_gateway_id member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_instead_of_gateway_id = "instead_of_gateway_id";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_instead_of_gateway_id;
+            ann_custom_LeaseRequest.reset();
+            CompleteMemberDetail detail_instead_of_gateway_id = TypeObjectUtils::build_complete_member_detail(name_instead_of_gateway_id, member_ann_builtin_instead_of_gateway_id, ann_custom_LeaseRequest);
+            CompleteStructMember member_instead_of_gateway_id = TypeObjectUtils::build_complete_struct_member(common_instead_of_gateway_id, detail_instead_of_gateway_id);
+            TypeObjectUtils::add_complete_struct_member(member_seq_LeaseRequest, member_instead_of_gateway_id);
+        }
         CompleteStructType struct_type_LeaseRequest = TypeObjectUtils::build_complete_struct_type(struct_flags_LeaseRequest, header_LeaseRequest, member_seq_LeaseRequest);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
                 TypeObjectUtils::build_and_register_struct_type_object(struct_type_LeaseRequest, type_name_LeaseRequest.to_string(), type_ids_LeaseRequest))

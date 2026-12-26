@@ -8,14 +8,15 @@ namespace dse::dds {
 
 std::expected<NodeAnnouncer, std::string> NodeAnnouncer::create(Participant& participant,
                                                                 wire::NodeKind kind,
-                                                                std::string node_name) {
+                                                                std::string node_name,
+                                                                std::uint64_t node_id) {
   auto writer = participant.writer(kNodeStatus);
   if (!writer) {
     return std::unexpected(std::move(writer.error()));
   }
   // Different at every start: a node that came back is another one to whoever counts rates.
   std::random_device device;
-  std::uint64_t id = 0;
+  std::uint64_t id = node_id;
   while (id == 0) {
     id = (std::uint64_t{device()} << 32U) | device();
   }

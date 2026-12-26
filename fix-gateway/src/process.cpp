@@ -117,8 +117,8 @@ class Gateway final : public RunningService,
     }
     connection_ = std::move(*connection);
     connection_->answers_to(this);
-    auto announcer =
-        dds::NodeAnnouncer::create(*participant_, wire::NodeKind::NODE_GATEWAY, config_->node_name);
+    auto announcer = dds::NodeAnnouncer::create(*participant_, wire::NodeKind::NODE_GATEWAY,
+                                                config_->node_name, id);
     if (!announcer) {
       return std::unexpected(std::move(announcer.error()));
     }
@@ -184,6 +184,7 @@ class Gateway final : public RunningService,
                           .requests_per_second = config_->api_requests_per_second};
       if (web.session_secret.empty()) {
         web.session_secret = api::new_session_token();
+        own_secret_ = true;
         LOG_WARNING(log::logger(),
                     "no DSE_SESSION_SECRET: web sessions end with this gateway and are not "
                     "another gateway's");
@@ -305,6 +306,7 @@ class Gateway final : public RunningService,
       }
       if (ready) {
         mind_versions();
+        mind_the_secret();
       }
     }
     drain();
@@ -323,6 +325,17 @@ class Gateway final : public RunningService,
     } else {
       LOG_ERROR(log::logger(), "{}", stranger_);
       health_->set_degraded(stranger_);
+    }
+  }
+
+  /// Gateways behind one address need the same secret: a visitor's next request may come to any
+  /// of them, and one that did not sign the session takes it for nobody's.
+  void mind_the_secret() {
+    if (own_secret_ && connection_->other_gateways() != 0) {
+      own_secret_ = false;  // said once
+      LOG_ERROR(log::logger(),
+                "another gateway is at work, and this one has no DSE_SESSION_SECRET: whoever "
+                "signs in at one is not signed in at the other");
     }
   }
 
@@ -462,6 +475,7 @@ class Gateway final : public RunningService,
     // The bots leave first, as clients do: their orders are cancelled and their leases go.
     bots_.reset();
     now_ = unix_now();
+    connection_->sessions().leave(now_);
     const std::int64_t began = now_;
     const std::size_t clients = fix_->connections();
     fix_->drain(now_);
@@ -604,6 +618,8 @@ class Gateway final : public RunningService,
   };
   WsOut ws_out_;
   std::string stranger_;
+  /// This gateway made its session secret itself, and has not complained of it.
+  bool own_secret_ = false;
   /// GitHub is asked on a thread of the fetcher's own; its answer is handed to the gateway's.
   struct CoreFetch final : Fetch {
     explicit CoreFetch(Gateway& owner) : gateway(&owner) {}

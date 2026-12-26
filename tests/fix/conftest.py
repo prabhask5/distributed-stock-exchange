@@ -160,6 +160,10 @@ class Exchange:
                 raise RuntimeError("the exchange did not become ready\n" + logs)
             time.sleep(0.2)
 
+    def is_ready(self):
+        """Whether every component that was started last under its name is ready."""
+        return all(healthy(port) for _, _, _, port in self.started.values())
+
     def logs(self):
         return "\n".join(
             f"--- {path.name}\n{path.read_text()[-2000:]}" for path in sorted(self.directory.glob("*.log"))

@@ -352,7 +352,8 @@ wire::RpcStatus lease_request(Store& store, const wire::LeaseRequest& request, s
   LeaseAnswer answer;
   const auto written = store.write_now([&](Database& database) {
     return lease(database, action, static_cast<std::int64_t>(request.account_id()),
-                 static_cast<std::int64_t>(request.gateway_id()), now)
+                 static_cast<std::int64_t>(request.gateway_id()), now,
+                 static_cast<std::int64_t>(request.instead_of_gateway_id()))
         .transform([&](const LeaseAnswer& given) { answer = given; });
   });
   if (!written) {

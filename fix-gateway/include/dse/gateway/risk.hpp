@@ -94,7 +94,11 @@ class AccountRisk {
   [[nodiscard]] wire::RejectReason replace(std::uint64_t original, const OrderTerms& replacement);
   /// The engine made the replacement: the order goes on under its new id and terms.
   void replaced(std::uint64_t original);
-  /// The engine refused it: the order is as it was.
+  /// The order is another than it was taken for: under this id, on these terms. For a replacement
+  /// that was given up on and had been made all the same; one that was asked for since stays on
+  /// its way.
+  void became(std::uint64_t original, const OrderTerms& now);
+  /// The engine refused it: the order is as it was, and gone if it filled meanwhile.
   void replace_refused(std::uint64_t original);
 
   /// A fill of `quantity` at `price`. `counted` when the cash and the shares the account was

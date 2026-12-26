@@ -139,6 +139,8 @@ class Connection {
   /// The first engine or data service among them that speaks another version of the
   /// protocol than this gateway (spec 03), in words; empty when all speak the same.
   [[nodiscard]] std::string stranger(std::int64_t now) const;
+  /// How many other gateways of the exchange are heard of.
+  [[nodiscard]] std::size_t other_gateways() const noexcept;
 
  private:
   struct State;

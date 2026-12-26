@@ -23,7 +23,7 @@ struct Row {
 
 // The topic table of spec 03. Names are a wire contract: a change here is a
 // new major version of the topic.
-constexpr std::array<Row, 12> kSpecTable{{
+constexpr std::array<Row, 13> kSpecTable{{
     {"dse.orders.v1", Reliability::reliable, Durability::volatile_, 0, false, Partitioning::market},
     {"dse.exec.v1", Reliability::reliable, Durability::volatile_, 8192, false,
      Partitioning::market},
@@ -44,6 +44,8 @@ constexpr std::array<Row, 12> kSpecTable{{
     {"dse.rpc.reply.v1", Reliability::reliable, Durability::volatile_, 0, false,
      Partitioning::shard},
     {"dse.account.v1", Reliability::reliable, Durability::volatile_, 0, false, Partitioning::shard},
+    {"dse.relay.v1", Reliability::reliable, Durability::volatile_, 8192, false,
+     Partitioning::gateway},
 }};
 
 TEST(Topics, EveryTopicHasTheNameAndQosOfSpec03) {

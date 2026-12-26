@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -12,6 +13,7 @@
 #include "dse/wire/account.hpp"
 #include "dse/wire/exec.hpp"
 #include "dse/wire/orders.hpp"
+#include "dse/wire/relay.hpp"
 #include "dse/wire/rpc.hpp"
 
 /// The one way into the exchange for every kind of client (spec 07): a FIX
@@ -47,6 +49,8 @@ enum class EndReason : std::uint8_t {
   no_account,
   /// It kept sending beyond its rate.
   rate_limit,
+  /// Its credential has a session already, here or on another gateway.
+  already_there,
 };
 
 /// What a session is told. Called from within the calls of `Sessions`.
@@ -96,6 +100,8 @@ class Ports {
   [[nodiscard]] virtual std::optional<SymbolInfo> symbol(SymbolKey symbol) const = 0;
   /// The markets whose engine is at work now.
   [[nodiscard]] virtual std::vector<std::uint16_t> markets(std::int64_t now) const = 0;
+  /// To another gateway. False when it could not be written, or that one is not reached.
+  virtual bool to_gateway(const wire::RelayMessage& /*message*/) { return false; }
 };
 
 struct SessionOptions {
@@ -103,6 +109,11 @@ struct SessionOptions {
   SessionKind kind = SessionKind::fix;
   /// When the session ends, the account's open orders are cancelled.
   bool cancel_on_disconnect = false;
+  /// The session waits, for as long as it takes, until its account is on no other gateway, and is
+  /// not passed on to one: of several gateways that each open it, one has it at a time.
+  bool only_here = false;
+  /// What a FIX session logged on with: it has one session at a time, over all gateways.
+  std::uint64_t credential_id = 0;
 };
 
 struct SessionsOptions {
@@ -131,6 +142,19 @@ struct SessionsOptions {
   std::int64_t ask_when_behind = 10'000'000;
   /// How long a session waits for its account before it ends with `lease_lost`.
   std::int64_t start_timeout = 20'000'000'000;
+  /// The sessions of an account that another gateway has are passed on to that one. How long it
+  /// has to answer before it is told to let go of the account instead.
+  std::int64_t relay_patience = 3'000'000'000;
+};
+
+/// What an account has, as its sessions are to be told.
+struct AccountStanding {
+  Money cash = 0;
+  Money reserved_cash = 0;
+  /// Every symbol the account has had shares of or orders in, in no order.
+  std::span<const AccountRisk::Position> positions;
+
+  [[nodiscard]] Money buying_power() const noexcept { return cash - reserved_cash; }
 };
 
 /// The sessions of one gateway. Single-threaded: everything is driven by its
@@ -146,6 +170,11 @@ struct SessionsOptions {
 /// account's cash and shares (`AccountRisk`) before it goes to the engine,
 /// and every execution report is applied to them. When the lease is lost the
 /// account's sessions end; its orders stay where they are.
+///
+/// Of several gateways any may be the one a client comes to. The sessions of an account that
+/// another gateway has are passed on to it (`relay`): it opens them as sessions of its own, takes
+/// what they ask and tells what they are told, so that an account's orders are checked in one
+/// place however many gateways its clients are on.
 class Sessions {
  public:
   Sessions(const SessionsOptions& options, Ports& ports);
@@ -184,6 +213,7 @@ class Sessions {
   /// What arrives: the data service's answers and events, the engines' reports.
   void on_reply(const wire::ServiceReply& reply, std::int64_t now);
   void on_event(const wire::AccountEvent& event, std::int64_t now);
+  void on_relay(const wire::RelayMessage& message, std::int64_t now);
   void on_report(const wire::ExecutionReport& report);
   /// Execution reports were lost for good (spec 03: the engine no longer has
   /// them): what is known of any account may be wrong. Every account is let
@@ -195,6 +225,20 @@ class Sessions {
 
   /// When the oldest request went to an engine that nothing has answered; 0 when none waits.
   [[nodiscard]] std::int64_t unanswered_since();
+
+  /// When this gateway gave an order or a request its id, in Unix nanoseconds: ids carry the clock.
+  [[nodiscard]] static std::int64_t given_at(std::uint64_t id) noexcept;
+
+  /// The gateway is stopping: the sessions it serves for other gateways end at once, so that
+  /// their clients go on where the account is taken next, and it serves no more of them. Its own
+  /// clients are their front ends' to log out.
+  void leave(std::int64_t now);
+
+  /// What the account has now, here or on the gateway that has it; nothing until that is known.
+  [[nodiscard]] std::optional<AccountStanding> standing_of(std::uint64_t account_id) const noexcept;
+  /// Sessions here that another gateway serves, and sessions of other gateways served here.
+  [[nodiscard]] std::size_t passed_on() const noexcept;
+  [[nodiscard]] std::size_t served_for_others() const noexcept;
 
   /// For tests and metrics.
   [[nodiscard]] std::size_t open_orders() const noexcept;

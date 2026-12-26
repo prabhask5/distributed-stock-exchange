@@ -7,6 +7,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <fastdds/dds/core/policy/QosPolicies.hpp>
@@ -19,6 +20,7 @@
 #include "dse/wire/nodePubSubTypes.hpp"
 #include "dse/wire/ordersPubSubTypes.hpp"
 #include "dse/wire/refPubSubTypes.hpp"
+#include "dse/wire/relayPubSubTypes.hpp"
 #include "dse/wire/retransmitPubSubTypes.hpp"
 #include "dse/wire/rpcPubSubTypes.hpp"
 #include "dse/wire/snapshotPubSubTypes.hpp"
@@ -614,6 +616,7 @@ TEST(WireRpcRequest, Lease) {
   lease.action(LeaseAction::RENEW);
   lease.account_id(42);
   lease.gateway_id(0xA1B2C3D4E5F60718ULL);
+  lease.instead_of_gateway_id(0x1122334455667788ULL);
   RpcRequestBody body;
   body.lease(lease);
   check<ServiceRequestPubSubType>("rpc_request.lease", rpc_request_with(body));
@@ -834,6 +837,83 @@ TEST(WireAccount, AccountEvent) {
   event.amount(0);
   event.event_seq(5);
   check<AccountEventPubSubType>("account_event", event);
+}
+
+// --- dse.relay.v1 --------------------------------------------------------------
+
+RelayMessage relay_with(const RelayBody& body) {
+  RelayMessage message;
+  message.protocol_version(PROTOCOL_VERSION);
+  message.from_gateway(0xA1B2C3D4E5F60718ULL);
+  message.to_gateway(0x1122334455667788ULL);
+  message.relay_seq(31);
+  message.session(7);
+  message.body(body);
+  return message;
+}
+
+TEST(WireRelay, Open) {
+  RelayOpen open;
+  open.account_id(42);
+  open.kind(RelaySessionKind::RELAY_WEB);
+  open.cancel_on_disconnect(true);
+  open.credential_id(9);
+  RelayBody body;
+  body.open(open);
+  check<RelayMessagePubSubType>("relay.open", relay_with(body));
+}
+
+TEST(WireRelay, Order) {
+  OrderCancel cancel;
+  cancel.account_id(42);
+  cancel.client_order_id(9);
+  cancel.order_id(5551);
+  OrderRequestBody order;
+  order.cancel(cancel);
+  RelayBody body;
+  body.order(order);
+  check<RelayMessagePubSubType>("relay.order", relay_with(body));
+}
+
+TEST(WireRelay, Report) {
+  RelayBody body;
+  body.report(sample_report());
+  check<RelayMessagePubSubType>("relay.report", relay_with(body));
+}
+
+TEST(WireRelay, Account) {
+  RelayPosition position;
+  position.symbol("ACME");
+  position.quantity(500);
+  position.reserved(100);
+  position.cost(200'000'000);
+  RelayAccount account;
+  account.cash(1'000'000'000);
+  account.reserved_cash(50'000'000);
+  account.positions({position});
+  account.first_page(true);
+  account.last_page(true);
+  RelayBody body;
+  body.account(account);
+  check<RelayMessagePubSubType>("relay.account", relay_with(body));
+}
+
+TEST(WireRelay, Ended) {
+  RelayBody body;
+  body.ended(RelayEnd::RELAY_LEASE_LOST);
+  check<RelayMessagePubSubType>("relay.ended", relay_with(body));
+}
+
+TEST(WireRelay, WhatSaysNoMore) {
+  for (const auto& [name, kind] : {std::pair{"relay.close", RelayKind::CLOSE_SESSION},
+                                   std::pair{"relay.opened", RelayKind::SESSION_OPENED},
+                                   std::pair{"relay.ready", RelayKind::SESSION_READY},
+                                   std::pair{"relay.alive", RelayKind::RELAY_ALIVE}}) {
+    RelayBody body;
+    body.nothing(true);
+    body._d(kind);
+    check<RelayMessagePubSubType>(name, relay_with(body));
+  }
 }
 
 // --- every type ----------------------------------------------------------------
