@@ -314,6 +314,9 @@ struct Copies::State {
   void follow(std::uint64_t whom, std::int64_t term, std::int64_t now) {
     if (role == Role::leading) {
       LOG_WARNING(log::logger(), "copy {} leads in term {}: this one follows it", whom, term);
+      // What is still to be written is of its own time as the leader. It is written now, so that
+      // the position it tells next is behind it: the new leader then sees that the two differ.
+      store->flush();
       alone(false);
       sending.reset();
     } else if (leader != whom) {

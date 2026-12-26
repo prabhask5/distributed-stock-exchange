@@ -100,6 +100,11 @@ struct Bots::State : Desk {
         sessions->close(seat.session, last_now);
       }
       seat.ready_ = false;
+      // Asked for again by its name: the account may be gone, with a data service that lost its
+      // disk, and its number be another's.
+      seat.account_id = 0;
+      seat.asked = 0;
+      seat.asked_at = 0;
       seat.tag_of.clear();
       seat.orders.clear();
     }
@@ -265,7 +270,8 @@ struct Bots::State : Desk {
         continue;
       }
       accounts = false;
-      if (seat.asked == 0 || now - seat.asked_at >= kAgainAfter) {
+      // Not at once after an answer that is none: that would be asked without a pause.
+      if (now - seat.asked_at >= kAgainAfter) {
         wire::AccountChangeRequest change;
         change.action(wire::AccountAction::CREATE_BOT);
         change.request_key(keys());

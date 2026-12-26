@@ -138,6 +138,11 @@ class Ledger {
   /// Keeps a print; one that is already there is left as it is.
   [[nodiscard]] std::expected<void, std::string> apply(const Print& print);
 
+  /// Keeps the prints of the trades that are newer than the market's last print and are among its
+  /// newest reports: for when the market's data was lost and its reports were not.
+  [[nodiscard]] std::expected<std::int64_t, std::string> print_what_was_reported(
+      std::int64_t market_id);
+
   /// Keeps a symbol's last price and previous close.
   [[nodiscard]] std::expected<void, std::string> apply(const Prices& prices);
 
@@ -146,6 +151,7 @@ class Ledger {
   [[nodiscard]] std::expected<void, std::string> market_data_read_to(std::int64_t market_id,
                                                                      std::int64_t stream_seq);
 
+  [[nodiscard]] std::expected<bool, std::string> keep(const Print& print);
   [[nodiscard]] std::expected<void, std::string> add_to_candles(const Print& print);
 
   std::vector<Statement> statements_;

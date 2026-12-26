@@ -193,8 +193,14 @@ def test_an_account_trades_at_two_gateways_at_once(exchange):
     here.close()
     # The gateway that had the account goes on with it for the other, or lets it go to that one.
     there.send({"type": "order.mass_cancel", "v": 1, "id": "t3"})
-    assert there.until(lambda message: message.get("exec_type") == "mass_cancel_done") is not None
-    assert there.until(lambda message: message["type"] == "account")["buying_power"] == "100000.00"
+    # When it lets it go, what the account has is told anew, and may come before the word that all is
+    # cancelled.
+    done, money = False, None
+    while not done or money != "100000.00":
+        message = there.receive()
+        assert message is not None, (done, money)
+        done = done or message.get("exec_type") == "mass_cancel_done"
+        money = message["buying_power"] if message["type"] == "account" else money
     there.close()
 
 

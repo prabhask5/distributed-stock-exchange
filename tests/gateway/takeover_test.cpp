@@ -68,6 +68,8 @@ class Exchange {
         default:
           if (draw(6) == 0) {
             credit();
+          } else if (draw(4) == 0) {
+            another_leads();
           }
           break;
       }
@@ -235,6 +237,14 @@ class Exchange {
   /// The data service commits some more of a market's reports.
   void count(std::size_t market, std::size_t more) {
     counted_[market] = std::min(counted_[market] + more, logs_[market].size());
+  }
+
+  /// The data service that answers is gone, and a copy of it leads that was a little behind: from
+  /// here on less is counted than was before, for as long as that one has to catch up.
+  void another_leads() {
+    for (std::size_t& counted : counted_) {
+      counted -= draw(std::min<std::size_t>(counted, 6) + 1);
+    }
   }
 
   /// Cash from outside: committed, and then said.

@@ -132,11 +132,16 @@ std::expected<std::int64_t, std::string> insert_account(Database& database, std:
                                                         std::string_view name,
                                                         std::int64_t github_id,
                                                         std::string_view login, std::int64_t now) {
-  auto next = database.prepare("SELECT MAX(MAX(account_id) + 1, ?) FROM accounts");
+  // Each term of a leading copy has numbers of its own. An account made by a leader that was lost
+  // with its disk may be in no copy, and its orders are in the engines all the same: its number
+  // must not become another's.
+  auto next = database.prepare(
+      "SELECT MAX(COALESCE(MAX(account_id) + 1, 0), ?1 + ?2 *"
+      " (SELECT COALESCE(MAX(term), 0) FROM terms)) FROM accounts");
   if (!next) {
     return Error(std::move(next.error()));
   }
-  next->bind(1, kFirstAccountId);
+  next->bind(1, kFirstAccountId).bind(2, kAccountsOfATerm);
   const auto row = next->step();
   if (!row) {
     return Error(row.error());

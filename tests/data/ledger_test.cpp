@@ -1,5 +1,6 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
+#include <array>
 
 #include <map>
 #include <random>
@@ -337,6 +338,57 @@ TEST(Ledger, PrintsAndLastPricesAreKeptOnce) {
   // The place in the market data never goes back.
   ASSERT_TRUE(books.ledger.apply(print));
   EXPECT_EQ(applied_to(books.database, 1)->md_stream_seq, 9);
+}
+
+TEST(Ledger, ThePrintsOfAMarketWhoseDataWasLostAreMadeOfItsReports) {
+  Books books;
+  books.account(1, 1'000'000);
+  books.account(2, 1'000'000);
+  const auto trade = [&](std::int64_t trade_id, std::int64_t aggressor, std::int64_t condition) {
+    for (const std::int64_t account : {1, 2}) {
+      Execution side = books.fill(account, account, account == 1 ? code::kBuy : kSell, trade_id,
+                                  (40 + trade_id) * kDollar, 0);
+      side.trade_id = trade_id;
+      side.aggressor = account == aggressor ? 1 : 0;
+      side.trade_condition = condition;
+      side.time = 1'000 * trade_id;
+      ASSERT_EQ(books.ledger.apply(side), true);
+    }
+  };
+  trade(1, 1, 0);
+  trade(2, 2, 0);
+  trade(3, 0, 1);  // of an auction
+  const Print printed{.market_id = 1,
+                      .stream_seq = 4,
+                      .trade_id = 1,
+                      .symbol = "QUILO",
+                      .time = 1'000,
+                      .price = 41 * kDollar,
+                      .quantity = 1,
+                      .aggressor = 0,
+                      .condition = 0};
+  ASSERT_TRUE(books.ledger.apply(printed));
+  EXPECT_EQ(books.ledger.print_what_was_reported(1), 2);
+  auto prints = books.database.prepare(
+      "SELECT trade_id, time, price, quantity, aggressor, condition FROM trades ORDER BY trade_id");
+  std::vector<std::array<std::int64_t, 6>> all;
+  while (prints->step().value_or(false)) {
+    all.push_back({prints->integer(0), prints->integer(1), prints->integer(2), prints->integer(3),
+                   prints->integer(4), prints->integer(5)});
+  }
+  EXPECT_THAT(all, ElementsAre(std::array<std::int64_t, 6>{1, 1'000, 41 * kDollar, 1, 0, 0},
+                               std::array<std::int64_t, 6>{2, 2'000, 42 * kDollar, 2, 1, 0},
+                               std::array<std::int64_t, 6>{3, 3'000, 43 * kDollar, 3, 0, 1}));
+  // The candles have each of them once, and the market's data was read no further by it.
+  auto candle = books.database.prepare(
+      "SELECT volume, close FROM candles WHERE interval_seconds = 3600 AND symbol = 'QUILO'");
+  ASSERT_EQ(candle->step(), true);
+  EXPECT_EQ(candle->integer(0), 6);
+  EXPECT_EQ(candle->integer(1), 43 * kDollar);
+  EXPECT_EQ(applied_to(books.database, 1)->md_stream_seq, 4);
+  // Another time there is nothing more to print; nor for a market without reports.
+  EXPECT_EQ(books.ledger.print_what_was_reported(1), 0);
+  EXPECT_EQ(books.ledger.print_what_was_reported(2), 0);
 }
 
 TEST(Ledger, RebuildMakesTheDerivedStateAgainFromAccountsAndExecutions) {

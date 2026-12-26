@@ -43,6 +43,8 @@ class Together {
   struct Node {
     std::unique_ptr<Store> store;
     std::unique_ptr<Copies> copies;
+    /// The next report of an engine that it records while it leads; 0 when it does not.
+    std::int64_t next = 0;
     /// Down until then; 0 when it runs.
     std::int64_t back_at = 0;
     std::map<std::size_t, std::deque<wire::CopyMessage>> inbox;
@@ -63,6 +65,7 @@ class Together {
         }
         node.copies->tick(now_);
         swap(i);
+        record(node);
       }
       if (draw(4) == 0) {
         work();
@@ -100,6 +103,7 @@ class Together {
   void expect_right() {
     ASSERT_TRUE(settled()) << describe();
     // What is still on its way arrives.
+    record(nodes_.at(leading()));
     nodes_.at(leading()).store->flush();
     for (int i = 0; i < 3000; ++i) {
       now_ += kMs;
@@ -112,6 +116,8 @@ class Together {
     for (auto& [i, node] : nodes_) {
       EXPECT_EQ(node.store->point(), leader.store->point());
       EXPECT_EQ(names(*node.store), names(*leader.store));
+      EXPECT_EQ(recorded(*node.store),
+                (Recorded{.last = reported_, .applied = reported_, .count = reported_}));
     }
     const std::set<std::string> have = names(*leader.store);
     for (const std::string& promised : told_) {
@@ -256,11 +262,49 @@ class Together {
       waiting_.push_back({.by = i, .seq = store.point().seq, .name = name, .since = now_});
       return;
     }
-    store.write([time = now_](Database& database) -> std::expected<void, std::string> {
+    reported_ += static_cast<std::int64_t>(1 + draw(5));
+  }
+
+  /// Whoever leads records what an engine reports, from where its database is when it begins, as
+  /// the service does: nobody waits for these writes.
+  void record(Node& node) {
+    if (node.copies->role() != Copies::Role::leading) {
+      node.next = 0;
+      return;
+    }
+    if (node.next == 0) {
+      node.store->flush();
+      node.next = recorded(*node.store).last + 1;
+    }
+    for (; node.next <= reported_; ++node.next) {
+      node.store->write([seq = node.next](Database& database) -> std::expected<void, std::string> {
+        auto applied = database.prepare(
+            "INSERT INTO applied (market_id, report_seq) VALUES (1, ?1) ON CONFLICT (market_id) DO"
+            " UPDATE SET report_seq = ?1 WHERE report_seq < ?1");
+        if (auto counted = applied->bind(1, seq).run(); !counted || database.changes() == 0) {
+          return counted;
+        }
+        auto row = database.prepare(
+            "INSERT INTO trades (market_id, trade_id, symbol, time, price, quantity, aggressor,"
+            " condition) VALUES (1, ?1, 'QUILO', 1, 1, 1, 0, 0)");
+        return row->bind(1, seq).run();
+      });
+    }
+  }
+  struct Recorded {
+    std::int64_t last = 0;
+    std::int64_t applied = 0;
+    std::int64_t count = 0;
+    friend bool operator==(const Recorded&, const Recorded&) = default;
+  };
+  static Recorded recorded(Store& store) {
+    return store.read([](Database& database) {
       auto row = database.prepare(
-          "INSERT INTO applied (market_id, report_seq) VALUES (1, ?1) ON CONFLICT (market_id) DO"
-          " UPDATE SET report_seq = ?1");
-      return row->bind(1, time).run();
+          "SELECT COALESCE(MAX(trade_id), 0), COALESCE((SELECT report_seq FROM applied), 0),"
+          " COUNT(*) FROM trades");
+      EXPECT_TRUE(row->step().value_or(false));
+      return Recorded{
+          .last = row->integer(0), .applied = row->integer(1), .count = row->integer(2)};
     });
   }
 
@@ -285,6 +329,7 @@ class Together {
   void down(std::size_t i, std::int64_t milliseconds) {
     Node& node = nodes_[i];
     node.copies.reset();
+    node.next = 0;
     node.store.reset();
     node.inbox.clear();
     for (auto& [at, other] : nodes_) {
@@ -352,6 +397,7 @@ class Together {
   bool rough_;
   std::size_t copies_;
   std::uint64_t key_ = 0;
+  std::int64_t reported_ = 0;
   std::vector<Waiting> waiting_;
   std::set<std::string> told_;
   std::int64_t two_since_ = 0;
