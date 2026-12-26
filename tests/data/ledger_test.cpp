@@ -346,7 +346,9 @@ TEST(Ledger, ThePrintsOfAMarketWhoseDataWasLostAreMadeOfItsReports) {
   books.account(2, 1'000'000);
   const auto trade = [&](std::int64_t trade_id, std::int64_t aggressor, std::int64_t condition) {
     for (const std::int64_t account : {1, 2}) {
-      Execution side = books.fill(account, account, account == 1 ? code::kBuy : kSell, trade_id,
+      const std::int64_t order = account == 1 ? 11 : 12;
+      const std::int64_t shares = trade_id;
+      Execution side = books.fill(account, order, account == 1 ? code::kBuy : kSell, shares,
                                   (40 + trade_id) * kDollar, 0);
       side.trade_id = trade_id;
       side.aggressor = account == aggressor ? 1 : 0;

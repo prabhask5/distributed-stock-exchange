@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <format>
 #include <map>
+#include <utility>
 
 #include "dse/data/ledger.hpp"
 #include "dse/dds/sequence.hpp"
@@ -269,6 +270,13 @@ Recorder::~Recorder() {
     state_->participant->close(market->replies);
     state_->participant->close(market->requests);
   }
+  // Its statements are of the writer's connection, which only the writer's thread may touch: they
+  // go with the last write.
+  state_->store->write([shared = std::exchange(state_->ledger, nullptr)](
+                           Database& /*database*/) -> std::expected<void, std::string> {
+    shared->reset();
+    return {};
+  });
 }
 
 void Recorder::wake(dds::Waker& waker) {
