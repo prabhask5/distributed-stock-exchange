@@ -701,11 +701,13 @@ class Exchange {
 
 /// How many draws: more with `DSE_RELAY_DRAWS`, by hand.
 std::uint64_t draws(std::uint64_t usual) {
+  // NOLINTNEXTLINE(concurrency-mt-unsafe): nothing changes the environment while tests run
   const char* const more = std::getenv("DSE_RELAY_DRAWS");
   return more != nullptr ? std::strtoull(more, nullptr, 10) : usual;
 }
 
 std::uint64_t first() {
+  // NOLINTNEXTLINE(concurrency-mt-unsafe): nothing changes the environment while tests run
   const char* const one = std::getenv("DSE_RELAY_FIRST");
   return one != nullptr ? std::strtoull(one, nullptr, 10) : 1;
 }
@@ -851,7 +853,9 @@ TEST(Relay, AClientOnAnotherGatewayTradesThroughTheOneThatHasItsAccount) {
   told = first.take();
   ASSERT_EQ(told.size(), 1U);
   EXPECT_EQ(told[0].client_order_id(), 0U);
-  EXPECT_EQ(gateways.there.standing_of(kAccount).value().reserved_cash, 5'000 * kDollar);
+  const auto standing = gateways.there.standing_of(kAccount);
+  ASSERT_TRUE(standing.has_value());
+  EXPECT_EQ(standing->reserved_cash, 5'000 * kDollar);
 
   // Its client goes: nothing is left of it where it was served.
   gateways.there.close(session, gateways.now);

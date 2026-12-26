@@ -14,10 +14,28 @@ cd "$(dirname "$0")/../.."
 
 toolchain=${1:?usage: topology-test.sh <toolchain image>}
 project=dse-topology-$$
-compose=(docker compose -p "$project" -f deploy/compose.topology.yml)
 export TOOLCHAIN=$toolchain
 client=$project-client
 context=$(mktemp -d)
+compose=(docker compose -p "$project" -f deploy/compose.topology.yml -f "$context/open-day.yml")
+
+# The same companies, on markets that are open for as long as the test runs: the seed of the
+# images has the compressed day, which is closed for twenty minutes of every four hours.
+mkdir "$context/seed"
+awk -v open="$(tests/fakes/open-day.sh)" '
+  { print }
+  /^\[\[market\]\]/ {
+    print "closed_seconds = 1\npre_open_seconds = 1\ncontinuous_seconds = " open
+    print "closing_call_seconds = 1\nclosing_cutoff_seconds = 0"
+  }' deploy/seed/exchange.toml >"$context/seed/exchange.toml"
+chmod -R a+rX "$context/seed"
+cat >"$context/open-day.yml" <<YAML
+services:
+  data-service:
+    environment:
+      DSE_SEED_DIR: /etc/dse/seed
+    volumes: ["$context/seed:/etc/dse/seed:ro"]
+YAML
 
 cleanup() {
   local status=$?
@@ -28,8 +46,8 @@ cleanup() {
   fi
   docker rm -f "$client" >/dev/null 2>&1 || true
   docker image rm -f "$client" >/dev/null 2>&1 || true
-  rm -rf "$context"
   "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
+  rm -rf "$context"
   exit "$status"
 }
 trap cleanup EXIT
