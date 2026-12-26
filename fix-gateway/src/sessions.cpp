@@ -284,6 +284,9 @@ struct Sessions::State {
   /// now placed is named by one that wants it cancelled.
   IdTable<std::uint64_t> by_exchange;
   std::deque<Waiting> waiting;
+  /// New orders without an answer, of which their session was told that they are refused: the
+  /// newest of them.
+  std::deque<std::uint64_t> given_up;
   std::unordered_map<std::uint64_t, Account> accounts;
   std::unordered_map<SessionId, Session> sessions;
   /// Accounts let go of that the data service has not said it knows of.
@@ -424,6 +427,26 @@ struct Sessions::State {
       mark.at_least = std::max(mark.taken, mark.last_fill);
     }
     load(account, Step::reloading, now);
+  }
+
+  /// The data service is behind: it is asked from the start again, soon the first time, when a
+  /// commit is all that is missing; then ever later, for as long as it has much to catch up with.
+  void ask_when_further(Account& account, std::int64_t now) const {
+    account.asking = false;
+    account.behind_for = std::clamp(account.behind_for * 2, options.ask_when_behind, kBehindAtMost);
+    account.load_at = now + account.behind_for;
+  }
+
+  /// Whether the open orders in an answer are of use. The cash before them may have come from a
+  /// data service that is gone since, and these from a copy of it that is a little behind: what
+  /// happened to the orders before the engines heard of this gateway must be in them all the same,
+  /// and a later page must have what the first one has.
+  static bool has_what_was_told_elsewhere(const Account& account,
+                                          const std::vector<wire::Counted>& counted, bool first) {
+    return std::ranges::all_of(account.marks, [&](const Mark& mark) {
+      return counted_of(counted, mark.market_id) >=
+             std::max(mark.at_least, first ? 0 : mark.orders_as_of);
+    });
   }
 
   /// Whether an answer is of use: it counts what it must, and the same as the page before it.
@@ -1112,6 +1135,35 @@ struct Sessions::State {
     note_market(account, report.market_id());
   }
 
+  /// An order that was given up is the engine's after all. Whoever placed it was told that it is
+  /// refused, has perhaps placed another and spent the money on it: it is cancelled, as far as it
+  /// has not been filled.
+  void withdraw(std::uint64_t id, std::int64_t now) {
+    const auto told = std::ranges::find(given_up, id);
+    const Order* const order = orders.find(id);
+    if (told == given_up.end() || order == nullptr) {
+      return;
+    }
+    given_up.erase(told);
+    const std::uint64_t request_id = next_id(now);
+    wire::OrderCancel body;
+    body.account_id(order->account_id);
+    body.client_order_id(request_id);
+    body.original_client_order_id(id);
+    body.symbol(symbol_text(order->symbol));
+    wire::OrderRequest request;
+    request.body().cancel(body);
+    if (requests.insert(request_id, Request{.kind = Request::Kind::cancel,
+                                            .account_id = order->account_id,
+                                            .order = id,
+                                            .symbol = order->symbol}) == nullptr ||
+        !send(order->market_id, request)) {
+      requests.erase(request_id);  // it stays open, and its account is told so
+      return;
+    }
+    waiting.push_back({.deadline = now + options.report_timeout, .id = request_id});
+  }
+
   /// Tells a market's engine that the account's orders there are this gateway's. Asked again
   /// until the engine has answered.
   void take(std::uint64_t account_id, std::uint16_t market_id, std::int64_t now) {
@@ -1689,12 +1741,7 @@ void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
         const wire::AccountPage& page = reply.body().account();
         const bool first = account.asked.body().account_load().after_symbol().size() == 0;
         if (!State::is_whole(account, page.counted(), first)) {
-          // Soon the first time, when a commit is all that is missing; then ever later, for as
-          // long as the data service has much to catch up with.
-          account.asking = false;
-          account.behind_for =
-              std::clamp(account.behind_for * 2, state.options.ask_when_behind, kBehindAtMost);
-          account.load_at = now + account.behind_for;
+          state.ask_when_further(account, now);
           return;
         }
         account.page_counts = page.counted();
@@ -1740,7 +1787,13 @@ void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
           return;
         }
         const wire::OrderStatusPage& page = reply.body().order_status();
-        if (account.asked.body().order_status().cursor() == 0) {
+        const bool first = account.asked.body().order_status().cursor() == 0;
+        if (!State::has_what_was_told_elsewhere(account, page.counted(), first)) {
+          account.step = Step::account;  // all of it again, from whoever answers now
+          state.ask_when_further(account, now);
+          return;
+        }
+        if (first) {
           for (const wire::Counted& market : page.counted()) {
             account.mark(market.market_id()).orders_as_of = market.report_seq();
           }
@@ -1881,6 +1934,7 @@ void Sessions::on_report(const wire::ExecutionReport& report) {
     wire::ExecutionReport before = report;
     before.leaves_quantity(report.leaves_quantity() + report.last_quantity());
     state.adopt(account, before);
+    state.withdraw(order_id, state.clock);
     order = state.orders.find(order_id);
   }
   SessionId owner = order != nullptr ? order->session : 0;
@@ -2085,6 +2139,11 @@ void Sessions::tick(std::int64_t now) {
         account->second.risk->closed(id);
       }
       state.forget(id);
+      constexpr std::size_t kGivenUpKept = 4'096;
+      state.given_up.push_back(id);
+      if (state.given_up.size() > kGivenUpKept) {
+        state.given_up.pop_front();
+      }
       if (session != state.sessions.end()) {
         state.refuse(session->second, wire::ExecType::REJECTED, wire::RejectReason::EXCHANGE_BUSY,
                      theirs, 0, "", now);

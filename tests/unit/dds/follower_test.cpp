@@ -101,9 +101,15 @@ TEST(Follower, WhatTheSenderNoLongerHasIsLostAndTheStreamGoesOnBehindIt) {
   ASSERT_EQ(consumer.stream.ask(3, 0), (Stream::Range{.first = 2, .last = 49}));
   const auto apply = [&](int message) { consumer.applied.push_back(message); };
   // An answer to another request changes nothing.
-  EXPECT_EQ(consumer.stream.out_of_window(2, 50, apply), 0U);
-  EXPECT_EQ(consumer.stream.out_of_window(3, 50, apply), 48U);
-  EXPECT_THAT(consumer.applied, ElementsAre(1, 50, 51));
+  const auto lost = [&] {
+    // Said before anything from behind the gap is applied.
+    EXPECT_THAT(consumer.applied, ElementsAre(1));
+    consumer.applied.push_back(-1);
+  };
+  EXPECT_EQ(consumer.stream.out_of_window(2, 50, lost, apply), 0U);
+  EXPECT_THAT(consumer.applied, ElementsAre(1));
+  EXPECT_EQ(consumer.stream.out_of_window(3, 50, lost, apply), 48U);
+  EXPECT_THAT(consumer.applied, ElementsAre(1, -1, 50, 51));
   EXPECT_EQ(consumer.stream.ask(4, 0), (Stream::Range{.first = 52, .last = 59}));
 }
 

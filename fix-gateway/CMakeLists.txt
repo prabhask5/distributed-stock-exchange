@@ -87,5 +87,6 @@ if(NOT DSE_FUZZ)
             dse_gateway_fix
             dse_gateway_http
             dse_gateway_io
+            dse_schedule
             dse_warnings)
 endif()

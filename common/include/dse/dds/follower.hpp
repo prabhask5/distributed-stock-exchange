@@ -109,10 +109,11 @@ class Follower {
 
   /// The sender no longer has the beginning of what request `request_id`
   /// asked for: the stream goes on at `first_available`. Returns how many
-  /// messages are lost for good, after applying what was kept and follows.
-  template <class Apply>
+  /// messages are lost for good, after applying what was kept and follows. `lost` is called
+  /// before that when any are: what is kept does not follow on from what was applied.
+  template <class Lost, class Apply>
   std::uint64_t out_of_window(std::uint64_t request_id, std::uint64_t first_available,
-                              const Apply& apply) {
+                              const Lost& lost, const Apply& apply) {
     if (request_id != open_request_) {
       return 0;
     }
@@ -123,6 +124,7 @@ class Follower {
     }
     tracker_.resume_at(first_available);
     held_.erase(held_.begin(), held_.lower_bound(first_available));
+    lost();
     release(apply);
     return first_available - next;
   }

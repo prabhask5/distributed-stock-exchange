@@ -57,6 +57,8 @@ struct Books::State {
     /// The last update of the stream that was applied.
     std::uint64_t applied = 0;
     wire::Phase phase = wire::Phase::CLOSED;
+    /// The update that said so; 0 when only a snapshot has.
+    std::uint64_t phase_seq = 0;
     std::vector<Entry*> books;
   };
 
@@ -126,6 +128,11 @@ struct Books::State {
       return;  // from before what was missed
     }
     install(entry);
+    if (entry.since < market.phase_seq) {
+      book.phase = market.phase;  // it has changed since the snapshot
+    } else {
+      market.phase = book.phase;
+    }
     for (const wire::MarketDataUpdate& update : entry.waiting) {
       if (update.stream_seq() > entry.since) {
         apply(book, update);
@@ -168,6 +175,8 @@ void Books::listen(BookEvents* events) noexcept { state_->events = events; }
 void Books::resume(std::uint16_t market_id, std::uint64_t at) {
   State::Market& market = state_->markets[market_id];
   market.applied = at == 0 ? 0 : at - 1;
+  // The snapshots that make the books whole again say the phase, and are of later than this.
+  market.phase_seq = 0;
   for (State::Entry* const entry : market.books) {
     entry->book.whole = false;
     entry->needs = market.applied;
@@ -182,6 +191,7 @@ void Books::update(const wire::MarketDataUpdate& update) {
   if (update.body()._d() == wire::MarketDataKind::PHASE) {
     // The phase is the market's: every book of it is in it.
     market.phase = update.body().phase().phase();
+    market.phase_seq = update.stream_seq();
     for (State::Entry* const entry : market.books) {
       entry->book.phase = market.phase;
       if (entry->book.whole && state.events != nullptr) {

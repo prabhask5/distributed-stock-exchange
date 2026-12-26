@@ -59,6 +59,18 @@ Phase phase_of(wire::Phase phase) noexcept {
   return Phase::closed;
 }
 
+Phase phase_of(const Book& book) noexcept {
+  switch (book.halt) {
+    case wire::HaltReason::NOT_HALTED:
+      return phase_of(book.phase);
+    case wire::HaltReason::LIMIT_STATE_PAUSE:
+      return Phase::paused;
+    case wire::HaltReason::ADMINISTRATIVE:
+      return Phase::halted;
+  }
+  return Phase::halted;
+}
+
 Markets markets(std::span<const wire::Market> markets,
                 std::span<const wire::Instrument> instruments, const Books& books) {
   Markets body;
@@ -111,7 +123,7 @@ Instruments instruments(std::span<const wire::Market> markets,
           {.from = price_text(rule.from_price()), .tick = price_text(rule.tick())});
     }
     if (const Book* const book = book_of(books, instrument); book != nullptr) {
-      info.phase = phase_of(book->phase);
+      info.phase = phase_of(*book);
       const wire::Statistics& statistics = book->statistics;
       // A band of 0 is one that has not been told: no instrument trades at nothing.
       if (statistics.upper_band() > 0) {

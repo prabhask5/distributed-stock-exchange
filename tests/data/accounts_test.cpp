@@ -1,5 +1,6 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
+#include <format>
 
 #include <random>
 #include <regex>
@@ -114,6 +115,34 @@ struct Books {
   std::int64_t moment = 0;
   std::int64_t report_seq = 0;
 };
+
+TEST(Accounts, AnAccountThatOnlyALostLeaderKnewKeepsItsNumberToItself) {
+  Books books;
+  const auto term = [&](std::int64_t number) {
+    ASSERT_TRUE(books.database.execute(
+        std::format("INSERT INTO terms (term, leader, began, at) VALUES ({}, 7, 1, 1)", number)));
+  };
+  term(3);
+  const std::int64_t known = books.guest();
+  EXPECT_EQ(known, kFirstAccountId + (3 * kAccountsOfATerm));
+  EXPECT_EQ(books.guest(), known + 1);
+  // The leader made one more, was lost with its disk, and what the account did is recorded here.
+  Execution fill;
+  fill.market_id = 1;
+  fill.report_seq = 1;
+  fill.account_id = known + 2;
+  fill.order_id = 5;
+  fill.exec_type = code::kTrade;
+  fill.symbol = "QUILO";
+  fill.last_quantity = 10;
+  fill.last_price = 48 * kDollar;
+  fill.trade_id = 1;
+  ASSERT_TRUE(books.ledger.apply(fill));
+  term(4);
+  const std::int64_t next = books.guest();
+  EXPECT_EQ(next, kFirstAccountId + (4 * kAccountsOfATerm));
+  EXPECT_EQ(cash_of(books.database, next), 100'000 * kDollar);
+}
 
 TEST(Accounts, AGuestStartsWithTheStartingBalanceAndAGeneratedName) {
   Books books;

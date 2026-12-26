@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <format>
 #include <map>
+#include <utility>
 
 #include "dse/data/ledger.hpp"
 #include "dse/dds/sequence.hpp"
@@ -206,11 +207,12 @@ struct Recorder::State {
   }
 
   /// The end of an answer: the stream may ask again.
+  /// True when some of it is lost for good.
   template <class Message>
-  void answered(Following<Message>& stream, const wire::RetransmitReply& reply,
+  bool answered(Following<Message>& stream, const wire::RetransmitReply& reply,
                 std::uint64_t& lost) {
     if (reply.request_id() != stream.open_request) {
-      return;
+      return false;
     }
     stream.open_request = 0;
     if (reply.body()._d() == wire::RetransmitKind::RANGE_DONE) {
@@ -223,8 +225,21 @@ struct Recorder::State {
         lost += dds::missing_between(stream.tracker.next(), available);
         stream.tracker.resume_at(available);
         stream.held.erase(stream.held.begin(), stream.held.lower_bound(available));
+        return true;
       }
     }
+    return false;
+  }
+
+  /// A market's data was lost, as with the disk of an engine that was killed: the prints among it
+  /// are in the reports, which are recorded up to here.
+  void print_what_was_reported(std::uint16_t market_id) const {
+    store->write(
+        [shared = ledger, market_id](Database& database) -> std::expected<void, std::string> {
+          const auto on = ledger_on(shared, database);
+          return on ? (*on)->print_what_was_reported(market_id).transform([](std::int64_t) {})
+                    : std::unexpected(on.error());
+        });
   }
 
   /// Asks for what a stream is missing, if it is time to.
@@ -255,6 +270,13 @@ Recorder::~Recorder() {
     state_->participant->close(market->replies);
     state_->participant->close(market->requests);
   }
+  // Its statements are of the writer's connection, which only the writer's thread may touch: they
+  // go with the last write.
+  state_->store->write([shared = std::exchange(state_->ledger, nullptr)](
+                           Database& /*database*/) -> std::expected<void, std::string> {
+    shared->reset();
+    return {};
+  });
 }
 
 void Recorder::wake(dds::Waker& waker) {
@@ -334,7 +356,9 @@ std::size_t Recorder::poll(std::int64_t now) {
         case wire::RetransmitKind::RANGE_DONE:
         case wire::RetransmitKind::OUT_OF_WINDOW:
           state.answered(market.report_stream, reply, state.counters.lost_reports);
-          state.answered(market.data_stream, reply, state.counters.lost_market_data);
+          if (state.answered(market.data_stream, reply, state.counters.lost_market_data)) {
+            state.print_what_was_reported(market.market_id);
+          }
           break;
       }
     });

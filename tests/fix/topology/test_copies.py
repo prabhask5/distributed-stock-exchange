@@ -6,9 +6,10 @@ import shutil
 import sqlite3
 import subprocess
 import time
+import urllib.error
 import urllib.request
 
-from conftest import BUILD, ORIGIN, Exchange
+from conftest import BUILD, ORIGIN, Exchange, free_port
 from test_topology import guest, trading
 
 
@@ -211,3 +212,48 @@ def test_what_is_rebuilt_in_one_while_all_are_stopped_reaches_the_others():
         trader.close()
     finally:
         exchange.stop()
+
+
+def test_a_copy_that_the_data_service_was_not_told_of_waits_and_two_by_themselves_say_so():
+    """The settings are changed one app after the other: until all have them, one still leads."""
+    exchange = Exchange()
+    try:
+        trader = Trader(exchange)
+        trader.trade()
+        _, binary, settings, _ = exchange.started["data-service"]
+        ports = [settings["DSE_DISCOVERY_SERVER"], f"127.0.0.1:{free_port()}"]
+        second = {**settings, "DSE_DATA_DIR": str(exchange.directory / "data-2"), "DSE_NODE_NAME": "data-service-2",
+                  "DSE_DISCOVERY": ",".join(ports), "DSE_DISCOVERY_SERVER": ports[1]}
+        exchange.start(binary, "data-service-2", **second)
+        time.sleep(25)  # longer than it waits for one that is only late
+        assert exchange.metric("data-service-2", "dse_data_leads") == 0
+        assert "another data service leads, which was not told of this one" in health(exchange, "data-service-2")
+        trader.trade()
+        # Now the first is told: the two are copies, and the one that has the record leads.
+        exchange.end("data-service")
+        exchange.started["data-service"] = (*exchange.started["data-service"][:2], {**settings, "DSE_DISCOVERY": ",".join(ports)}, 0)
+        exchange.start(binary, "data-service", **exchange.started["data-service"][2])
+        in_step(exchange, 1, within=40)
+        assert leader(exchange) == "data-service"
+        trader.trade()
+        trader.check()
+        # And two that each believe to be alone say that something is wrong.
+        exchange.end("data-service-2")
+        exchange.start(binary, "data-service-2", **{**second, "DSE_DISCOVERY": ports[0], "DSE_DATA_DIR": str(exchange.directory / "data-3")})
+        deadline = time.monotonic() + 30
+        while "another data service leads this exchange too" not in health(exchange, "data-service-2"):
+            assert time.monotonic() < deadline, exchange.logs()
+            time.sleep(0.2)
+        trader.close()
+    finally:
+        exchange.stop()
+
+
+def health(exchange, name):
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{exchange.started[name][3]}/health", timeout=5) as answer:
+            return answer.read().decode()
+    except urllib.error.HTTPError as answer:
+        return answer.read().decode()
+    except OSError:
+        return ""  # it is only starting

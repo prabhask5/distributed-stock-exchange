@@ -26,8 +26,9 @@ ORIGIN = "https://exchange.example.com"
 ONE_MARKET = {"main": {"TESTA": "100.00", "TESTB": "20.00"}}
 
 
-def seed(markets):
-    """The seed file of `markets` (name to {symbol: reference price}), each trading all day."""
+def seed(markets, continuous):
+    """The seed file of `markets` (name to {symbol: reference price}), each with so many seconds of
+    continuous trading in its day."""
     text = ""
     for number, (name, symbols) in enumerate(markets.items(), start=1):
         text += f"""
@@ -36,7 +37,7 @@ id = {number}
 name = "{name}"
 closed_seconds = 1
 pre_open_seconds = 1
-continuous_seconds = {open_day()}
+continuous_seconds = {continuous}
 closing_call_seconds = 1
 closing_cutoff_seconds = 0
 """
@@ -53,10 +54,17 @@ volatility = 2000
     return text
 
 
+PORTS = set()  # those that were given out: free again for the system, and perhaps not used yet
+
+
 def free_port():
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
+    while True:
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        if port not in PORTS:
+            PORTS.add(port)
+            return port
 
 
 DOMAINS = {}  # those this process has, each with the file that says so
@@ -103,10 +111,11 @@ class Exchange:
         order=("data", "engine", "gateway"),
         gateway_settings=None,
         data_services=1,
+        continuous=None,
     ):
         self.directory = pathlib.Path(tempfile.mkdtemp(prefix="dse-fix-"))
         (self.directory / "seed").mkdir()
-        (self.directory / "seed" / "exchange.toml").write_text(seed(markets or ONE_MARKET))
+        (self.directory / "seed" / "exchange.toml").write_text(seed(markets or ONE_MARKET, continuous or open_day()))
         # Each data service hosts a discovery server, and everybody knows them all.
         discovery = [free_port() for _ in range(data_services)]
         self.fix_ports = [free_port() for _ in range(gateways)]

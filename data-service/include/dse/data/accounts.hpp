@@ -16,6 +16,8 @@ namespace dse::data {
 inline constexpr std::int64_t kStartingBalance = 100'000 * 10'000LL;
 /// The first id given to an account made here; the ids below are for bots and seeds.
 inline constexpr std::int64_t kFirstAccountId = 1'000'000;
+/// How far apart the first accounts of two terms are (`Copies`).
+inline constexpr std::int64_t kAccountsOfATerm = 1'000'000;
 /// What a bot of the simulator starts with (spec 10): cash, and shares of each instrument for its
 /// market makers to quote from. More than it can run out of: what a bot holds wanders by tens of
 /// thousands of shares a symbol and millions of dollars a day, and one that can no longer buy or

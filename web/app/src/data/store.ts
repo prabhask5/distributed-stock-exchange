@@ -129,9 +129,13 @@ function linked(now: Link): void {
     );
   } else {
     reported = new Set();
+    // Whoever follows a market is told at once how it stands: what the page had is of before.
+    phases.value = {};
     if (wasOpen) {
       returns.value += 1;
       void persist(comeBack);
+      // The exchange may have been started anew meanwhile, with more to trade.
+      void persist(loadListed);
     }
     wasOpen = true;
   }
@@ -142,6 +146,10 @@ function withPrints(tape: readonly Trade[] | undefined, more: readonly Trade[]):
   const all = new Map([...(tape ?? []), ...more].map((print) => [print.trade_id, print]));
   return [...all.values()].sort((a, b) => Number(b.trade_id) - Number(a.trade_id)).slice(0, kTape);
 }
+
+/** The record is this far behind what the page is told at the most: asked again after it, it has
+ * all from before the page was told anything. */
+export const kRecordedWithinMs = 1_500;
 
 /** What was printed before the page followed the symbol, or while its connection was away. */
 export async function loadTape(symbol: string): Promise<void> {
@@ -198,6 +206,11 @@ function apply(frame: Frame): void {
   }
   if (frame.account !== undefined) {
     balances.value = frame.account;
+  }
+  if (frame.accountFollowed === true) {
+    // What is open now, for all that is reported from here on; and what the record did not have yet.
+    void persist(refreshOrders);
+    setTimeout(() => void persist(refreshOrders), kRecordedWithinMs);
   }
   if (frame.execs !== undefined) {
     applyExecs(frame.execs);
@@ -311,6 +324,16 @@ async function persist(load: () => Promise<void>): Promise<void> {
   }
 }
 
+/** What there is to trade. */
+async function loadListed(): Promise<void> {
+  const [listed, open] = await Promise.all([api.instruments(), api.markets()]);
+  if (listed.instruments.length === 0) {
+    throw new Error('nothing is listed yet');
+  }
+  instruments.value = listed.instruments;
+  markets.value = open.markets;
+}
+
 /** A new connection of the page's own wish: nothing was missed. */
 function connectAnew(): void {
   wasOpen = false;
@@ -391,12 +414,7 @@ export function start(): void {
   const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
   tell({ to: 'open', url: `${scheme}//${location.host}/api/v1/ws` });
   wantNow();
-  void persist(async () => {
-    instruments.value = (await api.instruments()).instruments;
-  });
-  void persist(async () => {
-    markets.value = (await api.markets()).markets;
-  });
+  void persist(loadListed);
   void persist(async () => {
     site.value = await api.config();
   });

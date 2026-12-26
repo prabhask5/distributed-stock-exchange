@@ -399,7 +399,7 @@ std::expected<bool, std::string> Ledger::apply(const Execution& e) {
   return true;
 }
 
-std::expected<void, std::string> Ledger::apply(const Print& print) {
+std::expected<bool, std::string> Ledger::keep(const Print& print) {
   if (auto inserted = statements_[kInsertPrint]
                           .bind(1, print.market_id)
                           .bind(2, print.trade_id)
@@ -411,15 +411,61 @@ std::expected<void, std::string> Ledger::apply(const Print& print) {
                           .bind(8, print.condition)
                           .run();
       !inserted) {
-    return inserted;
+    return std::unexpected(std::move(inserted.error()));
   }
   // A print that was there already has been counted.
-  if (database_->changes() == 1) {
-    if (auto added = add_to_candles(print); !added) {
-      return added;
-    }
+  if (database_->changes() != 1) {
+    return false;
+  }
+  return add_to_candles(print).transform([] { return true; });
+}
+
+std::expected<void, std::string> Ledger::apply(const Print& print) {
+  if (auto kept = keep(print); !kept) {
+    return std::unexpected(std::move(kept.error()));
   }
   return market_data_read_to(print.market_id, print.stream_seq);
+}
+
+std::expected<std::int64_t, std::string> Ledger::print_what_was_reported(std::int64_t market_id) {
+  // The two sides of a trade are two reports, one of them the aggressor's; none is in an auction.
+  // More reports than this do not get lost between two reads of the market's data.
+  auto trades = database_->prepare(
+      "SELECT trade_id, symbol, MIN(time), last_price, last_quantity,"
+      " MAX(CASE WHEN aggressor = 1 THEN side ELSE 0 END), trade_condition FROM"
+      " (SELECT * FROM executions WHERE market_id = ?1 ORDER BY report_seq DESC LIMIT 20000)"
+      " WHERE exec_type = ?2 AND last_quantity > 0 AND trade_id >"
+      " COALESCE((SELECT MAX(trade_id) FROM trades WHERE market_id = ?1), 0)"
+      " GROUP BY trade_id ORDER BY trade_id");
+  if (!trades) {
+    return std::unexpected(std::move(trades.error()));
+  }
+  trades->bind(1, market_id).bind(2, code::kTrade);
+  std::vector<Print> missing;
+  while (true) {
+    const auto more = trades->step();
+    if (!more) {
+      return std::unexpected(more.error());
+    }
+    if (!*more) {
+      break;
+    }
+    missing.push_back({.market_id = market_id,
+                       .stream_seq = 0,
+                       .trade_id = trades->integer(0),
+                       .symbol = trades->text(1),
+                       .time = trades->integer(2),
+                       .price = trades->integer(3),
+                       .quantity = trades->integer(4),
+                       .aggressor = trades->integer(5),
+                       .condition = trades->integer(6)});
+  }
+  for (const Print& print : missing) {
+    if (auto kept = keep(print); !kept) {
+      return std::unexpected(std::move(kept.error()));
+    }
+  }
+  return static_cast<std::int64_t>(missing.size());
 }
 
 std::expected<void, std::string> Ledger::apply(const Prices& prices) {

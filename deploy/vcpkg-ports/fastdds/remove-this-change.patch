@@ -1,0 +1,191 @@
+diff --git a/src/cpp/fastdds/subscriber/history/DataReaderHistory.cpp b/src/cpp/fastdds/subscriber/history/DataReaderHistory.cpp
+index 3f1080d..a3cdf21 100644
+--- a/src/cpp/fastdds/subscriber/history/DataReaderHistory.cpp
++++ b/src/cpp/fastdds/subscriber/history/DataReaderHistory.cpp
+@@ -348,6 +348,13 @@ bool DataReaderHistory::add_to_reader_history_if_not_full(
+         return false;
+     }
+ 
++    // A writer that is matched again sends what it takes to be unheard, which may be here from before.
++    const_iterator same = find_change_nts(a_change);
++    if (same != changesEnd() && *same != a_change)
++    {
++        remove_change_nts(same, true);
++    }
++
+     bool ret_value = add_change(a_change);
+     if (m_changes.size() == static_cast<size_t>(m_att.maximumReservedCaches))
+     {
+@@ -456,6 +463,20 @@ void DataReaderHistory::writer_unmatched(
+         });
+ }
+ 
++ReaderHistory::const_iterator DataReaderHistory::find_this_change_nts(
++        CacheChange_t* change)
++{
++    // Changes of several writers are ordered by their timestamps and those of one writer by their numbers, which is
++    // no order when the clocks differ: what the binary search does not find may be there all the same. And what it
++    // finds may be another change with the same writer and number, from before the writer was matched again.
++    const_iterator found = find_change_nts(change);
++    if (found != changesEnd() && *found == change)
++    {
++        return found;
++    }
++    return std::find(changesBegin(), changesEnd(), change);
++}
++
+ bool DataReaderHistory::remove_change_sub(
+         CacheChange_t* change)
+ {
+@@ -466,39 +487,18 @@ bool DataReaderHistory::remove_change_sub(
+     }
+ 
+     std::lock_guard<RecursiveTimedMutex> guard(*getMutex());
+-    bool found = false;
+-    InstanceCollection::iterator vit;
+-    if (find_key(change->instanceHandle, vit))
+-    {
+-        for (auto chit = vit->second->cache_changes.begin(); chit != vit->second->cache_changes.end(); ++chit)
+-        {
+-            if ((*chit)->sequenceNumber == change->sequenceNumber &&
+-                    (*chit)->writerGUID == change->writerGUID)
+-            {
+-                vit->second->cache_changes.erase(chit);
+-                found = true;
+-
+-                if (change->isRead)
+-                {
+-                    --counters_.samples_read;
+-                }
+-                break;
+-            }
+-        }
+-    }
+-    if (!found)
++    const_iterator chit = find_this_change_nts(change);
++    if (chit == changesEnd())
+     {
+         EPROSIMA_LOG_ERROR(SUBSCRIBER, "Change not found on this key, something is wrong");
++        return false;
+     }
+ 
+-    if (remove_change(change))
+-    {
+-        m_isHistoryFull = false;
+-        counters_.samples_unread = mp_reader->get_unread_count();
+-        return true;
+-    }
+-
+-    return false;
++    // Takes it from its instance too.
++    remove_change_nts(chit, true);
++    m_isHistoryFull = false;
++    counters_.samples_unread = mp_reader->get_unread_count();
++    return true;
+ }
+ 
+ bool DataReaderHistory::remove_change_sub(
+@@ -511,51 +511,39 @@ bool DataReaderHistory::remove_change_sub(
+         return false;
+     }
+ 
+-    CacheChange_t dummy_change;
+-    dummy_change.instanceHandle = change->instanceHandle;
+-    dummy_change.isRead = change->isRead;
+-    dummy_change.sequenceNumber = change->sequenceNumber;
+-    dummy_change.writerGUID = change->writerGUID;
+-
+     std::lock_guard<RecursiveTimedMutex> guard(*getMutex());
+ 
+-    const_iterator chit = find_change_nts(change);
+-    if (chit == changesEnd())
++    const bool was_read = change->isRead;
++    InstanceCollection::iterator vit;
++    const bool has_instance = find_key(change->instanceHandle, vit);
++
++    // Whatever the history says, the change leaves its instance and the iterator goes on: whoever goes through the
++    // instance would meet it again, and never end.
++    const_iterator chit = find_this_change_nts(change);
++    if (chit != changesEnd())
+     {
+-        EPROSIMA_LOG_INFO(RTPS_WRITER_HISTORY, "Trying to remove a change not in history");
+-        return false;
++        ReaderHistory::remove_change_nts(chit, true);
+     }
+-
+-    auto new_it = ReaderHistory::remove_change_nts(chit);
+-
+-    if (new_it == changesEnd() || !matches_change(&dummy_change, *new_it)) // Change was successfully removed.
++    if (has_instance)
+     {
+-        InstanceCollection::iterator vit;
+-        if (find_key(dummy_change.instanceHandle, vit))
++        auto in_it = std::find(vit->second->cache_changes.begin(), vit->second->cache_changes.end(), change);
++        if (vit->second->cache_changes.end() != in_it)
+         {
+-            auto in_it = std::find(vit->second->cache_changes.begin(), vit->second->cache_changes.end(), change);
+-
+-            if (vit->second->cache_changes.end() != in_it)
++            it = vit->second->cache_changes.erase(in_it);
++            if (was_read)
+             {
+-                assert(it == in_it);
+-                it = vit->second->cache_changes.erase(in_it);
+-                if (dummy_change.isRead)
+-                {
+-                    --counters_.samples_read;
+-                }
+-            }
+-            else
+-            {
+-                EPROSIMA_LOG_ERROR(SUBSCRIBER, "Change not found on this key, something is wrong");
++                --counters_.samples_read;
+             }
+         }
+-
+-        m_isHistoryFull = false;
+-        counters_.samples_unread = mp_reader->get_unread_count();
+-        return true;
++        else
++        {
++            EPROSIMA_LOG_ERROR(SUBSCRIBER, "Change not found on this key, something is wrong");
++        }
+     }
+ 
+-    return false;
++    m_isHistoryFull = false;
++    counters_.samples_unread = mp_reader->get_unread_count();
++    return true;
+ }
+ 
+ bool DataReaderHistory::set_next_deadline(
+@@ -724,9 +712,11 @@ ReaderHistory::iterator DataReaderHistory::remove_change_nts(
+         dummy_change.writerGUID = (*removal)->writerGUID;
+ 
+         // call the base class
++        const size_t before = m_changes.size();
+         auto ret_val = ReaderHistory::remove_change_nts(removal, release);
+ 
+-        if (ret_val == changesEnd() || !matches_change(&dummy_change, *ret_val)) // Change was successfully removed.
++        // Not whether the next one is another: there can be a second one with the same writer and number.
++        if (m_changes.size() < before) // Change was successfully removed.
+         {
+             if (!has_keys_ || is_fully_assembled)
+             {
+diff --git a/src/cpp/fastdds/subscriber/history/DataReaderHistory.hpp b/src/cpp/fastdds/subscriber/history/DataReaderHistory.hpp
+index 5ba0cd3..4d37626 100644
+--- a/src/cpp/fastdds/subscriber/history/DataReaderHistory.hpp
++++ b/src/cpp/fastdds/subscriber/history/DataReaderHistory.hpp
+@@ -468,6 +468,12 @@ private:
+             DataReaderInstance& instance,
+             SampleRejectedStatusKind& rejection_reason);
+ 
++    /*!
++     * @brief The place in the history of this very change, and not of one with the same writer and number.
++     */
++    const_iterator find_this_change_nts(
++            CacheChange_t* change);
++
+     bool add_to_reader_history_if_not_full(
+             CacheChange_t* a_change,
+             SampleRejectedStatusKind& rejection_reason);

@@ -39,7 +39,9 @@ export const session = computed(() => {
     return undefined;
   }
   const known = phases.value;
-  const said = known[`${one.market}/${one.symbol}`] ?? known[one.market];
+  const own = known[`${one.market}/${one.symbol}`];
+  // It is told once more when it trades with the rest again: from then on it is as its market is.
+  const said = own?.phase === 'paused' || own?.phase === 'halted' ? own : known[one.market];
   return said === undefined
     ? { phase: one.phase, until: undefined }
     : { phase: said.phase, until: said.until };

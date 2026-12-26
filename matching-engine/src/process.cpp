@@ -14,6 +14,7 @@
 
 #include "dse/common/log.hpp"
 #include "dse/dds/participant.hpp"
+#include "dse/dds/schedule.hpp"
 #include "dse/dds/sequence.hpp"
 #include "dse/dds/topics.hpp"
 #include "dse/engine/idle.hpp"
@@ -1132,19 +1133,7 @@ MarketConfig market_from(const wire::Market& market, std::uint32_t max_orders) {
   config.market_id = market.market_id();
   config.max_orders = max_orders;
   config.max_gtc_days = market.max_gtc_days();
-  const wire::Schedule& schedule = market.schedule();
-  config.schedule.kind =
-      schedule.kind() == wire::ScheduleKind::REAL ? ScheduleKind::real : ScheduleKind::compressed;
-  config.schedule.closed_seconds = schedule.closed_seconds();
-  config.schedule.pre_open_seconds = schedule.pre_open_seconds();
-  config.schedule.continuous_seconds = schedule.continuous_seconds();
-  config.schedule.closing_call_seconds = schedule.closing_call_seconds();
-  config.schedule.closing_cutoff_seconds = schedule.closing_cutoff_seconds();
-  for (const std::uint32_t day : schedule.holidays()) {
-    if (config.schedule.holiday_count < config.schedule.holidays.size()) {
-      config.schedule.holidays.at(config.schedule.holiday_count++) = day;
-    }
-  }
+  config.schedule = dds::schedule_of(market.schedule());
   return config;
 }
 

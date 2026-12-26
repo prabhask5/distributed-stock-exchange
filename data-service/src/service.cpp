@@ -261,6 +261,10 @@ class DataService final : public RunningService {
     // watch the lease of a server, so they notice when this process is gone (spec 03).
     options.serve = config_->discovery_server;
     options.metrics = metrics_;
+    // A process that is killed can leave its shared memory locked, and whoever writes to it, or
+    // makes a reader or a writer, waits for seconds. Copies are there for when one of them is
+    // killed, and must not be silent then.
+    options.shared_memory = options.shared_memory && !copied_;
     auto participant = dds::Participant::create(std::move(options));
     if (!participant) {
       return std::unexpected(std::move(participant.error()));
@@ -273,6 +277,11 @@ class DataService final : public RunningService {
       return std::unexpected(std::move(announcer.error()));
     }
     announcer_ = std::make_unique<dds::NodeAnnouncer>(std::move(*announcer));
+    auto nodes = participant_->reader(dds::kNodeStatus);
+    if (!nodes) {
+      return std::unexpected(std::move(nodes.error()));
+    }
+    nodes_ = std::move(*nodes);
     if (!copied_) {
       return {};
     }
@@ -285,13 +294,8 @@ class DataService final : public RunningService {
     if (!from_copies) {
       return std::unexpected(std::move(from_copies.error()));
     }
-    auto nodes = participant_->reader(dds::kNodeStatus);
-    if (!nodes) {
-      return std::unexpected(std::move(nodes.error()));
-    }
     to_copies_ = *to_copies;
     from_copies_ = std::move(*from_copies);
-    nodes_ = std::move(*nodes);
     participant_->wake_on_data(from_copies_, bell_);
     const auto recorded = store_->read([](Database& database) -> std::uint64_t {
       auto row = database.prepare(
@@ -404,14 +408,52 @@ class DataService final : public RunningService {
     nodes_.take([&](const wire::NodeStatus& node) {
       if (node.kind() == wire::NodeKind::NODE_GATEWAY) {
         copies_->witnessed(node.hears(), now);
+      } else if (node.leads() && node.node_id() != number_) {
+        copies_->witnessed(node.node_id(), now);
+        other_leads_at_ = now;
       }
     });
+  }
+
+  /// One that is by itself hears of another data service that leads: one of the two is not to be
+  /// there, or has not been told of the other, and both answer and record.
+  void mind_another() {
+    constexpr std::int64_t kSeenFor = 5'000'000'000;
+    constexpr std::int64_t kForgotten = 5'000'000'000;
+    const std::int64_t now = steady_now();
+    nodes_.take([&](const wire::NodeStatus& node) {
+      if (node.kind() == wire::NodeKind::NODE_DATA_SERVICE && node.leads() &&
+          node.node_id() != announcer_->node_id()) {
+        other_leads_since_ = now - other_leads_at_ < kForgotten ? other_leads_since_ : now;
+        other_leads_at_ = now;
+      }
+    });
+    const bool two = other_leads_at_ != 0 && now - other_leads_at_ < kForgotten &&
+                     now - other_leads_since_ >= kSeenFor;
+    if (two == two_lead_) {
+      return;
+    }
+    two_lead_ = two;
+    if (two) {
+      LOG_ERROR(log::logger(),
+                "another data service leads this exchange too: stop one of them, or give every "
+                "component both addresses in DSE_DISCOVERY");
+      health_->set_degraded("another data service leads this exchange too");
+    } else {
+      health_->set_ready();
+    }
   }
 
   /// A commit that someone waits to be told of: it is passed on, and told when a copy has it.
   /// False when this one does not lead any more. Within a call of the service's own thread.
   [[nodiscard]] bool wait_for_a_copy(std::int64_t seq) {
-    if (!copies_ || copies_->kept_by_another(seq)) {
+    if (!copies_) {
+      return true;
+    }
+    if (copies_->role() != Copies::Role::leading) {
+      return false;  // it led when the turn began: what it still writes is dropped
+    }
+    if (copies_->kept_by_another(seq)) {
       return true;
     }
     constexpr std::int64_t kLongest = 1'000'000'000;
@@ -504,7 +546,9 @@ class DataService final : public RunningService {
       health_->set_starting(copies_->outdated()
                                 ? "the leading copy is a newer version: this one waits for its own"
                             : role == Copies::Role::following ? "copying the database"
-                                                              : "looking for the other copies");
+                            : other_leads_at_ != 0 && steady_now() - other_leads_at_ < 3'000'000'000
+                                ? "another data service leads, which was not told of this one"
+                                : "looking for the other copies");
     }
     return {};
   }
@@ -538,6 +582,8 @@ class DataService final : public RunningService {
           stop_->fail(minded.error());
           return;
         }
+      } else {
+        mind_another();
       }
       if (leads_now_) {
         keep_house();
@@ -552,6 +598,9 @@ class DataService final : public RunningService {
         bell_.wake();
       }
       const std::int64_t turn = steady_now();
+      if (leads_now_ && copies_ && copies_->role() != Copies::Role::leading) {
+        continue;  // another leads since, as it was found while someone waited for a commit
+      }
       if (leads_now_) {
         if (const std::uint64_t now_changes = rpc_->account_changes(); now_changes != changes_) {
           changes_ = now_changes;
@@ -696,6 +745,10 @@ class DataService final : public RunningService {
   /// Since when another copy has been connected without a word; 0 when none is.
   std::int64_t silent_since_ = 0;
   bool heard_another_ = false;
+  /// Another data service that leads, by what it says of itself as a node.
+  std::int64_t other_leads_since_ = 0;
+  std::int64_t other_leads_at_ = 0;
+  bool two_lead_ = false;
   /// Longer-lived than the participant, whose threads ring it.
   Bell bell_;
   std::unique_ptr<Store> store_;

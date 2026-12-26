@@ -702,6 +702,17 @@ struct WebSocketApi::State {
       }
       return;
     }
+    if (channel.kind == Channel::Kind::market) {
+      if (const auto known = phases.find(channel.name); known != phases.end()) {
+        sender->send(id, phase_text(channel.name, std::nullopt, known->second));
+        for (const auto& [symbol, its] : held_back) {
+          if (its.market_id == known->second.market_id) {
+            sender->send(id, phase_text(channel.name, symbol, its));
+          }
+        }
+      }
+      return;
+    }
     if (channel.kind != Channel::Kind::book && channel.kind != Channel::Kind::stats) {
       return;
     }
@@ -714,6 +725,60 @@ struct WebSocketApi::State {
                    write(ServerMessage{snapshot_of(*book, channel.depth, last_seq(channel.name))}));
     } else {
       sender->send(id, write(ServerMessage{stats_of(*book)}));
+    }
+  }
+
+  /// A phase and when it is to end, 0 when nothing says.
+  struct Standing {
+    std::uint16_t market_id = 0;
+    Phase phase = Phase::closed;
+    std::int64_t until = 0;
+    friend bool operator==(const Standing&, const Standing&) = default;
+  };
+
+  static std::string phase_text(std::string market_name, std::optional<std::string> symbol,
+                                const Standing& standing) {
+    return write(ServerMessage{PhaseChange{
+        .v = kVersion,
+        .market = std::move(market_name),
+        .symbol = std::move(symbol),
+        .phase = standing.phase,
+        .until = standing.until > 0 ? std::optional{time_text(standing.until)} : std::nullopt}});
+  }
+
+  /// What the book says of its market's phase and of its symbol's own, to those who follow the
+  /// market, if it is news. `ends` is when the market's phase does, 0 when the book was not told.
+  void tell_phase(const Book& book, std::int64_t ends) {
+    const std::string name = market->market_name(book.market_id);
+    if (name.empty()) {
+      return;
+    }
+    const std::string topic = "market:" + name;
+    const auto [known, is_new] = phases.try_emplace(name);
+    Standing said{.market_id = book.market_id, .phase = phase_of(book.phase), .until = ends};
+    if (ends == 0) {
+      said.until = !is_new && known->second.phase == said.phase
+                       ? known->second.until
+                       : market->ends(book.market_id, book.phase);
+    }
+    if (is_new || known->second != said) {
+      known->second = said;
+      sender->broadcast(topic, phase_text(name, std::nullopt, said));
+    }
+    const std::string symbol = book.symbol.c_str();
+    const auto own = held_back.find(symbol);
+    if (book.halt == wire::HaltReason::NOT_HALTED) {
+      if (own != held_back.end()) {
+        held_back.erase(own);
+        sender->broadcast(topic, phase_text(name, symbol, said));
+      }
+      return;
+    }
+    const Standing its{
+        .market_id = book.market_id, .phase = phase_of(book), .until = book.reopens_at};
+    if (own == held_back.end() || own->second != its) {
+      held_back.insert_or_assign(symbol, its);
+      sender->broadcast(topic, phase_text(name, symbol, its));
     }
   }
 
@@ -1036,6 +1101,9 @@ struct WebSocketApi::State {
   std::unordered_map<std::uint64_t, Question> questions;
   /// The number of the last message about each symbol's book.
   std::unordered_map<std::string, std::uint64_t> seqs;
+  /// The markets' phases as last told, by name, and the symbols that are paused or halted.
+  std::map<std::string, Standing> phases;
+  std::map<std::string, Standing> held_back;
   /// What each book did in this turn, not sent yet: the prices that changed, each as it is
   /// now, in the order they first changed.
   struct Changes {
@@ -1312,24 +1380,11 @@ void WebSocketApi::updated(const Book& book, const wire::MarketDataUpdate& updat
       break;
     }
     case wire::MarketDataKind::PHASE:
-    case wire::MarketDataKind::HALT: {
-      const std::string name = state.market->market_name(book.market_id);
-      if (name.empty()) {
-        break;
-      }
-      const std::int64_t until = update.body()._d() == wire::MarketDataKind::PHASE
-                                     ? update.body().phase().scheduled_end()
-                                     : update.body().halt().scheduled_reopen();
-      state.sender->broadcast(
-          "market:" + name,
-          write(ServerMessage{
-              PhaseChange{.v = kVersion,
-                          .market = name,
-                          .symbol = symbol,
-                          .phase = phase_of(book.phase),
-                          .until = until > 0 ? std::optional{time_text(until)} : std::nullopt}}));
+      state.tell_phase(book, update.body().phase().scheduled_end());
       break;
-    }
+    case wire::MarketDataKind::HALT:
+      state.tell_phase(book, 0);
+      break;
   }
 }
 
@@ -1372,6 +1427,8 @@ void WebSocketApi::replaced(const Book& book) {
       "book:" + symbol,
       write(ServerMessage{State::snapshot_of(book, kMaxDepth, state.next_seq(symbol))}));
   state.sender->broadcast("stats:" + symbol, write(ServerMessage{stats_of(book)}));
+  // The engine may have gone from one phase to another, or paused the symbol, meanwhile.
+  state.tell_phase(book, 0);
 }
 
 std::size_t WebSocketApi::connections() const noexcept { return state_->connections.size(); }

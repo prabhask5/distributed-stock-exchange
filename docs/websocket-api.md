@@ -253,7 +253,7 @@ A candle of a symbol, sent when a print changes it. `time` is its start, `interv
 
 ### `phase`
 
-A market, or one symbol of it, has entered a phase of the trading day. `until` is when the phase is to end, if that is known.
+The phase of the trading day a market is in: when a subscription to `market` starts, and whenever it changes. With a `symbol`, that symbol is held back by itself, `paused` or `halted`, or trades with the rest of its market again. `until` is when the phase is to end, if that is known.
 
 | Member | Type | |
 |---|---|---|

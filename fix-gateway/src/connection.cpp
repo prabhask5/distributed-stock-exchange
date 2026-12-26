@@ -48,6 +48,8 @@ struct MarketLink {
 constexpr std::int64_t kTailPatience = 500'000'000;
 /// A node that has said nothing for longer is not there any more.
 constexpr std::int64_t kHeardWithin = 5'000'000'000;
+/// The reference data comes in one go: when no more has come for this long, that was all.
+constexpr std::int64_t kReferenceQuiet = 100'000'000;
 /// After this long nothing is kept for another gateway.
 constexpr std::int64_t kForgetGateway = 60'000'000'000;
 /// A copy of the data service that has said nothing for this long is not asked.
@@ -325,15 +327,18 @@ struct Connection::State final : Ports {
           break;
         case wire::RetransmitKind::OUT_OF_WINDOW:
           // The engine no longer has what was missed, and starts a round of
-          // snapshots for the asking: the books are made anew from those.
-          if (link.stream.out_of_window(reply.request_id(), reply.body().first_available_seq(),
-                                        apply) > 0) {
-            ++resyncs;
-            books.resume(link.market_id, link.stream.next());
-          }
+          // snapshots for the asking: the books are made anew from those, and nothing that came
+          // since is put into the old ones.
+          link.stream.out_of_window(
+              reply.request_id(), reply.body().first_available_seq(),
+              [&] {
+                ++resyncs;
+                books.resume(link.market_id, reply.body().first_available_seq());
+              },
+              apply);
           // Or reports: then nothing known of any account can be trusted.
-          if (link.report_stream.out_of_window(reply.request_id(),
-                                               reply.body().first_available_seq(), report) > 0) {
+          if (link.report_stream.out_of_window(
+                  reply.request_id(), reply.body().first_available_seq(), [] {}, report) > 0) {
             ++report_resyncs;
             sessions.reports_lost(now);
           }
@@ -469,6 +474,8 @@ struct Connection::State final : Ports {
   /// Every symbol of the reference data, and its market.
   std::unordered_map<SymbolKey, std::uint16_t> known;
   std::vector<wire::Instrument> instruments;
+  /// When the last word of the reference data came.
+  std::int64_t referred_at = 0;
   /// Every market of the reference data, as last told.
   std::vector<wire::Market> market_records;
   Books books;
@@ -542,6 +549,7 @@ std::size_t Connection::poll(std::int64_t now) {
   State& state = *state_;
   state.clock = now;
   std::size_t taken = state.reference.take([&](const wire::ReferenceRecord& record) {
+    state.referred_at = now;
     if (record.kind() == wire::ReferenceKind::MARKET_RECORD) {
       const wire::Market& market = record.body().market();
       state.meet(market.market_id());
@@ -672,6 +680,9 @@ void Connection::answers_to(Replies* replies) noexcept { state_->others = replie
 
 Sessions& Connection::sessions() noexcept { return state_->sessions; }
 std::size_t Connection::markets() const noexcept { return state_->links.size(); }
+bool Connection::knows_what_is_listed(std::int64_t now) const noexcept {
+  return !state_->instruments.empty() && now - state_->referred_at >= kReferenceQuiet;
+}
 std::size_t Connection::symbols() const noexcept { return state_->known.size(); }
 const Books& Connection::books() const noexcept { return state_->books; }
 std::uint64_t Connection::book_resyncs() const noexcept { return state_->resyncs; }

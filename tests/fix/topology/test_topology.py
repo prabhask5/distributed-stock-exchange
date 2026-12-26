@@ -5,6 +5,7 @@ import itertools
 import json
 import sqlite3
 import time
+import urllib.error
 import urllib.request
 
 import pytest
@@ -249,5 +250,48 @@ def test_the_components_start_in_any_order_and_an_order_trades(order):
         has(seller.told(), {150: "F", 39: "2", 32: "10"})
         seller.close()
         buyer.close()
+    finally:
+        exchange.stop()
+
+
+def test_a_gateway_lists_nothing_before_it_knows_all_that_is_listed():
+    exchange = Exchange(markets=MARKETS)
+
+    def ask(path):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{exchange.http_ports[0]}{path}", timeout=5) as answer:
+                return answer.status, answer.read()
+        except urllib.error.HTTPError as refused:
+            return refused.code, refused.read()
+        except OSError:
+            return 0, b""
+
+    try:
+        exchange.end("data-service")
+        exchange.end("gateway-0")
+        _, binary, settings, _ = exchange.started["gateway-0"]
+        exchange.start(binary, "gateway-0", **settings)
+        # Alone it is not ready, and says so instead of showing a market with nothing in it.
+        deadline = time.monotonic() + 10
+        while ask("/api/v1/status")[0] == 0:
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
+        for _ in range(20):
+            assert ask("/api/v1/status")[0] == 503
+            for path in ("/api/v1/instruments", "/api/v1/markets"):
+                status, body = ask(path)
+                assert (status, json.loads(body)["error"]) == (503, "starting")
+            time.sleep(0.1)
+        # The first list it gives is the whole one, and it is there when the gateway is ready.
+        _, binary, settings, _ = exchange.started["data-service"]
+        exchange.start(binary, "data-service", **settings)
+        deadline = time.monotonic() + 60
+        while ask("/api/v1/status")[0] != 200:
+            assert time.monotonic() < deadline
+            status, body = ask("/api/v1/instruments")
+            assert status == 503 or len(json.loads(body)["instruments"]) == 3
+            time.sleep(0.01)
+        assert len(json.loads(ask("/api/v1/instruments")[1])["instruments"]) == 3
+        assert len(json.loads(ask("/api/v1/markets")[1])["markets"]) == 3
     finally:
         exchange.stop()

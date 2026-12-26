@@ -73,8 +73,29 @@ describe('the feed', () => {
     feed.closed();
     sent.length = 0;
     feed.opened();
-    expect(sent).toMatchObject([{ type: 'subscribe', channels: ['book:QUILO:20', 'account'] }]);
-    expect(feed.take()).toMatchObject({ link: 'open' });
+    // The account apart: who it is can take the exchange longer, and the market does not wait.
+    expect(sent).toMatchObject([
+      { type: 'subscribe', channels: ['book:QUILO:20'] },
+      { type: 'subscribe', channels: ['account'] },
+    ]);
+    // The connection is there when the exchange has said so: what is asked of its record from then
+    // on leaves no gap to what it sends.
+    feed.take();
+    const [market, account] = sent.map((message) => (message as { id: string }).id);
+    feed.message({ type: 'ack', v: 1, id: market ?? '' });
+    expect(feed.take()).toEqual({ link: 'open' });
+    feed.message({ type: 'ack', v: 1, id: account ?? '' });
+    expect(feed.take()).toEqual({ accountFollowed: true });
+  });
+
+  it('is there at once when nothing is asked for, and when what is asked for is refused', () => {
+    const idle = connected([]);
+    expect(idle.feed.take()).toEqual({ link: 'open' });
+    const { feed, sent } = connected(['book:NOPE:20']);
+    expect(feed.take()).toBeUndefined();
+    const { id } = sent[0] as { id: string };
+    feed.message({ type: 'error', v: 1, id, code: 'unknown_channel', text: 'no such' });
+    expect(feed.take()).toEqual({ link: 'open' });
   });
 
   it('keeps a book from its snapshot and updates: bids from the highest, asks from the lowest', () => {

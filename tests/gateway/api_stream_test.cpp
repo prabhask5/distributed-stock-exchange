@@ -64,6 +64,10 @@ struct Desk : WsMarket {
     return market_id == kMain ? "main" : "";
   }
   [[nodiscard]] bool has_market(std::string_view name) const override { return name == "main"; }
+  /// The schedule is in continuous trading, until 2026-12-02T20:50:00Z.
+  [[nodiscard]] std::int64_t ends(std::uint16_t /*market_id*/, wire::Phase phase) const override {
+    return phase == wire::Phase::CONTINUOUS ? 1'796'244'600'000'000'000 : 0;
+  }
 
   void connect(WsId id, std::string address = "198.51.100.7") {
     WsOpened opened;
@@ -73,7 +77,8 @@ struct Desk : WsMarket {
   }
 
   /// The engine's snapshot of QUILO: the gateway's book is whole from here.
-  void snapshot(const std::vector<BookLevel>& bids, const std::vector<BookLevel>& asks) {
+  void snapshot(const std::vector<BookLevel>& bids, const std::vector<BookLevel>& asks,
+                wire::Phase phase = wire::Phase::CONTINUOUS) {
     books.resume(kMain, 1);
     wire::BookSnapshot chunk;
     chunk.market_id(kMain);
@@ -82,7 +87,7 @@ struct Desk : WsMarket {
     chunk.snapshot_id(++snapshots_);
     chunk.chunk(0);
     chunk.chunk_count(1);
-    chunk.phase(wire::Phase::CONTINUOUS);
+    chunk.phase(phase);
     wire::Statistics said;
     said.previous_close(482'000);
     said.lower_band(433'800);
@@ -264,10 +269,60 @@ TEST(ApiStream, TradesStatsPhasesAndImbalancesAreBroadcastOnTheirChannels) {
     change.scheduled_end(1'796'245'200'000'000'000);
     body.phase(change);
   });
+  EXPECT_THAT(desk.wire.take(),
+              ElementsAre(R"(broadcast market:main {"type":"phase","v":1,"market":"main",)"
+                          R"("phase":"closing_call","until":"2026-12-02T21:00:00.000000Z"})"));
+}
+
+TEST(ApiStream, APhaseIsToldAtOnceForItsMarketAndForASymbolThatIsHeldBackByItself) {
+  Desk desk;
+  desk.connect(kOne);
+  desk.api.message(kOne, R"({"type":"subscribe","v":1,"id":"s1","channels":["market:main"]})");
+  // Nothing is known yet; then the first book says the phase, and the schedule how long it lasts.
+  EXPECT_THAT(desk.wire.take(),
+              ElementsAre(R"(send 11 {"type":"ack","v":1,"id":"s1"})", "subscribe 11 market:main"));
+  desk.snapshot({}, {});
+  constexpr const char* kOpen = R"({"type":"phase","v":1,"market":"main","phase":"continuous",)"
+                                R"("until":"2026-12-02T20:50:00.000000Z"})";
+  EXPECT_THAT(desk.wire.take(), ::testing::Contains(std::string{"broadcast market:main "} + kOpen));
+  // A price at its band: the symbol is paused, and nothing is said of the rest.
+  const auto halt = [&](wire::HaltReason reason, std::int64_t reopens) {
+    desk.update([&](wire::MarketDataBody& body) {
+      wire::HaltChange change;
+      change.reason(reason);
+      change.scheduled_reopen(reopens);
+      body.halt(change);
+    });
+  };
+  halt(wire::HaltReason::LIMIT_STATE_PAUSE, 1'796'222'100'000'000'000);
+  constexpr const char* kPaused = R"({"type":"phase","v":1,"market":"main","symbol":"QUILO",)"
+                                  R"("phase":"paused","until":"2026-12-02T14:35:00.000000Z"})";
+  EXPECT_THAT(desk.wire.take(), ElementsAre(std::string{"broadcast market:main "} + kPaused));
+  // Whoever comes now is told both.
+  desk.connect(kTwo);
+  desk.api.message(kTwo, R"({"type":"subscribe","v":1,"id":"s2","channels":["market:main"]})");
   EXPECT_THAT(
       desk.wire.take(),
-      ElementsAre(R"(broadcast market:main {"type":"phase","v":1,"market":"main","symbol":"QUILO",)"
-                  R"("phase":"closing_call","until":"2026-12-02T21:00:00.000000Z"})"));
+      ElementsAre(R"(send 12 {"type":"ack","v":1,"id":"s2"})", std::string{"send 12 "} + kOpen,
+                  std::string{"send 12 "} + kPaused, "subscribe 12 market:main"));
+  // It trades again, with the rest.
+  halt(wire::HaltReason::NOT_HALTED, 0);
+  EXPECT_THAT(desk.wire.take(),
+              ElementsAre(R"(broadcast market:main {"type":"phase","v":1,"market":"main",)"
+                          R"("symbol":"QUILO","phase":"continuous",)"
+                          R"("until":"2026-12-02T20:50:00.000000Z"})"));
+  halt(wire::HaltReason::ADMINISTRATIVE, 0);
+  EXPECT_THAT(desk.wire.take(),
+              ElementsAre(R"(broadcast market:main {"type":"phase","v":1,"market":"main",)"
+                          R"("symbol":"QUILO","phase":"halted"})"));
+  // The books are made anew, by an engine that was away while its market closed and the symbol was
+  // let go: both are told, and only once.
+  desk.snapshot({}, {}, wire::Phase::CLOSED);
+  std::vector<std::string> told = desk.wire.take();
+  std::erase_if(
+      told, [](const std::string& each) { return !each.starts_with("broadcast market:main "); });
+  EXPECT_THAT(told, ElementsAre(::testing::HasSubstr(R"("market":"main","phase":"closed")"),
+                                ::testing::HasSubstr(R"("symbol":"QUILO","phase":"closed")")));
 }
 
 TEST(ApiStream, ASubscriptionToStatsIsToldTheDaysFiguresAtOnceAndOneBeforeTheBookIsThereWhenItIs) {
@@ -286,7 +341,9 @@ TEST(ApiStream, ASubscriptionToStatsIsToldTheDaysFiguresAtOnceAndOneBeforeTheBoo
           R"(broadcast book:QUILO {"type":"book.snapshot","v":1,"symbol":"QUILO","seq":1,)"
           R"("bids":[{"price":"48.20","quantity":300,"orders":2}],"asks":[]})",
           R"(broadcast stats:QUILO {"type":"stats","v":1,"symbol":"QUILO",)"
-          R"("previous_close":"48.20","volume":0,"lower_band":"43.38","upper_band":"53.02"})"));
+          R"("previous_close":"48.20","volume":0,"lower_band":"43.38","upper_band":"53.02"})",
+          R"(broadcast market:main {"type":"phase","v":1,"market":"main","phase":"continuous",)"
+          R"("until":"2026-12-02T20:50:00.000000Z"})"));
   // One who subscribes now is told at once.
   desk.connect(kTwo);
   desk.api.message(kTwo, R"({"type":"subscribe","v":1,"id":"s2","channels":["stats:QUILO"]})");
@@ -629,6 +686,10 @@ struct House : WsMarket {
   [[nodiscard]] const Book* book(std::string_view /*symbol*/) const override { return nullptr; }
   [[nodiscard]] std::string market_name(std::uint16_t /*market_id*/) const override { return {}; }
   [[nodiscard]] bool has_market(std::string_view /*name*/) const override { return false; }
+  [[nodiscard]] std::int64_t ends(std::uint16_t /*market_id*/,
+                                  wire::Phase /*phase*/) const override {
+    return 0;
+  }
 
   void connect(WsId id, std::string authorization = kToken, std::string cookie = {},
                std::string origin = {}) {

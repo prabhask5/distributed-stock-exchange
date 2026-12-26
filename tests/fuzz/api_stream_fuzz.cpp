@@ -55,6 +55,10 @@ struct Market : api::WsMarket {
     return "main";
   }
   [[nodiscard]] bool has_market(std::string_view name) const override { return name == "main"; }
+  [[nodiscard]] std::int64_t ends(std::uint16_t /*market_id*/,
+                                  wire::Phase /*phase*/) const override {
+    return 0;
+  }
 };
 
 /// The engines and the data service: what the sessions send is kept for the loop to answer.
