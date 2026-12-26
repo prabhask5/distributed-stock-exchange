@@ -15,6 +15,7 @@
 #include "dse/common/log.hpp"
 #include "dse/dds/node.hpp"
 #include "dse/dds/participant.hpp"
+#include "dse/dds/schedule.hpp"
 #include "dse/gateway/api/reference.hpp"
 #include "dse/gateway/api/stream.hpp"
 #include "dse/gateway/api/sweep.hpp"
@@ -300,8 +301,11 @@ class Gateway final : public RunningService,
         stream_->flush();
       }
       publish_reference();
-      if (!ready && connection_->markets() > 0) {
+      if (!ready && connection_->knows_what_is_listed(now_)) {
         ready = true;
+        // Whoever comes because it is ready is answered with what is listed.
+        published_at_ = 0;
+        publish_reference();
         health_->set_ready();
         LOG_INFO(log::logger(), "ready: {} markets", connection_->markets());
       }
@@ -550,6 +554,20 @@ class Gateway final : public RunningService,
     return std::ranges::any_of(connection_->market_records(), [&](const wire::Market& market) {
       return name == market.name().c_str();
     });
+  }
+
+  [[nodiscard]] std::int64_t ends(std::uint16_t market_id, wire::Phase phase) const override {
+    for (const wire::Market& market : connection_->market_records()) {
+      if (market.market_id() == market_id) {
+        const trading::PhaseWindow window =
+            trading::phase_at(dds::schedule_of(market.schedule()), now_);
+        // The schedule's phases are the wire's, by their values.
+        return static_cast<std::uint32_t>(window.phase) == static_cast<std::uint32_t>(phase)
+                   ? window.end
+                   : 0;
+      }
+    }
+    return 0;
   }
 
   void securities(std::vector<fix::Security>& out) const override {

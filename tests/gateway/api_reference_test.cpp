@@ -44,7 +44,8 @@ wire::Instrument instrument(const char* symbol, std::uint16_t market_id, const c
 
 /// A book of `symbol` made whole by a snapshot, in `phase`, with the day's figures.
 void tell(Books& books, std::uint16_t market_id, const char* symbol, wire::Phase phase,
-          std::int64_t reference, std::int64_t last) {
+          std::int64_t reference, std::int64_t last,
+          wire::HaltReason halt = wire::HaltReason::NOT_HALTED) {
   books.resume(market_id, 1);
   wire::BookSnapshot snapshot;
   snapshot.market_id(market_id);
@@ -54,6 +55,7 @@ void tell(Books& books, std::uint16_t market_id, const char* symbol, wire::Phase
   snapshot.chunk(0);
   snapshot.chunk_count(1);
   snapshot.phase(phase);
+  snapshot.halt_reason(halt);
   wire::Statistics said;
   said.reference_price(reference);
   said.lower_band(reference * 9 / 10);
@@ -81,7 +83,8 @@ TEST(ApiReference, TheMarketsAndInstrumentsAreListedByNameWithTheirPhaseAndBands
                                               instrument("MIRRW", kGrowth, "Mirrow Labs")};
   Books books;
   tell(books, kMain, "QUILO", wire::Phase::CONTINUOUS, 482'000, 482'500);
-  tell(books, kMain, "ZEPHA", wire::Phase::HALTED, 1'000'000, 0);
+  tell(books, kMain, "ZEPHA", wire::Phase::CONTINUOUS, 1'000'000, 0,
+       wire::HaltReason::ADMINISTRATIVE);
 
   EXPECT_EQ(write(markets(listed, symbols, books)),
             R"({"v":1,"markets":[{"name":"growth","phase":"closed","instruments":1},)"
@@ -101,6 +104,22 @@ TEST(ApiReference, TheMarketsAndInstrumentsAreListedByNameWithTheirPhaseAndBands
       R"("round_lot":100,"ticks":[{"from":"0.00","tick":"0.0001"},{"from":"1.00","tick":"0.01"}],)"
       R"("phase":"halted","reference_price":"100.00","lower_band":"90.00","upper_band":"110.00",)"
       R"("previous_close":"100.00"}]})");
+}
+
+TEST(ApiReference, AnInstrumentThatIsHeldBackIsPausedOrHaltedWhateverItsMarketIs) {
+  const std::vector<wire::Market> listed{market(kMain, "main")};
+  const std::vector<wire::Instrument> symbols{instrument("QUILO", kMain, "Quilo Systems")};
+  const auto phase = [&](wire::Phase of_market, wire::HaltReason halt) {
+    Books books;
+    tell(books, kMain, "QUILO", of_market, 482'000, 0, halt);
+    EXPECT_EQ(markets(listed, symbols, books).markets.at(0).phase,
+              of_market == wire::Phase::CLOSED ? Phase::closed : Phase::continuous);
+    return instruments(listed, symbols, books).instruments.at(0).phase;
+  };
+  EXPECT_EQ(phase(wire::Phase::CONTINUOUS, wire::HaltReason::NOT_HALTED), Phase::continuous);
+  EXPECT_EQ(phase(wire::Phase::CONTINUOUS, wire::HaltReason::LIMIT_STATE_PAUSE), Phase::paused);
+  EXPECT_EQ(phase(wire::Phase::CONTINUOUS, wire::HaltReason::ADMINISTRATIVE), Phase::halted);
+  EXPECT_EQ(phase(wire::Phase::CLOSED, wire::HaltReason::ADMINISTRATIVE), Phase::halted);
 }
 
 // tests/contract/http-examples.json: a body of each endpoint, which the TypeScript side holds

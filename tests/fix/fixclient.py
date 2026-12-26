@@ -16,6 +16,13 @@ def open_day():
     return 2 * now // (2 * (now // 86000) + 1) - 3
 
 
+def short_day(about):
+    """As `open_day`, of a day of about so many seconds that is about half over: the next
+    phase can be waited for."""
+    now = int(time.time())
+    return next(day for day in range(about, 2 * about) if 0.4 < now % day / day < 0.6) - 3
+
+
 class Message(dict):
     """A message as {tag: text}, the first of a repeated tag; `pairs` has them all in order."""
 

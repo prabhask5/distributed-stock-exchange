@@ -54,6 +54,9 @@ class WsMarket {
   /// The name of a market; empty for one the gateway does not know.
   [[nodiscard]] virtual std::string market_name(std::uint16_t market_id) const = 0;
   [[nodiscard]] virtual bool has_market(std::string_view name) const = 0;
+  /// When the market's schedule ends `phase`, which it is in now, in Unix nanoseconds; 0 when the
+  /// schedule has it in another.
+  [[nodiscard]] virtual std::int64_t ends(std::uint16_t market_id, wire::Phase phase) const = 0;
 };
 
 /// What the WebSocket needs to know whose a connection is and to trade for
@@ -106,6 +109,9 @@ inline constexpr std::size_t kMaxDepth = 50;
 /// started: sent when a subscription starts, if there is one, and whenever a
 /// print changes it. Candles that are over are the data service's
 /// (`GET /api/v1/candles`).
+///
+/// `market:NAME` is the market's phase, at once and whenever it changes, and that of each symbol
+/// that is held back by itself: a pause or a halt, and again when it trades with the rest.
 ///
 /// A connection whose upgrade request showed a session cookie (from an
 /// allowed origin) or an API token is a session of that account, like a

@@ -429,6 +429,24 @@ test.describe('the header', () => {
       'Trading in QUILO is halted.',
     );
     await expect(page).toHaveScreenshot('trade-halted.png');
+    // It trades with the rest again, and from then on what is told of the market holds for it.
+    await exchange.say({
+      type: 'phase',
+      v: 1,
+      market: 'main',
+      symbol: 'QUILO',
+      phase: 'continuous',
+      until: '2026-12-02T21:00:00.000000Z',
+    });
+    await expect(page.getByRole('status').filter({ hasText: 'halted' })).toHaveCount(0);
+    await exchange.say({
+      type: 'phase',
+      v: 1,
+      market: 'main',
+      phase: 'closing_call',
+      until: '2026-12-02T14:35:00.000000Z',
+    });
+    await expect(page.getByRole('status').filter({ hasText: 'Closing auction.' })).toBeVisible();
     await page.goto('/s/MIRRW');
     await settled(page);
     await expect(page.getByRole('status').filter({ hasText: 'halted' })).toHaveCount(0);
@@ -788,6 +806,29 @@ test.describe('on a phone', () => {
 });
 
 test.describe('the markets', () => {
+  test('shows a market in its next phase when it is told of it, and a symbol that is held back', async ({
+    page,
+    visit,
+    exchange,
+  }) => {
+    await visit('/markets');
+    const main = page.getByRole('region', { name: 'main' });
+    await expect(main.getByRole('row')).toHaveCount(5);
+    await expect(main).toContainText('Open');
+    await exchange.say({ type: 'phase', v: 1, market: 'main', symbol: 'QUILO', phase: 'paused' });
+    await expect(main.getByRole('row', { name: /QUILO/ })).toContainText('Paused');
+    await expect(main).toContainText('Open');
+    await exchange.say({
+      type: 'phase',
+      v: 1,
+      market: 'main',
+      phase: 'closing_call',
+      until: '2026-12-02T14:35:00.000000Z',
+    });
+    await expect(main).toContainText('Closing auction');
+    await expect(main.getByRole('row', { name: /QUILO/ })).toContainText('Paused');
+  });
+
   test('lists every market with its phase and its symbols with where they trade', async ({
     page,
     visit,

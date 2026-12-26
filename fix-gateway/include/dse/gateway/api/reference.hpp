@@ -106,6 +106,8 @@ struct Topology {
 /// A price as the API writes it: dollars with two to four decimals.
 [[nodiscard]] std::string price_text(std::int64_t price);
 [[nodiscard]] Phase phase_of(wire::Phase phase) noexcept;
+/// The symbol's own: that of its market, unless it is paused or halted by itself.
+[[nodiscard]] Phase phase_of(const Book& book) noexcept;
 
 /// The two bodies, from what the gateway knows now.
 [[nodiscard]] Markets markets(std::span<const wire::Market> markets,

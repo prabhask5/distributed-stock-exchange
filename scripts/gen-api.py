@@ -293,8 +293,10 @@ NOTES = {
     " between.",
     "candle": "A candle of a symbol, sent when a print changes it. `time` is its start, `interval`"
     " its length in seconds.",
-    "phase": "A market, or one symbol of it, has entered a phase of the trading day. `until` is when"
-    " the phase is to end, if that is known.",
+    "phase": "The phase of the trading day a market is in: when a subscription to `market` starts, and"
+    " whenever it changes. With a `symbol`, that symbol is held back by itself, `paused` or"
+    " `halted`, or trades with the rest of its market again. `until` is when the phase is to end,"
+    " if that is known.",
     "imbalance": "What an auction would do if it ended now: the price it would cross at (left out"
     " when nothing would trade), how much would trade, and how much more one side has.",
     "exec": "An execution report: everything that happens to an order of the account, with the"

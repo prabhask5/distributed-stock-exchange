@@ -262,6 +262,39 @@ TEST(Books, ThePhaseIsEveryBooksOfTheMarketAndTheBandIsKnownBeforeTheBookIsWhole
   EXPECT_EQ(books.find(symbol_key("NOSUCH")), nullptr);
 }
 
+TEST(Books, OfASnapshotsPhaseAndTheStreamsTheNewerHolds) {
+  Told told;
+  Books books(&told);
+  const auto phase_is = [&](std::uint64_t seq, wire::Phase phase) {
+    wire::PhaseChange change;
+    change.phase(phase);
+    wire::MarketDataUpdate update = update_of(seq, "");
+    update.body().phase(change);
+    books.update(update);
+  };
+  const auto snapshot = [&](const char* symbol, std::uint64_t seq, wire::Phase phase) {
+    std::vector<wire::BookSnapshot> chunks = snapshot_of(symbol, seq, {}, {});
+    for (wire::BookSnapshot& chunk : chunks) {
+      chunk.phase(phase);
+      books.snapshot(chunk);
+    }
+  };
+  snapshot("QUILO", 1, wire::Phase::PRE_OPEN);
+  books.resume(kMarket, 5);
+  phase_is(5, wire::Phase::CONTINUOUS);
+  // Made before the market opened, and here after it: the market is open.
+  snapshot("QUILO", 4, wire::Phase::PRE_OPEN);
+  const Book& quilo = *books.find(symbol_key("QUILO"));
+  EXPECT_TRUE(quilo.whole);
+  EXPECT_EQ(quilo.phase, wire::Phase::CONTINUOUS);
+  // Its engine was away and has begun its stream anew: what it says now holds, and not what was
+  // said under a higher number before.
+  books.resume(kMarket, 1);
+  snapshot("QUILO", 2, wire::Phase::CLOSING_CALL);
+  EXPECT_TRUE(quilo.whole);
+  EXPECT_EQ(quilo.phase, wire::Phase::CLOSING_CALL);
+}
+
 /// A market as its engine has it, for the test below: the truth, the stream
 /// that led to it, and snapshots of it.
 struct Engine {

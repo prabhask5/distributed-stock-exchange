@@ -50,6 +50,10 @@ export class Feed {
   private pending: Frame = {};
   private connected = false;
   private next = 0;
+  /** The request that a new connection began with, until it is answered. */
+  private first: string | undefined;
+  /** The one that asked for the account's reports. */
+  private account: string | undefined;
 
   /** `send` puts a message on the connection; it is only called while there is one. */
   constructor(private readonly send: (message: ClientMessage) => void) {}
@@ -59,12 +63,16 @@ export class Feed {
     this.connected = true;
     this.subscribed = new Set();
     this.books.clear();
-    this.pending.link = 'open';
-    this.reconcile();
+    this.first = this.reconcile();
+    if (this.first === undefined) {
+      this.pending.link = 'open';
+    }
   }
 
   closed(): void {
     this.connected = false;
+    this.first = undefined;
+    this.account = undefined;
     this.subscribed = new Set();
     this.pending.link = 'closed';
   }
@@ -139,11 +147,17 @@ export class Feed {
         (frame.execs ??= []).push(message);
         break;
       case 'ack':
+        if (message.id === this.account) {
+          this.account = undefined;
+          frame.accountFollowed = true;
+        }
+        this.answered(message.id);
         if (!message.id.startsWith('~')) {
           (frame.answers ??= []).push({ id: message.id });
         }
         break;
       case 'error':
+        this.answered(message.id);
         if (message.id !== undefined && !message.id.startsWith('~')) {
           (frame.answers ??= []).push({ id: message.id, error: message });
         }
@@ -215,20 +229,39 @@ export class Feed {
     apply(sides.asks, message.asks);
   }
 
-  /** Subscribes to what is wanted and not had, and leaves what is had and not wanted. */
-  private reconcile(): void {
+  /** The first request of a connection has its answer: the stream has begun. */
+  private answered(id: string | undefined): void {
+    if (id !== undefined && id === this.first) {
+      this.first = undefined;
+      this.pending.link = 'open';
+    }
+  }
+
+  /**
+   * Subscribes to what is wanted and not had, and leaves what is had and not wanted. The market
+   * and the account are asked for apart: the exchange answers a request as one, and who the
+   * account is can take it longer. Returns the id of the request for the market, if there is one.
+   */
+  private reconcile(): string | undefined {
     if (!this.connected) {
-      return;
+      return undefined;
     }
     const leave = [...this.subscribed].filter((channel) => !this.wanted.has(channel));
     const join = [...this.wanted].filter((channel) => !this.subscribed.has(channel));
     if (leave.length > 0) {
       this.send({ type: 'unsubscribe', v: 1, id: this.own(), channels: leave });
     }
-    if (join.length > 0) {
-      this.send({ type: 'subscribe', v: 1, id: this.own(), channels: join });
-    }
     this.subscribed = new Set(this.wanted);
+    const market = join.filter((channel) => channel !== 'account');
+    const id = market.length > 0 ? this.own() : undefined;
+    if (id !== undefined) {
+      this.send({ type: 'subscribe', v: 1, id, channels: market });
+    }
+    if (join.length > market.length) {
+      this.account = this.own();
+      this.send({ type: 'subscribe', v: 1, id: this.account, channels: ['account'] });
+    }
+    return id;
   }
 
   /** An id for a request of the worker's own: its answer is not the page's business. */

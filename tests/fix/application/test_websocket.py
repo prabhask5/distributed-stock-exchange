@@ -1,10 +1,14 @@
 """Spec 08: the WebSocket's public market data, against the real exchange: what FIX clients
 do to a book is what a WebSocket client that subscribed is told."""
 
+import json
+import time
+import urllib.request
+
 import pytest
 
 from conftest import Exchange
-from fixclient import has
+from fixclient import has, short_day
 from wsclient import WebSocket
 
 
@@ -107,3 +111,61 @@ def test_a_channel_there_is_not_is_refused(exchange):
         "text": "there is no channel book:NOSUCH",
     }
     web.close()
+
+
+def phases(web):
+    """The next word of a phase."""
+    return web.until(lambda message: message["type"] == "phase", timeout=120)
+
+
+def test_a_phase_is_told_at_once_and_a_symbol_that_is_paused_and_the_market_when_it_goes_on():
+    """A day of two to four minutes: a limit state is a tenth of a second and a pause two."""
+
+    def listed(path):
+        with urllib.request.urlopen(f"http://127.0.0.1:{exchange.http_ports[0]}/api/v1/{path}", timeout=10) as answer:
+            return json.loads(answer.read())[path]
+
+    def follow():
+        web = WebSocket(exchange.http_ports[0])
+        web.send({"type": "subscribe", "v": 1, "id": "s1", "channels": ["market:main"]})
+        assert web.receive()["type"] == "ack"
+        return web
+
+    exchange = Exchange(continuous=short_day(120))
+    try:
+        # The gateway came in the middle of the phase: nobody told it when that ends but the schedule.
+        web = follow()
+        now = phases(web)
+        until = now.pop("until")
+        assert now == {"type": "phase", "v": 1, "market": "main", "phase": "continuous"}
+        # An offer at the lower band, and nobody who buys: the symbol is paused by itself.
+        # (What is listed is known at once, its bands when its engine has been heard.)
+        deadline = time.monotonic() + 10
+        band = None
+        while band is None and time.monotonic() < deadline:
+            time.sleep(0.1)
+            band = {one["symbol"]: one.get("lower_band") for one in listed("instruments")}["TESTB"]
+        seller = exchange.session(exchange.trader(shares={"TESTB": 100}))
+        seller.send("D", order("ws-band", 2, band))
+        paused = phases(web)
+        assert (paused["symbol"], paused["phase"]) == ("TESTB", "paused") and paused["until"] < until
+        # Its order goes with it: nothing holds the symbol when it opens again.
+        seller.close()
+        late = follow()
+        assert phases(late) == {"type": "phase", "v": 1, "market": "main", "phase": "continuous", "until": until}
+        held_back = phases(late)
+        assert held_back == paused or held_back["phase"] != "paused"  # when it came after the pause
+        late.close()
+        again = phases(web)
+        assert (again["symbol"], again["phase"], again["until"]) == ("TESTB", "continuous", until)
+        # The list is made anew twice a second.
+        deadline = time.monotonic() + 5
+        while any(one["phase"] != "continuous" for one in listed("instruments")):
+            assert time.monotonic() < deadline
+            time.sleep(0.1)
+        # The market goes on in its day, all of it.
+        last = phases(web)
+        assert "symbol" not in last and last["phase"] == "closing_call" and last["until"] > until
+        web.close()
+    finally:
+        exchange.stop()

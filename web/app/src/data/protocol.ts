@@ -50,7 +50,11 @@ export type ToWorker =
 
 /** What changed since the last frame. A member that is absent did not change. */
 export interface Frame {
+  /** `open` once the exchange has said that it sends what was asked for: what the page asks of
+   * its record from then on leaves no gap. */
   link?: Link;
+  /** The same of the account's reports. */
+  accountFollowed?: true;
   /** Whole books, each replacing the one the page had. */
   books?: Book[];
   /** Prints since the last frame, oldest first. */

@@ -73,6 +73,9 @@ class Connection {
   [[nodiscard]] Sessions& sessions() noexcept;
   /// How many markets and symbols it knows.
   [[nodiscard]] std::size_t markets() const noexcept;
+  /// Whether all that is listed is known: the data service tells it in one go, with nothing that
+  /// says which record is the last, so it is when none has come for a moment.
+  [[nodiscard]] bool knows_what_is_listed(std::int64_t now) const noexcept;
   [[nodiscard]] std::size_t symbols() const noexcept;
   /// Every symbol's book, kept up with its market's stream through its gaps:
   /// what is missing is asked of the engine again, and when the engine no
