@@ -114,8 +114,8 @@ class Writer {
   Writer() = default;
   explicit Writer(eprosima::fastdds::dds::DataWriter* writer) noexcept : writer_(writer) {}
 
-  /// False when the sample was not taken: on a keep-all topic, the history
-  /// stayed full of unacknowledged samples for 100 ms.
+  /// False when the sample was not taken. No reader can bring that about:
+  /// a history that is full lets go of its oldest sample.
   [[nodiscard]] bool write(const T& sample) noexcept {
     return writer_->write(&sample) == eprosima::fastdds::dds::RETCODE_OK;
   }
@@ -253,9 +253,9 @@ class Participant {
         .transform([](auto* made) { return Reader<typename Support::type>(made); });
   }
 
-  /// Ends a writer or a reader before the participant does. A reader of a
-  /// keep-all topic that nobody takes from any more has to be closed: once it
-  /// is full its writers keep every sample for it, and then refuse new ones.
+  /// Ends a writer or a reader before the participant does. A reader that
+  /// nobody takes from any more has to be closed: once it is full its writers
+  /// keep a whole history for it, which makes each write dearer (spec 03).
   template <class T>
   void close(Writer<T>& writer) {
     end(writer.native());

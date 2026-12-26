@@ -40,9 +40,12 @@ struct TopicDescription {
   /// What a reader asks for; a reliable writer also serves best-effort readers.
   Reliability reader_reliability = Reliability::reliable;
   Durability durability = Durability::volatile_;
-  /// Samples kept per instance; 0 keeps all, and a writer whose history is
-  /// full of unacknowledged samples refuses the next one.
+  /// Samples kept per instance: the oldest goes when there is one more, whether every reader has
+  /// it or not. A writer never waits for a reader, least of all for one that is gone (spec 03).
   std::int32_t history_depth = 0;
+  /// A reader that holds `history_depth` samples nobody has taken yet accepts no more, and its
+  /// writers send them again; otherwise its oldest goes. For what cannot be asked for again.
+  bool reader_keeps_all = false;
   /// The type has a key: history and durability are per key value.
   bool keyed = false;
   Partitioning partitioning = Partitioning::none;
@@ -55,8 +58,15 @@ struct Topic {
   TopicDescription description;
 };
 
+/// What is asked, what is answered and what an account is told: nothing of it can be asked for by
+/// its number, so a reader keeps all it has not taken. What is lost all the same is asked again,
+/// or its sender is told that it did not come through (spec 07).
+inline constexpr std::int32_t kRequestDepth = 8192;
+
 inline constexpr Topic<wire::OrderRequestPubSubType> kOrders{{
     .name = "dse.orders.v1",
+    .history_depth = kRequestDepth,
+    .reader_keeps_all = true,
     .partitioning = Partitioning::market,
 }};
 
@@ -87,6 +97,8 @@ inline constexpr Topic<wire::BookSnapshotPubSubType> kSnapshots{{
 
 inline constexpr Topic<wire::RetransmitRequestPubSubType> kRetransmitRequests{{
     .name = "dse.retransmit.request.v1",
+    .history_depth = kRequestDepth,
+    .reader_keeps_all = true,
     .partitioning = Partitioning::market,
 }};
 
@@ -120,16 +132,22 @@ inline constexpr Topic<wire::ReferenceRecordPubSubType> kReference{{
 
 inline constexpr Topic<wire::ServiceRequestPubSubType> kRpcRequests{{
     .name = "dse.rpc.request.v1",
+    .history_depth = kRequestDepth,
+    .reader_keeps_all = true,
     .partitioning = Partitioning::shard,
 }};
 
 inline constexpr Topic<wire::ServiceReplyPubSubType> kRpcReplies{{
     .name = "dse.rpc.reply.v1",
+    .history_depth = kRequestDepth,
+    .reader_keeps_all = true,
     .partitioning = Partitioning::shard,
 }};
 
 inline constexpr Topic<wire::AccountEventPubSubType> kAccountEvents{{
     .name = "dse.account.v1",
+    .history_depth = kRequestDepth,
+    .reader_keeps_all = true,
     .partitioning = Partitioning::shard,
 }};
 
