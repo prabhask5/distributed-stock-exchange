@@ -168,6 +168,8 @@ struct Copies::State {
   std::int64_t last_term = 0;  // the last anyone has said
   std::uint64_t witness_of = 0;
   std::int64_t witnessed_at = 0;
+  /// When somebody last heard anyone but this copy lead; 0 for never.
+  std::int64_t elsewhere_at = 0;
   std::int64_t said_at = 0;
 
   // As the leader:
@@ -333,6 +335,9 @@ struct Copies::State {
   void decide(std::int64_t now) {
     if (now - since < 2 * options.say_every || !best(now)) {
       return;
+    }
+    if (elsewhere_at != 0 && now - elsewhere_at < options.silence * 3 / 4) {
+      return;  // somebody leads, whom this copy does not hear or who does not know of it
     }
     std::size_t there = 1;
     bool someone_follows = false;
@@ -871,7 +876,11 @@ std::size_t Copies::copies_in_step() const noexcept {
 }
 
 void Copies::witnessed(std::uint64_t leader, std::int64_t now) {
-  if (leader == state_->leader && leader != 0) {
+  if (leader == 0 || leader == state_->options.id) {
+    return;
+  }
+  state_->elsewhere_at = now;
+  if (leader == state_->leader) {
     state_->witness_of = leader;
     state_->witnessed_at = now;
   }

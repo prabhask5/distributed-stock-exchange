@@ -143,7 +143,7 @@ To add one: a second app like the data service's, with **an empty volume of its 
 DSE_DISCOVERY=<first data service>:11811,<second data service>:11811
 ```
 
-It fetches the record by itself and says `ready: a copy` in its log. Which one leads is theirs to decide and changes when one is replaced: `dse_data_leads` in its metrics is 1 on that one. Two are enough for nearly everybody, best on two machines or at least two disks. Some things to know:
+While some have the new addresses and others not yet, the first goes on leading and the second waits (`starting: another data service leads, which was not told of this one`). Then it fetches the record by itself and says `ready: a copy` in its log. Which one leads is theirs to decide and changes when one is replaced: `dse_data_leads` in its metrics is 1 on that one. Two are enough for nearly everybody, best on two machines or at least two disks. Some things to know:
 
 - An app for each, not replicas of one: replicas would share a volume, and one database has one writer.
 - When all of them were stopped, start them together, or the one that led last first: another waits 20 s for it and then goes on with what it has.

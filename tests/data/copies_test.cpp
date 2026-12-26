@@ -494,6 +494,24 @@ TEST(Copies, ACopyThatIsCutOffFromItsLeaderDoesNotTakeItsPlaceWhileOthersHearIt)
   EXPECT_EQ(copy.role(), Copies::Role::leading);
 }
 
+TEST(Copies, OneThatKnowsOfALeaderThatDoesNotKnowOfItWaits) {
+  const Scratch scratch;
+  const auto store = Store::open(scratch.file(), {.kept_commits = 1'000'000}).value();
+  Copies copy(
+      {.id = 2, .life = 7, .of = 2, .directory = scratch.directory()}, *store,
+      [](const wire::CopyMessage& /*message*/) {}, 0);
+  std::int64_t now = 0;
+  for (; now < 60'000 * kMs; now += 200 * kMs) {
+    copy.witnessed(1, now);  // a data service by itself, which says nothing to copies
+    copy.tick(now);
+    ASSERT_EQ(copy.role(), Copies::Role::looking);
+  }
+  for (; now < 70'000 * kMs; now += 200 * kMs) {
+    copy.tick(now);
+  }
+  EXPECT_EQ(copy.role(), Copies::Role::leading) << "and it is gone";
+}
+
 /// What a leader of term 1 says, at its first commit.
 wire::CopyMessage from_leader(std::uint64_t copy, std::uint32_t schema) {
   wire::CopyLeads leads;

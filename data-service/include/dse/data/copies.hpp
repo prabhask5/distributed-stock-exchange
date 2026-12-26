@@ -76,8 +76,9 @@ class Copies {
   /// Of a leader: how many copies are in step with it.
   [[nodiscard]] std::size_t copies_in_step() const noexcept;
 
-  /// Somebody else, a gateway, says that it hears `leader`: a copy that does not is cut off from
-  /// it, and must not take its place.
+  /// Somebody else, a gateway, says that it hears `leader`, or `leader` itself does, elsewhere than
+  /// among the copies: a copy that does not hear it is cut off from it, or it has not been told
+  /// that it has copies, and this one must not lead beside it.
   void witnessed(std::uint64_t leader, std::int64_t now);
 
   // --- the leader's commits ---
