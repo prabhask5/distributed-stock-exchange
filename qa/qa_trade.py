@@ -61,7 +61,7 @@ class Customer(threading.Thread):
             for p in m['positions']:
                 if p['quantity'] < 0 or p['reserved'] < 0: bad('a position that cannot be', p)
         elif t == 'error': s.count['error ' + m['code']] += 1; m['code'] in ('rate_limit', 'exchange_busy') or bad('error ' + m['code'], m)
-        elif t == 'kick': s.count['kick ' + str(m.get('reason'))] += 1; m.get('reason') == 'signed_in_elsewhere' and bad('kicked for being elsewhere', m)
+        elif t == 'kick': s.count['kick ' + str(m.get('reason'))] += 1; print('KICK', s.n, time.strftime('%T'), m.get('reason'), flush=True); m.get('reason') == 'signed_in_elsewhere' and bad('kicked for being elsewhere', m)
         elif t == 'stats': s.stats = m
     stats = None; told = 0; over = 0
     def order(s):
@@ -122,9 +122,14 @@ class Customer(threading.Thread):
         s.gone = 0  # the customers settle one after the other: this is no wait
         end = time.time() + 40
         while time.time() < end:
+            if s.ws.closed:
+                print('CUT WHILE SETTLING', s.n, s.id, time.strftime('%T'), [x for x in s.tape if x[3] in ('kick', 'error')][-2:], flush=True); s.cuts = getattr(s, 'cuts', 0) + 1
+                if s.cuts > 3: bad('cut again and again while all is quiet', s.n)
+                if not s.connect(): return
             st, _, d = patient('GET', '/api/v1/orders', s.cookie); left = json.loads(d).get('orders', [])
             if not left: break
-            s.ws.send({'type': 'order.mass_cancel', 'v': 1, 'id': 'm'})
+            try: s.ws.send({'type': 'order.mass_cancel', 'v': 1, 'id': 'm'})
+            except OSError: s.ws.closed = True; continue
             t = time.time()
             while time.time() - t < 1.5:
                 m = s.ws.receive(timeout=.2)

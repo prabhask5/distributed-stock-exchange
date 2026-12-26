@@ -30,5 +30,5 @@ done
 python3 ${QA:-/tmp/qa}/balance.py $HTTP $ports & BAL=$!
 sleep 10
 timeout -k 5 $((m*60+900)) ${PY:-python3} ${SCRIPT:-qa_trade.py} $m $n $W "$@"; s=$?
-for i in $(seq $G); do echo "METRICS $i $(curl -s 127.0.0.1:$((28950+i))/metrics | grep -E "^(dse_)?(gateway|sim|sessions)" | cut -c1-90 | tr "\n" ";" | cut -c1-1500)"; done; echo "ENDS $(cat $W/ends 2>/dev/null | tr '\n' ' ')"; for x in data ${datas:-} $engines $names; do echo "-- $x"; grep -E "WARN|ERROR|CRIT|copy|copies|leads" $W/$x.log | grep -v "unknown variable" | cut -c1-260 | sort | uniq -c | sort -rn | head -12; done
+for i in $(seq $G); do echo "METRICS $i $(curl -s 127.0.0.1:$((28950+i))/metrics | grep -E "^(dse_)?(gateway|sim|sessions)" | cut -c1-90 | tr "\n" ";" | cut -c1-1500)"; done; echo "ENDS $(cat $W/ends 2>/dev/null | tr '\n' ' ')"; for x in $names; do echo "-- $x"; grep -v "unknown variable\|cannot listen" $W/$x.log | tail -25 | cut -c1-220; done; for x in data ${datas:-} $engines $names; do echo "-- $x"; grep -E "WARN|ERROR|CRIT|copy|copies|leads" $W/$x.log | grep -v "unknown variable" | cut -c1-260 | sort | uniq -c | sort -rn | head -12; done
 cp $W/*.log ${KEEP:-/tmp} 2>/dev/null; touch $W/end; kill $BAL $(cat $W/*.pid); exit $s
