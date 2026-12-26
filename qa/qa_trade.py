@@ -219,7 +219,7 @@ def ledger(db):
         for tries in range(5):
             try:
                 o = sqlite3.connect(f'file:{d}?mode=ro', uri=True); o.execute('begin'); w = lambda x: tuple(o.execute(x).fetchone())
-                at = w('select seq, (select max(term) from terms) from copied'); is_ = tuple(w(x) for x in ('select count(*), sum(report_seq), sum(time) from executions', 'select count(*), sum(updated_seq), sum(leaves_quantity) from orders', 'select count(*), sum(cash) from balances', 'select count(*), sum(trade_id) from trades', 'select count(*), sum(volume), sum(close) from candles', 'select count(*), sum(quantity), sum(cost) from positions', 'select sum(report_seq), sum(md_stream_seq) from applied')); break
+                at = w('select seq, (select max(term) from terms) from copied'); is_ = tuple(w(x) for x in ('select count(*), sum(report_seq), sum(time % 1000003) from executions', 'select count(*), sum(updated_seq), sum(leaves_quantity) from orders', 'select count(*), sum(cash) from balances', 'select count(*), sum(trade_id) from trades', 'select count(*), sum(volume), sum(close) from candles', 'select count(*), sum(quantity), sum(cost) from positions', 'select sum(report_seq), sum(md_stream_seq) from applied')); break
             except sqlite3.Error as e: at, is_ = str(e), None; time.sleep(1)
         print('COPY', d[-12:], at, is_)
         if is_ and all_.setdefault(at, (d, is_))[1] != is_: bad('two copies at the same commit differ', at, d, is_, all_[at])
