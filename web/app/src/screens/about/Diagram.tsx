@@ -30,6 +30,18 @@ const kTiers: readonly { kind: Node['kind']; name: string; does: string }[] = [
   },
 ];
 
+/** What a program is beside others of its kind: the gateway of this page; the data service that
+ * records, or a copy that follows it. */
+function part(node: Node, several: boolean): string {
+  if (node.self === true) {
+    return ', this page’s';
+  }
+  if (node.leads === undefined || !several) {
+    return '';
+  }
+  return node.leads ? ', leads' : ', a live copy';
+}
+
 function details(node: Node): string[] {
   if (node.kind === 'gateway') {
     return [`${node.fix_sessions ?? 0} FIX sessions, ${node.web_connections ?? 0} web connections`];
@@ -46,7 +58,7 @@ function details(node: Node): string[] {
   return [];
 }
 
-function Box({ node, lit }: { node: Node; lit: boolean }) {
+function Box({ node, lit, several }: { node: Node; lit: boolean; several: boolean }) {
   return (
     <div
       class={css.node}
@@ -58,7 +70,7 @@ function Box({ node, lit }: { node: Node; lit: boolean }) {
       <strong>{node.name}</strong>
       <span>
         {node.health}
-        {node.self === true ? ', this page’s' : ''}
+        {part(node, several)}
       </span>
       {details(node).map((line) => (
         <span key={line}>{line}</span>
@@ -89,7 +101,7 @@ function waysOf(nodes: readonly Node[]): Way[] {
 function onTheWay(nodes: readonly Node[]): Record<Place, string> {
   const first = (kind: Node['kind']) => {
     const of = nodes.filter((node) => node.kind === kind);
-    return `${kind}/${(of.find((node) => node.self === true) ?? of[0])?.name ?? ''}`;
+    return `${kind}/${(of.find((node) => node.self === true || node.leads === true) ?? of[0])?.name ?? ''}`;
   };
   return {
     page: 'page',
@@ -184,8 +196,13 @@ export function Diagram({ nodes, lit }: { nodes: readonly Node[]; lit: Lit | und
           <div class={css.boxes}>
             {nodes
               .filter((node) => node.kind === tier.kind)
-              .map((node) => (
-                <Box key={node.name} node={node} lit={isLit(`${node.kind}/${node.name}`)} />
+              .map((node, _, beside) => (
+                <Box
+                  key={node.name}
+                  node={node}
+                  lit={isLit(`${node.kind}/${node.name}`)}
+                  several={beside.length > 1}
+                />
               ))}
           </div>
         </div>

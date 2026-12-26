@@ -147,10 +147,10 @@ The programs of the exchange that are running, as the gateway that answers hears
 
 | Member | Type | |
 |---|---|---|
-| `nodes` | list of object: `ack_p50_us` (integer), `ack_p99_us` (integer), `fix_sessions` (integer), `health` (string), `kind` (string), `markets` (list of string), `messages_per_second` (integer), `name` (string), `self` (boolean), `web_connections` (integer) |  |
+| `nodes` | list of object: `ack_p50_us` (integer), `ack_p99_us` (integer), `fix_sessions` (integer), `health` (string), `kind` (string), `leads` (boolean), `markets` (list of string), `messages_per_second` (integer), `name` (string), `self` (boolean), `web_connections` (integer) |  |
 
 ```json
-{"v": 1, "nodes": [{"kind": "engine", "name": "engine-1", "health": "ready", "messages_per_second": 1840, "markets": ["growth", "main"], "ack_p50_us": 74, "ack_p99_us": 2200}, {"kind": "gateway", "name": "gateway-1", "health": "ready", "messages_per_second": 912, "fix_sessions": 3, "web_connections": 41, "self": true}, {"kind": "data-service", "name": "data-1", "health": "degraded", "messages_per_second": 0}]}
+{"v": 1, "nodes": [{"kind": "engine", "name": "engine-1", "health": "ready", "messages_per_second": 1840, "markets": ["growth", "main"], "ack_p50_us": 74, "ack_p99_us": 2200}, {"kind": "gateway", "name": "gateway-1", "health": "ready", "messages_per_second": 912, "fix_sessions": 3, "web_connections": 41, "self": true}, {"kind": "data-service", "name": "data-1", "health": "degraded", "messages_per_second": 0, "leads": true}]}
 ```
 
 ## `GET /api/v1/config`

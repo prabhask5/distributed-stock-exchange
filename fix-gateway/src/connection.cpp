@@ -590,6 +590,7 @@ std::size_t Connection::poll(std::int64_t now) {
          .ack_p99_us = 0,
          .fix_sessions = status.fix_sessions(),
          .web_connections = status.web_connections(),
+         .leads = status.leads(),
          .protocol_version = status.protocol_version()},
         status.messages(), now);
   });

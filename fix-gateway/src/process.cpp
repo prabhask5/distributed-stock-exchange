@@ -439,7 +439,8 @@ class Gateway final : public RunningService,
           .ack_p99_us = std::nullopt,
           .fix_sessions = std::nullopt,
           .web_connections = std::nullopt,
-          .self = std::nullopt};
+          .self = std::nullopt,
+          .leads = std::nullopt};
       if (node.kind == Connection::Node::Kind::engine) {
         std::vector<std::string> owned;
         owned.reserve(node.markets.size());
@@ -458,6 +459,8 @@ class Gateway final : public RunningService,
         if (node.id == announcer_->node_id()) {
           shown.self = true;
         }
+      } else {
+        shown.leads = node.leads;
       }
       body.nodes.push_back(std::move(shown));
     }

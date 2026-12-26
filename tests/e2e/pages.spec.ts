@@ -47,3 +47,58 @@ test('how it works shows what is running and walks an order through it', async (
     page.getByText('at the open and at the close say how long an order stands.'),
   ).toBeVisible();
 });
+
+test('of several data services it says which one leads and which are live copies', async ({
+  page,
+  visit,
+}) => {
+  await page.route('**/api/v1/topology', (route) =>
+    route.fulfill({
+      json: {
+        v: 1,
+        nodes: [
+          {
+            kind: 'engine',
+            name: 'engine-1',
+            health: 'ready',
+            messages_per_second: 5,
+          },
+          {
+            kind: 'gateway',
+            name: 'gateway-1',
+            health: 'ready',
+            messages_per_second: 5,
+            self: true,
+          },
+          {
+            kind: 'data-service',
+            name: 'data-1',
+            health: 'ready',
+            messages_per_second: 5,
+            leads: false,
+          },
+          {
+            kind: 'data-service',
+            name: 'data-2',
+            health: 'ready',
+            messages_per_second: 5,
+            leads: true,
+          },
+        ],
+      },
+    }),
+  );
+  await visit('/how-it-works');
+  const running = page.getByRole('region', { name: 'What is running' });
+  await expect(running.locator('[data-box="data-service/data-1"]')).toContainText(
+    'ready, a live copy',
+  );
+  const leader = running.locator('[data-box="data-service/data-2"]');
+  await expect(leader).toContainText('ready, leads');
+  // An order's way ends at the one that records it.
+  const path = page.getByRole('region', { name: 'The path of an order' });
+  for (let step = 0; step < 6 && (await leader.getAttribute('data-lit')) !== 'true'; ++step) {
+    await path.getByRole('button', { name: 'Next step' }).click();
+  }
+  await expect(leader).toHaveAttribute('data-lit', 'true');
+});

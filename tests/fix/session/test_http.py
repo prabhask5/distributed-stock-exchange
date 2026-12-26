@@ -75,6 +75,7 @@ def test_the_topology_says_who_is_running_and_which_gateway_answers(exchange):
     engine, gateway, data = body["nodes"]
     assert engine["markets"] == ["main"]
     assert gateway["self"] is True and gateway["fix_sessions"] >= 0 and gateway["web_connections"] >= 0
+    assert data["leads"] is True and "leads" not in gateway
     assert "markets" not in gateway and "self" not in data and "fix_sessions" not in engine
     assert all(isinstance(node["messages_per_second"], int) and node["name"] for node in body["nodes"])
 

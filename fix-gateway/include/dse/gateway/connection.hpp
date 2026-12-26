@@ -131,6 +131,8 @@ class Connection {
     /// Of a gateway.
     std::uint32_t fix_sessions = 0;
     std::uint32_t web_connections = 0;
+    /// Of a data service: it leads, and others are copies of it.
+    bool leads = false;
     /// The version of the protocol it speaks.
     std::uint32_t protocol_version = 0;
   };
