@@ -409,11 +409,27 @@ TEST(Sessions, ARequestTheEngineDoesNotAnswerIsAnsweredByTheGateway) {
   EXPECT_EQ(risk.reserved_cash(), 0);
   EXPECT_EQ(gateway.sessions.open_orders(), 0U);
 
-  // The engine had it after all: the order is open, and set aside for again.
+  // The engine had it after all: the order is open, and set aside for again. Whoever placed it
+  // was told otherwise, so it is cancelled at once, and all of it is told to the account.
   gateway.sessions.on_report(Gateway::from_engine(sent[0], ExecType::ORDER_ACCEPTED));
   EXPECT_EQ(risk.reserved_cash(), 5'000 * kDollar);
   EXPECT_EQ(gateway.sessions.open_orders(), 1U);
   EXPECT_TRUE(risk.consistent());
+  const auto withdrawn = gateway.world.take_orders();
+  ASSERT_EQ(withdrawn.size(), 1U);
+  ASSERT_EQ(withdrawn[0].body()._d(), wire::OrderRequestKind::CANCEL_ORDER);
+  EXPECT_EQ(withdrawn[0].body().cancel().original_client_order_id(),
+            sent[0].body().new_order().client_order_id());
+  EXPECT_EQ(withdrawn[0].body().cancel().account_id(), kAccount);
+  // Some of it was filled before the cancel came.
+  gateway.fill(sent[0], 40, 50, 60);
+  EXPECT_THAT(gateway.world.take_orders(), IsEmpty()) << "asked once";
+  gateway.sessions.on_report(Gateway::from_engine(withdrawn[0], ExecType::CANCELED));
+  EXPECT_EQ(risk.reserved_cash(), 0);
+  EXPECT_EQ(risk.cash(), 98'000 * kDollar);
+  EXPECT_EQ(gateway.sessions.open_orders(), 0U);
+  EXPECT_TRUE(risk.consistent());
+  client.take();
 
   // A cancel that gets no answer is refused the same way.
   const wire::OrderRequest placed =
