@@ -788,9 +788,9 @@ TEST(ApiStream, WhoseAConnectionIsIsAskedUntilTheDataServiceAnswers) {
   EXPECT_THAT(house.wire.take(), IsEmpty());
   house.gateway.now += 5 * kSecond;
   house.api.tick(house.gateway.now);
-  EXPECT_THAT(house.wire.take(),
-              ElementsAre(StartsWith(
-                  R"(send 11 {"type":"error","v":1,"id":"m1","code":"exchange_busy")")));
+  EXPECT_THAT(
+      house.wire.take(),
+      ElementsAre(StartsWith(R"(send 11 {"type":"error","v":1,"id":"m1","code":"exchange_busy")")));
   // It is asked again, and what follows the account waits for as long as it takes.
   for (int i = 0; i < 3; ++i) {
     EXPECT_EQ(house.desk.take().size(), 1U);

@@ -8,6 +8,7 @@
 
 #include "dse/dds/wire.hpp"
 #include "dse/wire/accountPubSubTypes.hpp"
+#include "dse/wire/copyPubSubTypes.hpp"
 #include "dse/wire/enginePubSubTypes.hpp"
 #include "dse/wire/execPubSubTypes.hpp"
 #include "dse/wire/mdPubSubTypes.hpp"
@@ -64,7 +65,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
   }
   const std::uint8_t* const body = data + 1;
   const std::size_t body_size = size - 1;
-  switch (data[0] % 12) {
+  switch (data[0] % 13) {
     case 0:
       decode_and_encode<OrderRequestPubSubType, OrderRequest>(body, body_size);
       break;
@@ -98,8 +99,11 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     case 10:
       decode_and_encode<AccountEventPubSubType, AccountEvent>(body, body_size);
       break;
-    default:
+    case 11:
       decode_and_encode<RelayMessagePubSubType, RelayMessage>(body, body_size);
+      break;
+    default:
+      decode_and_encode<CopyMessagePubSubType, CopyMessage>(body, body_size);
       break;
   }
   return 0;

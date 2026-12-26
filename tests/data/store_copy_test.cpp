@@ -217,6 +217,20 @@ void follow(Store& leader, Store& copy) {
   }
 }
 
+TEST(StoreCopy, EveryTableHasAKeyWithoutWhichItsRowsWouldNotReachTheCopies) {
+  const Scratch scratch;
+  const auto store = opened(scratch.file("one.db"));
+  const std::string without = store->read([](Database& database) {
+    auto rows = database.prepare(
+        "SELECT group_concat(name) FROM sqlite_master m WHERE type = 'table'"
+        " AND name NOT LIKE 'sqlite_%' AND NOT EXISTS"
+        " (SELECT 1 FROM pragma_table_info(m.name) WHERE pk > 0)");
+    EXPECT_TRUE(rows.has_value() && rows->step().value_or(false));
+    return std::string(rows->text(0));
+  });
+  EXPECT_EQ(without, "");
+}
+
 TEST(StoreCopy, ACopyThatMakesEveryCommitIsTheSameDatabase) {
   for (std::uint64_t seed = 1; seed <= 6; ++seed) {
     SCOPED_TRACE("seed " + std::to_string(seed));

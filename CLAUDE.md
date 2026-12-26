@@ -4,7 +4,7 @@ Context for anyone, person or AI, who works on this code. What the exchange does
 
 ## 1. What it is
 
-A FIX 4.4 stock exchange split into three independently deployable C++ services that talk over FastDDS, plus a public web trading terminal. Anyone can open the public instance, get a guest account with play money, and trade fictional stocks against other people and against simulated market makers, through the browser, a WebSocket API, or a real FIX session. The topology is configurable: any number of gateways and matching engines (each owning a set of symbols) and one data service, discovered over DDS.
+A FIX 4.4 stock exchange split into three independently deployable C++ services that talk over FastDDS, plus a public web trading terminal. Anyone can open the public instance, get a guest account with play money, and trade fictional stocks against other people and against simulated market makers, through the browser, a WebSocket API, or a real FIX session. The topology is configurable: any number of gateways and matching engines (each owning a set of symbols) and a data service with any number of live copies, discovered over DDS.
 
 The pillars, used to break ties:
 
@@ -78,6 +78,7 @@ Rules:
 - **FastDDS stays**, with a Discovery Server (unicast) instead of multicast, shared memory between processes in one container, UDP between containers. Measured cheaper than adding a broker, and it keeps any-topology configuration. Spec 03.
 - **IDL is hand-written for the wire, not generated from the FIX dictionary.** The old FIX-shaped IDL carried strings and headers on every hop; internal messages are compact, integer-keyed and fixed-size. FIX exists only at the gateway edge.
 - **Risk lives in the gateway**, like exchange pre-trade risk controls, and an account is on one gateway at a time (a lease held by the data service), to which any other gateway passes the account's clients on. This keeps the order path to one hop, gateway → engine, for all but those clients, and lets a load balancer send anyone anywhere. Spec 07.
+- **The data service has one writer, and live copies** instead of a cluster of writers: orders do not wait for it, so a second writer would buy nothing, and what a disk or a deployment can take away is on another one. One leads and sends its commits as SQLite patchsets; the others follow, answer what is only read, and take its place. Spec 06.
 - **The simulator runs inside the gateway** as in-process clients using the same session API as people, so bots obey every rule and the deployment stays three services.
 - **One image per component**, each built from the same repository with its own Dockerfile and deployable alone: one app per component on a host that builds from the repository (watch paths, previews on the gateway, which runs all three from the pull request in one container with a private DDS domain), or `deploy/compose.yml`. Nothing in the repository names the host: it is interchangeable. Spec 12.
 

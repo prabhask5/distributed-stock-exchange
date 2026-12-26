@@ -50,7 +50,7 @@ One data service, one matching engine that owns every market, one gateway, with 
 
 The gateway's image is told `DSE_MODE=gateway` here: it is the gateway of this exchange, not an exchange of its own. Its first log line says which it is: `dse-all-in-one: domain …, discovery on 127.0.0.1:…` means it is not.
 
-`deploy/compose.topology.yml` runs the same exchange in more parts, to look at: three gateways behind one address (a load balancer has 8080 and 9878), three engines that own a market each, and one data service.
+`deploy/compose.topology.yml` runs the same exchange in more parts, to look at: three gateways behind one address (a load balancer has 8080 and 9878), three engines that own a market each, and two copies of the data service.
 
 ### Settings on a plain server
 
@@ -133,13 +133,30 @@ A gateway that is stopped gives its accounts back and its clients are on another
 
 `deploy/haproxy.cfg` is a load balancer's configuration for web and FIX that can be taken as it is; Traefik and a Swarm's own service address need none. FIX through a Swarm's address or a TCP proxy: the gateway sees the proxy's address, and its 10 logons a minute for an address are for everyone together (`DSE_FIX_LOGONS_PER_MINUTE`).
 
+## More data services
+
+One data service is enough for speed: orders do not wait for it, and a second one does not make them faster. More of them are **live copies**: each has the whole record on a volume of its own, they share the reading (charts, history, the leaderboard), and when the one that leads is gone another does within a few seconds, with nothing lost that anyone was told. Trading goes on meanwhile.
+
+To add one: a second app like the data service's, with **an empty volume of its own**, and on **every** app, the engines and gateways too, all the addresses:
+
+```
+DSE_DISCOVERY=<first data service>:11811,<second data service>:11811
+```
+
+It fetches the record by itself and says `ready: a copy` in its log. Which one leads is theirs to decide and changes when one is replaced: `dse_data_leads` in its metrics is 1 on that one. Two are enough for nearly everybody, best on two machines or at least two disks. Some things to know:
+
+- An app for each, not replicas of one: replicas would share a volume, and one database has one writer.
+- When all of them were stopped, start them together, or the one that led last first: another waits 20 s for it and then goes on with what it has.
+- To go back to one, take the other's address out of `DSE_DISCOVERY` everywhere, restart, and delete its app and volume.
+- It is no backup against a mistake: what is deleted in one is deleted in all.
+
 ## More engines, and a lost volume
 
 A market has one engine, and an engine has the markets of its `DSE_MARKETS`: `main`, `growth` and `micro` in the seed, or `all`. So the exchange runs with one, two or three engines, each an app with a volume of its own. From outside it is one exchange however many there are.
 
 **To split or join them later:** stop the engines, give each one that will have other markets than before an **empty volume** and its `DSE_MARKETS`, and start them. An engine without a journal goes on from what the data service has recorded: prices, history and accounts are as they were, and the orders that were open are cancelled and their owners told. The same happens when an engine's volume is lost. Do it while the markets are closed and there is little to cancel.
 
-An engine that finds its journal older than the record (a backup of the volume put back) does not start and says so: put the newest back, or empty the volume. **If the data service's volume is lost, empty the engines' volumes too:** their orders are of accounts that are no more.
+An engine that finds its journal older than the record (a backup of the volume put back) does not start and says so: put the newest back, or empty the volume. **If the data service's volume is lost, and it had no copy, empty the engines' volumes too:** their orders are of accounts that are no more.
 
 ## Many clients
 
@@ -181,7 +198,7 @@ Optional. Without it, guest accounts are held back only by the limit of five an 
 
 Each is built from the repository root (`docker build -f <Dockerfile> .`), runs as user 10001 with `tini` as its first process, and has the program's own `healthcheck` as its Docker health check. On any network where the containers can reach one another by name:
 
-1. Start the data service. Give it a volume.
+1. Start the data service. Give it a volume. ([Copies](#more-data-services) of it, if you like, each with its own.)
 2. Start one engine for each set of markets (`DSE_MARKETS=main,growth`, or `all`), each with a volume of its own and `DSE_DISCOVERY=<data service>:11811`. A market has exactly one engine.
 3. Start as many gateways as you like with `DSE_MODE=gateway` and the same `DSE_DISCOVERY`. Publish 8080 and 9878.
 

@@ -46,8 +46,7 @@ constexpr std::array<Row, 14> kSpecTable{{
     {"dse.account.v1", Reliability::reliable, Durability::volatile_, 0, false, Partitioning::shard},
     {"dse.relay.v1", Reliability::reliable, Durability::volatile_, 8192, false,
      Partitioning::gateway},
-    {"dse.copy.v1", Reliability::reliable, Durability::volatile_, 1024, false,
-     Partitioning::shard},
+    {"dse.copy.v1", Reliability::reliable, Durability::volatile_, 1024, false, Partitioning::shard},
 }};
 
 TEST(Topics, EveryTopicHasTheNameAndQosOfSpec03) {
