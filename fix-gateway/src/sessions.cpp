@@ -426,6 +426,26 @@ struct Sessions::State {
     load(account, Step::reloading, now);
   }
 
+  /// The data service is behind: it is asked from the start again, soon the first time, when a
+  /// commit is all that is missing; then ever later, for as long as it has much to catch up with.
+  void ask_when_further(Account& account, std::int64_t now) const {
+    account.asking = false;
+    account.behind_for = std::clamp(account.behind_for * 2, options.ask_when_behind, kBehindAtMost);
+    account.load_at = now + account.behind_for;
+  }
+
+  /// Whether the open orders in an answer are of use. The cash before them may have come from a
+  /// data service that is gone since, and these from a copy of it that is a little behind: what
+  /// happened to the orders before the engines heard of this gateway must be in them all the same,
+  /// and a later page must have what the first one has.
+  static bool has_what_was_told_elsewhere(const Account& account,
+                                          const std::vector<wire::Counted>& counted, bool first) {
+    return std::ranges::all_of(account.marks, [&](const Mark& mark) {
+      return counted_of(counted, mark.market_id) >=
+             std::max(mark.at_least, first ? 0 : mark.orders_as_of);
+    });
+  }
+
   /// Whether an answer is of use: it counts what it must, and the same as the page before it.
   static bool is_whole(const Account& account, const std::vector<wire::Counted>& counted,
                        bool first) {
@@ -1689,12 +1709,7 @@ void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
         const wire::AccountPage& page = reply.body().account();
         const bool first = account.asked.body().account_load().after_symbol().size() == 0;
         if (!State::is_whole(account, page.counted(), first)) {
-          // Soon the first time, when a commit is all that is missing; then ever later, for as
-          // long as the data service has much to catch up with.
-          account.asking = false;
-          account.behind_for =
-              std::clamp(account.behind_for * 2, state.options.ask_when_behind, kBehindAtMost);
-          account.load_at = now + account.behind_for;
+          state.ask_when_further(account, now);
           return;
         }
         account.page_counts = page.counted();
@@ -1740,7 +1755,13 @@ void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
           return;
         }
         const wire::OrderStatusPage& page = reply.body().order_status();
-        if (account.asked.body().order_status().cursor() == 0) {
+        const bool first = account.asked.body().order_status().cursor() == 0;
+        if (!State::has_what_was_told_elsewhere(account, page.counted(), first)) {
+          account.step = Step::account;  // all of it again, from whoever answers now
+          state.ask_when_further(account, now);
+          return;
+        }
+        if (first) {
           for (const wire::Counted& market : page.counted()) {
             account.mark(market.market_id()).orders_as_of = market.report_seq();
           }

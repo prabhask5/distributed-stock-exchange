@@ -261,6 +261,10 @@ class DataService final : public RunningService {
     // watch the lease of a server, so they notice when this process is gone (spec 03).
     options.serve = config_->discovery_server;
     options.metrics = metrics_;
+    // A process that is killed can leave its shared memory locked, and whoever writes to it, or
+    // makes a reader or a writer, waits for seconds. Copies are there for when one of them is
+    // killed, and must not be silent then.
+    options.shared_memory = options.shared_memory && !copied_;
     auto participant = dds::Participant::create(std::move(options));
     if (!participant) {
       return std::unexpected(std::move(participant.error()));
