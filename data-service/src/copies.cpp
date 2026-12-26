@@ -448,7 +448,7 @@ struct Copies::State {
   }
 
   /// The commits a copy does not have, as many as may be on their way at a time.
-  void pass_on(std::uint64_t id, Other& other, std::int64_t now) {
+  void pass_on(std::uint64_t id, Other& other, std::int64_t now) const {
     if (other.needs_file || other.next == 0) {
       return;
     }

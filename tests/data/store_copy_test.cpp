@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <format>
 #include <map>
 #include <random>
 #include <string>
@@ -41,7 +42,7 @@ std::map<std::string, std::vector<std::string>> everything(Store& store) {
       for (const char c : columns) {
         row += c == ',' ? std::string(") || ',' || quote(") : std::string(1, c);
       }
-      auto rows = database.prepare("SELECT " + row + ") FROM " + name + " ORDER BY 1");
+      auto rows = database.prepare(std::format("SELECT {}) FROM {} ORDER BY 1", row, name));
       EXPECT_TRUE(rows.has_value()) << rows.error();
       while (rows->step().value_or(false)) {
         all[name].push_back(rows->text(0));
@@ -166,8 +167,8 @@ class Work {
   std::int64_t any() { return accounts_[draw(accounts_.size())]; }
 
   void trade(Store& store, std::int64_t buyer, std::int64_t seller) {
-    const std::int64_t price = 10'000 * static_cast<std::int64_t>(20 + draw(20));
-    const std::int64_t quantity = static_cast<std::int64_t>(1 + draw(50));
+    const auto price = 10'000 * static_cast<std::int64_t>(20 + draw(20));
+    const auto quantity = static_cast<std::int64_t>(1 + draw(50));
     ++trade_;
     for (const bool buys : {true, false}) {
       Execution fill;

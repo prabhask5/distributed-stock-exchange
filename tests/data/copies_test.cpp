@@ -166,10 +166,11 @@ class Together {
   }
   void kill(std::size_t i, std::int64_t milliseconds) { down(i, milliseconds); }
 
-  std::int64_t now_ = 1'000'000'000;
-  std::size_t takeovers = 0;
-  std::size_t files = 0;
-  std::map<std::size_t, Node> nodes_;
+  [[nodiscard]] std::int64_t now() const { return now_; }
+  [[nodiscard]] Node& node(std::size_t i) { return nodes_.at(i); }
+  [[nodiscard]] std::size_t takeovers() const { return takeovers_; }
+  /// How many times a whole database was fetched.
+  [[nodiscard]] std::size_t files() const { return files_; }
 
  private:
   std::size_t draw(std::size_t below) {
@@ -229,7 +230,7 @@ class Together {
       std::filesystem::rename(*arrived, directory(i) / "dse.db");
       open(i);
       node.copies->reopened(*node.store);
-      ++files;
+      ++files_;
     }
   }
 
@@ -319,7 +320,7 @@ class Together {
     ASSERT_TRUE(two_since_ == 0 || now_ - two_since_ < 3'000 * kMs) << describe();
     const std::size_t who = leading();
     if (who != copies_ && who != led_last_) {
-      takeovers += led_last_ != copies_ + 1 ? 1 : 0;
+      takeovers_ += led_last_ != copies_ + 1 ? 1 : 0;
       led_last_ = who;
     }
   }
@@ -342,6 +343,10 @@ class Together {
     std::int64_t since = 0;
   };
 
+  std::int64_t now_ = 1'000'000'000;
+  std::size_t takeovers_ = 0;
+  std::size_t files_ = 0;
+  std::map<std::size_t, Node> nodes_;
   Scratch scratch_;
   std::mt19937_64 random_;
   bool rough_;
@@ -354,14 +359,16 @@ class Together {
 };
 
 std::uint64_t setting(const char* name, std::uint64_t usual) {
+  // NOLINTNEXTLINE(concurrency-mt-unsafe): nothing changes the environment while tests run
   const char* const given = std::getenv(name);
   return given != nullptr ? std::strtoull(given, nullptr, 10) : usual;
 }
 
 /// What the copies say goes to the process's log, which `DSE_COPIES_LOG` shows.
 const bool kLogs = [] {
-  log::start("data-service",
-             std::getenv("DSE_COPIES_LOG") != nullptr ? LogLevel::info : LogLevel::error);
+  // NOLINTNEXTLINE(concurrency-mt-unsafe): nothing changes the environment while tests run
+  const bool shown = std::getenv("DSE_COPIES_LOG") != nullptr;
+  log::start("data-service", shown ? LogLevel::info : LogLevel::error);
   return true;
 }();
 
@@ -375,8 +382,8 @@ TEST(Copies, WhateverDiesAndIsLostNothingThatWasToldIsGoneAndAllAreTheSame) {
     together.run(3000, true);
     together.settle();
     together.expect_right();
-    takeovers += together.takeovers;
-    files += together.files;
+    takeovers += together.takeovers();
+    files += together.files();
     if (HasFatalFailure() || HasNonfatalFailure()) {
       return;
     }
@@ -409,27 +416,27 @@ TEST(Copies, ALeaderThatIsKilledIsReplacedInTwoSeconds) {
   Together two(3, 2, false);
   two_in_step(two);
   const std::size_t led = two.leading();
-  const std::int64_t killed = two.now_;
+  const std::int64_t killed = two.now();
   two.kill(led, 3'600'000);
-  while (two.leading() == 2 && two.now_ - killed < 10'000 * kMs) {
+  while (two.leading() == 2 && two.now() - killed < 10'000 * kMs) {
     two.run(1, false);
   }
   EXPECT_EQ(two.leading(), 1 - led);
-  EXPECT_LT(two.now_ - killed, 2'500 * kMs);
+  EXPECT_LT(two.now() - killed, 2'500 * kMs);
 }
 
 TEST(Copies, ALeaderThatStopsHandsOverAtOnceAndComesBackAsACopyWithoutAWholeFile) {
   Together two(4, 2, false);
   two_in_step(two);
   const std::size_t led = two.leading();
-  const std::size_t files = two.files;
+  const std::size_t files = two.files();
   two.leave(led);
   EXPECT_EQ(two.leading(), 1 - led) << two.describe();
-  two.nodes_[led].back_at = two.now_ + (2'000 * kMs);
+  two.node(led).back_at = two.now() + (2'000 * kMs);
   two.run(3'000, false);
   EXPECT_EQ(two.leading(), 1 - led);
   EXPECT_TRUE(two.settled()) << two.describe();
-  EXPECT_EQ(two.files, files) << "the commits it missed are enough";
+  EXPECT_EQ(two.files(), files) << "the commits it missed are enough";
   two.expect_right();
 }
 
@@ -439,8 +446,8 @@ TEST(Copies, ACopyThatIsStoppedIsNotWaitedFor) {
   const std::size_t led = two.leading();
   two.leave(1 - led);
   two.run(20, false);
-  EXPECT_EQ(two.nodes_[led].copies->copies_in_step(), 0U);
-  EXPECT_TRUE(two.nodes_[led].copies->kept_by_another(two.nodes_[led].store->point().seq));
+  EXPECT_EQ(two.node(led).copies->copies_in_step(), 0U);
+  EXPECT_TRUE(two.node(led).copies->kept_by_another(two.node(led).store->point().seq));
 }
 
 TEST(Copies, ALeaderThatRunsAloneLeadsAgainWithoutWaitingLong) {
@@ -450,11 +457,11 @@ TEST(Copies, ALeaderThatRunsAloneLeadsAgainWithoutWaitingLong) {
   two.kill(1 - led, 3'600'000);
   two.run(300, false);
   two.kill(led, 100);
-  const std::int64_t killed = two.now_;
-  while (two.leading() == 2 && two.now_ - killed < 30'000 * kMs) {
+  const std::int64_t killed = two.now();
+  while (two.leading() == 2 && two.now() - killed < 30'000 * kMs) {
     two.run(1, false);
   }
-  EXPECT_LT(two.now_ - killed, 3'000 * kMs) << "nobody else can have what it has not";
+  EXPECT_LT(two.now() - killed, 3'000 * kMs) << "nobody else can have what it has not";
 }
 
 TEST(Copies, ACopyThatIsCutOffFromItsLeaderDoesNotTakeItsPlaceWhileOthersHearIt) {
@@ -485,6 +492,48 @@ TEST(Copies, ACopyThatIsCutOffFromItsLeaderDoesNotTakeItsPlaceWhileOthersHearIt)
     copy.tick(now);
   }
   EXPECT_EQ(copy.role(), Copies::Role::leading);
+}
+
+/// What a leader of term 1 says, at its first commit.
+wire::CopyMessage from_leader(std::uint64_t copy, std::uint32_t schema) {
+  wire::CopyLeads leads;
+  leads.position().term(1);
+  leads.position().leader(copy);
+  leads.schema(schema);
+  wire::CopyMessage message;
+  message.protocol_version(wire::PROTOCOL_VERSION);
+  message.from_copy(copy);
+  message.from_life(1);
+  message.body().leads(leads);
+  return message;
+}
+
+TEST(Copies, OneThatHearsItsOwnNumberFromAnotherSaysSo) {
+  const Scratch scratch;
+  const auto store = Store::open(scratch.file(), {.kept_commits = 1'000'000}).value();
+  Copies copy(
+      {.id = 2, .life = 7, .of = 2, .directory = scratch.directory()}, *store,
+      [](const wire::CopyMessage& /*message*/) {}, 0);
+  copy.hear(from_leader(1, 0), 100 * kMs);
+  EXPECT_FALSE(copy.has_a_twin());
+  copy.hear(from_leader(2, 0), 200 * kMs);
+  EXPECT_TRUE(copy.has_a_twin());
+}
+
+TEST(Copies, OneWhoseProgramIsOlderThanTheLeadersDatabaseDoesNotFollowItAndDoesNotLead) {
+  const Scratch scratch;
+  const auto store = Store::open(scratch.file(), {.kept_commits = 1'000'000}).value();
+  Copies copy(
+      {.id = 2, .life = 7, .of = 2, .directory = scratch.directory()}, *store,
+      [](const wire::CopyMessage& /*message*/) {}, 0);
+  const auto newer = static_cast<std::uint32_t>(Store::schema() + 1);
+  for (std::int64_t now = 0; now < 40'000 * kMs; now += 200 * kMs) {
+    copy.hear(from_leader(1, newer), now);
+    copy.tick(now);
+    ASSERT_NE(copy.role(), Copies::Role::leading);
+    ASSERT_FALSE(copy.in_step());
+  }
+  EXPECT_TRUE(copy.outdated());
 }
 
 }  // namespace
