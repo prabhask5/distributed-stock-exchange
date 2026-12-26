@@ -637,7 +637,7 @@ class Engine final : public RunningService {
   }
 
   /// Every answer to a gateway comes to this reader too. Left open and never read, it filled:
-  /// the data service then kept each answer for it, and in the end refused them (spec 03).
+  /// the data service then kept a history of answers for it, and each cost more (spec 03).
   void close_questions() {
     participant_->close(answers_);
     participant_->close(questions_);

@@ -1,0 +1,246 @@
+diff --git a/src/cpp/rtps/builtin/discovery/participant/PDP.cpp b/src/cpp/rtps/builtin/discovery/participant/PDP.cpp
+index a02ff18..f61dd99 100644
+--- a/src/cpp/rtps/builtin/discovery/participant/PDP.cpp
++++ b/src/cpp/rtps/builtin/discovery/participant/PDP.cpp
+@@ -19,6 +19,7 @@
+ 
+ #include <rtps/builtin/discovery/participant/PDP.h>
+ 
++#include <algorithm>
+ #include <mutex>
+ #include <chrono>
+ 
+@@ -548,6 +549,7 @@ bool PDP::enable()
+                     {
+                         announceParticipantState(false);
+                         set_next_announcement_interval();
++                        drop_participants_nobody_tells_of();
+                         return true;
+                     },
+                     0);
+@@ -1278,6 +1280,7 @@ bool PDP::remove_remote_participant(
+             {
+                 pdata = *pit;
+                 participant_proxies_.erase(pit);
++                forget_teller(partGUID.guidPrefix);
+                 break;
+             }
+         }
+@@ -1457,6 +1460,111 @@ fastdds::rtps::LocatorList& PDP::remote_server_locators()
+     return mp_builtin->m_DiscoveryServers;
+ }
+ 
++void PDP::told_of(
++        const GuidPrefix_t& participant,
++        const GuidPrefix_t& by)
++{
++    std::lock_guard<std::recursive_mutex> guard(*mp_mutex);
++
++    auto known = std::find_if(participant_proxies_.begin(), participant_proxies_.end(),
++                    [&participant](const ParticipantProxyData* it)
++                    {
++                        return it->guid.guidPrefix == participant;
++                    });
++    if (known == participant_proxies_.end() || (*known)->should_check_lease_duration)
++    {
++        return;
++    }
++
++    if (participant == by)
++    {
++        // It was known from a server until now, which is why nobody watches it here.
++        ParticipantProxyData* pdata = *known;
++        pdata->should_check_lease_duration = true;
++        pdata->assert_liveliness();
++        pdata->lease_duration_event->update_interval(pdata->lease_duration);
++        pdata->lease_duration_event->restart_timer();
++        told_.erase(participant);
++        return;
++    }
++
++    std::vector<GuidPrefix_t>& tellers = told_[participant].by;
++    if (std::find(tellers.begin(), tellers.end(), by) == tellers.end())
++    {
++        tellers.push_back(by);
++    }
++}
++
++void PDP::forget_teller(
++        const GuidPrefix_t& gone)
++{
++    std::lock_guard<std::recursive_mutex> guard(*mp_mutex);
++
++    told_.erase(gone);
++    for (auto& told : told_)
++    {
++        std::vector<GuidPrefix_t>& tellers = told.second.by;
++        auto teller = std::find(tellers.begin(), tellers.end(), gone);
++        if (teller != tellers.end())
++        {
++            tellers.erase(teller);
++            told.second.since = std::chrono::steady_clock::now();
++        }
++    }
++}
++
++void PDP::drop_participants_nobody_tells_of()
++{
++    // A participant that is there finds the servers that took the place of those that are gone within a few of its
++    // announcements, and they pass it on. One that died together with every server that knew it is never spoken of
++    // again: its readers would stay matched, and keep samples waiting for them, for good.
++    constexpr int leases = 6;
++
++    std::vector<GuidPrefix_t> gone;
++    {
++        std::lock_guard<std::recursive_mutex> guard(*mp_mutex);
++
++        const DiscoveryProtocol protocol = m_discovery.discovery_config.discoveryProtocol;
++        const bool is_server = protocol == DiscoveryProtocol::SERVER || protocol == DiscoveryProtocol::BACKUP;
++        // The participants that a client watches are its servers.
++        const bool has_a_server = is_server ||
++                std::any_of(participant_proxies_.begin(), participant_proxies_.end(),
++                        [](const ParticipantProxyData* it)
++                        {
++                            return it->should_check_lease_duration;
++                        });
++        const auto now = std::chrono::steady_clock::now();
++        const auto longest = leases * std::chrono::microseconds(fastdds::rtps::TimeConv::Duration_t2MicroSecondsInt64(
++                            m_discovery.discovery_config.leaseDuration));
++        for (auto& told : told_)
++        {
++            if (!told.second.by.empty())
++            {
++                continue;
++            }
++            if (!has_a_server)
++            {
++                told.second.since = now;
++            }
++            else if (now - told.second.since > longest)
++            {
++                gone.push_back(told.first);
++            }
++        }
++    }
++
++    for (const GuidPrefix_t& prefix : gone)
++    {
++        EPROSIMA_LOG_WARNING(RTPS_PDP, "No discovery server knows of participant " << prefix << " any more, removing");
++        if (!remove_remote_participant(GUID_t(prefix, c_EntityId_RTPSParticipant),
++                ParticipantDiscoveryStatus::DROPPED_PARTICIPANT))
++        {
++            std::lock_guard<std::recursive_mutex> guard(*mp_mutex);
++            told_.erase(prefix);
++        }
++    }
++}
++
+ void PDP::check_remote_participant_liveliness(
+         ParticipantProxyData* remote_participant)
+ {
+diff --git a/src/cpp/rtps/builtin/discovery/participant/PDP.h b/src/cpp/rtps/builtin/discovery/participant/PDP.h
+index 72acb0b..2fea9b8 100644
+--- a/src/cpp/rtps/builtin/discovery/participant/PDP.h
++++ b/src/cpp/rtps/builtin/discovery/participant/PDP.h
+@@ -23,7 +23,9 @@
+ 
+ #include <atomic>
+ #include <cstdint>
++#include <chrono>
+ #include <functional>
++#include <map>
+ #include <memory>
+ #include <mutex>
+ #include <string>
+@@ -388,6 +390,16 @@ public:
+     void assert_remote_participant_liveliness(
+             const GuidPrefix_t& remote_guid);
+ 
++    /**
++     * Takes note of who a participant is known from. One that speaks for itself is watched from then on, whoever
++     * spoke of it first; one that a server passes on is that server's to watch, for as long as the server is there.
++     * @param participant Prefix of the participant that a DATA(p) is about.
++     * @param by Prefix of the one that sent it.
++     */
++    void told_of(
++            const GuidPrefix_t& participant,
++            const GuidPrefix_t& by);
++
+     /**
+      * Get the RTPS participant
+      * @return RTPS participant
+@@ -646,6 +658,25 @@ private:
+     void check_remote_participant_liveliness(
+             ParticipantProxyData* remote_participant);
+ 
++    //! What discovery servers say of a participant that is not watched here.
++    struct Told
++    {
++        //! The servers that passed it on and are still there.
++        std::vector<GuidPrefix_t> by;
++        //! Since when none of them is.
++        std::chrono::steady_clock::time_point since;
++    };
++
++    //! Participants known only from servers. Protected by mp_mutex.
++    std::map<GuidPrefix_t, Told> told_;
++
++    //! A server that is gone says nothing any more.
++    void forget_teller(
++            const GuidPrefix_t& gone);
++
++    //! Participants that no server has spoken of for long, although there is one to do so, are removed.
++    void drop_participants_nobody_tells_of();
++
+     /**
+      * Calculates the next announcement interval
+      */
+diff --git a/src/cpp/rtps/builtin/discovery/participant/PDPListener.cpp b/src/cpp/rtps/builtin/discovery/participant/PDPListener.cpp
+index 70be016..f70998f 100644
+--- a/src/cpp/rtps/builtin/discovery/participant/PDPListener.cpp
++++ b/src/cpp/rtps/builtin/discovery/participant/PDPListener.cpp
+@@ -138,6 +138,7 @@ void PDPListener::on_new_cache_change_added(
+                 if (guid == it->guid)
+                 {
+                     pdata = it;
++                    parent_pdp_->told_of(guid.guidPrefix, writer_guid.guidPrefix);
+ 
+                     // This means this is the same DATA(p) that we have already processed.
+                     // We do not compare sample_identity directly because it is not properly filled
+@@ -202,6 +203,8 @@ void PDPListener::process_alive_data(
+ 
+         if (old_data != nullptr)
+         {
++            parent_pdp_->told_of(participant_guid.guidPrefix, writer_guid.guidPrefix);
++
+             // Copy proxy to be passed forward before releasing PDP mutex
+             ParticipantProxyData old_data_copy(*old_data);
+ 
+diff --git a/src/cpp/rtps/builtin/discovery/participant/PDPServerListener.cpp b/src/cpp/rtps/builtin/discovery/participant/PDPServerListener.cpp
+index 0424144..b3ecead 100644
+--- a/src/cpp/rtps/builtin/discovery/participant/PDPServerListener.cpp
++++ b/src/cpp/rtps/builtin/discovery/participant/PDPServerListener.cpp
+@@ -250,6 +250,7 @@ void PDPServerListener::on_new_cache_change_added(
+ 
+                 // Create a new participant proxy entry
+                 pdata = pdp_server()->createParticipantProxyData(participant_data, writer_guid);
++                pdp_server()->told_of(guid.guidPrefix, writer_guid.guidPrefix);
+                 // Realease PDP mutex
+                 lock.unlock();
+ 
+@@ -263,6 +264,7 @@ void PDPServerListener::on_new_cache_change_added(
+             // Case ParticipantProxyData already exists but was known remotely and now must be local
+             else if (is_local && !was_local)
+             {
++                pdp_server()->told_of(guid.guidPrefix, writer_guid.guidPrefix);
+                 // Realease PDP mutex
+                 lock.unlock();
+ 
+@@ -274,6 +276,7 @@ void PDPServerListener::on_new_cache_change_added(
+                 // Update proxy
+                 pdata->update_data(participant_data);
+                 pdata->is_alive = true;
++                pdp_server()->told_of(guid.guidPrefix, writer_guid.guidPrefix);
+                 // Realease PDP mutex
+                 lock.unlock();
+ 

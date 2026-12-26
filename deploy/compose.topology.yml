@@ -95,8 +95,8 @@ services:
       DSE_MODE: gateway
       DSE_DISCOVERY: *discovery
       # The same on every gateway, so that a visitor's session is good at each. One of your own, of
-      # 32 characters or more, for anything but a demonstration.
-      DSE_SESSION_SECRET: ${SESSION_SECRET:-for-a-demonstration-on-one-host-only}
+      # 32 characters or more, wherever others can reach it.
+      DSE_SESSION_SECRET: ${SESSION_SECRET:-not-a-secret-set-SESSION_SECRET-of-your-own}
       # The bots that make the market: one gateway runs them, and another when that one is gone.
       DSE_SIM: "on"
       # The balancer says who the visitor is: it is on the private network of this file.

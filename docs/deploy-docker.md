@@ -50,7 +50,7 @@ One data service, one matching engine that owns every market, one gateway, with 
 
 The gateway's image is told `DSE_MODE=gateway` here: it is the gateway of this exchange, not an exchange of its own. Its first log line says which it is: `dse-all-in-one: domain …, discovery on 127.0.0.1:…` means it is not.
 
-`deploy/compose.topology.yml` runs the same exchange in more parts, to look at: three gateways behind one address (a load balancer has 8080 and 9878), three engines that own a market each, and two copies of the data service.
+`deploy/compose.topology.yml` runs the same exchange in more parts, on one host: three gateways behind one address (a load balancer has 8080 and 9878), three engines that own a market each, and two copies of the data service.
 
 ### Settings on a plain server
 

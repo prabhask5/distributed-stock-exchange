@@ -320,7 +320,7 @@ TEST(EngineProcess, StartsFromTheReferenceDataTakesOrdersAndSaysWhatItOwns) {
 
 // Spec 03: the data service's answers to every gateway come to whoever reads the topic. The
 // engine asks for prices once, at its start; a reader it left open would fill, and the data
-// service would keep each answer for it and in the end refuse them.
+// service would keep a history of answers for it, which makes each one dearer.
 TEST(EngineProcess, OnceItHasItsPricesItNoLongerReadsTheAnswersOfTheDataService) {
   Exchange exchange;
   const Engine engine(exchange, "engine");

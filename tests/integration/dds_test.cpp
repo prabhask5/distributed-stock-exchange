@@ -228,40 +228,65 @@ TEST(Dds, AWriteIsNotRefusedBecauseOfAReaderThatIsAHistoryBehindButCostsMore) {
                    << " ms with one a history behind";
 }
 
-// A reader that nobody takes from any more holds its writers up once it is full: they keep
-// every sample for it, and then refuse new ones. Closed, it does not.
-TEST(Dds, AReaderThatIsClosedHoldsNothingUp) {
+// A reader that nobody takes from any more neither stops its writer nor keeps anything from the
+// others. It used to: a writer that kept all that was not acknowledged refused what came next, to
+// everybody, once 8,192 samples waited for one reader that was gone. Closed, it costs nothing.
+TEST(Dds, AReaderNobodyTakesFromHoldsNothingUp) {
   constexpr std::uint64_t kSamples = 20'000;  // more than a reader and a writer hold together
-  const DdsLoopback loopback;
-  const auto data_service = loopback.join("data-service");
-  const auto gateway = loopback.join("gateway");
-  const auto engine = loopback.join("engine");
-  const std::vector<std::string> shard{shard_partition(0)};
-  auto writer = data_service->writer(kRpcReplies, shard.front()).value();
-  auto taking = gateway->reader(kRpcReplies, shard).value();
-  auto done = engine->reader(kRpcReplies, shard).value();
-  ASSERT_TRUE(eventually([&] { return writer.matched() == 2; }));
-  engine->close(done);
-  ASSERT_TRUE(eventually([&] { return writer.matched() == 1; }));
-
-  std::uint64_t refused = 0;
-  std::uint64_t taken = 0;
-  const auto take = [&] { taken += taking.take([](const wire::ServiceReply&) {}); };
-  wire::ServiceReply reply;
-  reply.protocol_version(wire::PROTOCOL_VERSION);
-  reply.body().lease(wire::LeaseReply{});
-  for (std::uint64_t id = 1; id <= kSamples; ++id) {
-    reply.correlation_id(id);
-    refused += writer.write(reply) ? 0 : 1;
-    if (id % 50 == 0) {
-      take();
+  for (const bool closed : {true, false}) {
+    const DdsLoopback loopback;
+    const auto data_service = loopback.join("data-service");
+    const auto gateway = loopback.join("gateway");
+    const auto engine = loopback.join("engine");
+    const std::vector<std::string> shard{shard_partition(0)};
+    auto writer = data_service->writer(kRpcReplies, shard.front()).value();
+    auto taking = gateway->reader(kRpcReplies, shard).value();
+    auto done = engine->reader(kRpcReplies, shard).value();
+    ASSERT_TRUE(eventually([&] { return writer.matched() == 2; }));
+    if (closed) {
+      engine->close(done);
+      ASSERT_TRUE(eventually([&] { return writer.matched() == 1; }));
     }
+
+    std::uint64_t refused = 0;
+    std::uint64_t taken = 0;
+    std::uint64_t last = 0;
+    std::uint64_t out_of_order = 0;
+    const auto take = [&] {
+      taken += taking.take([&](const wire::ServiceReply& reply) {
+        out_of_order += reply.correlation_id() == last + 1 ? 0 : 1;
+        last = reply.correlation_id();
+      });
+    };
+    wire::ServiceReply reply;
+    reply.protocol_version(wire::PROTOCOL_VERSION);
+    reply.body().lease(wire::LeaseReply{});
+    std::chrono::nanoseconds longest{0};
+    const auto began = std::chrono::steady_clock::now();
+    for (std::uint64_t id = 1; id <= kSamples; ++id) {
+      reply.correlation_id(id);
+      const auto before = std::chrono::steady_clock::now();
+      refused += writer.write(reply) ? 0 : 1;
+      longest =
+          std::max<std::chrono::nanoseconds>(longest, std::chrono::steady_clock::now() - before);
+      if (id % 50 == 0) {
+        take();
+      }
+    }
+    GTEST_LOG_(INFO) << (closed ? "closed" : "left open") << ": " << kSamples << " writes in "
+                     << std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::steady_clock::now() - began)
+                            .count()
+                     << " ms, the longest "
+                     << std::chrono::duration_cast<std::chrono::milliseconds>(longest).count()
+                     << " ms";
+    EXPECT_EQ(refused, 0U);
+    EXPECT_TRUE(eventually([&] {
+      take();
+      return taken == kSamples;
+    })) << taken;
+    EXPECT_EQ(out_of_order, 0U);
   }
-  EXPECT_EQ(refused, 0U);
-  EXPECT_TRUE(eventually([&] {
-    take();
-    return taken == kSamples;
-  })) << taken;
 }
 
 // A page of 64 execution reports is about nine datagrams of DSE_DDS_MAX_MESSAGE.

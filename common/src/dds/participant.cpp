@@ -53,8 +53,6 @@ namespace rtps = eprosima::fastdds::rtps;
 
 namespace {
 
-// How many unacknowledged samples a keep-all writer holds before it refuses the next.
-constexpr std::int32_t kKeepAllSamples = 8192;
 // How many key values (engines, reference records) a keyed topic holds.
 constexpr std::int32_t kKeyedInstances = 16384;
 // A lost datagram is repaired at the writer's next heartbeat.
@@ -133,15 +131,11 @@ void set_discovery_times(rtps::DiscoverySettings& discovery, std::chrono::millis
 }
 
 void set_history(fdds::HistoryQosPolicy& history, fdds::ResourceLimitsQosPolicy& limits,
-                 const TopicDescription& topic) {
-  const std::int32_t per_instance = topic.history_depth > 0 ? topic.history_depth : kKeepAllSamples;
+                 const TopicDescription& topic, bool keep_all) {
+  const std::int32_t per_instance = topic.history_depth;
   const std::int32_t instances = topic.keyed ? kKeyedInstances : 1;
-  if (topic.history_depth > 0) {
-    history.kind = fdds::KEEP_LAST_HISTORY_QOS;
-    history.depth = topic.history_depth;
-  } else {
-    history.kind = fdds::KEEP_ALL_HISTORY_QOS;
-  }
+  history.kind = keep_all ? fdds::KEEP_ALL_HISTORY_QOS : fdds::KEEP_LAST_HISTORY_QOS;
+  history.depth = topic.history_depth;
   limits.max_instances = instances;
   limits.max_samples_per_instance = per_instance;
   limits.max_samples = instances * per_instance;
@@ -156,7 +150,7 @@ fdds::DataWriterQos writer_qos(const TopicDescription& topic) {
   qos.durability().kind = topic.durability == Durability::transient_local
                               ? fdds::TRANSIENT_LOCAL_DURABILITY_QOS
                               : fdds::VOLATILE_DURABILITY_QOS;
-  set_history(qos.history(), qos.resource_limits(), topic);
+  set_history(qos.history(), qos.resource_limits(), topic, false);
   // Written in the caller's thread; a sample larger than a datagram is fragmented all the same.
   qos.publish_mode().kind = fdds::SYNCHRONOUS_PUBLISH_MODE;
   // The wire types are @appendable, which data sharing cannot carry (spec 03).
@@ -174,7 +168,7 @@ fdds::DataReaderQos reader_qos(const TopicDescription& topic) {
   qos.durability().kind = topic.durability == Durability::transient_local
                               ? fdds::TRANSIENT_LOCAL_DURABILITY_QOS
                               : fdds::VOLATILE_DURABILITY_QOS;
-  set_history(qos.history(), qos.resource_limits(), topic);
+  set_history(qos.history(), qos.resource_limits(), topic, topic.reader_keeps_all);
   qos.data_sharing().off();
   qos.reliable_reader_qos().times.heartbeat_response_delay = {0, 0};
   return qos;

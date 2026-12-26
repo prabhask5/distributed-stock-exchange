@@ -17,6 +17,7 @@ struct Row {
   Reliability reader_reliability;
   Durability durability;
   std::int32_t history_depth;
+  bool reader_keeps_all;
   bool keyed;
   Partitioning partitioning;
 };
@@ -24,29 +25,34 @@ struct Row {
 // The topic table of spec 03. Names are a wire contract: a change here is a
 // new major version of the topic.
 constexpr std::array<Row, 14> kSpecTable{{
-    {"dse.orders.v1", Reliability::reliable, Durability::volatile_, 0, false, Partitioning::market},
-    {"dse.exec.v1", Reliability::reliable, Durability::volatile_, 8192, false,
+    {"dse.orders.v1", Reliability::reliable, Durability::volatile_, 8192, true, false,
      Partitioning::market},
-    {"dse.md.v1", Reliability::reliable, Durability::volatile_, 4096, false, Partitioning::market},
-    {"dse.snapshot.v1", Reliability::best_effort, Durability::volatile_, 64, false,
+    {"dse.exec.v1", Reliability::reliable, Durability::volatile_, 8192, false, false,
      Partitioning::market},
-    {"dse.retransmit.request.v1", Reliability::reliable, Durability::volatile_, 0, false,
+    {"dse.md.v1", Reliability::reliable, Durability::volatile_, 4096, false, false,
      Partitioning::market},
-    {"dse.retransmit.reply.v1", Reliability::reliable, Durability::volatile_, 8192, false,
+    {"dse.snapshot.v1", Reliability::best_effort, Durability::volatile_, 64, false, false,
      Partitioning::market},
-    {"dse.engine.v1", Reliability::reliable, Durability::transient_local, 1, true,
+    {"dse.retransmit.request.v1", Reliability::reliable, Durability::volatile_, 8192, true, false,
+     Partitioning::market},
+    {"dse.retransmit.reply.v1", Reliability::reliable, Durability::volatile_, 8192, false, false,
+     Partitioning::market},
+    {"dse.engine.v1", Reliability::reliable, Durability::transient_local, 1, false, true,
      Partitioning::none},
-    {"dse.node.v1", Reliability::reliable, Durability::transient_local, 1, true,
+    {"dse.node.v1", Reliability::reliable, Durability::transient_local, 1, false, true,
      Partitioning::none},
-    {"dse.ref.v1", Reliability::reliable, Durability::transient_local, 1, true, Partitioning::none},
-    {"dse.rpc.request.v1", Reliability::reliable, Durability::volatile_, 0, false,
+    {"dse.ref.v1", Reliability::reliable, Durability::transient_local, 1, false, true,
+     Partitioning::none},
+    {"dse.rpc.request.v1", Reliability::reliable, Durability::volatile_, 8192, true, false,
      Partitioning::shard},
-    {"dse.rpc.reply.v1", Reliability::reliable, Durability::volatile_, 0, false,
+    {"dse.rpc.reply.v1", Reliability::reliable, Durability::volatile_, 8192, true, false,
      Partitioning::shard},
-    {"dse.account.v1", Reliability::reliable, Durability::volatile_, 0, false, Partitioning::shard},
-    {"dse.relay.v1", Reliability::reliable, Durability::volatile_, 8192, false,
+    {"dse.account.v1", Reliability::reliable, Durability::volatile_, 8192, true, false,
+     Partitioning::shard},
+    {"dse.relay.v1", Reliability::reliable, Durability::volatile_, 8192, false, false,
      Partitioning::gateway},
-    {"dse.copy.v1", Reliability::reliable, Durability::volatile_, 1024, false, Partitioning::shard},
+    {"dse.copy.v1", Reliability::reliable, Durability::volatile_, 1024, false, false,
+     Partitioning::shard},
 }};
 
 TEST(Topics, EveryTopicHasTheNameAndQosOfSpec03) {
@@ -60,7 +66,9 @@ TEST(Topics, EveryTopicHasTheNameAndQosOfSpec03) {
     EXPECT_EQ(topic.reliability, Reliability::reliable);
     EXPECT_EQ(topic.reader_reliability, row.reader_reliability);
     EXPECT_EQ(topic.durability, row.durability);
+    // No writer waits for a reader: each keeps so many samples and lets the oldest go.
     EXPECT_EQ(topic.history_depth, row.history_depth);
+    EXPECT_EQ(topic.reader_keeps_all, row.reader_keeps_all);
     EXPECT_EQ(topic.keyed, row.keyed);
     EXPECT_EQ(topic.partitioning, row.partitioning);
   }
