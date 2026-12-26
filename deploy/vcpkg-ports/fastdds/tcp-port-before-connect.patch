@@ -1,0 +1,26 @@
+diff --git a/src/cpp/rtps/transport/TCPTransportInterface.cpp b/src/cpp/rtps/transport/TCPTransportInterface.cpp
+index 192bf41..63e0aa6 100644
+--- a/src/cpp/rtps/transport/TCPTransportInterface.cpp
++++ b/src/cpp/rtps/transport/TCPTransportInterface.cpp
+@@ -906,8 +906,9 @@ bool TCPTransportInterface::OpenOutputChannel(
+                 );
+ 
+             channel_resources_[physical_locator] = channel;
+-            channel->connect(channel_resources_[physical_locator]);
++            // The port first: a server that accepts the connection before there is one is not listened to.
+             channel->add_logical_port(logical_port, rtcp_message_manager_.get());
++            channel->connect(channel_resources_[physical_locator]);
+         }
+         else
+         {
+@@ -1030,8 +1031,9 @@ bool TCPTransportInterface::CreateInitialConnect(
+     EPROSIMA_LOG_INFO(RTCP, "CreateInitialConnect: [CONNECT] @ " << IPLocator::to_string(locator));
+ 
+     channel_resources_[physical_locator] = channel;
+-    channel->connect(channel_resources_[physical_locator]);
++    // The port first: a server that accepts the connection before there is one is not listened to.
+     channel->add_logical_port(logical_port, rtcp_message_manager_.get());
++    channel->connect(channel_resources_[physical_locator]);
+     statistics_info_.add_entry(locator);
+     send_resource_list.emplace_back(
+         static_cast<SenderResource*>(new TCPSenderResource(*this, physical_locator, channel)));

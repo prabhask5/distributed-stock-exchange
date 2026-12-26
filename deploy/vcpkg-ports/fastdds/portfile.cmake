@@ -1,7 +1,10 @@
-# The vcpkg port of Fast DDS 3.6.3 with one more patch (docs/spec/03-messaging.md):
+# The vcpkg port of Fast DDS 3.6.3 with two more patches (docs/spec/03-messaging.md):
 # zombie-port-writers.patch tells whoever still writes to the shared-memory port of a
 # killed process that the port is dead. Without it they write to the removed segment for
 # good if the process was killed while it was reading, and its successor hears nothing.
+# tcp-port-before-connect.patch makes a TCP client name the port it wants before it
+# connects. The other way round it takes no notice of a server that answers in between,
+# and is connected and hears nothing for good.
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO eProsima/Fast-DDS
@@ -15,6 +18,7 @@ vcpkg_from_github(
         disable-test.patch
         disable-werror.patch
         zombie-port-writers.patch
+        tcp-port-before-connect.patch
 )
 
 set(extra_opts "")
