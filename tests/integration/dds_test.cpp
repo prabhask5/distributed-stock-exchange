@@ -482,7 +482,7 @@ TEST(Dds, TcpCarriesDiscoveryAndTraffic) {
   const std::vector<std::string> market{market_partition(1)};
   auto writer = gateway->writer(kOrders, market.front()).value();
   auto reader = engine->reader(kOrders, market).value();
-  ASSERT_TRUE(eventually([&] { return writer.matched() == 1; }));
+  ASSERT_TRUE(eventually([&] { return writer.matched() == 1; })) << gateway->discovery_servers() << gateway->peers() << engine->discovery_servers() << engine->peers();
   for (std::uint64_t seq = 1; seq <= 3; ++seq) {
     ASSERT_TRUE(writer.write(order(1, 7, seq)));
   }

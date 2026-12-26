@@ -18,19 +18,26 @@
 
 namespace dse::test {
 
-std::uint16_t free_udp_port() {
-  const int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+namespace {
+
+/// A port of the loopback address that no socket of that type has, nor had a moment ago.
+std::uint16_t free_port(int type) {
+  const int fd = socket(AF_INET, type | SOCK_CLOEXEC, 0);
   sockaddr_in address{};
   address.sin_family = AF_INET;
   address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
   socklen_t length = sizeof address;
   if (fd < 0 || bind(fd, reinterpret_cast<const sockaddr*>(&address), sizeof address) != 0 ||
       getsockname(fd, reinterpret_cast<sockaddr*>(&address), &length) != 0) {
-    throw std::runtime_error("no free UDP port");
+    throw std::runtime_error("no free port");
   }
   close(fd);
   return ntohs(address.sin_port);
 }
+
+}  // namespace
+
+std::uint16_t free_udp_port() { return free_port(SOCK_DGRAM); }
 
 std::uint32_t own_domain() {
   constexpr std::uint32_t kDomains = 49;  // the last one's ports begin at 7400 + 250 * 49 = 19650
@@ -84,7 +91,9 @@ void use_the_wire() {
 }  // namespace
 
 DdsLoopback::DdsLoopback(DdsTransport transport)
-    : transport_(transport), address_{.host = "127.0.0.1", .port = free_udp_port()} {
+    : transport_(transport),
+      address_{.host = "127.0.0.1",
+               .port = free_port(transport == DdsTransport::tcp ? SOCK_STREAM : SOCK_DGRAM)} {
   use_the_wire();
   // The port was free a moment ago; a test beside this one may have it by now.
   for (int tries = 0; server_ == nullptr; ++tries) {
