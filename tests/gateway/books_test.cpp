@@ -345,6 +345,38 @@ struct Engine {
   std::uint64_t snapshots = 0;
 };
 
+TEST(Books, WhatAnEngineThatBeganAnewSaysIsNotPutIntoTheBooksOfBefore) {
+  Told told;
+  Books books(&told);
+  dds::Follower<wire::MarketDataUpdate> stream{{.held_limit = 64}};
+  const auto apply = [&](const wire::MarketDataUpdate& update) { books.update(update); };
+  const auto say = [&](std::uint64_t seq, wire::Side side, std::int64_t price) {
+    stream.arrive(seq, level(seq, "QUILO", side, price, 100), apply);
+  };
+  stream.join_at(1);
+  books.resume(kMarket, 1);
+  give(books, snapshot_of("QUILO", 0, {}, {}));
+  say(1, wire::Side::BUY, 274'000);
+  told.updates.clear();
+  told.replacements.clear();
+  // Its journal was lost with every order, and its numbers go on far above the old ones. The first
+  // offer is below what was bid before.
+  constexpr std::uint64_t kAnew = 5'000;
+  say(kAnew, wire::Side::SELL, 270'700);
+  ASSERT_TRUE(stream.ask(1, 0).has_value());
+  stream.out_of_window(1, kAnew, [&] { books.resume(kMarket, kAnew); }, apply);
+  // Nobody is told of a book with both in it, and the next snapshot is the book.
+  EXPECT_THAT(told.updates, IsEmpty());
+  give(books, snapshot_of("QUILO", kAnew, {}, {{.price = 270'700, .quantity = 100, .orders = 1}}));
+  EXPECT_THAT(told.updates, IsEmpty());
+  EXPECT_THAT(told.replacements, ElementsAre("QUILO"));
+  const Book& book = *books.find(symbol_key("QUILO"));
+  EXPECT_TRUE(book.whole);
+  EXPECT_THAT(book.bids, IsEmpty());
+  ASSERT_EQ(book.asks.size(), 1U);
+  EXPECT_EQ(book.asks.front().price, 270'700);
+}
+
 TEST(Books, WhateverIsLostOnTheWayTheBooksEndAsTheEnginesAre) {
   // What the runs went through, so that the test is known to have tried what it says.
   std::uint64_t beyond_the_window = 0;
@@ -352,8 +384,8 @@ TEST(Books, WhateverIsLostOnTheWayTheBooksEndAsTheEnginesAre) {
   std::uint64_t books_lost = 0;
   for (std::uint32_t run = 0; run < 40; ++run) {
     Engine engine(20261202 + run);
-    Books books;
     dds::Follower<wire::MarketDataUpdate> stream{{.held_limit = 64}};
+    Books books;
     // The engine keeps the last 300 updates for those who ask again.
     constexpr std::uint64_t kWindow = 300;
     std::uint64_t request = 0;
@@ -369,11 +401,12 @@ TEST(Books, WhateverIsLostOnTheWayTheBooksEndAsTheEnginesAre) {
       const std::uint64_t oldest =
           engine.sent.size() > kWindow ? engine.sent.size() - kWindow + 1 : 1;
       if (range->first < oldest) {
-        if (stream.out_of_window(request, oldest, apply) > 0) {
+        const auto lost = [&] {
           ++beyond_the_window;
           books_lost += books.whole();
           books.resume(kMarket, oldest);
-        }
+        };
+        stream.out_of_window(request, oldest, lost, apply);
         return;
       }
       for (std::uint64_t seq = range->first; seq <= range->last && seq <= engine.sent.size();

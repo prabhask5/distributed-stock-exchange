@@ -327,15 +327,18 @@ struct Connection::State final : Ports {
           break;
         case wire::RetransmitKind::OUT_OF_WINDOW:
           // The engine no longer has what was missed, and starts a round of
-          // snapshots for the asking: the books are made anew from those.
-          if (link.stream.out_of_window(reply.request_id(), reply.body().first_available_seq(),
-                                        apply) > 0) {
-            ++resyncs;
-            books.resume(link.market_id, link.stream.next());
-          }
+          // snapshots for the asking: the books are made anew from those, and nothing that came
+          // since is put into the old ones.
+          link.stream.out_of_window(
+              reply.request_id(), reply.body().first_available_seq(),
+              [&] {
+                ++resyncs;
+                books.resume(link.market_id, reply.body().first_available_seq());
+              },
+              apply);
           // Or reports: then nothing known of any account can be trusted.
-          if (link.report_stream.out_of_window(reply.request_id(),
-                                               reply.body().first_available_seq(), report) > 0) {
+          if (link.report_stream.out_of_window(
+                  reply.request_id(), reply.body().first_available_seq(), [] {}, report) > 0) {
             ++report_resyncs;
             sessions.reports_lost(now);
           }
