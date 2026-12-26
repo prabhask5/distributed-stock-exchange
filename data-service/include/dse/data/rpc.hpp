@@ -39,7 +39,7 @@ class RpcServer {
   ~RpcServer();
 
   /// Answers every request that has arrived. Returns how many.
-  std::size_t poll();
+  std::size_t poll(std::chrono::milliseconds longest = std::chrono::milliseconds::max());
 
   /// Publishes the account events (`dse.account.v1`) that have not been:
   /// those of the changes just made, and at a start those a crash kept back.

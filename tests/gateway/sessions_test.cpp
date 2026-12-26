@@ -567,6 +567,51 @@ TEST(Sessions, CancelOnDisconnectCancelsTheAccountsOrdersAndTheLastSessionReleas
   EXPECT_THAT(client.ends, IsEmpty()) << "a session that closes is not told that it ended";
 }
 
+TEST(Sessions, AReleaseIsSaidAgainUntilItIsHeardOrTheAccountIsWantedAgain) {
+  Gateway gateway;
+  Client client;
+  gateway.sessions.close(gateway.open(client), gateway.now);
+  const auto released = gateway.world.take_asked();
+  ASSERT_EQ(released.size(), 1U);
+  EXPECT_EQ(gateway.sessions.releasing(), 1U);
+  // The data service was gone, and another takes its place.
+  gateway.now += kSecond / 2;
+  gateway.sessions.tick(gateway.now);
+  EXPECT_THAT(gateway.world.take_asked(), IsEmpty());
+  gateway.now += kSecond / 2;
+  gateway.sessions.tick(gateway.now);
+  const auto again = gateway.world.take_asked();
+  ASSERT_EQ(again.size(), 1U);
+  EXPECT_EQ(again[0], released[0]);
+  wire::ServiceReply heard = Gateway::reply_to(again[0]);
+  heard.body().lease(wire::LeaseReply{});
+  gateway.sessions.on_reply(heard, gateway.now);
+  EXPECT_EQ(gateway.sessions.releasing(), 0U);
+  gateway.now += 5 * kSecond;
+  gateway.sessions.tick(gateway.now);
+  EXPECT_THAT(gateway.world.take_asked(), IsEmpty());
+
+  // One whose client comes back here is not let go of once more: it would lose the account.
+  Client back;
+  const SessionId session = gateway.open(back);
+  gateway.sessions.close(session, gateway.now);
+  EXPECT_EQ(gateway.sessions.releasing(), 1U);
+  gateway.world.take_asked();
+  Client once_more;
+  gateway.open(once_more);
+  EXPECT_EQ(gateway.sessions.releasing(), 0U);
+
+  // Nobody answers: it is said for as long as the lease can last.
+  Gateway alone;
+  alone.sessions.close(alone.open(client), alone.now);
+  for (int second = 0; second < 15; ++second) {
+    EXPECT_EQ(alone.sessions.releasing(), 1U);
+    alone.now += kSecond;
+    alone.sessions.tick(alone.now);
+  }
+  EXPECT_EQ(alone.sessions.releasing(), 0U);
+}
+
 TEST(Sessions, AWebSessionIsToldOfAllItsAccountsOrdersAndAFixSessionOfItsOwn) {
   Gateway gateway;
   Client fix_client;

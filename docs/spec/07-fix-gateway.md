@@ -21,7 +21,7 @@ How it works (`sessions.hpp`, `Sessions`):
   - A gateway that the data service says has the account and that does not answer for 3 s is told to let go of it (`LeaseRequest.instead_of_gateway_id`), and the account is taken when it has, or when its lease runs out.
   - **A FIX credential has one session at a time over all gateways:** the gateway that has the account turns a second one away, `already logged on`.
   - The limits of an account (its orders, its cash, its rate for each session) hold over all gateways. Those of an address (connections, guests an hour, requests a second) are each gateway's own, so three gateways allow an address three times as much.
-- **Cancel on disconnect.** When a session with the option ends, a mass cancel of all the account's orders goes to every market it has had orders in. When an account's last session ends, its lease is released.
+- **Cancel on disconnect.** When a session with the option ends, a mass cancel of all the account's orders goes to every market it has had orders in. When an account's last session ends, its lease is released: said again every second until the data service has answered, for as long as the lease could last (one that dies with the data service it went to would keep the account from every other gateway until then), unless the account is wanted here again. A gateway that stops waits up to 3 s for those answers.
 - **An account changed from outside** (reset, merge into it, credit: `AccountEvent`) has its cash and positions loaded again; its open orders are as they are. An account merged away ends its sessions.
 - A request to the data service that gets no answer is sent again, unchanged, every 2 s.
 

@@ -132,6 +132,7 @@ struct SessionsOptions {
   /// A lease is renewed this often, and a request to the data service asked again.
   std::int64_t lease_renewal = 5'000'000'000;
   std::int64_t ask_again = 2'000'000'000;
+  std::int64_t release_again = 1'000'000'000;
   /// A lease is taken to be lost this long before the data service says it
   /// runs out, to allow for the difference between the clocks.
   std::int64_t lease_margin = 2'000'000'000;
@@ -233,6 +234,8 @@ class Sessions {
   /// their clients go on where the account is taken next, and it serves no more of them. Its own
   /// clients are their front ends' to log out.
   void leave(std::int64_t now);
+  /// How many accounts it has let go of without a word yet that the data service knows.
+  [[nodiscard]] std::size_t releasing() const noexcept;
 
   /// What the account has now, here or on the gateway that has it; nothing until that is known.
   [[nodiscard]] std::optional<AccountStanding> standing_of(std::uint64_t account_id) const noexcept;

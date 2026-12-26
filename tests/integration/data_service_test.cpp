@@ -1160,5 +1160,41 @@ TEST(DataServiceProcess, ADataDirectoryItCannotUseIsARunTimeFailure) {
   EXPECT_THAT(service.process->standard_error(), HasSubstr("cannot create the data directory"));
 }
 
+// Spec 06, "Copies". A process that takes the place of a killed one on the same machine can be
+// connected to everyone and hear nobody (spec 03).
+TEST(DataServiceProcess, ACopyThatIsConnectedToAnotherAndHearsNothingOfItJoinsAnew) {
+  const Scratch scratch;
+  const DdsLoopback loopback;
+  const std::string own = std::format("127.0.0.1:{}", dse::test::free_udp_port());
+  const std::uint16_t health = dse::test::free_port();
+  dse::test::Process service(
+      DSE_DATA_SERVICE_BINARY, std::vector<std::string>{},
+      {{"DSE_DATA_DIR", scratch.directory().string()},
+       {"DSE_SEED_DIR", DSE_SOURCE_DIR "/deploy/seed"},
+       {"DSE_DOMAIN_ID", std::to_string(loopback.options("x").domain_id)},
+       {"DSE_DISCOVERY", std::format("127.0.0.1:{},{}", loopback.server_address().port, own)},
+       {"DSE_DISCOVERY_SERVER", own},
+       {"DSE_HEALTH_ADDR", std::format("127.0.0.1:{}", health)}});
+  // The other copy: it is there and says nothing.
+  const auto silent = loopback.join("silent");
+  const auto says = silent->writer(dds::kCopies, dds::shard_partition(0)).value();
+  ASSERT_TRUE(eventually([&] { return says.matched() == 1; })) << service.standard_output();
+  const auto metrics = [&] {
+    const auto got =
+        http_get({.host = "127.0.0.1", .port = health}, "/metrics", std::chrono::seconds(2));
+    return got ? got->body : std::string{};
+  };
+  EXPECT_TRUE(eventually([&] { return metrics().contains("\ndse_data_rejoined_total 1\n"); },
+                         std::chrono::seconds(30)))
+      << service.standard_output();
+  // Once is enough: the other may be what is wrong. It does not wait for it for ever either.
+  EXPECT_TRUE(eventually([&] { return metrics().contains("\ndse_data_leads 1\n"); },
+                         std::chrono::seconds(40)))
+      << service.standard_output();
+  EXPECT_THAT(metrics(), HasSubstr("\ndse_data_rejoined_total 1\n"));
+  service.send_signal(SIGTERM);
+  EXPECT_EQ(service.wait_for_exit(std::chrono::seconds(20)), 0) << service.standard_error();
+}
+
 }  // namespace
 }  // namespace dse::data

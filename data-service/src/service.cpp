@@ -95,7 +95,7 @@ class DataService final : public RunningService {
             "Messages of the engines kept aside behind one that is missing")),
         rejoined_(&context.metrics.counter(
             "dse_data_rejoined_total",
-            "Times the service joined the exchange anew, its engines there but not answering")),
+            "Times the service joined the exchange anew, the others there and not heard")),
         refused_(&context.metrics.gauge(
             "dse_data_refused_answers",
             "Answers that were not sent because a reader of them has stopped taking any")),
@@ -301,7 +301,7 @@ class DataService final : public RunningService {
     });
     copies_ = std::make_unique<Copies>(
         CopiesOptions{.id = number_,
-                      .life = any_number(),
+                      .life = life_ = any_number(),
                       .of = config_->discovery.size(),
                       .directory = config_->data_dir,
                       .recorded = recorded},
@@ -394,7 +394,13 @@ class DataService final : public RunningService {
 
   void hear_copies() {
     const std::int64_t now = steady_now();
-    from_copies_.take([&](const wire::CopyMessage& message) { copies_->hear(message, now); });
+    from_copies_.take([&](const wire::CopyMessage& message) {
+      if (message.from_life() != life_) {
+        silent_since_ = 0;
+        heard_another_ = true;
+      }
+      copies_->hear(message, now);
+    });
     nodes_.take([&](const wire::NodeStatus& node) {
       if (node.kind() == wire::NodeKind::NODE_GATEWAY) {
         copies_->witnessed(node.hears(), now);
@@ -425,10 +431,32 @@ class DataService final : public RunningService {
     return false;
   }
 
+  /// Another copy is connected to this one, and nothing of it arrives: they speak four times a
+  /// second. A process that takes the place of one that was killed on the same machine can be
+  /// deaf like that (spec 03). Once in a life: the other may be the one that says nothing.
+  [[nodiscard]] bool deaf() {
+    constexpr std::int64_t kDeafFor = 6'000'000'000;  // longer than a dead one stays connected
+    // Its own writer is connected to its reader too.
+    if (heard_another_ || copies_->role() != Copies::Role::looking || from_copies_.matched() < 2) {
+      silent_since_ = 0;
+      return false;
+    }
+    const std::int64_t now = steady_now();
+    silent_since_ = silent_since_ == 0 ? now : silent_since_;
+    return now - silent_since_ >= kDeafFor;
+  }
+
   /// One turn of being one of several: what the others said, and what this one is now.
   [[nodiscard]] std::expected<void, std::string> mind_copies() {
     hear_copies();
     copies_->tick(steady_now());
+    if (deaf()) {
+      LOG_WARNING(log::logger(),
+                  "another copy is connected and nothing is heard of it: joining anew");
+      rejoined_->increment();
+      heard_another_ = true;
+      return join();
+    }
     if (copies_->has_a_twin()) {
       std::error_code ignored;
       std::filesystem::remove(config_->data_dir / kNumberFile, ignored);
@@ -515,8 +543,13 @@ class DataService final : public RunningService {
         keep_house();
       }
       bell_.wait(std::chrono::milliseconds(5));
-      if (rpc_) {
-        rpc_->poll();
+      // After a while without anyone to answer there are many who ask, each perhaps for a commit:
+      // the others must hear meanwhile that this one is there.
+      constexpr std::chrono::milliseconds kAnswering{100};
+      const auto began = std::chrono::steady_clock::now();
+      if (rpc_ && rpc_->poll(kAnswering) != 0 &&
+          std::chrono::steady_clock::now() - began >= kAnswering) {
+        bell_.wake();
       }
       const std::int64_t turn = steady_now();
       if (leads_now_) {
@@ -658,6 +691,11 @@ class DataService final : public RunningService {
   /// It is one of several, by the addresses it is given.
   bool copied_ = false;
   std::uint64_t number_ = 0;
+  /// Which run of it this is, by what copies say to each other.
+  std::uint64_t life_ = 0;
+  /// Since when another copy has been connected without a word; 0 when none is.
+  std::int64_t silent_since_ = 0;
+  bool heard_another_ = false;
   /// Longer-lived than the participant, whose threads ring it.
   Bell bell_;
   std::unique_ptr<Store> store_;
