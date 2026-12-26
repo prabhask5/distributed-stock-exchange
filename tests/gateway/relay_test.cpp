@@ -853,9 +853,8 @@ TEST(Relay, AClientOnAnotherGatewayTradesThroughTheOneThatHasItsAccount) {
   told = first.take();
   ASSERT_EQ(told.size(), 1U);
   EXPECT_EQ(told[0].client_order_id(), 0U);
-  const auto standing = gateways.there.standing_of(kAccount);
-  ASSERT_TRUE(standing.has_value());
-  EXPECT_EQ(standing->reserved_cash, 5'000 * kDollar);
+  EXPECT_EQ(gateways.there.standing_of(kAccount).value_or(AccountStanding{}).reserved_cash,
+            5'000 * kDollar);
 
   // Its client goes: nothing is left of it where it was served.
   gateways.there.close(session, gateways.now);
