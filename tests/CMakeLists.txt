@@ -199,6 +199,7 @@ add_executable(
   gateway/api_sweep_test.cpp
   gateway/api_web_test.cpp
   gateway/books_test.cpp
+  gateway/bots_test.cpp
   gateway/fetch_test.cpp
   gateway/fix_market_data_test.cpp
   gateway/fix_messages_test.cpp

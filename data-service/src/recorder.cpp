@@ -232,7 +232,7 @@ struct Recorder::State {
 
   /// A market's data was lost, as with the disk of an engine that was killed: the prints among it
   /// are in the reports, which are recorded up to here.
-  void print_what_was_reported(std::uint16_t market_id) {
+  void print_what_was_reported(std::uint16_t market_id) const {
     store->write(
         [shared = ledger, market_id](Database& database) -> std::expected<void, std::string> {
           const auto on = ledger_on(shared, database);
