@@ -1,0 +1,34 @@
+# Throwaway: hours of the release candidate.
+name: Long
+on:
+  push:
+    branches: [long-run]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [soak, chaos-1, chaos-2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    container:
+      image: ghcr.io/prabhask5/dse-toolchain:bc3d4f38d3d69cdf@sha256:c64ad8ce8c0919ae2aa6669ef84cd11c2d3fd6ec51b477f04a2feaf24d3c7ebb
+      credentials: { username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      options: --shm-size=2g
+    steps:
+      - uses: actions/checkout@v5
+      - shell: bash
+        run: |
+          cmake --preset release >/dev/null
+          cmake --build --preset release >/tmp/b.log 2>&1 || { tail -60 /tmp/b.log; exit 1; }
+          s=0
+          if [ "${{ matrix.what }}" = soak ]; then
+            tests/soak/soak.sh build/release || s=$?
+            cat build/soak/memory.csv; tail -n 25 build/soak/*.log | cut -c1-300
+          else
+            bash qa/chaos.sh build/release 18600 || s=$?
+          fi
+          exit $s
