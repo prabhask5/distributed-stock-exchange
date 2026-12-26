@@ -267,7 +267,7 @@ class Together {
 
   /// Whoever leads records what an engine reports, from where its database is when it begins, as
   /// the service does: nobody waits for these writes.
-  void record(Node& node) {
+  void record(Node& node) const {
     if (node.copies->role() != Copies::Role::leading) {
       node.next = 0;
       return;

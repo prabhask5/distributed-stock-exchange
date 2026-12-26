@@ -99,12 +99,17 @@ export const test = base.extend<Fixtures>({
     await use(exchange.url);
   },
   filesGoMissing: [false, { option: true }],
-  page: async ({ page, filesGoMissing }, use) => {
+  page: async ({ page, filesGoMissing, browserName }, use) => {
     const errors: string[] = [];
+    // WebKit says this of a request that is on its way when the page is left: the page asks nobody
+    // but the server it came from, whose answers no such check is made of.
+    const leaves = (text: string): boolean =>
+      browserName === 'webkit' && text.includes('due to access control checks');
     page.on('console', (message) => {
       // A visitor without a session is told so with a 401, which the browser itself reports.
       const expected =
         (message.text().includes('401') && message.location().url.endsWith('/api/v1/account')) ||
+        leaves(message.text()) ||
         (filesGoMissing &&
           message.text().includes('404') &&
           message.location().url.includes('/assets/'));
@@ -113,7 +118,11 @@ export const test = base.extend<Fixtures>({
         errors.push(`${message.text()} (${from.url}:${from.lineNumber})`);
       }
     });
-    page.on('pageerror', (error) => errors.push(String(error)));
+    page.on('pageerror', (error) => {
+      if (!leaves(String(error))) {
+        errors.push(String(error));
+      }
+    });
     await page.clock.setFixedTime(new Date(kNow));
     await use(page);
     expect(errors, 'the browser reported no error').toEqual([]);
