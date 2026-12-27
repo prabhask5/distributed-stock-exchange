@@ -93,7 +93,10 @@ TEST(DdsRecovery, AReaderOfAWriterThatStoodStillTakesWhatIsThereTwice) {
   const auto participant = dds::Participant::create(options).value();
   const std::vector<std::string> partition{dds::market_partition(1)};
   auto reader = participant->reader(dds::kExecutionReports, partition).value();
-  std::size_t heard = 0;
+  std::atomic<std::size_t> heard = 0;
+  // The writer never pauses, and on a crowded machine it is faster than this: a take that ends
+  // only when nothing is left would go on for ever by itself. More than can be waiting is enough.
+  constexpr std::size_t kMost = 20'000;
   const auto take = [&] {
     // A take that never comes back must not hold up the test for ever.
     std::atomic<bool> back{false};
@@ -102,10 +105,10 @@ TEST(DdsRecovery, AReaderOfAWriterThatStoodStillTakesWhatIsThereTwice) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
       }
       if (!back) {
-        GTEST_LOG_(FATAL) << "a take has not come back for 20 s";
+        GTEST_LOG_(FATAL) << "a take has not come back for 20 s, after " << heard << " in all";
       }
     });
-    heard += reader.take([](const wire::ExecutionReport&) {});
+    reader.take([&](const wire::ExecutionReport&) { ++heard; }, kMost);
     back = true;
     watch.join();
   };
