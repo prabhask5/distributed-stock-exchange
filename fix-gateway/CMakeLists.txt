@@ -8,8 +8,8 @@ target_link_libraries(
   PUBLIC dse_idl dse_common
   PRIVATE dse_warnings)
 
-# The simulator (§ Simulator): the fair values and the bots, which know nothing of DDS or sessions: the
-# gateway gives them its sessions, and a test the engine itself.
+# The simulator (§ Simulator): the fair values and the bots, which know nothing of DDS or sessions:
+# the gateway gives them its sessions, and a test the engine itself.
 add_library(dse_gateway_sim STATIC src/sim/simulator.cpp)
 target_include_directories(dse_gateway_sim PUBLIC include)
 target_link_libraries(dse_gateway_sim PRIVATE dse_warnings)

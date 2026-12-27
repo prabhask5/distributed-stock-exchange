@@ -124,8 +124,9 @@ target_link_libraries(dse-dds-probe PRIVATE dse_dds dse_warnings)
 add_executable(dse-test-desk probe/test_desk.cpp)
 target_link_libraries(dse-test-desk PRIVATE dse_dds dse_warnings)
 
-# The matching engine against its rule tables and its reference model (§ Matching engine and § Market rules), label
-# `unit`: tests/engine/rules/*.toml, random streams, and the engine's own data structures.
+# The matching engine against its rule tables and its reference model (§ Matching engine and §
+# Market rules), label `unit`: tests/engine/rules/*.toml, random streams, and the engine's own data
+# structures.
 find_package(tomlplusplus CONFIG REQUIRED)
 add_library(dse_test_engine STATIC engine/model/model.cpp engine/support/outputs.cpp)
 target_include_directories(dse_test_engine PUBLIC engine/model engine/support)
@@ -162,7 +163,8 @@ gtest_discover_tests(
   PROPERTIES LABELS unit
   TIMEOUT 600)
 
-# The data service's storage (§ Data service), label `unit`: SQLite, migrations, the seed, the store.
+# The data service's storage (§ Data service), label `unit`: SQLite, migrations, the seed, the
+# store.
 add_executable(
   dse_data_tests
   data/accounts_test.cpp
@@ -232,9 +234,9 @@ gtest_discover_tests(
   PROPERTIES LABELS unit
   TIMEOUT 300)
 
-# Benchmarks (§ Performance): tests/bench/run.sh runs them on the release build against budgets.toml. Not
-# in a sanitizer build: the engine benchmark replaces operator new to count allocations, which is
-# the sanitizers' to replace, and nothing is measured there anyway.
+# Benchmarks (§ Performance): tests/bench/run.sh runs them on the release build against
+# budgets.toml. Not in a sanitizer build: the engine benchmark replaces operator new to count
+# allocations, which is the sanitizers' to replace, and nothing is measured there anyway.
 if(NOT DSE_SANITIZER)
   find_package(benchmark CONFIG REQUIRED)
   find_package(hdr_histogram CONFIG REQUIRED)

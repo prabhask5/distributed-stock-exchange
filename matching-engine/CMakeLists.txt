@@ -1,4 +1,5 @@
-# The matching core (§ Matching engine): books and the rules of § Market rules, free of messaging and of the clock.
+# The matching core (§ Matching engine): books and the rules of § Market rules, free of messaging
+# and of the clock.
 add_library(
   dse_engine STATIC
   src/bands.cpp
