@@ -6,6 +6,8 @@ The exchange's HTTP endpoints are under `/api/v1`. Bodies are JSON with `"v": 1`
 
 `GET /api/v1/status` is not JSON: `200` with `ok`, or `503` with the reason, for a monitor.
 
+[openapi.json](openapi.json) describes every endpoint for a program (OpenAPI 3.1): what it takes, what it answers and how it refuses. A client can be generated from it.
+
 ## `GET /api/v1/markets`
 
 The markets, by name, each with the phase of the trading day it is in and how many instruments it lists. A symbol may be in another phase than its market (`paused`, `halted`): see the instruments.
@@ -47,7 +49,7 @@ Whose the session cookie or the `Authorization: Bearer dse_…` token is: the ac
 
 ## `GET /api/v1/candles`
 
-`GET /api/v1/candles?symbol=QUILO&interval=60`: the symbol's candles of `interval` seconds (1, 60, 300 or 3600; 60 when left out), newest first, 64 to a page. `from` and `to` (times, as everywhere) keep it to candles that start in [`from`, `to`). A second without a trade has no candle. When there are more, `next` is what to pass as `before` for the page after. Anyone may ask. `400` for a query that cannot be read.
+`GET /api/v1/candles?symbol=QUILO&interval=60`: the symbol's candles of `interval` seconds (1, 60, 300, 3600, or 86400 for the trading days; 60 when left out), newest first, 64 to a page. `from` and `to` (times, as everywhere) keep it to candles that start in [`from`, `to`). A second without a trade has no candle. When there are more, `next` is what to pass as `before` for the page after. Anyone may ask. `400` for a query that cannot be read.
 
 | Member | Type | |
 |---|---|---|

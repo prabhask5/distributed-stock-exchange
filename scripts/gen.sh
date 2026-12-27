@@ -69,4 +69,5 @@ scripts/gen-api.py http-types "$api_schema" | emit web/packages/api/src/http.ts
 scripts/gen-api.py http-examples tests/contract/http-examples.json |
   emit web/packages/api/src/http-examples.ts
 scripts/gen-api.py http-docs "$api_schema" tests/contract/http-examples.json | emit docs/http-api.md
+scripts/gen-api.py openapi "$api_schema" tests/contract/http-examples.json | emit docs/openapi.json
 rm -f "$api_schema"

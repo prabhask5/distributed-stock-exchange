@@ -2432,5 +2432,87 @@
       },
       "title": "dse::gateway::api::SiteConfig"
     }
+  },
+  "requests": {
+    "GuestRequest": {
+      "type": "object",
+      "properties": {
+        "turnstile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "title": "dse::gateway::api::GuestRequest"
+    },
+    "MergeRequest": {
+      "type": "object",
+      "properties": {
+        "keep": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "title": "dse::gateway::api::MergeRequest"
+    },
+    "AccountSettings": {
+      "type": "object",
+      "properties": {
+        "self_trade": {
+          "type": "string",
+          "oneOf": [
+            {
+              "title": "account",
+              "const": "account"
+            },
+            {
+              "title": "cancel_newest",
+              "const": "cancel_newest"
+            },
+            {
+              "title": "cancel_oldest",
+              "const": "cancel_oldest"
+            },
+            {
+              "title": "cancel_both",
+              "const": "cancel_both"
+            },
+            {
+              "title": "decrement_and_cancel",
+              "const": "decrement_and_cancel"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "title": "dse::gateway::api::AccountSettings"
+    },
+    "CredentialRequest": {
+      "type": "object",
+      "properties": {
+        "cancel_on_disconnect": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "title": "dse::gateway::api::CredentialRequest"
+    }
   }
 }

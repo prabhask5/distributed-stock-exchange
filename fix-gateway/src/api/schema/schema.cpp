@@ -42,6 +42,15 @@ std::string schema() {
   document += glz::write_json_schema<Topology>().value_or("{}");
   document += R"(,"SiteConfig":)";
   document += glz::write_json_schema<SiteConfig>().value_or("{}");
+  // What the endpoints that change something are sent.
+  document += R"(},"requests":{"GuestRequest":)";
+  document += glz::write_json_schema<GuestRequest>().value_or("{}");
+  document += R"(,"MergeRequest":)";
+  document += glz::write_json_schema<MergeRequest>().value_or("{}");
+  document += R"(,"AccountSettings":)";
+  document += glz::write_json_schema<AccountSettings>().value_or("{}");
+  document += R"(,"CredentialRequest":)";
+  document += glz::write_json_schema<CredentialRequest>().value_or("{}");
   document += "}}";
   return document;
 }
