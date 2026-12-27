@@ -4,7 +4,7 @@ Context for anyone, person or AI, who works on this code. What the exchange does
 
 ## 1. What it is
 
-A FIX 4.4 stock exchange split into three independently deployable C++ services that talk over FastDDS, plus a public web trading terminal. Anyone can open the public instance, get a guest account with play money, and trade fictional stocks against other people and against simulated market makers, through the browser, a WebSocket API, or a real FIX session. The topology is configurable: any number of gateways and matching engines (each owning a set of symbols) and a data service with any number of live copies, discovered over DDS.
+A FIX 4.4 stock exchange split into three independently deployable C++ services that talk over Fast DDS, plus a public web trading terminal. Anyone can open the public instance, get a guest account with play money, and trade fictional stocks against other people and against simulated market makers, through the browser, a WebSocket API, or a real FIX session. The topology is configurable: any number of gateways and matching engines (each owning a set of symbols) and a data service with any number of live copies, discovered over DDS.
 
 The pillars, used to break ties:
 
@@ -26,7 +26,7 @@ Not in scope: real money, real securities or real market data; clearing and sett
 | FIX gateway | `dse-fix-gateway` | The only public entry point: FIX 4.4 acceptor, the HTTP/WebSocket API, the web UI's static files, pre-trade risk, session leases, market-data fan-out, and the market simulator | [Gateway](docs/architecture/gateway.md), [Web API](docs/architecture/web-api.md), [Simulator](docs/architecture/simulator.md) |
 | Web UI | `web/` | Preact + TypeScript terminal, built to static files the gateway serves | [Website](docs/architecture/website.md) |
 
-The three services exchange typed messages over FastDDS ([Messaging](docs/architecture/messaging.md)). DDS discovery uses a Discovery Server, not multicast, so it works on Docker overlay networks. Orders are routed to the engine that owns the symbol with DDS partitions named after markets, so an engine only receives its own traffic.
+The three services exchange typed messages over Fast DDS ([Messaging](docs/architecture/messaging.md)). DDS discovery uses a Discovery Server, not multicast, so it works on Docker overlay networks. Orders are routed to the engine that owns the symbol with DDS partitions named after markets, so an engine only receives its own traffic.
 
 ```
 fix-gateway/       gateway sources, its Dockerfile, its README
@@ -69,13 +69,13 @@ Rules:
 - **Public interfaces do not change casually:** the FIX dictionary and behaviour ([Gateway](docs/architecture/gateway.md)), the WebSocket and REST API ([Web API](docs/architecture/web-api.md)), health strings, environment variables, and journal format. Golden tests hold each; changing one is a versioned, documented change.
 - **Never weaken a test to make it pass** without saying why in the pull request. A flaky test is a bug until shown otherwise.
 - **The look of the UI is fixed** by the visual baselines once approved ([Website](docs/architecture/website.md)). Changing them is a design change and is called out in the pull request.
-- **What an outside program does is checked against that program** (QuickFIX, FastDDS, Docker, Traefik, browsers) and written down in ARCHITECTURE.md § Outside programs with its version. "The tests pass" is a claim about the fakes.
+- **What an outside program does is checked against that program** (QuickFIX, Fast DDS, Docker, Traefik, browsers) and written down in ARCHITECTURE.md § Outside programs with its version. "The tests pass" is a claim about the fakes.
 - Never commit secrets or personal data; fixtures use `FAKE…` values and `example.com`.
 - C++23, `clang-format`, `clang-tidy` (config in `.clang-tidy`, warnings are errors), `-Wall -Wextra -Werror` plus the project warning set, no exceptions across module boundaries (`std::expected` for errors). TypeScript strict, `eslint`, `prettier`, `knip`.
 
 ## 4. Key decisions
 
-- **FastDDS stays**, with a Discovery Server (unicast) instead of multicast, and UDP everywhere (shared memory only for measuring: a killed process leaves it locked). Measured cheaper than adding a broker, and it keeps any-topology configuration. [Messaging](docs/architecture/messaging.md).
+- **Fast DDS stays**, with a Discovery Server (unicast) instead of multicast, and UDP everywhere (shared memory only for measuring: a killed process leaves it locked). Measured cheaper than adding a broker, and it keeps any-topology configuration. [Messaging](docs/architecture/messaging.md).
 - **IDL is hand-written for the wire, not generated from the FIX dictionary.** FIX-shaped messages would carry strings and headers on every hop; internal messages are compact, integer-keyed and fixed-size. FIX exists only at the gateway edge.
 - **Risk lives in the gateway**, like exchange pre-trade risk controls, and an account is on one gateway at a time (a lease held by the data service), to which any other gateway passes the account's clients on. This keeps the order path to one hop, gateway → engine, for all but those clients, and lets a load balancer send anyone anywhere. [Gateway](docs/architecture/gateway.md).
 - **The data service has one writer, and live copies** instead of a cluster of writers: orders do not wait for it, so a second writer would buy nothing, and what a disk or a deployment can take away is on another one. One leads and sends its commits as SQLite patchsets; the others follow, answer what is only read, and take its place. [Data service](docs/architecture/data-service.md).

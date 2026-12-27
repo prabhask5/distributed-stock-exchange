@@ -5,7 +5,7 @@ The public instance invites anonymous, possibly hostile visitors. There is no re
 ## Surfaces
 
 - **Public:** HTTPS on the gateway (UI, API, WebSocket) and FIX over TLS. Nothing else. DDS, health and metrics ports bind to internal networks only, and the images expose only the gateway's 8080 and 9878.
-- **Internal:** DDS traffic is unauthenticated inside the deployment's network (FastDDS security plugins are not used); this is acceptable because no outside party can reach it, and `docs/security.md` says so. Self-hosters on shared networks are told to enable DDS Security, which is supported by configuration but not by the default deployment.
+- **Internal:** DDS traffic is unauthenticated inside the deployment's network (Fast DDS security plugins are not used); this is acceptable because no outside party can reach it, and `docs/security.md` says so. Self-hosters on shared networks are told to enable DDS Security, which is supported by configuration but not by the default deployment.
 
 ## Authentication
 

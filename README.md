@@ -1,6 +1,6 @@
 # Distributed Stock Exchange
 
-A stock exchange you can play. It is a real FIX 4.4 exchange with an order book, auctions, price bands and halts, built as three C++ services that talk over FastDDS, and a website where anyone gets $100,000 of play money and trades invented companies against other visitors and simulated traders.
+A stock exchange you can play. It is a real FIX 4.4 exchange with an order book, auctions, price bands and halts, built as three C++ services that talk over Fast DDS, and a website where anyone gets $100,000 of play money and trades invented companies against other visitors and simulated traders.
 
 ![The trade screen: the order form, the chart, the book and the tape](docs/images/trade.png)
 
