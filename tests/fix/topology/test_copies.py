@@ -257,3 +257,44 @@ def health(exchange, name):
         return answer.read().decode()
     except OSError:
         return ""  # it is only starting
+
+
+def test_who_is_there_stays_known_after_every_data_service_was_restarted_and_who_dies_does_not():
+    """Each data service is also a discovery server (spec 03). With every one of them new, nobody is
+    left who met the others first, and that must not cost anybody a peer who is there, nor keep one
+    who is gone."""
+    exchange = Exchange(gateways=2, data_services=2)
+    try:
+        everybody = ["engine-0", "gateway-0", "gateway-1", *data_services(exchange)]
+
+        def peers(of):
+            return {name: exchange.metric(name, "dse_dds_participants") for name in of}
+
+        def settle(expected, within=20):
+            deadline = time.monotonic() + within
+            while (now := peers(expected)) != expected:
+                assert time.monotonic() < deadline, f"{now} and not {expected}\n{exchange.logs()}"
+                time.sleep(0.2)
+
+        # Discovery servers are not counted: of the three others each sees two, a data service three.
+        all_there = {name: 3 if name.startswith("data") else 2 for name in everybody}
+        settle(all_there)
+        for name in data_services(exchange):
+            exchange.end(name, kill=True)
+            exchange.again(name)
+            settle(all_there)
+
+        # Longer than anything takes to be let go of.
+        until = time.monotonic() + 45
+        while time.monotonic() < until:
+            now = peers(everybody)
+            assert now == all_there, f"{until - time.monotonic():.0f} s early: {now}\n{exchange.logs()}"
+            time.sleep(1)
+
+        # One after the other, as whom a server forgot to tell was a matter of who came to it when.
+        for gone, name in enumerate(("gateway-1", "engine-0"), start=1):
+            exchange.end(name, kill=True)
+            del all_there[name]
+            settle({left: seen - gone for left, seen in all_there.items()})
+    finally:
+        exchange.stop()

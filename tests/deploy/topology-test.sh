@@ -39,12 +39,20 @@ services:
   data-service-2: *seed
 YAML
 
+reason=
+fail() {
+  reason=$1
+  exit 1
+}
+
 cleanup() {
   local status=$?
   if ((status != 0)); then
     "${compose[@]}" ps --all >&2 || true
     "${compose[@]}" logs --tail 40 >&2 || true
+    # Last, because the end is what is kept of a long output.
     docker logs --tail 40 "$client" >&2 || true
+    echo "topology-test: ${reason:-line $line failed}" >&2
   fi
   docker rm -f "$client" >/dev/null 2>&1 || true
   docker image rm -f "$client" >/dev/null 2>&1 || true
@@ -52,16 +60,17 @@ cleanup() {
   rm -rf "$context"
   exit "$status"
 }
+line=0
+trap 'line=$LINENO' ERR
 trap cleanup EXIT
 
-if ! "${compose[@]}" up --build --detach --wait --wait-timeout 300 >/dev/null 2>&1; then
-  echo "topology-test: the exchange did not come up" >&2
-  exit 1
+if ! "${compose[@]}" up --build --detach --wait --wait-timeout 300 >"$context/up" 2>&1; then
+  tail -n 15 "$context/up" >&2
+  fail "the exchange did not come up"
 fi
 mapfile -t gateways < <("${compose[@]}" ps -q gateway)
 ((${#gateways[@]} == 3)) || {
-  echo "topology-test: ${#gateways[@]} gateways are up, not three" >&2
-  exit 1
+  fail "${#gateways[@]} gateways are up, not three"
 }
 for at in 0 1 2; do
   # A container's name for itself, which is the node's: the first twelve digits of its id.
@@ -90,8 +99,7 @@ for _ in $(seq 1 120); do
   sleep 1
 done
 [[ "$(docker logs "$client" 2>&1)" == *trading* ]] || {
-  echo "topology-test: nobody traded through the balancer" >&2
-  exit 1
+  fail "nobody traded through the balancer"
 }
 sleep 10
 echo "topology-test: a gateway is killed"
@@ -122,21 +130,18 @@ first=$("${compose[@]}" ps -q data-service-1)
 second=$("${compose[@]}" ps -q data-service-2)
 says "$first" "$leads" 0 || { other=$first first=$second second=$other; }
 if ! says "$first" "$leads" 0 || says "$second" "$leads" 0; then
-  echo "topology-test: not exactly one data service leads" >&2
-  exit 1
+  fail "not exactly one data service leads"
 fi
 echo "topology-test: the data service that leads is killed, and stays away"
 docker update --restart no "$first" >/dev/null
 docker kill "$first" >/dev/null
 says "$second" "$leads" 15 || {
-  echo "topology-test: the other data service did not take its place" >&2
-  exit 1
+  fail "the other data service did not take its place"
 }
 sleep 10
 docker start "$first" >/dev/null
 says "$second" "dse_data_copies_in_step 1" 60 || {
-  echo "topology-test: the data service that came back does not follow the other" >&2
-  exit 1
+  fail "the data service that came back does not follow the other"
 }
 docker exec "$client" touch /tmp/enough
 status=$(docker wait "$client")

@@ -1,0 +1,119 @@
+diff --git a/src/cpp/rtps/builtin/discovery/database/DiscoveryDataBase.cpp b/src/cpp/rtps/builtin/discovery/database/DiscoveryDataBase.cpp
+index 89d5421..7542190 100644
+--- a/src/cpp/rtps/builtin/discovery/database/DiscoveryDataBase.cpp
++++ b/src/cpp/rtps/builtin/discovery/database/DiscoveryDataBase.cpp
+@@ -841,6 +841,43 @@ void DiscoveryDataBase::update_participant_from_change_(
+             match_new_server_(change_guid.guidPrefix, change_data.is_client());
+         }
+ 
++        // Servers do not redirect between remote clients, but this one is not remote any more: its endpoints are matched
++        // again, or this server would never tell it and the others of each other, nor that one of them is gone.
++        for (const eprosima::fastdds::rtps::GUID_t& writer : participant_info.writers())
++        {
++            auto writer_it = writers_.find(writer);
++            if (writer_it == writers_.end() || writer_it->second.is_virtual())
++            {
++                continue;
++            }
++            auto readers_it = readers_by_topic_.find(writer_it->second.topic());
++            if (readers_it != readers_by_topic_.end())
++            {
++                for (const eprosima::fastdds::rtps::GUID_t& reader : readers_it->second)
++                {
++                    match_writer_reader_(writer, reader);
++                }
++            }
++            set_dirty_topic_(writer_it->second.topic());
++        }
++        for (const eprosima::fastdds::rtps::GUID_t& reader : participant_info.readers())
++        {
++            auto reader_it = readers_.find(reader);
++            if (reader_it == readers_.end() || reader_it->second.is_virtual())
++            {
++                continue;
++            }
++            auto writers_it = writers_by_topic_.find(reader_it->second.topic());
++            if (writers_it != writers_by_topic_.end())
++            {
++                for (const eprosima::fastdds::rtps::GUID_t& writer : writers_it->second)
++                {
++                    match_writer_reader_(writer, reader);
++                }
++            }
++            set_dirty_topic_(reader_it->second.topic());
++        }
++
+         // Treat as a new participant found
+         new_updates_++;
+         server_acked_by_all(false);
+diff --git a/src/cpp/rtps/builtin/discovery/participant/PDP.cpp b/src/cpp/rtps/builtin/discovery/participant/PDP.cpp
+index a02ff18..ea9ce87 100644
+--- a/src/cpp/rtps/builtin/discovery/participant/PDP.cpp
++++ b/src/cpp/rtps/builtin/discovery/participant/PDP.cpp
+@@ -1457,6 +1457,24 @@ fastdds::rtps::LocatorList& PDP::remote_server_locators()
+     return mp_builtin->m_DiscoveryServers;
+ }
+ 
++void PDP::watch(
++        const GuidPrefix_t& participant)
++{
++    std::lock_guard<std::recursive_mutex> guard(*mp_mutex);
++
++    for (ParticipantProxyData* pdata : participant_proxies_)
++    {
++        if (pdata->guid.guidPrefix == participant && !pdata->should_check_lease_duration)
++        {
++            pdata->should_check_lease_duration = true;
++            pdata->assert_liveliness();
++            pdata->lease_duration_event->update_interval(pdata->lease_duration);
++            pdata->lease_duration_event->restart_timer();
++            return;
++        }
++    }
++}
++
+ void PDP::check_remote_participant_liveliness(
+         ParticipantProxyData* remote_participant)
+ {
+diff --git a/src/cpp/rtps/builtin/discovery/participant/PDP.h b/src/cpp/rtps/builtin/discovery/participant/PDP.h
+index 72acb0b..6e20ea9 100644
+--- a/src/cpp/rtps/builtin/discovery/participant/PDP.h
++++ b/src/cpp/rtps/builtin/discovery/participant/PDP.h
+@@ -388,6 +388,13 @@ public:
+     void assert_remote_participant_liveliness(
+             const GuidPrefix_t& remote_guid);
+ 
++    /**
++     * Watches the lease of a participant from now on, whoever it was known from until now.
++     * @param participant Prefix of a participant that speaks for itself.
++     */
++    void watch(
++            const GuidPrefix_t& participant);
++
+     /**
+      * Get the RTPS participant
+      * @return RTPS participant
+diff --git a/src/cpp/rtps/builtin/discovery/participant/PDPServerListener.cpp b/src/cpp/rtps/builtin/discovery/participant/PDPServerListener.cpp
+index 0424144..5f17c9c 100644
+--- a/src/cpp/rtps/builtin/discovery/participant/PDPServerListener.cpp
++++ b/src/cpp/rtps/builtin/discovery/participant/PDPServerListener.cpp
+@@ -263,6 +263,8 @@ void PDPServerListener::on_new_cache_change_added(
+             // Case ParticipantProxyData already exists but was known remotely and now must be local
+             else if (is_local && !was_local)
+             {
++                // Until now the server it was known from watched it.
++                pdp_server()->watch(guid.guidPrefix);
+                 // Realease PDP mutex
+                 lock.unlock();
+ 
+@@ -274,6 +276,10 @@ void PDPServerListener::on_new_cache_change_added(
+                 // Update proxy
+                 pdata->update_data(participant_data);
+                 pdata->is_alive = true;
++                if (is_local)
++                {
++                    pdp_server()->watch(guid.guidPrefix);
++                }
+                 // Realease PDP mutex
+                 lock.unlock();
+ 

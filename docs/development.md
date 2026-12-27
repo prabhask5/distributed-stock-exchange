@@ -43,7 +43,7 @@ pnpm -C web e2e --update-snapshots=all   # after a change of the design: the scr
 
 CI is [standards](https://github.com/prabhask5/standards), which finds this repository's suites; what it cannot see is in [`tests/ci.toml`](../tests/ci.toml). After a push, `standards wait` prints each failure as soon as it is known, with the command that runs it alone.
 
-When a pull request changes an input of the toolchain image, `toolchain-pin` fails until the toolchain workflow has committed the new pin to the branch; that workflow then runs CI on the new commit.
+When a pull request changes an input of the toolchain image, `toolchain-pin` fails until the toolchain workflow has committed the new pin to the branch; that workflow then runs CI on the new commit. GitHub does not let a pull request merge on the checks of a commit its own bot made: push one more commit of yours on top, or have its waiting runs approved on the pull request's page.
 
 ## Making a change
 

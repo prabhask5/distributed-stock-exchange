@@ -644,9 +644,10 @@ constexpr std::array<Option, 55> kOptions{{
      .computed_default = {},
      .apply = apply_dds_max_message},
     {.variable = "DSE_DDS_SHARED_MEMORY",
-     .meaning = "`off` makes processes on one host talk over the network transport as processes "
-                "on different hosts do: for measuring that path (spec 11)",
-     .default_for = [](Component) -> std::string_view { return "on"; },
+     .meaning = "`on` lets processes on one host talk through shared memory, a little faster than "
+                "over the network. One that is killed can leave it locked, and holds up the "
+                "others: for measuring (spec 03)",
+     .default_for = [](Component) -> std::string_view { return "off"; },
      .computed_default = {},
      .apply = apply_dds_shared_memory},
     {.variable = "DSE_DDS_TRANSPORT",

@@ -77,9 +77,9 @@ struct ParticipantOptions {
   Resolver resolver = [](const std::string& host) { return resolve_discovery_host(host); };
   /// Where `dse_dds_discovery_servers` and `dse_dds_participants` are registered, if anywhere.
   MetricsRegistry* metrics = nullptr;
-  /// Shared memory carries traffic between participants on one host; tests
-  /// turn it off to put that traffic on the network transport.
-  bool shared_memory = true;
+  /// Whether shared memory carries traffic between participants on one host. A
+  /// process that is killed can leave it locked, and then holds up the others.
+  bool shared_memory = false;
   /// For tests of the reliability settings: the share of the UDP datagrams
   /// this participant sends that are dropped instead, whatever they carry.
   std::uint8_t drop_percent = 0;
