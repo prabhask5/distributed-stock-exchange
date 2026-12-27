@@ -186,12 +186,10 @@ class Person(threading.Thread):
 
 
 def gateways():
-    """The names of the gateways that answer behind the balancer, a request to each in turn."""
-    seen = set()
-    for _ in range(20):
-        nodes = ask("GET", "/api/v1/topology")[1]["nodes"]
-        seen |= {node["name"] for node in nodes if node.get("self")}
-    return seen
+    """The names of the gateways that have somebody's connection, as any of them tells it. (Not
+    who answers a request: the balancer sends each to whoever has the fewest connections.)"""
+    nodes = ask("GET", "/api/v1/topology")[1]["nodes"]
+    return {node["name"] for node in nodes if node["kind"] == "gateway" and node["web_connections"] > 0}
 
 
 people = [Person(number) for number in range(PEOPLE)]
@@ -202,7 +200,7 @@ while time.monotonic() < LAST and ((seen := len(gateways())) < 2 or not all(pers
     if time.monotonic() - waiting_since > 20:
         # What a test that gives up here has to go by.
         waiting_since = time.monotonic()
-        say(f"not yet: {seen} gateways seen; " + "; ".join(person.standing() for person in people))
+        say(f"not yet: {seen} gateways have them; " + "; ".join(person.standing() for person in people))
     time.sleep(0.5)
 say("trading")
 for person in people:

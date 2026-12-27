@@ -64,7 +64,8 @@ line=0
 trap 'line=$LINENO' ERR
 trap cleanup EXIT
 
-if ! "${compose[@]}" up --build --detach --wait --wait-timeout 300 >/dev/null 2>&1; then
+if ! "${compose[@]}" up --build --detach --wait --wait-timeout 300 >"$context/up" 2>&1; then
+  tail -n 15 "$context/up" >&2
   fail "the exchange did not come up"
 fi
 mapfile -t gateways < <("${compose[@]}" ps -q gateway)
