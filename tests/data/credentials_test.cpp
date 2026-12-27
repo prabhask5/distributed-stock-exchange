@@ -8,7 +8,7 @@
 #include "dse/data/migrations.hpp"
 #include "support.hpp"
 
-// Spec 06 and 13, credentials: FIX credentials and API tokens are made,
+// § Data service and § Security, credentials: FIX credentials and API tokens are made,
 // listed, revoked and checked, and no secret is kept.
 
 namespace dse::data {

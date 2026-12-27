@@ -1,4 +1,4 @@
-# The matching engine's image (spec 12). Built from the repository root:
+# The matching engine's image (§ Deployment). Built from the repository root:
 #
 #   docker build -f matching-engine/Dockerfile .
 #
@@ -7,7 +7,7 @@
 ARG TOOLCHAIN=ghcr.io/prabhask5/dse-toolchain:02594151781e9ffa@sha256:ebbcf6f238665b669ec0bf48bf31e1c55a021d71de18ad0ce78750dc1d9f8330
 FROM ${TOOLCHAIN} AS build
 WORKDIR /src
-# Laid out by a profile of the matching path (spec 11): scripts/pgo.sh runs the engine's
+# Laid out by a profile of the matching path (§ Performance): scripts/pgo.sh runs the engine's
 # benchmark in a build that counts, and the image's build uses the counts.
 COPY . .
 # The release it is, for `version` and the metrics; empty for a build from source.

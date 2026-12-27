@@ -16,7 +16,7 @@
 #include "dse/wire/relay.hpp"
 #include "dse/wire/rpc.hpp"
 
-/// The one way into the exchange for every kind of client (spec 07): a FIX
+/// The one way into the exchange for every kind of client (§ Gateway): a FIX
 /// session, a web connection and a simulated trader are each a session
 /// bound to an account, and what they may do and how it is checked is here,
 /// so that the three cannot behave differently.
@@ -33,7 +33,7 @@ enum class SessionKind : std::uint8_t {
   web,
   /// A web connection of a guest account: the same, with a guest's rate.
   guest,
-  /// One of the simulator's bots (spec 10): told of all its account's orders, with the bots'
+  /// One of the simulator's bots (§ Simulator): told of all its account's orders, with the bots'
   /// rate, which is higher than anyone's.
   bot,
 };
@@ -120,7 +120,7 @@ struct SessionsOptions {
   /// This gateway instance: random at each start.
   std::uint64_t gateway_id = 0;
   RiskLimits limits;
-  /// How fast a session of each kind may send (spec 13).
+  /// How fast a session of each kind may send (§ Security).
   RateLimit fix_rate = kFixRate;
   RateLimit web_rate = kWebRate;
   RateLimit guest_rate = kGuestRate;
@@ -216,7 +216,7 @@ class Sessions {
   void on_event(const wire::AccountEvent& event, std::int64_t now);
   void on_relay(const wire::RelayMessage& message, std::int64_t now);
   void on_report(const wire::ExecutionReport& report);
-  /// Execution reports were lost for good (spec 03: the engine no longer has
+  /// Execution reports were lost for good (§ Messaging: the engine no longer has
   /// them): what is known of any account may be wrong. Every account is let
   /// go and its sessions end with `lease_lost`; logging on again loads the
   /// account from the data service, which has every report.

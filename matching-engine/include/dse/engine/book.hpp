@@ -10,7 +10,7 @@
 #include "dse/engine/types.hpp"
 #include "dse/engine/zeroed.hpp"
 
-/// The data structures of a book (spec 04): the order pool, the indexes into
+/// The data structures of a book (§ Matching engine): the order pool, the indexes into
 /// it, and the price ladder of one side. Nothing here allocates after it is
 /// constructed, and nothing here decides anything about matching.
 namespace dse::engine {
@@ -61,7 +61,7 @@ struct Order {
 };
 static_assert(sizeof(Order) == 128);
 
-/// Every order of an engine, allocated once (spec 04: no heap allocation per order).
+/// Every order of an engine, allocated once (§ Matching engine: no heap allocation per order).
 ///
 /// Its room is address space until it is used: an order that was released is
 /// the next to be used again, and only when there is none is one taken that
@@ -164,7 +164,7 @@ struct ByAccount {
 };
 
 /// An open-addressing hash table from a key that the order itself holds to
-/// the order's handle (spec 04). A slot is four bytes; keys are read from the
+/// the order's handle (§ Matching engine). A slot is four bytes; keys are read from the
 /// pool. Linear probing, deletion by shifting back, never more than half full.
 ///
 /// The table counts the entries that are not in the slot their key hashes
@@ -254,7 +254,7 @@ class HandleTable {
 };
 
 /// Orders in the order they arrived, linked through the orders themselves:
-/// the orders a book holds for its next cross (spec 05).
+/// the orders a book holds for its next cross (§ Market rules).
 class Queue {
  public:
   [[nodiscard]] Handle first() const noexcept { return head_; }
@@ -350,7 +350,7 @@ struct Aggregate {
   std::uint32_t count = 0;
 };
 
-/// One side of a book, or the waiting stops of one side (spec 04).
+/// One side of a book, or the waiting stops of one side (§ Matching engine).
 ///
 /// Prices near the market are a dense array of levels, the *window*, with a
 /// bit per level saying whether it holds orders; each level is a first-in

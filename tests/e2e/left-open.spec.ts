@@ -1,4 +1,4 @@
-// Spec 09: a page that is left open. The connection goes and comes back, the exchange is replaced
+// § Website: a page that is left open. The connection goes and comes back, the exchange is replaced
 // under it, the tab is hidden for hours, the computer sleeps: what the page then shows is what is.
 
 import { expect, settled, test } from './exchange';

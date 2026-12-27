@@ -1,4 +1,4 @@
-// Spec 10: the simulator's accounts, which the data service makes and may lose.
+// § Simulator: the simulator's accounts, which the data service makes and may lose.
 
 #include "dse/gateway/sim/bots.hpp"
 

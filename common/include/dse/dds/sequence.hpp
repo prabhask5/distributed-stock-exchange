@@ -4,7 +4,7 @@
 
 namespace dse::dds {
 
-/// Follows one stream's `stream_seq` (spec 03): numbers count from 1 without
+/// Follows one stream's `stream_seq` (§ Messaging): numbers count from 1 without
 /// gaps, so anything else is a duplicate or a gap to recover.
 ///
 /// The tracker never moves past a gap by itself. The consumer keeps the
@@ -55,8 +55,8 @@ class SequenceTracker {
 };
 
 /// What an engine's numbers begin after: 0 for a market's first journal, and for one that is begun
-/// anew the next multiple of this beyond what is recorded (spec 04). Whoever followed the journal
-/// before finds a gap at the change, which it knows by the number that follows it.
+/// anew the next multiple of this beyond what is recorded (§ Matching engine). Whoever followed the
+/// journal before finds a gap at the change, which it knows by the number that follows it.
 inline constexpr std::uint64_t kJournalStride = std::uint64_t{1} << 32;
 
 /// What the numbers of a new journal begin after, when the numbers up to `recorded` are known to

@@ -8,7 +8,7 @@
 
 #include "dse/common/net.hpp"
 
-/// The gateway's TCP connections (spec 07): a listener and its clients on
+/// The gateway's TCP connections (§ Gateway): a listener and its clients on
 /// one thread, without a thread or a blocking call for any of them. With a
 /// certificate the connections are TLS, and nothing else about them differs.
 namespace dse::gateway {

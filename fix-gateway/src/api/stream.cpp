@@ -24,7 +24,7 @@
 namespace dse::gateway::api {
 namespace {
 
-/// The candles there are, in seconds: the data service's (spec 06).
+/// The candles there are, in seconds: the data service's (§ Data service).
 constexpr std::array<std::uint32_t, 4> kCandleIntervals{1, 60, 300, 3600};
 
 /// A channel a client names, taken apart.
@@ -365,7 +365,7 @@ struct WebSocketApi::State {
 
   /// What the upgrade request showed of who it is: an API token, or a
   /// session cookie that this exchange signed, from an origin a browser's
-  /// cookie is believed from (spec 08: another site's page cannot use it).
+  /// cookie is believed from (§ Web API: another site's page cannot use it).
   [[nodiscard]] std::optional<std::string> credential(const WsOpened& opened) const {
     constexpr std::string_view kBearer = "Bearer ";
     if (opened.authorization.starts_with(kBearer)) {
@@ -450,7 +450,7 @@ struct WebSocketApi::State {
     ++of_account;
     connection->account = said.account_id();
     connection->read_only = said.scope() == wire::TokenScope::SCOPE_READ;
-    // What kind of account it is says how fast it may send (spec 13).
+    // What kind of account it is says how fast it may send (§ Security).
     wire::AccountLoadRequest load;
     load.account_id(said.account_id());
     wire::ServiceRequest request;
@@ -1212,7 +1212,7 @@ void WebSocketApi::message(WsId connection, std::string_view text) {
     return;
   }
   auto read_message = read(text);
-  // Every message counts against the rate of whoever sends it (spec 13). A session's orders
+  // Every message counts against the rate of whoever sends it (§ Security). A session's orders
   // are counted by `Sessions`, which refuses them itself; everything else is counted here.
   const bool session = found->who == State::Who::ready;
   if (!session || !read_message || !an_order(*read_message)) {

@@ -1,4 +1,4 @@
-// Spec 09: How it works and the rules, against the fake exchange.
+// § Website: How it works and the rules, against the fake exchange.
 
 import { expect, test } from './exchange';
 

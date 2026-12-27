@@ -1,7 +1,7 @@
 import type { Trade } from '../../web/packages/api/src';
 import { ofToday } from '../../web/app/src/screens/trade/today';
 
-// Spec 09, the tape: `GET /trades` has the prints of days before too.
+// § Website, the tape: `GET /trades` has the prints of days before too.
 
 const print = (id: number, quantity: number): Trade => ({
   type: 'trade',

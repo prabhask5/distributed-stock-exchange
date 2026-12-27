@@ -1,4 +1,4 @@
-// dse-all-in-one (spec 12): the whole exchange in one container. It starts the data service,
+// dse-all-in-one (§ Deployment): the whole exchange in one container. It starts the data service,
 // the matching engine and the gateway as an exchange of their own (a DDS domain chosen at
 // random, a discovery server on loopback, nothing on any other interface) and is gone when
 // any of them is. This is what a preview deployment runs, and what `docker run` of the
@@ -41,7 +41,7 @@ namespace {
 constexpr int kExitFailure = 1;
 constexpr int kExitUsage = 2;
 /// How long the services are given to stop before they are killed. The gateway drains for
-/// up to eight seconds (spec 12).
+/// up to eight seconds (§ Deployment).
 constexpr std::chrono::seconds kPatience{15};
 
 using Environment = std::map<std::string, std::string, std::less<>>;
@@ -290,7 +290,7 @@ int run(std::span<char*> arguments) {
   services[1].variables.insert_or_assign("DSE_DATA_DIR", state + "/matching-engine");
   services[1].variables.insert_or_assign("DSE_NODE_NAME", node + "-matching-engine");
   services[2].variables.insert_or_assign("DSE_NODE_NAME", node + "-fix-gateway");
-  // A whole exchange in one place has its market made (spec 10), unless it is told not to.
+  // A whole exchange in one place has its market made (§ Simulator), unless it is told not to.
   services[2].variables.try_emplace("DSE_SIM", "on");
 
   say(std::format("domain {}, discovery on {}", domain, server));

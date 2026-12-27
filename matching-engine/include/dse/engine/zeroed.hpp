@@ -14,7 +14,7 @@ namespace dse::engine {
 /// operating system: its address space is taken at once and a page of memory
 /// only when something in that page is first written (or read). A market's
 /// room for orders is sized for the most it may ever hold; what the process
-/// holds follows the most it has held (spec 11).
+/// holds follows the most it has held (§ Performance).
 ///
 /// For element types that are plain bytes and for which zero is a value.
 /// A process that cannot have the address space cannot run: it ends.

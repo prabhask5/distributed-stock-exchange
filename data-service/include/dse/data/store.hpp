@@ -11,12 +11,12 @@
 
 #include "dse/data/database.hpp"
 
-/// The data service's database at work (spec 06): one thread writes, in
+/// The data service's database at work (§ Data service): one thread writes, in
 /// batched transactions; readers have connections of their own and never
 /// wait for the writer.
 namespace dse::data {
 
-/// How far a database is (spec 06, "Copies"). Two that have the same point are the same.
+/// How far a database is (§ Data service, "Copies"). Two that have the same point are the same.
 struct Point {
   /// Counts who led; 0 for a database that never was one of several.
   std::int64_t term = 0;
@@ -98,7 +98,7 @@ class Store {
     return work(lease.database());
   }
 
-  // --- copies (spec 06) ---
+  // --- copies (§ Data service) ---
 
   [[nodiscard]] const std::filesystem::path& file() const noexcept;
 

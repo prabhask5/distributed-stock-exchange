@@ -9,7 +9,7 @@
 #include "dse/engine/market.hpp"
 #include "dse/wire/ref.hpp"
 
-/// The matching engine as a process (spec 04): the library's parts on their
+/// The matching engine as a process (§ Matching engine): the library's parts on their
 /// threads, between DDS at both ends.
 namespace dse::engine {
 

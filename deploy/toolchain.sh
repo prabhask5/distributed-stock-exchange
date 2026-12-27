@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the toolchain image (spec 12) from deploy/toolchain.Dockerfile.
+# Builds the toolchain image (§ Deployment) from deploy/toolchain.Dockerfile.
 #
 #   deploy/toolchain.sh               build and tag dse-toolchain:<hash> locally
 #   deploy/toolchain.sh --print-hash  print the hash of the image's inputs

@@ -80,9 +80,9 @@ class Bell final : public dds::Waker {
   bool rung_ = false;
 };
 
-/// The data service, by itself or as one of several copies (spec 06, "Copies"). Whoever leads, or
-/// is by itself, records, answers everything and writes; a copy makes the same changes and
-/// answers what is only read. One thread does all of it, and the store's writer writes.
+/// The data service, by itself or as one of several copies (§ Data service, "Copies"). Whoever
+/// leads, or is by itself, records, answers everything and writes; a copy makes the same changes
+/// and answers what is only read. One thread does all of it, and the store's writer writes.
 class DataService final : public RunningService {
  public:
   explicit DataService(const ServiceContext& context)
@@ -258,7 +258,7 @@ class DataService final : public RunningService {
     leave_the_others();
     dds::ParticipantOptions options = dds::ParticipantOptions::from(*config_);
     // The discovery server it hosts is this participant and not one beside it: the others
-    // watch the lease of a server, so they notice when this process is gone (spec 03).
+    // watch the lease of a server, so they notice when this process is gone (§ Messaging).
     options.serve = config_->discovery_server;
     options.metrics = metrics_;
     auto participant = dds::Participant::create(std::move(options));
@@ -471,7 +471,7 @@ class DataService final : public RunningService {
 
   /// Another copy is connected to this one, and nothing of it arrives: they speak four times a
   /// second. A process that takes the place of one that was killed on the same machine can be
-  /// deaf like that (spec 03). Once in a life: the other may be the one that says nothing.
+  /// deaf like that (§ Messaging). Once in a life: the other may be the one that says nothing.
   [[nodiscard]] bool deaf() {
     constexpr std::int64_t kDeafFor = 6'000'000'000;  // longer than a dead one stays connected
     // Its own writer is connected to its reader too.
@@ -610,7 +610,7 @@ class DataService final : public RunningService {
       if (store_->broken()) {
         // The disk is full, or the file is not to be written: what the engines published since
         // is not in it, and nothing later may be recorded over that. Started again, the
-        // service asks for all of it (spec 06).
+        // service asks for all of it (§ Data service).
         stop_->fail(
             std::format("the database cannot be written: {}", store_->counters().last_error));
         return;
@@ -618,7 +618,7 @@ class DataService final : public RunningService {
       mind_writes(turn);
       if (leads_now_ && turn >= rejoin_after_ && recorder_->unheard(turn, kUnheardFor)) {
         // This process stood still for longer than its lease, or the network did: the others
-        // have let go of it, and it does not know (spec 03).
+        // have let go of it, and it does not know (§ Messaging).
         LOG_WARNING(log::logger(),
                     "the engines are connected and have not answered for {} s: joining anew",
                     std::chrono::duration_cast<std::chrono::seconds>(kUnheardFor).count());
@@ -646,7 +646,7 @@ class DataService final : public RunningService {
     if (now >= board_due_) {
       board_due_ = now + kLeaderboardEvery;
       store_->write([now](Database& database) { return refresh_leaderboard(database, now); });
-      // What is let go of (spec 06, retention): a minute after the start, then hourly.
+      // What is let go of (§ Data service, retention): a minute after the start, then hourly.
       if (prune_due_ == 0) {
         prune_due_ = now + kFirstPruneAfter;
       } else if (now >= prune_due_ || prune_on_.exchange(false)) {
@@ -700,7 +700,7 @@ class DataService final : public RunningService {
     said_ = writes;
   }
 
-  /// Its place among the nodes (spec 03): what it has recorded and answered.
+  /// Its place among the nodes (§ Messaging): what it has recorded and answered.
   void say_how_it_is(std::int64_t turn) {
     std::uint64_t messages = rpc_ ? rpc_->answered() : 0;
     answered_->set(static_cast<std::int64_t>(messages));

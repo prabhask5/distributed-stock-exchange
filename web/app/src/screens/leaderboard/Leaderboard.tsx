@@ -1,4 +1,4 @@
-// The leaderboard (spec 09): the people's accounts by return, today or since they began; the
+// The leaderboard (§ Website): the people's accounts by return, today or since they began; the
 // visitor's own row marked, and said beneath when it is not among those shown.
 
 import type { Leaderboard as Board } from '@dse/api';

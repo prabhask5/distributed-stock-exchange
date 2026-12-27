@@ -12,7 +12,7 @@
 #include "dse/engine/publisher.hpp"
 #include "dse/gateway/connection.hpp"
 
-// Specs 03 and 07: the gateway following an engine's streams through what
+// § Messaging and § Gateway: the gateway following an engine's streams through what
 // it misses, against the engine's own publisher on real Fast DDS. The
 // publisher is given a market's outputs by the test; everything from there
 // to the gateway's books is the real thing.

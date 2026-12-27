@@ -18,7 +18,7 @@
 #include "dse/data/store.hpp"
 #include "support.hpp"
 
-// Spec 06, "Copies": a database that makes the commits of another is the same as that one.
+// § Data service, "Copies": a database that makes the commits of another is the same as that one.
 
 namespace dse::data {
 namespace {

@@ -1,4 +1,4 @@
-// The quick tour (spec 09): six stops over the trade screen, each about one thing on it, that end
+// The quick tour (§ Website): six stops over the trade screen, each about one thing on it, that end
 // with what is behind the page and what the game is. Offered with the welcome, and in the account
 // menu ever after.
 

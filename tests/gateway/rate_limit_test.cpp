@@ -3,7 +3,7 @@
 #include "dse/gateway/rate_limit.hpp"
 #include "dse/gateway/reasons.hpp"
 
-// Specs 07 and 13: how fast a session may send; spec 05: the words of a refusal.
+// § Gateway and § Security: how fast a session may send; § Market rules: the words of a refusal.
 
 namespace dse::gateway {
 namespace {
@@ -64,7 +64,8 @@ TEST(RateLimit, AClockThatStandsStillOrGoesBackGivesNothing) {
   EXPECT_EQ(limiter.message((1000 * kSecond) + (kSecond / 20)), Verdict::allowed);
 }
 
-// The texts are an interface: clients match on them (spec 05). Changing one is a versioned change.
+// The texts are an interface: clients match on them (§ Market rules). Changing one is a versioned
+// change.
 TEST(Reasons, EveryReasonHasItsFixedText) {
   using wire::RejectReason;
   EXPECT_EQ(reason_text(RejectReason::NONE), "");

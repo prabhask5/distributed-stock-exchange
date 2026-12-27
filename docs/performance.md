@@ -1,6 +1,6 @@
 # Performance
 
-What the exchange measures, the numbers it gets, and how to get them on your own machine. The budgets themselves, and what each row means, are in [spec 11](spec/11-performance.md); `budgets.toml` holds the limits CI enforces.
+What the exchange measures, the numbers it gets, and how to get them on your own machine. The budgets themselves, and what each row means, are in [Performance](architecture/performance.md); `budgets.toml` holds the limits CI enforces.
 
 ## Running the benchmarks
 
@@ -12,7 +12,7 @@ One benchmark at a time, inside the toolchain image (`deploy/toolchain.sh`), aft
 
 ```bash
 build/release/tests/dse-bench-engine                       # the engine in process: latency, throughput, journal, replay
-build/release/tests/dse-bench-wire                         # what encoding a message costs (spec 03)
+build/release/tests/dse-bench-wire                         # what encoding a message costs ([Messaging](architecture/messaging.md))
 tests/bench/e2e_latency.sh build/release session           # order to acknowledgement over shared memory
 tests/bench/e2e_latency.sh build/release session-udp       # the same over UDP, as deployed
 tests/bench/e2e_latency.sh build/release session-batch     # the same with the journal made durable
@@ -27,7 +27,7 @@ Each prints `<name> <value> <unit>` lines, the names of `budgets.toml`. `scripts
 
 ## Numbers
 
-Two machines. **CI** is GitHub's `ubuntu-24.04` runner (4 vCPU x86-64, 16 GB), where `budgets.toml` is held; the runners come with several kinds of processor (AMD EPYC 7763, 9V74 and 9V45, Intel Xeon 6975P-C and 6973P-C were seen), so its figures are the range over them on 2026-12-24. **Laptop** is the toolchain image in Docker Desktop on an Apple M1 (a Linux virtual machine of 8 arm64 processors and 4 GB): slower for everything that crosses processes, and its clock steps by about 41 ns, so its nanosecond figures are rounded to that.
+Two machines. **CI** is GitHub's `ubuntu-24.04` runner (4 vCPU x86-64, 16 GB), where `budgets.toml` is held; the runners come with several kinds of processor (AMD EPYC 7763, 9V74 and 9V45, Intel Xeon 6975P-C and 6973P-C), so its figures are the range over them. **Laptop** is the toolchain image in Docker Desktop on an Apple M1 (a Linux virtual machine of 8 arm64 processors and 4 GB): slower for everything that crosses processes, and its clock steps by about 41 ns, so its nanosecond figures are rounded to that.
 
 | Measure | Budget | CI | Laptop |
 |---|---|---|---|
@@ -50,9 +50,9 @@ The end-to-end rows are the median of three runs of ten seconds each; a run time
 
 ## What the numbers say
 
-- **The engine is not where an order's time goes.** Matching an order costs about 100 ns, and encoding it and its acknowledgement for DDS about 1 µs. The rest of an order's 75 to 250 µs is hand-offs: the gateway's thread to Fast DDS, Fast DDS's receiving thread in the engine, the engine's sequencer, its matching thread, its publisher, and the same back. Each is a thread that may be asleep. The spec's first targets (50 µs and 250 µs) assumed threads that spin; on a runner of four processors shared by the three services and the load generator, spinning made it worse (laptop: p50 824 µs with the engine spinning, 250 µs adaptive), so the budgets are what a host of that size holds.
+- **The engine is not where an order's time goes.** Matching an order costs about 100 ns, and encoding it and its acknowledgement for DDS about 1 µs. The rest of an order's 75 to 250 µs is hand-offs: the gateway's thread to Fast DDS, Fast DDS's receiving thread in the engine, the engine's sequencer, its matching thread, its publisher, and the same back. Each is a thread that may be asleep. Threads that spin do not help where they share the processors: on a runner of four, with the three services and the load generator on it, spinning makes it worse (laptop: p50 824 µs with the engine spinning, 250 µs adaptive).
 - **The 99th percentile is the host's.** On the laptop it moves between 2.5 and 10 ms from run to run with nothing changed, and a run in which the scheduler stalls the engine for 50 ms fills the load generator's 500 open orders and is refused orders (`e2e.session.refused`, held at 0).
 - **Ten thousand clients are more than four processors serve at the pace of the market.** An update is ten thousand system calls to write and as many to read. The gateway therefore sends a book again only when its loops have finished with it, and what changed meanwhile is in one update: the clients get fewer, and each is current.
-- **A new participant's first order waits for discovery.** The load generator is a new process, and its first order waited half a second for the engine to be matched; with the discovery client asking its server every 50 ms (it was 450 ms), it waits 100 ms. The load generator sends one untimed order first and leaves the first second out of the timing, which a client of a gateway that is running never pays.
+- **A new participant's first order waits for discovery.** The load generator is a new process, and its first order waits some 100 ms for the engine to be matched (the discovery client asks its server every 50 ms). The load generator sends one untimed order first and leaves the first second out of the timing, which a client of a gateway that is running never pays.
 - **Profile-guided optimization** (the engine's image, `scripts/pgo.sh`): 5 % more throughput on the engine's benchmark, the median of seven runs each; the latency percentiles do not move beyond the clock's step.
-- **Start.** An engine's start was 3.2 s, of which 1.5 s were its watch for another engine owning its markets and 1 s waiting for the list of markets to settle. Both are timed in rounds of discovery, which are now 50 ms, so they are 1 s and 0.5 s (spec 02), and the start is 1.8 s.
+- **Start.** Of an engine's 1.8 s, 1 s is its watch for another engine owning its markets and 0.5 s waiting for the list of markets to settle, both timed in rounds of discovery of 50 ms ([Topology](architecture/topology.md)).

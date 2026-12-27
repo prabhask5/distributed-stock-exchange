@@ -7,7 +7,7 @@
 
 #include "dse/gateway/api/messages.hpp"
 
-// The WebSocket's messages as a client may send them (spec 08): any bytes are a message or
+// The WebSocket's messages as a client may send them (§ Web API): any bytes are a message or
 // an `error` with one of the fixed codes, and a message that was read is written and read
 // back the same.
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size);

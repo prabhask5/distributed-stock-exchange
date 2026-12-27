@@ -8,8 +8,8 @@ namespace dse::test {
 
 /// The seconds of continuous trading of a market that is open for as long as a test runs, with a
 /// second each of closed, pre-open and closing call. A day of 24 hours will not do: days are
-/// counted from the epoch (spec 05), so it is closed for some seconds of each, at a time of day
-/// that moves. This one is half over at `now` (see open-day.sh, which says the same).
+/// counted from the epoch (§ Market rules), so it is closed for some seconds of each, at a time of
+/// day that moves. This one is half over at `now` (see open-day.sh, which says the same).
 constexpr std::int64_t open_day(std::int64_t now) noexcept {
   return (2 * now / ((2 * (now / 86'000)) + 1)) - 3;
 }

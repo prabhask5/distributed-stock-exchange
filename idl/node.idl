@@ -21,7 +21,7 @@ enum NodeHealth {
 };
 
 /// What a gateway or a data service says of itself, about once a second:
-/// that it is there, how it is, and how much it has done (spec 02).
+/// that it is there, how it is, and how much it has done (§ Topology).
 @appendable
 struct NodeStatus {
   /// The instance: random at each start.

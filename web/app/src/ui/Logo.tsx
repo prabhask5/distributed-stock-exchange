@@ -1,4 +1,4 @@
-// The marks of the seed's invented companies (deploy/seed, spec 01), drawn for this exchange. A
+// The marks of the seed's invented companies (deploy/seed, § Product), drawn for this exchange. A
 // symbol of an exchange with companies of its own has its first letter on a plain tile.
 
 import css from './ui.module.css';

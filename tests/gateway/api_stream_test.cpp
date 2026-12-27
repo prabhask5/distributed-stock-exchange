@@ -11,7 +11,7 @@
 #include "dse/gateway/api/web.hpp"
 #include "stand_ins.hpp"
 
-// The WebSocket in the gateway's core (spec 08): what a connection is told, and what is
+// The WebSocket in the gateway's core (§ Web API): what a connection is told, and what is
 // broadcast to whoever subscribed, written out as the JSON a client gets.
 
 namespace dse::gateway::api {
@@ -446,7 +446,7 @@ TEST(ApiStream, AClientThatFellBehindIsSentWhereItsBooksStandNow) {
                           R"("bids":[{"price":"48.20","quantity":100,"orders":1}],"asks":[]})"));
 }
 
-// Spec 13: 20 WebSocket connections an address.
+// § Security: 20 WebSocket connections an address.
 TEST(ApiStream, AnAddressMayHaveTwentyConnections) {
   Desk desk;
   for (WsId id = 1; id <= 20; ++id) {
@@ -482,7 +482,7 @@ TEST(ApiStream, TheLimitOfAnAddressIsWhatTheGatewayIsToldItIs) {
   EXPECT_EQ(two.connections(), 2U);
 }
 
-// Spec 13: behind the reverse proxy every connection comes from the proxy. The address that
+// § Security: behind the reverse proxy every connection comes from the proxy. The address that
 // counts is the one the proxy says, and only a trusted proxy is believed.
 TEST(ApiStream, BehindATrustedProxyTheAddressThatCountsIsTheOneItSays) {
   Desk desk;
@@ -514,7 +514,7 @@ TEST(ApiStream, BehindATrustedProxyTheAddressThatCountsIsTheOneItSays) {
   EXPECT_TRUE(connect("10.0.0.2", "198.51.100.1"));
 }
 
-// Spec 08: updates are batched per turn of the gateway's thread.
+// § Web API: updates are batched per turn of the gateway's thread.
 TEST(ApiStream, WhatABookDidInOneTurnIsOneUpdateWithEachPriceAsItIsAtTheEnd) {
   Desk desk;
   desk.snapshot({{.price = 482'000, .quantity = 300, .orders = 2}}, {});
@@ -560,7 +560,7 @@ TEST(ApiStream, WhatABookDidInOneTurnIsOneUpdateWithEachPriceAsItIsAtTheEnd) {
   EXPECT_THAT(sent[1], ::testing::StartsWith("broadcast stats:QUILO "));
 }
 
-// Spec 08: while the listener has yet to send what it was given, a book's changes wait and
+// § Web API: while the listener has yet to send what it was given, a book's changes wait and
 // become one update; nobody is told of a number that never comes.
 TEST(ApiStream, WhileTheListenerIsBehindABooksChangesWaitAndAreOneUpdate) {
   Desk desk;
@@ -1152,7 +1152,7 @@ TEST(ApiStream, EveryConnectionOfTheAccountIsToldOfItsOrdersAndATokenThatOnlyRea
                           R"("average_cost":"40.00"}]})"));
 }
 
-// Spec 13: 5 WebSocket connections an account.
+// § Security: 5 WebSocket connections an account.
 TEST(ApiStream, AnAccountMayHaveFiveConnections) {
   House house;
   for (WsId id = 1; id <= 5; ++id) {
@@ -1204,7 +1204,7 @@ TEST(ApiStream, AnAccountTakenElsewhereOrGoneKicksItsConnections) {
               ElementsAre(R"(close 12 {"type":"kick","v":1,"reason":"account_closed"})"));
 }
 
-// Spec 08: a gateway that cannot keep an account's lease (the data service does not
+// § Web API: a gateway that cannot keep an account's lease (the data service does not
 // answer) lets the account go, and its connections are told to come back: `reconnect`,
 // which another gateway or this one answers once the lease can be had.
 TEST(ApiStream, AnAccountWhoseLeaseIsLostKicksItsConnectionsToReconnect) {
@@ -1248,7 +1248,7 @@ TEST(ApiStream, AnAccountChangedFromOutsideIsToldToWhoeverFollowsIt) {
   EXPECT_THAT(house.wire.take(), IsEmpty());
 }
 
-// Spec 13: guests 10 messages a second (burst 20), and so a connection that is nobody's,
+// § Security: guests 10 messages a second (burst 20), and so a connection that is nobody's,
 // and web sessions 20 (burst 40). Beyond it a message is refused; who keeps at it is kicked.
 TEST(ApiStream, AConnectionThatSendsBeyondItsRateIsRefusedAndThenKicked) {
   House house;
@@ -1321,7 +1321,7 @@ TEST(ApiStream, MoreThanSixteenMessagesThatWaitForTheAccountAreRefused) {
                           R"("text":"rate limit exceeded"})"));
 }
 
-// Spec 12: a gateway that is stopping tells its web clients to connect again, to another.
+// § Deployment: a gateway that is stopping tells its web clients to connect again, to another.
 TEST(ApiStream, ADrainKicksEveryConnectionAndLetsTheAccountsGo) {
   House house;
   house.sign_in(kOne);

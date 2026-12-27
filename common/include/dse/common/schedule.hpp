@@ -3,12 +3,12 @@
 #include <array>
 #include <cstdint>
 
-/// A market's trading day (spec 05): its phases and when each begins and
+/// A market's trading day (§ Market rules): its phases and when each begins and
 /// ends. The engine runs by it, and the data service tells by it which
 /// trading day a trade belongs to.
 namespace dse::trading {
 
-/// Where a market, or one of its symbols, is in the trading day (spec 05).
+/// Where a market, or one of its symbols, is in the trading day (§ Market rules).
 /// The values are the wire's (idl/common.idl).
 enum class Phase : std::uint8_t {
   closed,
@@ -30,7 +30,7 @@ enum class ScheduleKind : std::uint8_t {
 
 inline constexpr std::int64_t kNanosecondsPerSecond = 1'000'000'000;
 
-/// A market's trading day (spec 05): how long each phase lasts. Times
+/// A market's trading day (§ Market rules): how long each phase lasts. Times
 /// everywhere else are nanoseconds since the Unix epoch, the sequencer's
 /// stamp; a schedule is in seconds.
 struct Schedule {
@@ -76,7 +76,7 @@ struct PhaseWindow {
 /// in force since 2007.
 [[nodiscard]] PhaseWindow phase_at(const Schedule& schedule, std::int64_t time) noexcept;
 
-/// When a pre-open's opening cross happens (spec 05): at a moment in its last
+/// When a pre-open's opening cross happens (§ Market rules): at a moment in its last
 /// 15 seconds that nobody is told beforehand, yet fixed by the trading day
 /// and the market, so that a replay of the journal finds it again.
 [[nodiscard]] std::int64_t opening_cross_time(const PhaseWindow& pre_open,

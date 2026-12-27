@@ -1,4 +1,4 @@
-// The blotter (spec 09): what the account has open (to change or cancel, one or many), what
+// The blotter (§ Website): what the account has open (to change or cancel, one or many), what
 // it traded, every order it ever sent, and what it holds.
 
 import type { Orders } from '@dse/api';

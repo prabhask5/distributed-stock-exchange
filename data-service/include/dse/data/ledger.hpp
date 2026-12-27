@@ -10,7 +10,7 @@
 #include "dse/common/schedule.hpp"
 #include "dse/data/database.hpp"
 
-/// What the data service keeps of the engines' output (spec 06): every
+/// What the data service keeps of the engines' output (§ Data service): every
 /// execution report, every order's latest state, every print, the last
 /// prices, and the balances and positions that follow from the trades.
 ///
@@ -160,7 +160,7 @@ class Ledger {
   Database* database_ = nullptr;
 };
 
-/// The candle intervals kept, in seconds (spec 06).
+/// The candle intervals kept, in seconds (§ Data service).
 inline constexpr std::array<std::int64_t, 4> kCandleIntervals{1, 60, 300, 3600};
 
 /// The trading day of `market`'s schedule that `time` is in, and when that
@@ -201,12 +201,5 @@ struct AppliedTo {
 /// Makes the balances and positions again from the accounts and the
 /// executions (`dse-data-service rebuild`), in the caller's transaction.
 [[nodiscard]] std::expected<void, std::string> rebuild(Database& database);
-
-/// Works out every position's cost again from the executions and the
-/// adjustments, each account's in the order they happened. For a database
-/// from before positions had a cost, and after `rebuild`.
-[[nodiscard]] std::expected<void, std::string> cost_positions(Database& database);
-/// Whether the costs are to be worked out: there are trades, and no position has a cost.
-[[nodiscard]] std::expected<bool, std::string> positions_lack_costs(Database& database);
 
 }  // namespace dse::data

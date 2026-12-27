@@ -1,4 +1,4 @@
-// The HTTP API (spec 08), as far as the terminal asks it.
+// The HTTP API (§ Web API), as far as the terminal asks it.
 
 import type {
   AccountView,

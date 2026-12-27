@@ -1,4 +1,4 @@
-// Spec 09: the worker's data layer. The exchange's messages go in; what the page is handed
+// § Website: the worker's data layer. The exchange's messages go in; what the page is handed
 // is where things stand, once, however many messages it took to get there.
 
 import type {

@@ -2,8 +2,8 @@
 
 #include <gtest/gtest.h>
 
-// What a position's shares cost (specs 06 and 07): one rule, used by the data service and by
-// the gateway, so that the two say the same of the same trades.
+// What a position's shares cost (§ Data service and § Gateway): one rule, used by the data service
+// and by the gateway, so that the two say the same of the same trades.
 
 namespace dse {
 namespace {

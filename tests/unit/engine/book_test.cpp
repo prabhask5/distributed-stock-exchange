@@ -94,7 +94,7 @@ std::size_t resident() {
 }
 
 TEST(OrderPool, RoomForOrdersIsNotMemoryUntilTheOrdersAreThere) {
-  // Spec 11: a market is sized for the most orders it may ever hold, and the process holds
+  // § Performance: a market is sized for the most orders it may ever hold, and the process holds
   // what the most it has held needs. Four million orders are 512 MB of pool and 96 MB of
   // tables; unused they are next to nothing.
   constexpr std::uint32_t kRoom = 4'000'000;

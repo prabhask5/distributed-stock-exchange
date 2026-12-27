@@ -7,7 +7,7 @@
 #include "dse/engine/publisher.hpp"
 #include "support.hpp"
 
-// Specs 03 and 06 with the engine's real publisher on real Fast DDS: the data
+// § Messaging and § Data service with the engine's real publisher on real Fast DDS: the data
 // service keeps every execution report exactly once, whatever it misses on
 // the way: what was published before it listened, while it was down, in a
 // gap, or more than one answer holds.

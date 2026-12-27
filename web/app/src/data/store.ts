@@ -1,4 +1,4 @@
-// What the terminal knows, as signals (spec 09). The worker's frames are applied here once
+// What the terminal knows, as signals (§ Website). The worker's frames are applied here once
 // per animation frame, so a screen redraws at most that often however fast the exchange speaks.
 
 import type {
@@ -56,7 +56,7 @@ export const markets = signal<readonly Market[]>([]);
 /** What this exchange offers: sign-in with GitHub, Turnstile. */
 export const site = signal<SiteConfig | undefined>(undefined);
 /**
- * What the sign-in with GitHub came back with (spec 08 sends the browser to `/?auth=…`):
+ * What the sign-in with GitHub came back with (§ Web API sends the browser to `/?auth=…`):
  * signed in, a guest account to decide about, or a sign-in that failed.
  */
 export const signIn = signal<'github' | 'merge' | 'failed' | undefined>(undefined);
@@ -356,7 +356,7 @@ async function changed(): Promise<void> {
   connectAnew();
 }
 
-/** Back to the starting balance (spec 08): open orders cancelled first, positions gone. */
+/** Back to the starting balance (§ Web API): open orders cancelled first, positions gone. */
 export async function reset(): Promise<void> {
   await api.reset();
   await changed();

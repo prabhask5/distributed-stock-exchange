@@ -1,4 +1,4 @@
-// dse-bench-engine: the matching core on the mixed workload of spec 11 (add
+// dse-bench-engine: the matching core on the mixed workload of § Performance (add
 // 60 %, cancel 30 %, replace 5 %, marketable 5 %), in process, with nothing
 // around it. Prints one measurement per line, `<name> <value> <unit>`, which
 // tests/bench/run.sh collects and CI holds to
@@ -43,7 +43,7 @@ std::atomic<std::uint64_t> g_allocations{0};
 
 }  // namespace
 
-// Counting replacements of the global allocation functions (spec 04: no
+// Counting replacements of the global allocation functions (§ Matching engine: no
 // allocation on the hot path).
 void* operator new(std::size_t size) {
   g_allocations.fetch_add(1, std::memory_order_relaxed);

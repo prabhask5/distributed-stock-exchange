@@ -1,4 +1,4 @@
-"""Spec 07, the application suite: the security list and market data."""
+"""§ Gateway, the application suite: the security list and market data."""
 
 import time
 
@@ -122,7 +122,7 @@ def test_statistics_come_with_the_book_when_asked(session, maker):
     session.send("D", [(11, "take-1"), (55, "TESTB"), (54, 1), (38, 20), (40, 2), (44, "20"), (59, 3)])
     has(session.told(), {150: "0"})
     has(session.told(), {150: "F"})
-    # A fill and the market's statistics are streams of their own (spec 03): the statistics may
+    # A fill and the market's statistics are streams of their own (§ Messaging): the statistics may
     # reach the gateway a moment after its own client's fill has.
     for attempt in range(50):
         asked = f"stat-{attempt}"

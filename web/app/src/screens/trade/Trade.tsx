@@ -1,4 +1,4 @@
-// The trade screen (spec 09). At a desk: the ticket to the left, the chart in the middle
+// The trade screen (§ Website). At a desk: the ticket to the left, the chart in the middle
 // with the blotter under it, the book and the tape to the right. On a phone: one of them at
 // a time, the chart first, chosen at the bottom where a thumb is.
 

@@ -1,4 +1,4 @@
-"""Spec 02: any number of gateways, engines and markets, found over DDS, in
+"""§ Topology: any number of gateways, engines and markets, found over DDS, in
 whatever order they start. Each test here starts an exchange of its own."""
 
 import itertools
@@ -55,7 +55,7 @@ def test_two_gateways_and_three_engines_each_with_a_market_trade_every_market():
                     assert sold[880] == bought[880]
                     # The market's own engine made it: executions are numbered by market.
                     assert sold[17].startswith(f"E{market}-") and bought[17].startswith(f"E{market}-")
-        # Each gateway has timed the three engines' acknowledgements (spec 08, the topology).
+        # Each gateway has timed the three engines' acknowledgements (§ Web API, the topology).
         for port in exchange.http_ports:
             deadline = time.monotonic() + 10
             while True:

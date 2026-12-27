@@ -6,7 +6,7 @@
 
 #include "dse/data/database.hpp"
 
-/// Which gateway may take an account's orders (spec 06): one at a time.
+/// Which gateway may take an account's orders (§ Data service): one at a time.
 namespace dse::data {
 
 /// How long a lease lasts from when it is given or renewed: 15 s, in nanoseconds.

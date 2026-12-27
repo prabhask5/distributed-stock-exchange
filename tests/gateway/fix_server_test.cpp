@@ -13,7 +13,7 @@
 #include "dse/gateway/fix_messages.hpp"
 #include "stand_ins.hpp"
 
-// Spec 07, FIX sessions: a client's bytes in and the gateway's bytes out,
+// § Gateway, FIX sessions: a client's bytes in and the gateway's bytes out,
 // with QuickFIX and the session API between them and the engine and the
 // data service stood in for.
 
@@ -743,7 +743,7 @@ TEST(FixServer, AnAccountTakenByAnotherGatewayLogsItsSessionOutWithTheReason) {
   EXPECT_EQ(exchange.server.connections(), 0U);
 }
 
-// Spec 12: a gateway that is told to stop says so to its clients and takes no more.
+// § Deployment: a gateway that is told to stop says so to its clients and takes no more.
 TEST(FixServer, ADrainLogsEveryClientOutWithTheReasonAndTakesNoMore) {
   Exchange exchange;
   exchange.log_on();

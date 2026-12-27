@@ -19,7 +19,7 @@
 #include "process.hpp"
 #include "support.hpp"
 
-// Spec 06 on real Fast DDS. Reference data reaches whoever joins, whenever.
+// § Data service on real Fast DDS. Reference data reaches whoever joins, whenever.
 // An engine gets the prices it starts from. The process does both, from the
 // database it finds or seeds.
 
@@ -1037,7 +1037,7 @@ TEST(DataServiceProcess, MakesAccountsTellsOfTheirChangesAndKeepsThem) {
   again.stop();
 }
 
-// Spec 03: the others watch the lease of a discovery server only, and learn that anyone else
+// § Messaging: the others watch the lease of a discovery server only, and learn that anyone else
 // is gone from a server. The data service hosts the server; killed, both are gone at once.
 TEST(DataServiceProcess, KilledWithTheDiscoveryServerItHostsItIsDroppedByThoseItLeavesBehind) {
   const Scratch scratch;
@@ -1160,8 +1160,8 @@ TEST(DataServiceProcess, ADataDirectoryItCannotUseIsARunTimeFailure) {
   EXPECT_THAT(service.process->standard_error(), HasSubstr("cannot create the data directory"));
 }
 
-// Spec 06, "Copies". A process that takes the place of a killed one on the same machine can be
-// connected to everyone and hear nobody (spec 03).
+// § Data service, "Copies". A process that takes the place of a killed one on the same machine can
+// be connected to everyone and hear nobody (§ Messaging).
 TEST(DataServiceProcess, ACopyThatIsConnectedToAnotherAndHearsNothingOfItJoinsAnew) {
   const Scratch scratch;
   const DdsLoopback loopback;

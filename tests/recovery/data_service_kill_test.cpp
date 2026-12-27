@@ -14,7 +14,7 @@
 #include "process.hpp"
 #include "support.hpp"
 
-// Spec 06: crash at random points under load (kill -9 in a loop): no
+// § Data service: crash at random points under load (kill -9 in a loop): no
 // acknowledged execution is lost or applied twice, and the balances equal a
 // rebuild from the executions.
 //
@@ -24,7 +24,7 @@
 //
 // The discovery server is a process of its own here, not the one the data
 // service can host: a participant that dies together with its discovery
-// server is never announced as gone (spec 03), and what that does to the
+// server is never announced as gone (§ Messaging), and what that does to the
 // survivors is another test's subject.
 
 namespace dse::data {
@@ -168,9 +168,9 @@ TEST(DataServiceRecovery, KilledAgainAndAgainUnderLoadItKeepsEveryExecutionExact
   EXPECT_EQ(rebuild.standard_output(), "balances and positions match the executions\n");
 }
 
-// Spec 03 and 06: a data service that stood still for longer than its lease (a host that was
-// suspended, a machine out of breath) is let go of by the others, and does not know it: it believes
-// itself matched, and nobody hears it. It joins anew, and has every report.
+// § Messaging and § Data service: a data service that stood still for longer than its lease (a host
+// that was suspended, a machine out of breath) is let go of by the others, and does not know it: it
+// believes itself matched, and nobody hears it. It joins anew, and has every report.
 TEST(DataServiceRecovery, FrozenForLongerThanItsLeaseItIsHeardAgainAndMissesNothing) {
   const Scratch scratch;
   // The discovery server is the data service's own, as it is deployed.

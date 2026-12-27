@@ -1,4 +1,4 @@
-# What is behind every way into the gateway (spec 07): risk, rate limits, the words of a refusal,
+# What is behind every way into the gateway (§ Gateway): risk, rate limits, the words of a refusal,
 # the books.
 add_library(dse_gateway STATIC src/books.cpp src/reasons.cpp src/relay.cpp src/risk.cpp
                                src/sessions.cpp src/source_address.cpp)
@@ -8,7 +8,7 @@ target_link_libraries(
   PUBLIC dse_idl dse_common
   PRIVATE dse_warnings)
 
-# The simulator (spec 10): the fair values and the bots, which know nothing of DDS or sessions: the
+# The simulator (§ Simulator): the fair values and the bots, which know nothing of DDS or sessions: the
 # gateway gives them its sessions, and a test the engine itself.
 add_library(dse_gateway_sim STATIC src/sim/simulator.cpp)
 target_include_directories(dse_gateway_sim PUBLIC include)
@@ -32,7 +32,7 @@ target_link_libraries(
   PUBLIC dse_gateway dse_dds
   PRIVATE dse_warnings OpenSSL::SSL)
 
-# FIX 4.4 at the gateway's edge (spec 07): QuickFIX's messages to and from the exchange's own. The
+# FIX 4.4 at the gateway's edge (§ Gateway): QuickFIX's messages to and from the exchange's own. The
 # dictionary is compiled in, so the gateway needs no file beside it.
 find_package(quickfix CONFIG REQUIRED)
 file(READ spec/FIX44.xml DSE_FIX_DICTIONARY)
@@ -48,7 +48,7 @@ target_link_libraries(
   PUBLIC dse_gateway quickfix
   PRIVATE dse_warnings)
 
-# The public API's messages (spec 08): glaze structs, and nothing else of glaze's leaves them.
+# The public API's messages (§ Web API): glaze structs, and nothing else of glaze's leaves them.
 find_package(glaze CONFIG REQUIRED)
 find_package(unofficial-sodium CONFIG REQUIRED)
 add_library(
@@ -66,7 +66,7 @@ target_link_libraries(
   PUBLIC glaze::glaze dse_gateway dse_gateway_io dse_common
   PRIVATE dse_warnings unofficial-sodium::sodium)
 
-# The public HTTP listener (spec 08): uWebSockets, which stays inside this library.
+# The public HTTP listener (§ Web API): uWebSockets, which stays inside this library.
 find_package(unofficial-uwebsockets CONFIG REQUIRED)
 find_package(ZLIB REQUIRED)
 add_library(dse_gateway_http STATIC src/http/http.cpp)

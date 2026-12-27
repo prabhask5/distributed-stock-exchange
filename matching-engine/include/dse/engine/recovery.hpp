@@ -14,7 +14,7 @@
 #include "dse/engine/sequencer.hpp"
 #include "dse/engine/snapshot.hpp"
 
-/// An engine's state on disk and the way back to it (spec 04): the snapshot
+/// An engine's state on disk and the way back to it (§ Matching engine): the snapshot
 /// before the newest, then the journal's records after it, each given to its
 /// market again. Because a market's outputs are a function of its inputs,
 /// what the markets put out while replaying is what they put out the first

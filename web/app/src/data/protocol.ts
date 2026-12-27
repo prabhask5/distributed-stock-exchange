@@ -1,4 +1,4 @@
-// What the page and its worker say to each other (spec 09). The worker holds the
+// What the page and its worker say to each other (§ Website). The worker holds the
 // WebSocket, keeps the books and hands the page one frame of what changed, at most once
 // per animation frame, however fast the exchange speaks.
 

@@ -1,5 +1,5 @@
 # The vcpkg port of Fast CDR, moved on to 2.3.8 (the release Fast DDS 3.6.3 pairs with), with
-# one more patch (docs/spec/03-messaging.md): encapsulation-padding-check.patch rejects more
+# one more patch (docs/architecture/messaging.md): encapsulation-padding-check.patch rejects more
 # end-of-message padding than the message holds, which put the end of the buffer before the
 # read position and turned every later bounds check off.
 vcpkg_from_github(

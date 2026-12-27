@@ -17,7 +17,7 @@
 
 #include "dse/gateway/fix_messages.hpp"
 
-// Spec 07: market data and the security list as FIX shows them.
+// § Gateway: market data and the security list as FIX shows them.
 
 namespace dse::gateway::fix {
 namespace {

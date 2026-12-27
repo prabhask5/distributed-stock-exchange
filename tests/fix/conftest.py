@@ -1,6 +1,6 @@
 """The exchange the FIX suites run against: the three built services on a DDS
 domain of their own, one market that trades all day, and FIX credentials made
-as the web API will make them (spec 07, spec 14)."""
+as the web API will make them (§ Gateway, § Testing)."""
 
 import fcntl
 import os

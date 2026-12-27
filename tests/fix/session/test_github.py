@@ -1,4 +1,4 @@
-"""Spec 08: sign-in with GitHub, against the real gateway and data service and a stand-in for
+"""§ Web API: sign-in with GitHub, against the real gateway and data service and a stand-in for
 GitHub that checks what GitHub checks: the state comes back, the code is exchanged with the
 PKCE verifier, and a guest's account goes where the person says."""
 
@@ -255,7 +255,7 @@ def eventually(question, wanted, seconds=15):
 
 
 def test_a_merge_keeps_the_guests_positions_cash_open_orders_and_history_exactly(exchange, github):
-    """Spec 01: what a guest did is the person's after they sign in and merge, to the share and
+    """§ Product: what a guest did is the person's after they sign in and merge, to the share and
     the cent; and what the guest left open still trades for them."""
     github.user = {"id": 1007, "login": "fake-merger"}
     first = Browser(exchange)
@@ -264,7 +264,7 @@ def test_a_merge_keeps_the_guests_positions_cash_open_orders_and_history_exactly
     assert (before["cash"], before["positions"]) == ("100000.00", [])
 
     # The guest buys 10 TESTB at 20.00 from a FIX trader and leaves a bid of 7 at 19.50, inside
-    # the band (spec 05: TESTB's reference is 20.00).
+    # the band (§ Market rules: TESTB's reference is 20.00).
     browser = Browser(exchange)
     browser.guest()
     cookie = "dse_session=" + browser.cookies["dse_session"][0]

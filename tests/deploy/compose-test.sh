@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# deploy/compose.yml as a self-hoster runs it (spec 12): the three containers come up healthy,
+# deploy/compose.yml as a self-hoster runs it (§ Deployment): the three containers come up healthy,
 # find one another by service name, and a FIX logon is answered through the published port's
-# gateway, each with a read-only root, no capabilities and no way to gain privileges (spec 13).
+# gateway, each with a read-only root, no capabilities and no way to gain privileges (§ Security).
 # Then they are stopped and everything of the run is removed.
 #
 #   tests/deploy/compose-test.sh <toolchain image>

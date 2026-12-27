@@ -7,7 +7,7 @@
 
 #include "dse/data/database.hpp"
 
-/// Human accounts by return (specs 01 and 06): over the current trading day
+/// Human accounts by return (§ Product and § Data service): over the current trading day
 /// and since each was made.
 namespace dse::data {
 

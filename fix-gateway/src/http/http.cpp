@@ -98,7 +98,7 @@ using Files = std::unordered_map<std::string, File>;
               .brotli = read_file(path.string() + ".br").value_or(std::string{}),
               .gzip = read_file(path.string() + ".gz").value_or(std::string{}),
               .content_type = content_type_of(path),
-              // The build puts what it names by content under /assets/ (spec 08).
+              // The build puts what it names by content under /assets/ (§ Web API).
               .immutable = name.starts_with("/assets/")};
     files.emplace(name, std::move(file));
   }
@@ -120,7 +120,7 @@ using Socket = uWS::WebSocket<false, true, PerSocket>;
 using Response = uWS::HttpResponse<false>;
 using Request = uWS::HttpRequest;
 
-/// What every response says (spec 13).
+/// What every response says (§ Security).
 void common_headers(Response* response) {
   response->writeHeader("X-Content-Type-Options", "nosniff")
       ->writeHeader("Referrer-Policy", "no-referrer")
@@ -270,7 +270,7 @@ struct HttpServer::State {
     });
   }
 
-  /// `/api/v1/ws` (spec 08).
+  /// `/api/v1/ws` (§ Web API).
   void websocket(uWS::App& app) const {
     uWS::App::WebSocketBehavior<PerSocket> behavior;
     behavior.maxPayloadLength = kMaxWsMessageBytes;

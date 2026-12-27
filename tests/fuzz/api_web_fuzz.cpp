@@ -8,7 +8,7 @@
 #include "dse/gateway/api/history.hpp"
 #include "dse/gateway/api/web.hpp"
 
-// The HTTP API's reading of a request (spec 08): the path, the query, the cookies, the
+// The HTTP API's reading of a request (§ Web API): the path, the query, the cookies, the
 // `Authorization` header and the body are whatever a client sends. Every request is answered
 // once at most, with a status and a JSON body, and nothing is asked of the data service on
 // behalf of a credential that was made up.

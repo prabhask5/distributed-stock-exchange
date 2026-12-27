@@ -9,7 +9,7 @@
 #include "dse/data/migrations.hpp"
 #include "support.hpp"
 
-// Spec 06, history: what was recorded is read back newest first, a page at a
+// § Data service, history: what was recorded is read back newest first, a page at a
 // time, and going through the pages gives every row once.
 
 namespace dse::data {
@@ -287,7 +287,7 @@ TEST(History, OrderStatusIsTheLastReportThatChangedEachOrder) {
   EXPECT_THAT(order_status(books.database, 5, true, 0, 64).value().rows, IsEmpty());
 }
 
-// Spec 04: what an engine asks for whose journal is lost.
+// § Matching engine: what an engine asks for whose journal is lost.
 TEST(History, AMarketsOpenOrdersAreThoseOfEveryAccountUnderTheGatewayThatHasItNow) {
   Books books;
   constexpr std::int64_t kFirst = std::int64_t{1} << 48;

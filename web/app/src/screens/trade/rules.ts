@@ -1,4 +1,4 @@
-// What the ticket knows of the market's rules (spec 05), so that it can say why a choice is
+// What the ticket knows of the market's rules (§ Market rules), so that it can say why a choice is
 // not to be had before the exchange refuses it. The exchange decides; this only saves the
 // round trip, and where it says nothing the exchange is asked.
 
@@ -36,7 +36,7 @@ export function whyNot(stands: Stands, kind: Kind, phase: string | undefined): s
   }
 }
 
-/** What a replacement does to the order's place in the queue at its price (spec 05). */
+/** What a replacement does to the order's place in the queue at its price (§ Market rules). */
 export function placeAfter(
   was: { price?: string | undefined; quantity: number },
   becomes: { price?: string | undefined; quantity: number },

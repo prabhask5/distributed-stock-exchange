@@ -1,4 +1,4 @@
-"""Spec 07: the gateway takes FIX over TLS itself when it is given a certificate."""
+"""§ Gateway: the gateway takes FIX over TLS itself when it is given a certificate."""
 
 import os
 import ssl

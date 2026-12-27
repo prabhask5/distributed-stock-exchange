@@ -1,4 +1,4 @@
-# The data service's image (spec 12). Built from the repository root:
+# The data service's image (§ Deployment). Built from the repository root:
 #
 #   docker build -f data-service/Dockerfile .
 #

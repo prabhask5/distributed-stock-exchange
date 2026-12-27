@@ -16,7 +16,7 @@ enum ExecType {
   REPLACED,
   REJECTED,
   EXPIRED,
-  /// The order's price was adjusted to the band (spec 05).
+  /// The order's price was adjusted to the band (§ Market rules).
   RESTATED,
   /// A cancel or replace request was refused; `reject_reason` says why.
   CANCEL_REJECTED,

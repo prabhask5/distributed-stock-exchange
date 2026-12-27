@@ -20,7 +20,7 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_DATA_DIR` | Persistent state (journal, database) | `/var/lib/dse` |
 | `DSE_DDS_INTERFACES` | Network interfaces (names or IPv4 addresses, comma-separated) that DDS uses and announces to peers; `auto` is those that reach `DSE_DISCOVERY`, or all of them when it is on this host | `auto` |
 | `DSE_DDS_MAX_MESSAGE` | Largest datagram DDS sends, in bytes; keep it under the network's MTU | `1400` |
-| `DSE_DDS_SHARED_MEMORY` | `on` lets processes on one host talk through shared memory, a little faster than over the network. One that is killed can leave it locked, and holds up the others: for measuring (spec 03) | `off` |
+| `DSE_DDS_SHARED_MEMORY` | `on` lets processes on one host talk through shared memory, a little faster than over the network. One that is killed can leave it locked, and holds up the others: for measuring | `off` |
 | `DSE_DDS_TRANSPORT` | What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP | `udp` |
 | `DSE_MARKETS` | The markets this engine owns, by name (`main,growth`); `all` is every market of the reference data. A market has one engine | `all` |
 | `DSE_ENGINE_THREADS` | Matching threads; the owned markets are split among them | `1` |
@@ -47,7 +47,7 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_DATA_DIR` | Persistent state (journal, database) | `/var/lib/dse` |
 | `DSE_DDS_INTERFACES` | Network interfaces (names or IPv4 addresses, comma-separated) that DDS uses and announces to peers; `auto` is those that reach `DSE_DISCOVERY`, or all of them when it is on this host | `auto` |
 | `DSE_DDS_MAX_MESSAGE` | Largest datagram DDS sends, in bytes; keep it under the network's MTU | `1400` |
-| `DSE_DDS_SHARED_MEMORY` | `on` lets processes on one host talk through shared memory, a little faster than over the network. One that is killed can leave it locked, and holds up the others: for measuring (spec 03) | `off` |
+| `DSE_DDS_SHARED_MEMORY` | `on` lets processes on one host talk through shared memory, a little faster than over the network. One that is killed can leave it locked, and holds up the others: for measuring | `off` |
 | `DSE_DDS_TRANSPORT` | What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP | `udp` |
 | `DSE_SEED` | `auto` loads the seed into a database that has no reference data; `reset` empties the database first, at every start (previews) | `auto` |
 | `DSE_SEED_DIR` | The directory of seed files (`*.toml`: markets and instruments) | `/usr/share/dse/seed` |
@@ -72,7 +72,7 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_DATA_DIR` | Persistent state (journal, database) | `/var/lib/dse` |
 | `DSE_DDS_INTERFACES` | Network interfaces (names or IPv4 addresses, comma-separated) that DDS uses and announces to peers; `auto` is those that reach `DSE_DISCOVERY`, or all of them when it is on this host | `auto` |
 | `DSE_DDS_MAX_MESSAGE` | Largest datagram DDS sends, in bytes; keep it under the network's MTU | `1400` |
-| `DSE_DDS_SHARED_MEMORY` | `on` lets processes on one host talk through shared memory, a little faster than over the network. One that is killed can leave it locked, and holds up the others: for measuring (spec 03) | `off` |
+| `DSE_DDS_SHARED_MEMORY` | `on` lets processes on one host talk through shared memory, a little faster than over the network. One that is killed can leave it locked, and holds up the others: for measuring | `off` |
 | `DSE_DDS_TRANSPORT` | What carries DDS between hosts: `udp`, or `tcp` for networks that drop UDP | `udp` |
 | `DSE_FIX_ADDR` | Where FIX 4.4 clients connect: plain TCP, or TLS when `DSE_FIX_TLS_CERT` and `DSE_FIX_TLS_KEY` are set | `0.0.0.0:9878` |
 | `DSE_FIX_COMP_ID` | The gateway's FIX CompID: what a client's `TargetCompID` must be | `DSE` |
@@ -95,7 +95,7 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_CLIENT_ADDRESS_HEADER` | The header in which the proxies say it: the visitor's address, or a list to which each proxy adds whom it saw. `CF-Connecting-IP` behind a Cloudflare tunnel | `X-Forwarded-For` |
 | `DSE_GUESTS_PER_HOUR` | Guest accounts one address (of IPv6, one /64) may make in an hour; its /24 (/48) may make ten times as many | `5` |
 | `DSE_WS_CONNECTIONS_PER_ADDRESS` | WebSocket connections one address may have at a time; one more is told `too_many_connections` and closed. Behind a proxy that is not in `DSE_TRUSTED_PROXIES`, every client has the proxy's address | `20` |
-| `DSE_SIM` | `on` runs the simulator's bots in this gateway (spec 10): market makers, noise traders and momentum traders, so that every symbol has a two-sided market. Of several gateways that have it on, one runs them | `off` |
+| `DSE_SIM` | `on` runs the simulator's bots in this gateway: market makers, noise traders and momentum traders, so that every symbol has a two-sided market. Of several gateways that have it on, one runs them | `off` |
 | `DSE_SIM_SEED` | The simulator's seed: the same seed, given the same market, makes the same orders. `random` takes one from the clock at start | `random` |
 | `DSE_SIM_RATE` | Order messages a second a symbol the bots send at most, on average over a second; about half of it is spent in a quiet market | `20` |
 | `DSE_API_REQUESTS_PER_SECOND` | Requests to the HTTP API (accounts, history) one address may send in a second, and twice as many at once; one more is answered `429` | `20` |

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 
-/// The limit on how fast one session may send (specs 07 and 13).
+/// The limit on how fast one session may send (§ Gateway and § Security).
 namespace dse::gateway {
 
 struct RateLimit {
@@ -12,11 +12,11 @@ struct RateLimit {
   std::int64_t burst = 100;
 };
 
-/// The limits of spec 13: a FIX session, a web session, a guest's.
+/// The limits of § Security: a FIX session, a web session, a guest's.
 inline constexpr RateLimit kFixRate{.per_second = 50, .burst = 100};
 inline constexpr RateLimit kWebRate{.per_second = 20, .burst = 40};
 inline constexpr RateLimit kGuestRate{.per_second = 10, .burst = 20};
-/// A bot of the simulator speaks for every symbol at once (spec 10: a higher tier).
+/// A bot of the simulator speaks for every symbol at once (§ Simulator: a higher tier).
 inline constexpr RateLimit kBotRate{.per_second = 2000, .burst = 4000};
 
 /// A token bucket: a message takes a token, tokens come back at the

@@ -1,4 +1,4 @@
-"""Spec 12: `dse-all-in-one` runs the three services as one exchange of its own, and is gone
+"""§ Deployment: `dse-all-in-one` runs the three services as one exchange of its own, and is gone
 when any of them is."""
 
 import json
@@ -192,7 +192,7 @@ def prints(exchange):
 
 
 def test_its_market_is_made_unless_it_is_told_not_to():
-    """Spec 10: what `docker run` gives has the simulator's bots trading; `DSE_SIM=off` has none."""
+    """§ Simulator: what `docker run` gives has the simulator's bots trading; `DSE_SIM=off` has none."""
     made = AllInOne()
     try:
         assert made.ready(), made.output()

@@ -11,7 +11,7 @@
 #include "dse/data/migrations.hpp"
 #include "support.hpp"
 
-// Spec 06, accounts: guests, GitHub sign-in, reset and merge. Whatever is
+// § Data service, accounts: guests, GitHub sign-in, reset and merge. Whatever is
 // done to an account, its cash and positions stay what its starting balance,
 // its trades and its adjustments give, which `rebuild` checks.
 
@@ -199,7 +199,7 @@ TEST(Accounts, TheSameKeyAgainIsTheSameChangeAndIsNotMadeTwice) {
   EXPECT_EQ(no_key->status, ChangeStatus::invalid);
 }
 
-// A request that arrives a second time long after the first (spec 03) must
+// A request that arrives a second time long after the first (§ Messaging) must
 // not do then what it could not do before.
 TEST(Accounts, AChangeThatWasRefusedIsRefusedAgainThoughItCouldBeMadeNow) {
   Books books;
@@ -490,7 +490,7 @@ TEST(Accounts, RandomTradingResetsAndMergesKeepTheBooksConsistent) {
   EXPECT_TRUE(books.consistent());
 }
 
-// Spec 05: what an order of the account does about meeting the account's own, when it does
+// § Market rules: what an order of the account does about meeting the account's own, when it does
 // not say.
 TEST(Accounts, AnAccountsSelfTradeSettingIsOneOfTheFourModesAndItsGatewayIsToldOfIt) {
   Books books;
@@ -522,7 +522,7 @@ TEST(Accounts, AnAccountsSelfTradeSettingIsOneOfTheFourModesAndItsGatewayIsToldO
 }
 
 }  // namespace
-// Spec 10: the simulator's accounts. Made once by name, with a large balance and shares of
+// § Simulator: the simulator's accounts. Made once by name, with a large balance and shares of
 // every instrument; asked for again, the same account, credited only for what is new.
 TEST(Accounts, ABotIsMadeOnceWithABalanceAndSharesOfEveryInstrument) {
   Books books;

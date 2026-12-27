@@ -1,4 +1,4 @@
-// The rules (spec 09): spec 05 in short, for someone who is about to trade.
+// The rules (§ Website): § Market rules in short, for someone who is about to trade.
 
 import { useEffect } from 'preact/hooks';
 import css from './about.module.css';

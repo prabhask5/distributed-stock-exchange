@@ -6,7 +6,7 @@
 #include "dse/data/migrations.hpp"
 #include "support.hpp"
 
-// Spec 06: migrations are applied in order at start inside a transaction and
+// § Data service: migrations are applied in order at start inside a transaction and
 // recorded; a database from a newer service starts only if what was added
 // since still runs with this binary's schema.
 
@@ -144,7 +144,7 @@ TEST(Migrations, TheBuiltInOnesApplyToAnEmptyDatabase) {
     EXPECT_FALSE(built_in[i].name.empty());
     EXPECT_LE(built_in[i].runs_with, built_in[i].version);
   }
-  EXPECT_EQ(built_in[0].name, "reference");
+  EXPECT_EQ(built_in[0].name, "schema");
 
   const Scratch scratch;
   Database database = open(scratch);

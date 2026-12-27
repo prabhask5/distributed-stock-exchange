@@ -5,7 +5,7 @@
 
 namespace dse::dds {
 
-/// A market's trading day as its reference record has it (spec 03).
+/// A market's trading day as its reference record has it (§ Messaging).
 [[nodiscard]] inline trading::Schedule schedule_of(const wire::Schedule& said) {
   trading::Schedule schedule;
   schedule.kind = said.kind() == wire::ScheduleKind::REAL ? trading::ScheduleKind::real

@@ -1,4 +1,4 @@
-# The images of a release (spec 12): the three components for amd64 and arm64, on GHCR, each with a
+# The images of a release (§ Deployment): the three components for amd64 and arm64, on GHCR, each with a
 # build attestation. A release is made by the shared pipeline (ci.yml), from a tag or from its
 # button; when that run has passed, this one builds what the tag names. By hand it makes the images
 # of a release again.

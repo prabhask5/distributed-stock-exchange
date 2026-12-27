@@ -124,7 +124,7 @@ target_link_libraries(dse-dds-probe PRIVATE dse_dds dse_warnings)
 add_executable(dse-test-desk probe/test_desk.cpp)
 target_link_libraries(dse-test-desk PRIVATE dse_dds dse_warnings)
 
-# The matching engine against its rule tables and its reference model (specs 04 and 05), label
+# The matching engine against its rule tables and its reference model (§ Matching engine and § Market rules), label
 # `unit`: tests/engine/rules/*.toml, random streams, and the engine's own data structures.
 find_package(tomlplusplus CONFIG REQUIRED)
 add_library(dse_test_engine STATIC engine/model/model.cpp engine/support/outputs.cpp)
@@ -162,7 +162,7 @@ gtest_discover_tests(
   PROPERTIES LABELS unit
   TIMEOUT 600)
 
-# The data service's storage (spec 06), label `unit`: SQLite, migrations, the seed, the store.
+# The data service's storage (§ Data service), label `unit`: SQLite, migrations, the seed, the store.
 add_executable(
   dse_data_tests
   data/accounts_test.cpp
@@ -187,7 +187,7 @@ gtest_discover_tests(
   PROPERTIES LABELS unit
   TIMEOUT 300)
 
-# The gateway's core (spec 07), label `unit`: risk, rate limits, the words of a refusal, FIX
+# The gateway's core (§ Gateway), label `unit`: risk, rate limits, the words of a refusal, FIX
 # messages to and from the exchange's own, FIX sessions, TCP connections, the books.
 find_package(OpenSSL REQUIRED)
 add_executable(
@@ -232,7 +232,7 @@ gtest_discover_tests(
   PROPERTIES LABELS unit
   TIMEOUT 300)
 
-# Benchmarks (spec 11): tests/bench/run.sh runs them on the release build against budgets.toml. Not
+# Benchmarks (§ Performance): tests/bench/run.sh runs them on the release build against budgets.toml. Not
 # in a sanitizer build: the engine benchmark replaces operator new to count allocations, which is
 # the sanitizers' to replace, and nothing is measured there anyway.
 if(NOT DSE_SANITIZER)
@@ -243,14 +243,14 @@ if(NOT DSE_SANITIZER)
                                                  hdr_histogram::hdr_histogram_static)
   add_executable(dse-bench-record bench/record_bench.cpp)
   target_link_libraries(dse-bench-record PRIVATE dse_data dse_warnings)
-  # Orders at a fixed rate through a running exchange (spec 11): tests/bench/e2e_latency.sh.
+  # Orders at a fixed rate through a running exchange (§ Performance): tests/bench/e2e_latency.sh.
   add_executable(dse-loadgen bench/loadgen.cpp)
   target_link_libraries(dse-loadgen PRIVATE dse_gateway_fix dse_gateway_io dse_warnings
                                             hdr_histogram::hdr_histogram_static)
-  # Many WebSocket clients of one gateway (spec 11): tests/bench/ws_fanout.sh.
+  # Many WebSocket clients of one gateway (§ Performance): tests/bench/ws_fanout.sh.
   add_executable(dse-ws-fanout bench/ws_fanout.cpp)
   target_link_libraries(dse-ws-fanout PRIVATE dse_warnings)
-  # What the wire encoding costs (spec 03's choice of @appendable): informative.
+  # What the wire encoding costs (§ Messaging, the choice of @appendable): informative.
   add_executable(dse-bench-wire bench/wire_bench.cpp)
   target_link_libraries(dse-bench-wire PRIVATE dse_idl dse_warnings benchmark::benchmark)
   add_executable(dse-bench-bitmap bench/bitmap_bench.cpp)

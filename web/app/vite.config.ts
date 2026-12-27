@@ -16,7 +16,7 @@ function files(directory: string): string[] {
 
 /**
  * The gateway serves `<file>.br` and `<file>.gz` beside a file as its compressed variants
- * (spec 08) and compresses nothing itself: they are made here, once, as small as they get.
+ * (§ Web API) and compresses nothing itself: they are made here, once, as small as they get.
  */
 function precompressed(): Plugin {
   return {

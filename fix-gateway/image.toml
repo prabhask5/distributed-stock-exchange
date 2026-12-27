@@ -1,4 +1,4 @@
-# What the image must be (docs/spec/12-deployment.md), asked by standards. Started with nothing, it is the whole exchange.
+# What the image must be (docs/architecture/deployment.md), asked by standards. Started with nothing, it is the whole exchange.
 context = ".."
 max-mb = 150
 port = 8080

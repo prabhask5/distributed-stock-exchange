@@ -9,7 +9,7 @@
 #include "dse/data/database.hpp"
 #include "dse/data/ledger.hpp"
 
-/// What has happened, read back a page at a time, newest first (spec 06):
+/// What has happened, read back a page at a time, newest first (§ Data service):
 /// candles, day statistics, prints, an account's executions, and the latest
 /// state of its orders. For a read connection.
 namespace dse::data {

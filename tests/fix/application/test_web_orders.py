@@ -1,4 +1,4 @@
-"""Spec 08: a web client trades over the WebSocket, against the real exchange: a guest's
+"""§ Web API: a web client trades over the WebSocket, against the real exchange: a guest's
 connection is a session of its account, its orders go where a FIX session's go, and what
 becomes of them is told as `exec` and in `account`."""
 

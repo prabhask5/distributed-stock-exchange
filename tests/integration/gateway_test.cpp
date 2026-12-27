@@ -23,7 +23,7 @@
 #include "process.hpp"
 #include "support.hpp"
 
-// Specs 03 and 07: the gateway's sessions on real Fast DDS against the real
+// § Messaging and § Gateway: the gateway's sessions on real Fast DDS against the real
 // `dse-matching-engine` and `dse-data-service`. What the session tests say
 // with stand-ins is checked here against the programs themselves.
 
@@ -541,8 +541,8 @@ class FixClient {
   std::string buffer_;
 };
 
-// Specs 03 and 08: who is running is known from what each says of itself, and how fast each
-// is from two things it said.
+// § Messaging and § Web API: who is running is known from what each says of itself, and how fast
+// each is from two things it said.
 TEST(Gateway, HearsWhoIsRunningAndWorksOutHowFastEachIs) {
   const DdsLoopback domain;
   const auto mine = domain.join("gateway");
@@ -601,7 +601,7 @@ TEST(Gateway, HearsWhoIsRunningAndWorksOutHowFastEachIs) {
   EXPECT_THAT(connection->nodes(now + (5 * kSecond) + 1), IsEmpty());
 }
 
-// Spec 03: a peer of another release that speaks another version is named, not misunderstood.
+// § Messaging: a peer of another release that speaks another version is named, not misunderstood.
 TEST(Gateway, KnowsAnEngineThatSpeaksAnotherVersionForAsLongAsItIsThere) {
   const DdsLoopback domain;
   const auto mine = domain.join("gateway");

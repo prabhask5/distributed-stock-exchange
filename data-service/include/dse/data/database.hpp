@@ -13,7 +13,7 @@ struct sqlite3;
 struct sqlite3_stmt;
 struct sqlite3_session;
 
-/// SQLite as the data service uses it (spec 06): one file in WAL mode,
+/// SQLite as the data service uses it (§ Data service): one file in WAL mode,
 /// errors as values, statements prepared once and reused.
 namespace dse::data {
 
@@ -121,8 +121,8 @@ class Database {
 };
 
 /// What is changed in a database for as long as it is there, row by row, whatever statements do it:
-/// what a copy of the database needs to stay the same (spec 06, "Copies"). Rows that end as they
-/// began are no change.
+/// what a copy of the database needs to stay the same (§ Data service, "Copies"). Rows that end as
+/// they began are no change.
 class Changes {
  public:
   [[nodiscard]] static std::expected<Changes, std::string> since_now(Database& database);

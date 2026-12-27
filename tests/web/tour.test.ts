@@ -1,4 +1,4 @@
-// Where the tour's card stands (spec 09).
+// Where the tour's card stands (§ Website).
 
 import { placeBeside } from '../../web/app/src/shell/place';
 

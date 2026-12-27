@@ -1,4 +1,4 @@
-# The gateway's image, which is also the whole exchange in one container (spec 12). Built from the repository root:
+# The gateway's image, which is also the whole exchange in one container (§ Deployment). Built from the repository root:
 #
 #   docker build -f fix-gateway/Dockerfile .
 #

@@ -1,4 +1,4 @@
-// The terminal's addresses (spec 09), and which screen each is.
+// The terminal's addresses (§ Website), and which screen each is.
 
 export type Route =
   | { screen: 'trade'; symbol?: string }

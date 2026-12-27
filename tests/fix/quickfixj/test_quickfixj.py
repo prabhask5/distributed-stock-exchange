@@ -1,4 +1,4 @@
-"""Spec 07: a client made with QuickFIX/J trades through the gateway. QuickFIX/J holds what the
+"""§ Gateway: a client made with QuickFIX/J trades through the gateway. QuickFIX/J holds what the
 gateway sends to its own FIX 4.4 dictionary, so this is also the check that our messages are
 FIX 4.4 as others read it."""
 

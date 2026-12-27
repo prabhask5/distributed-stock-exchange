@@ -6,7 +6,7 @@
 
 namespace dse::engine {
 
-/// What a thread does when it finds nothing to do (spec 04, `DSE_IDLE`).
+/// What a thread does when it finds nothing to do (§ Matching engine, `DSE_IDLE`).
 enum class IdleMode : std::uint8_t {
   /// Keep looking: the lowest latency, a whole core.
   spin,

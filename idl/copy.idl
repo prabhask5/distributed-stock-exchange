@@ -1,7 +1,7 @@
 // dse.copy.v1: between the copies of a data service, partition = its shard.
 //
 // One of them leads: it writes, and the others make the same changes to their own databases, in
-// the same order, as it makes them (spec 06, "Copies").
+// the same order, as it makes them (§ Data service, "Copies").
 
 #ifndef DSE_IDL_COPY_IDL
 #define DSE_IDL_COPY_IDL

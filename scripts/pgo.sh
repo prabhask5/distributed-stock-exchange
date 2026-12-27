@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes the profile the release images are built with (spec 11): the engine's benchmark, run by
+# Makes the profile the release images are built with (§ Performance): the engine's benchmark, run by
 # a build that counts what it runs, its counts merged into build/pgo/dse.profdata for the
 # `release-pgo` preset. The benchmark is the matching path's workload (a steady book of 16
 # symbols: adds, cancels, replaces and marketable orders), which is what the profile is for.

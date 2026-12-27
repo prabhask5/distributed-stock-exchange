@@ -1,4 +1,4 @@
-// The symbol switcher (spec 09): the symbol the screen is on, and behind it every symbol to
+// The symbol switcher (§ Website): the symbol the screen is on, and behind it every symbol to
 // search by ticker or by company. `/` opens it from anywhere that is not a field.
 
 import { useEffect, useId, useRef, useState } from 'preact/hooks';

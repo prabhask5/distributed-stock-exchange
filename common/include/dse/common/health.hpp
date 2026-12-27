@@ -16,7 +16,7 @@
 
 namespace dse {
 
-/// What `GET /health` answers (spec 02). Safe to update from any thread.
+/// What `GET /health` answers (§ Topology). Safe to update from any thread.
 class HealthState {
  public:
   /// Not ready yet, waiting for `what`.

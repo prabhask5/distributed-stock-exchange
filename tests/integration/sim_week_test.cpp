@@ -1,10 +1,10 @@
-// Spec 10's acceptance criteria, measured: the simulator's bots against the real matching
+// What § Simulator promises, measured: the simulator's bots against the real matching
 // engine, in process, for a simulated week of compressed days. Six symbols of the seed's kinds
 // (a penny stock, a dear one, sectors shared and not); only bots trade.
 //
 //   - every symbol has a two-sided book within 10 s of the open, and during at least 99 % of
 //     continuous trading (while it is not paused, halted or at a band),
-//   - spreads and the day's range stay within what spec 10 sets,
+//   - spreads and the day's range stay within what § Simulator sets,
 //   - at least one limit state in the week, across the symbols,
 //   - the engine refuses almost nothing the bots send.
 
@@ -417,7 +417,7 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
         const double mid = static_cast<double>(shown.best_bid + shown.best_ask) / 2;
         const auto spread = static_cast<double>(shown.best_ask - shown.best_bid);
         tally.spreads.push_back(spread / mid);
-        // Against what spec 10 allows at this price: 1 % of it, or three ticks.
+        // Against what § Simulator allows at this price: 1 % of it, or three ticks.
         const double tick = mid < 10'000 ? 1 : 100;
         tally.allowed.push_back(spread / std::max(0.01 * mid, 3 * tick));
       }
@@ -435,8 +435,8 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
     std::ranges::sort(tally.spreads);
     const double median = tally.spreads.at(tally.spreads.size() / 2);
     const double worst = tally.spreads.at(tally.spreads.size() * 99 / 100);
-    // Spec 10's ranges: a median spread under 1 % of the price or three ticks, whichever is
-    // wider (a cent is half a percent of a $2 stock), and the 99th percentile under 5 %.
+    // The ranges of § Simulator: a median spread under 1 % of the price or three ticks, whichever
+    // is wider (a cent is half a percent of a $2 stock), and the 99th percentile under 5 %.
     std::ranges::sort(tally.allowed);
     EXPECT_LE(tally.allowed.at(tally.allowed.size() / 2), 1.0) << "median spread " << median;
     EXPECT_LT(worst, 0.05) << "99th percentile of the spread";

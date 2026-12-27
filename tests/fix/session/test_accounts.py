@@ -1,4 +1,4 @@
-"""Spec 08: accounts over the web API, against the real data service: a guest is made and
+"""§ Web API: accounts over the web API, against the real data service: a guest is made and
 given a session, the session says who it is, and a logout ends it."""
 
 import json

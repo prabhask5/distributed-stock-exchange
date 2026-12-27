@@ -1,4 +1,4 @@
-// Spec 09: how the terminal writes figures and finds its screens.
+// § Website: how the terminal writes figures and finds its screens.
 
 import {
   change,

@@ -1,4 +1,4 @@
-// The markets (spec 09): what moved most, and each market with the phase it is in and when the
+// The markets (§ Website): what moved most, and each market with the phase it is in and when the
 // next begins, and under it its symbols with where each trades now, against yesterday's close
 // and over the last hours.
 

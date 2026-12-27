@@ -29,7 +29,7 @@ struct MarketConfig {
 };
 
 /// One market: the books of its symbols and the rules that match their orders
-/// (spec 05). `process` turns one input into the outputs it causes, handed to
+/// (§ Market rules). `process` turns one input into the outputs it causes, handed to
 /// `Sink` in the order they happen:
 ///
 ///   sink.report(const Report&)         an execution report
@@ -40,7 +40,7 @@ struct MarketConfig {
 ///   Indicative&) what a symbol's cross would do, during a call sink.timer(const TimerRequest&) the
 ///   market wants a `timer` input at that time
 ///
-/// The trading day (spec 05) runs on those timers: a market that has seen no
+/// The trading day (§ Market rules) runs on those timers: a market that has seen no
 /// input is not started; its first input starts it in the phase its schedule
 /// puts that moment in, and from then on each phase ends when its timer comes.
 ///
@@ -123,8 +123,8 @@ class Market {
   }
 
   [[nodiscard]] std::uint32_t open_orders() const noexcept { return pool_.live(); }
-  /// For a new market that had another journal before (spec 04): its orders, executions and trades
-  /// are numbered from after `number`, and the first input it gets closes `leftovers`.
+  /// For a new market that had another journal before (§ Matching engine): its orders, executions
+  /// and trades are numbered from after `number`, and the first input it gets closes `leftovers`.
   void start_after(std::uint64_t number, std::vector<Leftover> leftovers) {
     last_order_number_ = last_exec_id_ = last_trade_id_ = number;
     leftovers_ = std::move(leftovers);
@@ -188,7 +188,7 @@ class Market {
   }
 
   /// Appends everything a market with the same instruments needs to carry on
-  /// exactly as this one would (spec 04, snapshots). Only between inputs.
+  /// exactly as this one would (§ Matching engine, snapshots). Only between inputs.
   void save(std::vector<std::byte>& out) const {
     put(out, kSnapshotVersion);
     put(out, market_id_);
@@ -386,7 +386,7 @@ class Market {
     return check_invariants();
   }
 
-  /// Whether the books are whole (spec 04): every ladder agrees with its
+  /// Whether the books are whole (§ Matching engine): every ladder agrees with its
   /// bitmap and its orders, every open order is found by its ids and through
   /// its account, and no bid meets an offer unless one of them is all-or-none.
   [[nodiscard]] bool check_invariants() const {
@@ -931,7 +931,7 @@ class Market {
       }
 
       if (other.account_id == order.account_id) {
-        // Self-trade prevention, by the incoming order's instruction (spec 05).
+        // Self-trade prevention, by the incoming order's instruction (§ Market rules).
         const SelfTradePrevention mode = order.self_trade_prevention;
         if (mode == SelfTradePrevention::cancel_oldest) {
           if (!rehearsal) {
@@ -1066,7 +1066,7 @@ class Market {
   }
 
   /// Puts an order that has been accepted, re-queued by a replace, or
-  /// triggered, where the phase and its own instructions say (spec 05).
+  /// triggered, where the phase and its own instructions say (§ Market rules).
   void place(Book& book, Handle handle) {
     Order& order = pool_[handle];
     if (order.time_in_force == TimeInForce::at_the_open ||
@@ -1223,7 +1223,7 @@ class Market {
   }
 
   /// When the bands of the continuous phase in `window_` narrow, and when they widen again:
-  /// 15 session-minutes after its scheduled start and 25 before its end (spec 05).
+  /// 15 session-minutes after its scheduled start and 25 before its end (§ Market rules).
   void plan_bands() noexcept {
     narrow_at_ = window_.begin + wall_time(schedule_, kNarrowAfter);
     widen_at_ = window_.end - wall_time(schedule_, kWidenBefore);
@@ -1668,7 +1668,7 @@ class Market {
     return side == Side::buy ? a > b : a < b;
   }
 
-  /// The price of a cross (spec 05): the one at which the most trades; among
+  /// The price of a cross (§ Market rules): the one at which the most trades; among
   /// those, the one that leaves the least unmatched; among those, the one
   /// closest to `reference`; among those, the higher.
   [[nodiscard]] CrossPrice cross_price(const Book& book, Price reference) const noexcept {
@@ -1764,7 +1764,7 @@ class Market {
     }
   }
 
-  /// A single-price cross of one symbol (spec 05): everything that can trade
+  /// A single-price cross of one symbol (§ Market rules): everything that can trade
   /// at the cross price does, at that price, in the order `gather` gives.
   /// Then the held orders that were only for this cross are cancelled. A
   /// symbol under an administrative halt has no opening or closing cross:
@@ -1962,7 +1962,7 @@ class Market {
     }
   }
 
-  /// Limit state (spec 05): the best offer is at the lower band or the best
+  /// Limit state (§ Market rules): the best offer is at the lower band or the best
   /// bid at the upper one, in a symbol that is trading. Entering it starts
   /// the fifteen session-seconds after which the symbol pauses.
   void watch(Book& book) {
@@ -2122,7 +2122,7 @@ class Market {
     book.traded_this_input = true;
   }
 
-  /// The reference price follows the trades (spec 05): after an input that
+  /// The reference price follows the trades (§ Market rules): after an input that
   /// traded, it becomes the mean price of the trades of the last five
   /// session-minutes if that mean is one percent or more away from it. The
   /// bands move with it.

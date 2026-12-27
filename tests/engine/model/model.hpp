@@ -10,7 +10,7 @@
 
 namespace dse::engine::test {
 
-/// The reference matcher (spec 04): the rules of spec 05 written the plainest
+/// The reference matcher (§ Matching engine): the rules of § Market rules written the plainest
 /// way, on `std::map` and `std::vector`, with no thought for speed. The engine
 /// must produce exactly what this produces for any stream of inputs. It
 /// shares nothing with the engine but the types of inputs and outputs and the

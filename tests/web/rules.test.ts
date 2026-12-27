@@ -1,4 +1,4 @@
-// Spec 09 with spec 05: what the ticket says before the exchange is asked.
+// § Website with § Market rules: what the ticket says before the exchange is asked.
 
 import { until } from '../../web/app/src/format';
 import { placeAfter, whyNot } from '../../web/app/src/screens/trade/rules';

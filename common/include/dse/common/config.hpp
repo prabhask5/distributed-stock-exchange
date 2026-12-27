@@ -20,10 +20,10 @@ enum class Component : std::uint8_t { matching_engine, data_service, fix_gateway
 
 enum class LogLevel : std::uint8_t { trace, debug, info, warn, error };
 
-/// What carries DDS between hosts (spec 03); shared memory is used within one.
+/// What carries DDS between hosts (§ Messaging); shared memory is used within one.
 enum class DdsTransport : std::uint8_t { udp, tcp };
 
-/// The configuration every component shares (spec 02).
+/// The configuration every component shares (§ Topology).
 struct Config {
   std::uint32_t domain_id = 0;
   std::vector<SocketAddress> discovery;
@@ -36,11 +36,11 @@ struct Config {
   std::vector<std::string> dds_interfaces;
   std::uint32_t dds_max_message = 0;
   DdsTransport dds_transport = DdsTransport::udp;
-  /// Whether processes on one host reach each other through shared memory (spec 03: not by
+  /// Whether processes on one host reach each other through shared memory (§ Messaging: not by
   /// default).
   bool dds_shared_memory = false;
 
-  // The matching engine's own (spec 04).
+  // The matching engine's own (§ Matching engine).
   /// The names of the markets this engine owns; empty is every market there is.
   std::vector<std::string> markets;
   /// `spin`, `adaptive` or `park`.
@@ -59,7 +59,7 @@ struct Config {
   /// Whether a journal batch is made durable before its inputs are matched.
   bool journal_sync = true;
 
-  // The data service's own (spec 06).
+  // The data service's own (§ Data service).
   /// Where the seed files are, read when the database has no reference data.
   std::filesystem::path seed_dir;
   /// Start from an empty database and the seed, whatever is there (previews).
@@ -68,7 +68,7 @@ struct Config {
   std::uint32_t shard = 0;
   /// Days a guest account may go unused before it is deleted, and days of
   /// candles and of prints that are kept; hours of what the simulated
-  /// traders did (spec 06).
+  /// traders did (§ Data service).
   std::uint32_t guest_idle_days = 0;
   std::uint32_t retention_days = 0;
   std::uint32_t print_days = 0;
@@ -76,24 +76,24 @@ struct Config {
   /// Execution reports kept of a person's account.
   std::uint32_t account_history = 0;
 
-  // The gateway's own (spec 07).
+  // The gateway's own (§ Gateway).
   /// Where FIX clients connect.
   SocketAddress fix_addr;
   /// What a FIX client's `TargetCompID` must be.
   std::string fix_comp_id;
-  /// Where the web terminal and the API are served (spec 08); none with `off`.
+  /// Where the web terminal and the API are served (§ Web API); none with `off`.
   std::optional<SocketAddress> http_addr;
   /// The built web terminal's files.
   std::filesystem::path web_dir;
   /// What session cookies are signed with; empty for one made at start.
   std::string session_secret;
-  /// The GitHub OAuth app people sign in with (spec 08); none without a client id.
+  /// The GitHub OAuth app people sign in with (§ Web API); none without a client id.
   std::string github_client_id;
   std::string github_client_secret;
   /// Where GitHub's sign-in pages and its API are.
   std::string github_url;
   std::string github_api_url;
-  /// Cloudflare Turnstile on guest creation (spec 13); none without a secret.
+  /// Cloudflare Turnstile on guest creation (§ Security); none without a secret.
   std::string turnstile_secret;
   std::string turnstile_site_key;
   std::string turnstile_url;
@@ -109,7 +109,7 @@ struct Config {
   std::uint32_t ws_connections_per_address = 0;
   /// Logons taken from one address in a minute.
   std::uint32_t fix_logons_per_minute = 0;
-  /// The simulator (spec 10): on in exactly one gateway of a deployment.
+  /// The simulator (§ Simulator): on in exactly one gateway of a deployment.
   bool sim = false;
   /// Its seed; 0 for one from the clock at start.
   std::uint64_t sim_seed = 0;

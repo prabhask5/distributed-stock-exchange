@@ -10,9 +10,9 @@
 #include "dse/wire/exec.hpp"
 #include "dse/wire/rpc.hpp"
 
-/// The history endpoints of the web API (spec 08): `GET /api/v1/candles`,
+/// The history endpoints of the web API (§ Web API): `GET /api/v1/candles`,
 /// `/trades`, `/leaderboard`, `/orders` and `/executions`. Each is one page
-/// of what the data service keeps (spec 06), newest first; a page that has
+/// of what the data service keeps (§ Data service), newest first; a page that has
 /// more after it says `next`, which is given back as `before` to get them.
 /// The structs are the contract, as in `messages.hpp`.
 namespace dse::gateway::api {

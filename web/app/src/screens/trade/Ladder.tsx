@@ -1,4 +1,4 @@
-// The book (spec 09): asks above, bids below, the spread between them. Each row's bar is
+// The book (§ Website): asks above, bids below, the spread between them. Each row's bar is
 // how much rests from the best price to that one; an amber mark says the visitor has an
 // order there. A click on a price hands it to the ticket.
 

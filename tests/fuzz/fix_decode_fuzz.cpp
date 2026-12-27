@@ -11,7 +11,7 @@
 #include "dse/gateway/fix_market_data.hpp"
 #include "dse/gateway/fix_messages.hpp"
 
-// What a FIX client sends, as the gateway takes it (spec 07): QuickFIX's
+// What a FIX client sends, as the gateway takes it (§ Gateway): QuickFIX's
 // parser with our dictionary, and then our reading of the requests. Any
 // bytes are either refused by QuickFIX with one of its exceptions or read
 // into a request that is whole or has a fault; a request without a fault

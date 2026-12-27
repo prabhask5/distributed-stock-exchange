@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-/// The gateway's requests to other servers (spec 08: GitHub's, for sign-in):
+/// The gateway's requests to other servers (§ Web API: GitHub's, for sign-in):
 /// HTTP/1.1 over TCP, with TLS by OpenSSL for `https`. Small on purpose: one
 /// request a connection, a few a minute, answers of a few kilobytes.
 namespace dse::gateway {

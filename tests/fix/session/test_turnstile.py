@@ -1,4 +1,4 @@
-"""Spec 13: guest accounts behind Cloudflare Turnstile, against the real gateway and a
+"""§ Security: guest accounts behind Cloudflare Turnstile, against the real gateway and a
 stand-in for Cloudflare: a guest is made for a token Cloudflare says is good, and the
 terminal is told which widget to show."""
 

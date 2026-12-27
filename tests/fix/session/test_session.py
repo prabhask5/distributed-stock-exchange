@@ -1,4 +1,4 @@
-"""Spec 07, the session conformance suite: a session once it is logged on."""
+"""§ Gateway, the session conformance suite: a session once it is logged on."""
 
 import time
 

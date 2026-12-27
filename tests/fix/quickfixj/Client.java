@@ -40,7 +40,7 @@ import quickfix.fix44.OrderMassStatusRequest;
 import quickfix.fix44.SecurityListRequest;
 
 /**
- * A client of the exchange made with QuickFIX/J, as most clients of a venue are (spec 07).
+ * A client of the exchange made with QuickFIX/J, as most clients of a venue are (§ Gateway).
  * QuickFIX/J checks everything the gateway sends against its own FIX 4.4 dictionary, not ours:
  * a message it would refuse fails the run.
  *

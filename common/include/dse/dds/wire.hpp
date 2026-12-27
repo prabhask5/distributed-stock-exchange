@@ -6,7 +6,7 @@
 #include "dse/wire/retransmit.hpp"
 #include "dse/wire/rpc.hpp"
 
-/// What a decoded sample must satisfy before its fields are read (spec 03).
+/// What a decoded sample must satisfy before its fields are read (§ Messaging).
 ///
 /// A union can arrive holding a discriminator and nothing else. Fast DDS
 /// decodes it with no branch selected, while its `_d()` still names the first

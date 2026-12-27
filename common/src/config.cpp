@@ -646,7 +646,7 @@ constexpr std::array<Option, 55> kOptions{{
     {.variable = "DSE_DDS_SHARED_MEMORY",
      .meaning = "`on` lets processes on one host talk through shared memory, a little faster than "
                 "over the network. One that is killed can leave it locked, and holds up the "
-                "others: for measuring (spec 03)",
+                "others: for measuring",
      .default_for = [](Component) -> std::string_view { return "off"; },
      .computed_default = {},
      .apply = apply_dds_shared_memory},
@@ -941,7 +941,7 @@ constexpr std::array<Option, 55> kOptions{{
      .apply = apply_ws_connections,
      .only = Component::fix_gateway},
     {.variable = "DSE_SIM",
-     .meaning = "`on` runs the simulator's bots in this gateway (spec 10): market makers, noise "
+     .meaning = "`on` runs the simulator's bots in this gateway: market makers, noise "
                 "traders and momentum traders, so that every symbol has a two-sided market. Of "
                 "several gateways that have it on, one runs them",
      .default_for = [](Component) -> std::string_view { return "off"; },

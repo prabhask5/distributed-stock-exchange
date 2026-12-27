@@ -9,7 +9,7 @@
 #include "dse/data/migrations.hpp"
 #include "support.hpp"
 
-// Spec 06, leases: an account is active on one gateway at a time.
+// § Data service, leases: an account is active on one gateway at a time.
 
 namespace dse::data {
 namespace {
@@ -155,7 +155,7 @@ TEST(Lease, OnlyAnAccountSomeoneCanUseIsHeld) {
   EXPECT_FALSE(books.ask(LeaseAction::acquire, kA, 1).known);
 }
 
-// Spec 06: handover between gateways never lets two accept orders for the
+// § Data service: handover between gateways never lets two accept orders for the
 // account. Three gateways ask, renew and release at random; their requests
 // reach the service, and its answers reach them, late by random amounts but
 // in the order sent, as on a reliable topic. A gateway accepts orders while

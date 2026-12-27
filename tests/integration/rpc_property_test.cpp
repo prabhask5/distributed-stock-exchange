@@ -9,8 +9,8 @@
 #include "dse/data/seed.hpp"
 #include "support.hpp"
 
-// Spec 06: every RPC is idempotent under duplicate delivery. A reliable
-// topic delivers a request again after a lost match (spec 03), and a gateway
+// § Data service: every RPC is idempotent under duplicate delivery. A reliable
+// topic delivers a request again after a lost match (§ Messaging), and a gateway
 // that got no answer asks again; either way a request may arrive twice, the
 // second time long after the first.
 

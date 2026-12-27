@@ -1,4 +1,4 @@
-// The worker's hold on its connection (spec 09): when it takes it for gone, and when it comes back.
+// The worker's hold on its connection (§ Website): when it takes it for gone, and when it comes back.
 
 class FakeSocket {
   static made: FakeSocket[] = [];

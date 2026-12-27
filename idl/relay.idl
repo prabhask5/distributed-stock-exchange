@@ -1,6 +1,6 @@
 // dse.relay.v1: gateway → gateway, partition = the gateway it is for.
 //
-// An account is on one gateway at a time (spec 07). A client of it that has come to another
+// An account is on one gateway at a time (§ Gateway). A client of it that has come to another
 // gateway, through a load balancer for one, has its session there passed on to the one that has
 // the account: what the client asks goes over, and what the session is told comes back.
 

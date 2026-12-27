@@ -1,4 +1,4 @@
-# The vcpkg port of Fast DDS 3.6.3 with four more patches (docs/spec/03-messaging.md):
+# The vcpkg port of Fast DDS 3.6.3 with four more patches (docs/architecture/messaging.md):
 # zombie-port-writers.patch tells whoever still writes to the shared-memory port of a
 # killed process that the port is dead. Without it they write to the removed segment for
 # good if the process was killed while it was reading, and its successor hears nothing.

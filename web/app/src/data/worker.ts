@@ -1,4 +1,4 @@
-// The worker (spec 09): the WebSocket and the books live here, off the thread that draws.
+// The worker (§ Website): the WebSocket and the books live here, off the thread that draws.
 
 import type { ServerMessage } from '@dse/api';
 import { Feed } from './feed';

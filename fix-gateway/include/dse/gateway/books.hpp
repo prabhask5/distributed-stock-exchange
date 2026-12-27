@@ -8,7 +8,7 @@
 #include "dse/wire/md.hpp"
 #include "dse/wire/snapshot.hpp"
 
-/// Every symbol's book as the gateway knows it (spec 07, market-data
+/// Every symbol's book as the gateway knows it (§ Gateway, market-data
 /// fan-out): made from an engine's snapshot and kept up with its market-data
 /// stream, for the clients that subscribe and for the band an order without
 /// a limit price is set aside at.

@@ -1,15 +1,14 @@
-# The seed of the public instance (spec 06): what an empty database starts
+# The seed of the public instance (§ Data service): what an empty database starts
 # with. A self-hoster replaces this directory with files of their own.
 #
-# Every company here is invented. Each ticker and name was checked on
-# 2026-12-01 against the Nasdaq Trader symbol directories (every security
-# listed on Nasdaq, NYSE, NYSE American, NYSE Arca, Cboe and IEX) and by web
-# search, and none is a listed company's. Check a name the same way before
-# adding it.
+# Every company here is invented. Each ticker and name was checked against the
+# Nasdaq Trader symbol directories (every security listed on Nasdaq, NYSE, NYSE
+# American, NYSE Arca, Cboe and IEX) and by web search, and none is a listed
+# company's. Check a name the same way before adding it.
 #
 # Prices are dollars as text. A market's phases are seconds of the clock; the
-# defaults are a compressed trading day of four hours (spec 05). `volatility`
-# is the simulator's yearly volatility in hundredths of a percent (spec 10).
+# defaults are a compressed trading day of four hours (§ Market rules). `volatility`
+# is the simulator's yearly volatility in hundredths of a percent (§ Simulator).
 
 [[market]]
 id = 1

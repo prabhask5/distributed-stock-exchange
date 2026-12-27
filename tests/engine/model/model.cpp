@@ -8,7 +8,7 @@ namespace {
 
 constexpr unsigned kOrderNumberBits = 48;
 
-// Spec 05's times, in seconds of a session of 6 h 30 min.
+// The times of § Market rules, in seconds of a session of 6 h 30 min.
 constexpr std::int64_t kSession = 23'400;
 constexpr std::int64_t kFifteenMinutes = 900;
 constexpr std::int64_t kTwentyFiveMinutes = 1'500;

@@ -10,7 +10,7 @@
 #include "journal_record.hpp"
 #include "process.hpp"
 
-// Spec 04: kill the journal's writer at random moments, in a loop. Each time,
+// § Matching engine: kill the journal's writer at random moments, in a loop. Each time,
 // what the journal holds must be every record the writer said was durable
 // (and possibly a few more it had not said yet), each of them intact and the
 // right one, with nothing after them.

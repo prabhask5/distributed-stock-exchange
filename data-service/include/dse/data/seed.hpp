@@ -9,7 +9,7 @@
 
 #include "dse/data/database.hpp"
 
-/// The seed (spec 06): the markets and instruments an empty database starts
+/// The seed (§ Data service): the markets and instruments an empty database starts
 /// with, read from the TOML files of `deploy/seed/` or a self-hoster's own.
 namespace dse::data {
 
@@ -23,7 +23,7 @@ struct SeedTickRule {
 struct SeedMarket {
   std::uint16_t market_id = 0;
   std::string name;
-  /// `compressed` or `real` (spec 05).
+  /// `compressed` or `real` (§ Market rules).
   std::string schedule_kind = "compressed";
   std::int64_t closed_seconds = 1200;
   std::int64_t pre_open_seconds = 600;

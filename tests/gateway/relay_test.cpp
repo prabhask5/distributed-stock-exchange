@@ -16,7 +16,7 @@
 #include "dse/gateway/sessions.hpp"
 #include "stand_ins.hpp"
 
-// Spec 07, "Any gateway serves any account": several gateways behind one address, and the clients
+// § Gateway, "Any gateway serves any account": several gateways behind one address, and the clients
 // of an account on whichever of them the load balancer chose. One gateway has the account; the
 // others pass their sessions on to it. Whatever the order in which things come about, and also
 // when messages between gateways are lost and gateways die, every client is told of everything

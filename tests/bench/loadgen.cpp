@@ -1,5 +1,5 @@
 // dse-loadgen: orders at a fixed rate through a running exchange, and how
-// long each took to be acknowledged (spec 11). Configured like a service
+// long each took to be acknowledged (§ Performance). Configured like a service
 // (DSE_DISCOVERY, DSE_DOMAIN_ID).
 //
 //   dse-loadgen session <symbol> <price> <orders a second> <seconds>

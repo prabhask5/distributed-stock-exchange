@@ -1,4 +1,4 @@
-// The small line of where a symbol has traded lately (spec 09), beside its figures: the closes
+// The small line of where a symbol has traded lately (§ Website), beside its figures: the closes
 // of five-minute candles from `GET /candles`, asked for a few at a time (the API takes twenty
 // requests a second from an address) and again every five minutes.
 

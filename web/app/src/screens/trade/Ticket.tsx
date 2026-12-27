@@ -1,4 +1,4 @@
-// The ticket (spec 09): buy or sell, one of the four kinds of order, how long it stands, so
+// The ticket (§ Website): buy or sell, one of the four kinds of order, how long it stands, so
 // many shares. It says what the order would cost against what the account can pay before it
 // is sent, why a choice is not to be had now, and what the exchange said if it refused.
 

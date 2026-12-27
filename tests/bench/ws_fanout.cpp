@@ -1,4 +1,4 @@
-// dse-ws-fanout: many WebSocket clients of one gateway, each following one book (spec 11),
+// dse-ws-fanout: many WebSocket clients of one gateway, each following one book (§ Performance),
 // and how long a change of the book takes to reach all of them.
 //
 //   dse-ws-fanout <host:port> <symbol> <clients> <seconds>

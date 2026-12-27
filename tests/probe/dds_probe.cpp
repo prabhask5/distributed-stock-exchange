@@ -1,7 +1,7 @@
 // dse-dds-probe: a stand-in for the three services on the DDS domain, for the
 // tests that need real processes on real networks before the services exist
 // to play the part: discovery on Docker networks (tests/deploy) and one build
-// talking to another (tests/compat). Configured like a service (spec 02).
+// talking to another (tests/compat). Configured like a service (§ Topology).
 //
 //   dse-dds-probe server               run the discovery server of DSE_DISCOVERY_SERVER
 //   dse-dds-probe publish              write a sample on every topic five times a second

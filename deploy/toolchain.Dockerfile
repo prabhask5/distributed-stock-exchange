@@ -24,7 +24,7 @@ ARG TARGETARCH
 ARG VCPKG_COMMIT
 ARG PNPM_VERSION
 ARG LLVM_VERSION=19
-# The FIX client the conformance tests are written with (spec 15); Debian has no package of it.
+# The FIX client the conformance tests are written with (§ Dependencies); Debian has no package of it.
 ARG SIMPLEFIX_VERSION=1.0.17
 
 RUN apt-get update \
@@ -74,7 +74,7 @@ RUN case "${TARGETARCH}" in \
 COPY --from=fastddsgen /fastddsgen/share/fastddsgen/java/fastddsgen.jar /opt/fastddsgen/fastddsgen.jar
 
 # QuickFIX/J, the FIX engine most clients of a venue are built on: the gateway is tested against
-# a client made with it (spec 07). The jars and what they need to run, from Maven Central, each
+# a client made with it (§ Gateway). The jars and what they need to run, from Maven Central, each
 # held to its checksum.
 ARG QUICKFIXJ_VERSION=3.0.2
 ARG MINA_VERSION=2.2.9

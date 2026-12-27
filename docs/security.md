@@ -1,6 +1,6 @@
 # Running the exchange safely
 
-For whoever deploys an exchange. The threat model and the limits are in [spec 13](spec/13-security.md); how to report a vulnerability is in [SECURITY.md](../SECURITY.md).
+For whoever deploys an exchange. The threat model and the limits are in [Security](architecture/security.md); how to report a vulnerability is in [SECURITY.md](../SECURITY.md).
 
 ## What is public, and what must not be
 
@@ -19,7 +19,7 @@ If the services must cross a network you do not own, connect them through a VPN 
 - **`DSE_TRUSTED_PROXIES`**: the addresses of your reverse proxies. Rate limits and the guest-account limit count by source address, and only a request from one of these addresses is believed about where it came from (`X-Forwarded-For`). Leave it empty and every visitor behind the proxy looks like the proxy, which then shares one set of limits; list too much and anyone can claim any address.
 - **`DSE_TURNSTILE_SECRET`** and **`DSE_TURNSTILE_SITE_KEY`**: with them, a guest account is only made for a visitor Cloudflare Turnstile has passed. Worth it on a public instance that bots find.
 - **`DSE_GITHUB_CLIENT_ID`** and its secret: sign-in with GitHub. The exchange asks for no scopes and keeps the GitHub id, login and avatar address, nothing else.
-- The limits of spec 13 (guest accounts, FIX logons, messages, connections and requests) all have settings in [configuration.md](configuration.md); the defaults suit a public instance.
+- The limits of [Security](architecture/security.md) (guest accounts, FIX logons, messages, connections and requests) all have settings in [configuration.md](configuration.md); the defaults suit a public instance.
 
 ## What the images do for you
 

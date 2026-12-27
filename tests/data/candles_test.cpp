@@ -9,7 +9,7 @@
 #include "dse/data/migrations.hpp"
 #include "support.hpp"
 
-// Spec 06: candles are built as the prints are recorded, and are exactly
+// § Data service: candles are built as the prints are recorded, and are exactly
 // what the list of trades gives.
 
 namespace dse::data {

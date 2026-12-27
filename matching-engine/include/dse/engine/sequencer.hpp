@@ -112,7 +112,7 @@ struct MarketRoute {
   Idler* engine = nullptr;
 };
 
-/// The sequencer (spec 04): the one place that reads the clock and the one
+/// The sequencer (§ Matching engine): the one place that reads the clock and the one
 /// writer of the journal. Each turn it takes the inputs that have arrived and
 /// the timers that have come due, stamps each with its market's next
 /// `input_seq` and the session time, appends it to the journal, commits, and

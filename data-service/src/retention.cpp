@@ -40,7 +40,7 @@ std::expected<Pruned, std::string> prune(Database& database, std::int64_t now,
                                          const RetentionOptions& options) {
   Pruned pruned;
 
-  // Sessions nobody has used for ninety days. The check refuses them already (spec 08), and
+  // Sessions nobody has used for ninety days. The check refuses them already (§ Web API), and
   // here they stop being listed as good.
   const auto sessions =
       changed(database,

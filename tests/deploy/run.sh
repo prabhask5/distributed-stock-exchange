@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What only Docker itself can show (spec 12): discovery on its networks, the three images under
+# What only Docker itself can show (§ Deployment): discovery on its networks, the three images under
 # Compose and as Swarm services, and FIX over TLS through Traefik. The programs that stand in for
 # the services and drive them come from build/dev.
 #

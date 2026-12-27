@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-// `GET /api/v1/markets` and `GET /api/v1/instruments` (spec 08): the bodies, from what the
+// `GET /api/v1/markets` and `GET /api/v1/instruments` (§ Web API): the bodies, from what the
 // gateway knows.
 
 namespace dse::gateway::api {

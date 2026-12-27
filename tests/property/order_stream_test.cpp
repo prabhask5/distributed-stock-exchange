@@ -13,7 +13,7 @@
 #include "dse/dds/participant.hpp"
 #include "dse/dds/sequence.hpp"
 
-// Spec 03: a cancel published right after its order is never processed before
+// § Messaging: a cancel published right after its order is never processed before
 // it. Every request of a gateway to a market is one stream on one topic, and
 // the engine must see each stream complete and in the order it was written,
 // whatever the network loses and however the gateways' streams interleave.
@@ -21,7 +21,7 @@
 // The engine follows each stream by its `gateway_seq` (`SequenceTracker`) and
 // drops a request it has already seen: Fast DDS hands a reader samples a
 // second time when it lost their writer and found it again before they were
-// acknowledged (spec 03). This test takes the stream the same way. What it
+// acknowledged (§ Messaging). This test takes the stream the same way. What it
 // must never see is a request ahead of one that has not arrived.
 
 namespace dse::dds {

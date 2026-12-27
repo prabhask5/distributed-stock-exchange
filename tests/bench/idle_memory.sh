@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What each service holds in memory with nothing to do (spec 11): the real binaries, a data
+# What each service holds in memory with nothing to do (§ Performance): the real binaries, a data
 # service, an engine with room for a million orders, and a gateway, left alone.
 # Prints `<component>.idle.memory <megabytes> MB` for each, from the resident set size.
 #

@@ -1,6 +1,6 @@
 // dse-bench-wire: what encoding and decoding an execution report and an order
 // costs through the generated type support (XCDR2, @appendable), against a
-// copy of the same bytes. Informative: it is the measurement behind spec 03's
+// copy of the same bytes. Informative: it is the measurement behind § Messaging, on the
 // choice of @appendable over @final with data sharing.
 
 #include <benchmark/benchmark.h>

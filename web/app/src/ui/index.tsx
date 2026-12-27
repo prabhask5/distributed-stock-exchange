@@ -1,4 +1,4 @@
-// The primitives every screen is made of (spec 09): a button, tabs, a choice of one among a
+// The primitives every screen is made of (§ Website): a button, tabs, a choice of one among a
 // few, a field with steppers, a badge, a figure that says which way it went, a dialog.
 
 import type { ComponentChildren, JSX } from 'preact';

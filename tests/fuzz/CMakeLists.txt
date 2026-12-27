@@ -13,7 +13,7 @@ add_executable(fuzz_fix_decode fix_decode_fuzz.cpp)
 target_link_libraries(fuzz_fix_decode PRIVATE dse_gateway_fix dse_warnings)
 target_link_options(fuzz_fix_decode PRIVATE -fsanitize=fuzzer)
 
-# The web API's reading of what a client sends (spec 08): its WebSocket messages, a session's whole
+# The web API's reading of what a client sends (§ Web API): its WebSocket messages, a session's whole
 # conversation through the real sessions, and an HTTP request's members.
 foreach(target api_message api_stream api_web)
   add_executable(fuzz_${target} ${target}_fuzz.cpp)

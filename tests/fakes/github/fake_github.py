@@ -1,4 +1,4 @@
-"""A stand-in for GitHub's OAuth (spec 14): the three requests a sign-in makes, held to what
+"""A stand-in for GitHub's OAuth (§ Testing): the three requests a sign-in makes, held to what
 GitHub holds them to. A code is good once, for the client and redirect it was made for, and
 only with the verifier whose SHA-256 came with the request for it (PKCE, RFC 7636)."""
 

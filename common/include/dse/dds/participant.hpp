@@ -28,7 +28,7 @@
 #include "dse/dds/topics.hpp"
 #include "dse/dds/wire.hpp"
 
-/// The exchange's use of Fast DDS (spec 03): one participant per process that
+/// The exchange's use of Fast DDS (§ Messaging): one participant per process that
 /// finds its peers through a Discovery Server, and typed writers and readers
 /// whose quality of service comes from the topic table.
 namespace dse::dds {
@@ -43,7 +43,7 @@ using Resolver = std::function<std::vector<std::string>(const std::string& host)
 /// In a Swarm, `tasks.<service>` names the service's containers themselves,
 /// and those are preferred to the service's virtual address: a datagram flow
 /// to a virtual address stays bound to the container it first reached, even
-/// after that container is gone (spec 03).
+/// after that container is gone (§ Messaging).
 [[nodiscard]] std::vector<std::string> resolve_discovery_host(const std::string& host,
                                                               const Resolver& lookup);
 
@@ -62,7 +62,7 @@ struct ParticipantOptions {
   /// This participant is itself a discovery server, at this address (one of
   /// `discovery` may be the same address: it is then not a server to reach).
   /// The others watch a server's lease themselves and one another's only
-  /// through a server (spec 03), so a process that hosts the server has to
+  /// through a server (§ Messaging), so a process that hosts the server has to
   /// be the server, or its end would go unnoticed when both end together.
   std::optional<SocketAddress> serve;
   /// Shown to peers; the node name.
@@ -95,7 +95,7 @@ struct ContentFilter {
   std::vector<std::string> parameters;
   /// The filter class that evaluates it; empty for Fast DDS's own SQL filter,
   /// which costs a writer some hundred microseconds a sample for each such
-  /// reader (spec 03).
+  /// reader (§ Messaging).
   std::string filter_class;
 };
 
@@ -255,7 +255,7 @@ class Participant {
 
   /// Ends a writer or a reader before the participant does. A reader that
   /// nobody takes from any more has to be closed: once it is full its writers
-  /// keep a whole history for it, which makes each write dearer (spec 03).
+  /// keep a whole history for it, which makes each write dearer (§ Messaging).
   template <class T>
   void close(Writer<T>& writer) {
     end(writer.native());
@@ -313,7 +313,7 @@ struct DiscoveryServerOptions {
   [[nodiscard]] static std::optional<DiscoveryServerOptions> from(const Config& config);
 };
 
-/// A Discovery Server inside this process (spec 03): what the participants of
+/// A Discovery Server inside this process (§ Messaging): what the participants of
 /// a deployment point `DSE_DISCOVERY` at. It carries no exchange traffic.
 class DiscoveryServer {
  public:

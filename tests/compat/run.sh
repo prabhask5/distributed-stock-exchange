@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One build's processes against another's on real Fast DDS (spec 03,
+# One build's processes against another's on real Fast DDS (§ Messaging,
 # compatibility): every topic written by build A is read by build B, and the
 # other way round, through A's discovery server and then through B's.
 #

@@ -9,7 +9,7 @@
 #include "dse/data/migrations.hpp"
 #include "support.hpp"
 
-// Spec 06: balances and positions are updated from execution reports,
+// § Data service: balances and positions are updated from execution reports,
 // idempotently by the market's sequence number, and are derived state: a
 // rebuild from the executions must give the same.
 

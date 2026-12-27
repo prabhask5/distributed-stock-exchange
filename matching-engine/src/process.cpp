@@ -34,7 +34,7 @@ constexpr std::size_t kRingSize = 1 << 16;
 constexpr std::size_t kTimerRingSize = 1 << 12;
 constexpr std::size_t kTimers = 1 << 16;
 /// How long the engine listens for other engines before it takes its markets: twenty of the
-/// discovery client's rounds (spec 03), and more than discovery has been seen to take.
+/// discovery client's rounds (§ Messaging), and more than discovery has been seen to take.
 constexpr std::chrono::milliseconds kOwnershipWatch{1000};
 /// With `DSE_MARKETS=all`, or a data service that does not count a market's instruments: how long
 /// nothing new must have come for the list to count as whole.
@@ -369,7 +369,7 @@ class Engine final : public RunningService {
           setups_[i], thread.sink, *publisher_->outbox(setups_[i].config.market_id)));
       if (const std::uint64_t after = dds::new_journal_after(setups_[i].recorded);
           first_start && after != 0) {
-        // It had a journal before, which is lost or another engine's (spec 04).
+        // It had a journal before, which is lost or another engine's (§ Matching engine).
         LOG_WARNING(logger,
                     "market {} has a record and no journal here: a new one begins, numbered from "
                     "{}, and the {} orders that were open are cancelled",
@@ -532,11 +532,8 @@ class Engine final : public RunningService {
       const bool all_named = config_.markets.empty() ? !mine.empty() && settled
                                                      : mine.size() == config_.markets.size();
       const bool whole = all_named && std::ranges::all_of(mine, [&](const wire::Market* market) {
-                           // A data service from before the count was added says 0: then the
-                           // instruments are all there when none has been new for a while.
                            const std::size_t have = instruments[market->market_id()].size();
-                           return market->instruments() != 0 ? have >= market->instruments()
-                                                             : have != 0 && settled;
+                           return have != 0 && have >= market->instruments();
                          });
       if (!whole) {
         [[maybe_unused]] const bool arrived = reader->wait(std::chrono::milliseconds(50));
@@ -561,7 +558,7 @@ class Engine final : public RunningService {
     return {};
   }
 
-  /// A market has one engine (spec 02). This one says which markets it means
+  /// A market has one engine (§ Topology). This one says which markets it means
   /// to own, listens, and does not start if an engine that is running has one
   /// of them; of two that start together, the one with the greater id gives way.
   [[nodiscard]] std::expected<void, ServiceFailure> check_ownership() {
@@ -637,7 +634,7 @@ class Engine final : public RunningService {
   }
 
   /// Every answer to a gateway comes to this reader too. Left open and never read, it filled:
-  /// the data service then kept a history of answers for it, and each cost more (spec 03).
+  /// the data service then kept a history of answers for it, and each cost more (§ Messaging).
   void close_questions() {
     participant_->close(answers_);
     participant_->close(questions_);
@@ -802,7 +799,7 @@ class Engine final : public RunningService {
 
   /// Takes order requests off DDS. Each gateway's requests to a market are a
   /// stream by `gateway_seq`: one seen before is dropped, a gap is counted
-  /// and passed over (spec 03). A request there is no room for is answered
+  /// and passed over (§ Messaging). A request there is no room for is answered
   /// `exchange busy` and goes no further.
   void run_listener() {
     // Gateways are few: a list, looked through, grown only when a new one appears.
@@ -924,7 +921,7 @@ class Engine final : public RunningService {
         matching_, [](const auto& thread) { return thread->timer_requests.size() != 0; });
   }
 
-  /// Writes a snapshot between two inputs (spec 04). The sequencer has handed
+  /// Writes a snapshot between two inputs (§ Matching engine). The sequencer has handed
   /// on everything it stamped and takes nothing while this runs; the matching
   /// threads finish what they were given, the publisher numbers everything
   /// they put out, and what the markets and the numbering are then is what

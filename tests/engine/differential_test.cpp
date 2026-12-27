@@ -10,7 +10,7 @@
 
 #include "markets.hpp"
 
-// Spec 04: the engine and the reference model are given the same random
+// § Matching engine: the engine and the reference model are given the same random
 // streams and must put out exactly the same thing for every input. A stream
 // that makes them differ is cut down to the few inputs that still do, printed,
 // and, with DSE_SAVE_FAILING=<directory>, saved in the form the regression

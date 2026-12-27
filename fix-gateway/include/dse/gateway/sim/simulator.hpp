@@ -1,6 +1,6 @@
 #pragma once
 
-// The simulator (spec 10): bots that give every symbol a live, two-sided market. A hidden
+// The simulator (§ Simulator): bots that give every symbol a live, two-sided market. A hidden
 // fair value per symbol (geometric Brownian motion from the seed's volatility, a factor its
 // sector shares, rare jumps, and a pull toward the last close while the market is closed),
 // market makers who quote ladders around it; noise traders; momentum traders.
@@ -29,7 +29,7 @@ struct Listing {
   std::string sector;
   /// Where the fair value starts: the last price, else the reference price.
   Price start = 0;
-  /// A year's volatility of the fair value, in hundredths of a percent (spec 10).
+  /// A year's volatility of the fair value, in hundredths of a percent (§ Simulator).
   std::uint32_t volatility = 3000;
   std::int64_t round_lot = 100;
   /// The tick table: (from price, tick), ascending.
@@ -50,7 +50,7 @@ struct Shown {
   Price last = 0;
   Price lower_band = 0;
   Price upper_band = 0;
-  /// Spec 05: a quote is at a band.
+  /// § Market rules: a quote is at a band.
   bool limit_state = false;
 };
 
@@ -92,8 +92,8 @@ class Desk {
   virtual ~Desk() = default;
 
   virtual void place(const Order& order) = 0;
-  /// The order `tag` of `bot`, now at `price` for `quantity` (cancel/replace: spec 05's
-  /// priority rules apply to bots as to anyone).
+  /// The order `tag` of `bot`, now at `price` for `quantity` (cancel/replace: the rules of § Market
+  /// rules, priority rules apply to bots as to anyone).
   virtual void replace(Bot bot, std::uint64_t tag, Price price, std::int64_t quantity) = 0;
   virtual void cancel(Bot bot, std::uint64_t tag) = 0;
 };

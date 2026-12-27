@@ -11,7 +11,7 @@
 #include "dse/gateway/sessions.hpp"
 #include "dse/wire/rpc.hpp"
 
-/// The FIX 4.4 sessions of a gateway (spec 07).
+/// The FIX 4.4 sessions of a gateway (§ Gateway).
 ///
 /// QuickFIX keeps each session (logon, heartbeats, sequence numbers,
 /// resending, logout); what is here is around it. QuickFIX's own acceptors
@@ -38,7 +38,7 @@ class Transport {
 
   virtual void send(ConnectionId connection, std::string_view bytes) = 0;
   /// Bytes sent to the connection that its client has not taken yet: market
-  /// data waits while there are many (spec 07, conflation).
+  /// data waits while there are many (§ Gateway, conflation).
   [[nodiscard]] virtual std::size_t backlog(ConnectionId connection) const = 0;
   /// The server is done with the connection: what was sent goes out and it
   /// is closed. `Server::disconnected` need not be called for it.
@@ -87,11 +87,11 @@ struct ServerOptions {
   /// The heartbeat intervals a client may ask for, in seconds.
   int min_heartbeat = 5;
   int max_heartbeat = 300;
-  /// The largest message taken (spec 13). A connection that sends a larger
+  /// The largest message taken (§ Security). A connection that sends a larger
   /// one, or twice as much that is no message at all, is closed.
   std::size_t max_message = 4096;
   /// Logons taken from one address in `attempt_window`; one more blocks the
-  /// address for `attempt_block` (spec 13).
+  /// address for `attempt_block` (§ Security).
   int max_attempts = 10;
   std::int64_t attempt_window = 60'000'000'000;
   std::int64_t attempt_block = 900'000'000'000;
@@ -134,7 +134,7 @@ class Server {
   /// tell a client in that turn is stamped with this `now`.
   void tick(std::int64_t now);
 
-  /// The gateway is stopping (spec 12): every client that has logged on is
+  /// The gateway is stopping (§ Deployment): every client that has logged on is
   /// logged out with `gateway restarting`, one that has not is closed, and
   /// whoever connects from now on is closed without a word. A session ends
   /// as it does at any logout the gateway begins, when its client has

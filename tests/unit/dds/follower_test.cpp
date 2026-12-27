@@ -8,7 +8,7 @@
 #include <random>
 #include <vector>
 
-// Spec 03, sequencing and gaps: a consumer's side of a stream.
+// § Messaging, sequencing and gaps: a consumer's side of a stream.
 
 namespace dse::dds {
 namespace {

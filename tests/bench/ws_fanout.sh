@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A gateway with many WebSocket clients on one book (spec 11): the real binaries, a book
+# A gateway with many WebSocket clients on one book (§ Performance): the real binaries, a book
 # that changes forty times a second, and every client following it.
 #
 #   tests/bench/ws_fanout.sh <build directory> [clients] [seconds]

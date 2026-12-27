@@ -14,14 +14,14 @@ namespace FIX {
 class Message;
 }  // namespace FIX
 
-/// Market data and the security list over FIX 4.4 (spec 07): what a client
+/// Market data and the security list over FIX 4.4 (§ Gateway): what a client
 /// asks for, and the gateway's books as FIX shows them.
 ///
 /// A subscription is shown each book down to its depth. What it has been
 /// sent of a book is kept (`Sent`), and an update is the difference between
 /// that and the book as it is now: however many changes the book went
 /// through in between, the client is told once how to get from what it has
-/// to what is. That is the conflation of spec 07; trades are told one by
+/// to what is. That is the conflation of § Gateway; trades are told one by
 /// one all the same.
 namespace dse::gateway::fix {
 

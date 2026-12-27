@@ -9,7 +9,7 @@
 #include "dse/engine/journal.hpp"
 #include "dse/engine/snapshot.hpp"
 
-// Spec 04, the journal: what is committed is read back exactly, a batch torn
+// § Matching engine, the journal: what is committed is read back exactly, a batch torn
 // by a crash is cut off, and damage to what was durable is refused by name.
 
 namespace dse::engine {

@@ -22,7 +22,7 @@
 #include <utility>
 #include <vector>
 
-// The gateway's public HTTP listener (spec 08, spec 13), against real sockets on loopback.
+// The gateway's public HTTP listener (§ Web API, § Security), against real sockets on loopback.
 
 namespace dse::gateway {
 namespace {
@@ -207,7 +207,7 @@ TEST(Http, APathThatIsNoFileIsTheTerminalsPageAndOneOfTheApiIsNotFound) {
   EXPECT_THAT(answer, HasSubstr("Allow: GET, HEAD\r\n"));
 }
 
-// Spec 13, hardening.
+// § Security, hardening.
 TEST(Http, EveryAnswerCarriesTheSecurityHeadersAndAPageItsContentPolicy) {
   Serving serving;
   ASSERT_NE(serving.server, nullptr);
@@ -385,7 +385,7 @@ TEST(Http, ARequestToTheApiIsHandedOnAndAnsweredLaterFromAnotherThread) {
   EXPECT_THAT(get(port, "/api/v1/nothing"), StartsWith("HTTP/1.1 404 "));
 }
 
-// Spec 13: an HTTP body may be 64 KB.
+// § Security: an HTTP body may be 64 KB.
 TEST(Http, ABodyLargerThanTheLimitIsRefusedAndNeverReachesTheApi) {
   LaterApi api;
   HealthState health;
@@ -634,7 +634,7 @@ TEST(HttpWebSocket, AConnectionIsClosedByTheServerAfterALastWord) {
   ASSERT_TRUE(seen.eventually([&] { return seen.gone.size() == 1; }));
 }
 
-// Spec 13: a WebSocket message may be 16 KB.
+// § Security: a WebSocket message may be 16 KB.
 TEST(HttpWebSocket, AMessageLargerThanTheLimitEndsTheConnection) {
   WsSeen seen;
   const HealthState health;
@@ -650,7 +650,7 @@ TEST(HttpWebSocket, AMessageLargerThanTheLimitEndsTheConnection) {
   EXPECT_EQ(seen.messages.size(), 1U);
 }
 
-// Spec 13: a WebSocket that says nothing for its time is closed (two minutes as the gateway
+// § Security: a WebSocket that says nothing for its time is closed (two minutes as the gateway
 // runs; eight seconds here, the least uWebSockets takes). What the server sends it does
 // not count: the client says it is there with its own messages.
 TEST(HttpWebSocket, AConnectionThatSaysNothingForItsTimeIsClosedAndOneThatSpeaksIsKept) {
@@ -700,7 +700,7 @@ TEST(HttpWebSocket, AConnectionThatSaysNothingForItsTimeIsClosedAndOneThatSpeaks
   EXPECT_EQ(lively.hear(), "you are");
 }
 
-// Spec 07 and 08: a client that does not read is not sent what it has no room for, and is
+// § Gateway and § Web API: a client that does not read is not sent what it has no room for, and is
 // known to have caught up when it has taken what was waiting.
 TEST(HttpWebSocket, AClientThatDoesNotReadIsNotSentMoreAndIsToldOfWhenItHasCaughtUp) {
   WsSeen seen;
@@ -750,7 +750,7 @@ TEST(HttpWebSocket, AClientThatDoesNotReadIsNotSentMoreAndIsToldOfWhenItHasCaugh
   EXPECT_EQ(slow.hear(), "snapshot");
 }
 
-// Spec 11: more broadcasts than a loop can send do not pile up unseen.
+// § Performance: more broadcasts than a loop can send do not pile up unseen.
 TEST(HttpWebSocket, ALoopThatHasNotSentWhatWasBroadcastIsBehindUntilItHas) {
   WsSeen seen;
   const HealthState health;
@@ -806,7 +806,7 @@ TEST(Http, AnAddressInUseIsAnErrorAndAStoppedServerAnswersNoMore) {
   EXPECT_EQ(get(port, "/"), "");
 }
 
-// Spec 13: the terminal's pages let in nothing but their own, and Turnstile's widget where
+// § Security: the terminal's pages let in nothing but their own, and Turnstile's widget where
 // the exchange uses it.
 TEST(Http, ThePolicyOfThePagesLetsTurnstileInOnlyWhereItIsUsed) {
   EXPECT_EQ(content_security_policy(false), kContentSecurityPolicy);

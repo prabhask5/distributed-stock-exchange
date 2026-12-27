@@ -1,4 +1,4 @@
-# Spec 05, "Rejections", as far as the engine decides them.
+# § Market rules, "Rejections", as far as the engine decides them.
 
 [[case]]
 name = "an order for a symbol this market does not trade"
