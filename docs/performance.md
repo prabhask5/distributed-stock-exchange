@@ -14,7 +14,7 @@ One benchmark at a time, inside the toolchain image (`deploy/toolchain.sh`), aft
 build/release/tests/dse-bench-engine                       # the engine in process: latency, throughput, journal, replay
 build/release/tests/dse-bench-wire                         # what encoding a message costs (spec 03)
 tests/bench/e2e_latency.sh build/release session           # order to acknowledgement over shared memory
-tests/bench/e2e_latency.sh build/release session-udp       # the same over UDP
+tests/bench/e2e_latency.sh build/release session-udp       # the same over UDP, as deployed
 tests/bench/e2e_latency.sh build/release session-batch     # the same with the journal made durable
 tests/bench/e2e_latency.sh build/release fix               # a FIX client's D to 8
 tests/bench/ws_fanout.sh build/release                     # 10,000 WebSocket clients on one book
@@ -38,7 +38,7 @@ Two machines. **CI** is GitHub's `ubuntu-24.04` runner (4 vCPU x86-64, 16 GB), w
 | Data service's store, messages recorded | ≥ 50,000/s | 59,000 to 120,000/s | |
 | Wire encoding, execution report: encode / decode | informative | | 370 ns / 200 ns |
 | Order to acknowledgement, session API, shared memory, p50 / p99 | 200 µs / 5 ms | 71 to 174 µs / 2.1 to 9.5 ms | 250 µs / 2.5 to 5 ms |
-| The same over UDP, p50 / p99 | 250 µs / 8 ms | 73 µs / 2.4 ms on the best runner; most do not carry the load | 290 µs / 3 to 7 ms |
+| The same over UDP, as deployed, p50 / p99 | 250 µs / 8 ms | 73 µs / 2.4 ms on the best runner; most do not carry the load | 290 µs / 3 to 7 ms |
 | The same with journal `batch`, p99 | 10 ms | 2.2 to 14.6 ms | 29 ms (Docker Desktop's disk) |
 | FIX `D` to `8`, p50 / p99 | 500 µs / 800 µs | 196 to 484 µs / 372 to 744 µs | 375 to 842 µs |
 | Engine start to `ready`, empty journal | 1.9 s | 1.75 s | 1.8 s |
