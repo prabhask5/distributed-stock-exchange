@@ -10,6 +10,14 @@
 # or a participant being deleted (TopicPayloadPool::release_history, the same
 # test on a laptop).
 race:eprosima::fastdds::rtps::SharedMemTransport::send
+# The same over the network, which is what the tests use since shared memory is off (spec 03). It is
+# no race: a message holds a counted reference to every payload it sends until it is sent
+# (RTPSMessageGroup::get_payload), and the block goes back to the pool with the last one
+# (TopicPayloadPool::release_payload). The counter is an atomic inside the library, which is not
+# built with ThreadSanitizer, so the order it makes is not seen. Seen in
+# GatewayStreams.WhenTheEngineNoLongerHasWhatWasMissedTheBookIsMadeAnewFromASnapshot,
+# Gateway.HearsWhoIsRunningAndWorksOutHowFastEachIs and the Recorder test above.
+race:asio::detail::socket_ops::sync_sendto
 
 # One discovery thread compares a writer's or a reader's proxy data in
 # EDP::valid_matching while another assigns it (WriterProxyData::operator=,

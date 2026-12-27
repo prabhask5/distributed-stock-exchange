@@ -130,6 +130,11 @@ void set_discovery_times(rtps::DiscoverySettings& discovery, std::chrono::millis
   discovery.discoveryServer_client_syncperiod = to_duration(kClientSyncPeriod);
 }
 
+/// A new sample gets its memory before the oldest gives up its own, and one that is on its way to a
+/// reader that asked for it again keeps it until it is sent. Fast DDS has one to spare, and refuses
+/// the new sample when that is gone: so many datagrams' worth never are on their way at once.
+constexpr std::int32_t kSpareSamples = 256;
+
 void set_history(fdds::HistoryQosPolicy& history, fdds::ResourceLimitsQosPolicy& limits,
                  const TopicDescription& topic, bool keep_all) {
   const std::int32_t per_instance = topic.history_depth;
@@ -151,6 +156,7 @@ fdds::DataWriterQos writer_qos(const TopicDescription& topic) {
                               ? fdds::TRANSIENT_LOCAL_DURABILITY_QOS
                               : fdds::VOLATILE_DURABILITY_QOS;
   set_history(qos.history(), qos.resource_limits(), topic, false);
+  qos.resource_limits().extra_samples = kSpareSamples;
   // Written in the caller's thread; a sample larger than a datagram is fragmented all the same.
   qos.publish_mode().kind = fdds::SYNCHRONOUS_PUBLISH_MODE;
   // The wire types are @appendable, which data sharing cannot carry (spec 03).
