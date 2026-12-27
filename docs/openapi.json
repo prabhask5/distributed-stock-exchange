@@ -1,0 +1,2528 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Distributed Stock Exchange",
+    "version": "1",
+    "description": "The exchange's HTTP API. Prices are decimal strings, quantities are integers, times are RFC 3339 in UTC with microseconds. Members and words may be added; what is here stays. In words: docs/http-api.md.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "paths": {
+    "/status": {
+      "get": {
+        "operationId": "getStatus",
+        "summary": "Whether the exchange can be traded on, for a monitor",
+        "responses": {
+          "200": {
+            "description": "`ok`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Why not.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/config": {
+      "get": {
+        "operationId": "getConfig",
+        "summary": "How a visitor can sign in",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteConfig"
+                },
+                "example": {
+                  "v": 1,
+                  "github": true,
+                  "turnstile_site_key": "0x4AAAAAAAFAKEFAKEFAKEFA"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/markets": {
+      "get": {
+        "operationId": "getMarkets",
+        "summary": "The markets and their phases",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Markets"
+                },
+                "example": {
+                  "v": 1,
+                  "markets": [
+                    {
+                      "name": "growth",
+                      "phase": "closed",
+                      "instruments": 8
+                    },
+                    {
+                      "name": "main",
+                      "phase": "continuous",
+                      "instruments": 8
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/instruments": {
+      "get": {
+        "operationId": "getInstruments",
+        "summary": "Everything that is listed",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Instruments"
+                },
+                "example": {
+                  "v": 1,
+                  "instruments": [
+                    {
+                      "symbol": "QUILO",
+                      "name": "Quilo Systems",
+                      "market": "main",
+                      "sector": "Technology",
+                      "round_lot": 100,
+                      "ticks": [
+                        {
+                          "from": "0.00",
+                          "tick": "0.0001"
+                        },
+                        {
+                          "from": "1.00",
+                          "tick": "0.01"
+                        }
+                      ],
+                      "phase": "continuous",
+                      "reference_price": "48.20",
+                      "lower_band": "43.38",
+                      "upper_band": "53.02",
+                      "previous_close": "48.20",
+                      "last": "48.25"
+                    },
+                    {
+                      "symbol": "ZEPHA",
+                      "name": "Zephyr Air",
+                      "market": "main",
+                      "sector": "Industrials",
+                      "round_lot": 100,
+                      "ticks": [
+                        {
+                          "from": "0.00",
+                          "tick": "0.01"
+                        }
+                      ],
+                      "phase": "halted"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/topology": {
+      "get": {
+        "operationId": "getTopology",
+        "summary": "The programs of the exchange that are running",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Topology"
+                },
+                "example": {
+                  "v": 1,
+                  "nodes": [
+                    {
+                      "kind": "engine",
+                      "name": "engine-1",
+                      "health": "ready",
+                      "messages_per_second": 1840,
+                      "markets": [
+                        "growth",
+                        "main"
+                      ],
+                      "ack_p50_us": 74,
+                      "ack_p99_us": 2200
+                    },
+                    {
+                      "kind": "gateway",
+                      "name": "gateway-1",
+                      "health": "ready",
+                      "messages_per_second": 912,
+                      "fix_sessions": 3,
+                      "web_connections": 41,
+                      "self": true
+                    },
+                    {
+                      "kind": "data-service",
+                      "name": "data-1",
+                      "health": "degraded",
+                      "messages_per_second": 0,
+                      "leads": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/candles": {
+      "get": {
+        "operationId": "getCandles",
+        "summary": "A symbol's candles, newest first",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8
+            },
+            "required": true
+          },
+          {
+            "name": "interval",
+            "in": "query",
+            "description": "Seconds; 86400 is a trading day.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1,
+                60,
+                300,
+                3600,
+                86400
+              ],
+              "default": 60
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Candles that start then or later.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Candles that start before then.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "The `next` of the page before.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Candles"
+                },
+                "example": {
+                  "v": 1,
+                  "symbol": "QUILO",
+                  "interval": 60,
+                  "candles": [
+                    {
+                      "time": "2026-12-02T14:31:00.000000Z",
+                      "open": "48.20",
+                      "high": "48.31",
+                      "low": "48.18",
+                      "close": "48.25",
+                      "volume": 1200
+                    },
+                    {
+                      "time": "2026-12-02T14:30:00.000000Z",
+                      "open": "48.10",
+                      "high": "48.22",
+                      "low": "48.10",
+                      "close": "48.20",
+                      "volume": 800
+                    }
+                  ],
+                  "next": "1796221800000000000"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/trades": {
+      "get": {
+        "operationId": "getTrades",
+        "summary": "A symbol's prints, newest first",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8
+            },
+            "required": true
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "The `next` of the page before.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trades"
+                },
+                "example": {
+                  "v": 1,
+                  "symbol": "QUILO",
+                  "trades": [
+                    {
+                      "trade_id": "9001",
+                      "time": "2026-12-02T14:30:01.000000Z",
+                      "price": "48.10",
+                      "quantity": 40,
+                      "aggressor": "sell",
+                      "condition": "regular"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/leaderboard": {
+      "get": {
+        "operationId": "getLeaderboard",
+        "summary": "The accounts with the best return",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "all"
+              ],
+              "default": "day"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Leaderboard"
+                },
+                "example": {
+                  "v": 1,
+                  "period": "day",
+                  "rows": [
+                    {
+                      "rank": 1,
+                      "name": "swift-otter-4821",
+                      "kind": "guest",
+                      "equity": "112500.00",
+                      "return_percent": "12.50"
+                    },
+                    {
+                      "rank": 2,
+                      "name": "octocat",
+                      "kind": "github",
+                      "equity": "96930.00",
+                      "return_percent": "-3.07"
+                    }
+                  ],
+                  "own": {
+                    "rank": 2,
+                    "name": "octocat",
+                    "kind": "github",
+                    "equity": "96930.00",
+                    "return_percent": "-3.07"
+                  },
+                  "accounts": 2,
+                  "computed_at": "2026-12-02T14:30:10.000000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/auth/guest": {
+      "post": {
+        "operationId": "makeGuest",
+        "summary": "Make a guest account with play money, and start its session",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountView"
+                },
+                "example": {
+                  "v": 1,
+                  "account": {
+                    "id": "1000007",
+                    "name": "swift-otter-4821",
+                    "kind": "guest"
+                  },
+                  "cash": "95180.00",
+                  "positions": [
+                    {
+                      "symbol": "QUILO",
+                      "quantity": 300,
+                      "reserved": 0,
+                      "average_cost": "48.10"
+                    }
+                  ],
+                  "self_trade": "cancel_newest"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "operationId": "logOut",
+        "summary": "End the session",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/auth/github": {
+      "get": {
+        "operationId": "signInWithGithub",
+        "summary": "Send a browser to GitHub to sign in",
+        "responses": {
+          "302": {
+            "description": "Where the browser goes next.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        }
+      }
+    },
+    "/auth/github/callback": {
+      "get": {
+        "operationId": "githubCallback",
+        "summary": "Where GitHub sends the browser back to",
+        "responses": {
+          "302": {
+            "description": "Where the browser goes next.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        }
+      }
+    },
+    "/auth/merge": {
+      "post": {
+        "operationId": "mergeGuest",
+        "summary": "Say what becomes of the guest after signing in with GitHub",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountView"
+                },
+                "example": {
+                  "v": 1,
+                  "account": {
+                    "id": "1000007",
+                    "name": "swift-otter-4821",
+                    "kind": "guest"
+                  },
+                  "cash": "95180.00",
+                  "positions": [
+                    {
+                      "symbol": "QUILO",
+                      "quantity": 300,
+                      "reserved": 0,
+                      "average_cost": "48.10"
+                    }
+                  ],
+                  "self_trade": "cancel_newest"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/account": {
+      "get": {
+        "operationId": "getAccount",
+        "summary": "The account, its cash and its positions",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountView"
+                },
+                "example": {
+                  "v": 1,
+                  "account": {
+                    "id": "1000007",
+                    "name": "swift-otter-4821",
+                    "kind": "guest"
+                  },
+                  "cash": "95180.00",
+                  "positions": [
+                    {
+                      "symbol": "QUILO",
+                      "quantity": 300,
+                      "reserved": 0,
+                      "average_cost": "48.10"
+                    }
+                  ],
+                  "self_trade": "cancel_newest"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/account/reset": {
+      "post": {
+        "operationId": "resetAccount",
+        "summary": "Cancel the open orders, put the cash back to the starting balance, and take the positions",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountView"
+                },
+                "example": {
+                  "v": 1,
+                  "account": {
+                    "id": "1000007",
+                    "name": "swift-otter-4821",
+                    "kind": "guest"
+                  },
+                  "cash": "95180.00",
+                  "positions": [
+                    {
+                      "symbol": "QUILO",
+                      "quantity": 300,
+                      "reserved": 0,
+                      "average_cost": "48.10"
+                    }
+                  ],
+                  "self_trade": "cancel_newest"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/account/settings": {
+      "patch": {
+        "operationId": "changeSettings",
+        "summary": "What an order does about meeting the account's own",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountView"
+                },
+                "example": {
+                  "v": 1,
+                  "account": {
+                    "id": "1000007",
+                    "name": "swift-otter-4821",
+                    "kind": "guest"
+                  },
+                  "cash": "95180.00",
+                  "positions": [
+                    {
+                      "symbol": "QUILO",
+                      "quantity": 300,
+                      "reserved": 0,
+                      "average_cost": "48.10"
+                    }
+                  ],
+                  "self_trade": "cancel_newest"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/orders": {
+      "get": {
+        "operationId": "getOrders",
+        "summary": "The account's orders and how each stands",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "all"
+              ],
+              "default": "open"
+            }
+          },
+          {
+            "name": "symbol",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "The `next` of the page before.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Orders"
+                },
+                "example": {
+                  "v": 1,
+                  "orders": [
+                    {
+                      "v": 1,
+                      "exec_type": "accepted",
+                      "exec_id": "E1-4411",
+                      "order_id": "88213",
+                      "symbol": "QUILO",
+                      "side": "buy",
+                      "order_type": "limit",
+                      "time_in_force": "day",
+                      "status": "open",
+                      "quantity": 100,
+                      "price": "48.10",
+                      "leaves": 100,
+                      "filled": 0,
+                      "time": "2026-12-02T14:30:00.123456Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/executions": {
+      "get": {
+        "operationId": "getExecutions",
+        "summary": "The account's execution reports, newest first",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "The `next` of the page before.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Executions"
+                },
+                "example": {
+                  "v": 1,
+                  "executions": [
+                    {
+                      "v": 1,
+                      "exec_type": "trade",
+                      "exec_id": "E1-4412",
+                      "order_id": "88213",
+                      "symbol": "QUILO",
+                      "side": "buy",
+                      "order_type": "limit",
+                      "time_in_force": "day",
+                      "status": "partially_filled",
+                      "quantity": 100,
+                      "price": "48.10",
+                      "leaves": 60,
+                      "filled": 40,
+                      "average_price": "48.10",
+                      "last_price": "48.10",
+                      "last_quantity": 40,
+                      "trade_id": "9001",
+                      "time": "2026-12-02T14:30:01.000000Z"
+                    },
+                    {
+                      "v": 1,
+                      "exec_type": "accepted",
+                      "exec_id": "E1-4411",
+                      "order_id": "88213",
+                      "symbol": "QUILO",
+                      "side": "buy",
+                      "order_type": "limit",
+                      "time_in_force": "day",
+                      "status": "open",
+                      "quantity": 100,
+                      "price": "48.10",
+                      "leaves": 100,
+                      "filled": 0,
+                      "time": "2026-12-02T14:30:00.123456Z"
+                    }
+                  ],
+                  "next": "281474976715093"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/credentials/fix": {
+      "get": {
+        "operationId": "getFixCredentials",
+        "summary": "The account's FIX credentials",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Credentials"
+                },
+                "example": {
+                  "v": 1,
+                  "credentials": [
+                    {
+                      "id": "41",
+                      "name": "DSE-K7Q2M9XA4T",
+                      "label": "my bot",
+                      "cancel_on_disconnect": true,
+                      "created": "2026-12-02T14:30:00.000000Z",
+                      "last_used": "2026-12-02T15:02:11.000000Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "makeFixCredential",
+        "summary": "Make a FIX credential; its secret is in this answer only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewCredential"
+                },
+                "example": {
+                  "v": 1,
+                  "credential": {
+                    "id": "42",
+                    "name": "dse_Zk3v",
+                    "label": "notebook",
+                    "scope": "read",
+                    "created": "2026-12-02T14:31:00.000000Z"
+                  },
+                  "secret": "dse_FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAK"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "revokeFixCredential",
+        "summary": "Revoke a FIX credential",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "description": "The `id` the list has.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/credentials/tokens": {
+      "get": {
+        "operationId": "getTokens",
+        "summary": "The account's API tokens",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Credentials"
+                },
+                "example": {
+                  "v": 1,
+                  "credentials": [
+                    {
+                      "id": "41",
+                      "name": "DSE-K7Q2M9XA4T",
+                      "label": "my bot",
+                      "cancel_on_disconnect": true,
+                      "created": "2026-12-02T14:30:00.000000Z",
+                      "last_used": "2026-12-02T15:02:11.000000Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "makeToken",
+        "summary": "Make an API token; it is in this answer only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewCredential"
+                },
+                "example": {
+                  "v": 1,
+                  "credential": {
+                    "id": "42",
+                    "name": "dse_Zk3v",
+                    "label": "notebook",
+                    "scope": "read",
+                    "created": "2026-12-02T14:31:00.000000Z"
+                  },
+                  "secret": "dse_FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAK"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "revokeToken",
+        "summary": "Revoke an API token",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "description": "The `id` the list has.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/ws": {
+      "get": {
+        "operationId": "openWebSocket",
+        "summary": "The WebSocket: orders, and everything live",
+        "description": "Orders are placed, replaced and cancelled here, and books, trades, candles, phases and the account's executions arrive as they happen. The messages are in docs/websocket-api.md, and as JSON Schema in web/packages/api/schema.json. Anyone may connect; the account is that of the session or the token.",
+        "responses": {
+          "101": {
+            "description": "The connection is a WebSocket from now on."
+          }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Markets": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "markets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "instruments": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "name": {
+                  "type": "string"
+                },
+                "phase": {
+                  "type": "string",
+                  "enum": [
+                    "closed",
+                    "pre_open",
+                    "continuous",
+                    "closing_call",
+                    "paused",
+                    "halted"
+                  ]
+                }
+              },
+              "required": [
+                "instruments",
+                "name",
+                "phase"
+              ]
+            }
+          }
+        },
+        "required": [
+          "v",
+          "markets"
+        ]
+      },
+      "Instruments": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "instruments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "last": {
+                  "type": "string"
+                },
+                "lower_band": {
+                  "type": "string"
+                },
+                "market": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "phase": {
+                  "type": "string",
+                  "enum": [
+                    "closed",
+                    "pre_open",
+                    "continuous",
+                    "closing_call",
+                    "paused",
+                    "halted"
+                  ]
+                },
+                "previous_close": {
+                  "type": "string"
+                },
+                "reference_price": {
+                  "type": "string"
+                },
+                "round_lot": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "sector": {
+                  "type": "string"
+                },
+                "symbol": {
+                  "type": "string"
+                },
+                "ticks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "tick": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "tick"
+                    ]
+                  }
+                },
+                "upper_band": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "market",
+                "name",
+                "phase",
+                "round_lot",
+                "sector",
+                "symbol",
+                "ticks"
+              ]
+            }
+          }
+        },
+        "required": [
+          "v",
+          "instruments"
+        ]
+      },
+      "AccountView": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "account": {
+            "type": "object",
+            "properties": {
+              "avatar": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "name"
+            ]
+          },
+          "cash": {
+            "type": "string"
+          },
+          "positions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "average_cost": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer"
+                },
+                "reserved": {
+                  "type": "integer"
+                },
+                "symbol": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "quantity",
+                "reserved",
+                "symbol"
+              ]
+            }
+          },
+          "self_trade": {
+            "type": "string",
+            "enum": [
+              "account",
+              "cancel_newest",
+              "cancel_oldest",
+              "cancel_both",
+              "decrement_and_cancel"
+            ]
+          }
+        },
+        "required": [
+          "v",
+          "account",
+          "cash",
+          "positions",
+          "self_trade"
+        ]
+      },
+      "Candles": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "candles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "close": {
+                  "type": "string"
+                },
+                "high": {
+                  "type": "string"
+                },
+                "low": {
+                  "type": "string"
+                },
+                "open": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string"
+                },
+                "volume": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "close",
+                "high",
+                "low",
+                "open",
+                "time",
+                "volume"
+              ]
+            }
+          },
+          "interval": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "next": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "v",
+          "candles",
+          "interval",
+          "symbol"
+        ]
+      },
+      "Trades": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "next": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "trades": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "aggressor": {
+                  "type": "string",
+                  "enum": [
+                    "buy",
+                    "sell"
+                  ]
+                },
+                "condition": {
+                  "type": "string",
+                  "enum": [
+                    "regular",
+                    "opening_cross",
+                    "closing_cross",
+                    "reopening_cross"
+                  ]
+                },
+                "price": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer"
+                },
+                "time": {
+                  "type": "string"
+                },
+                "trade_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "aggressor",
+                "condition",
+                "price",
+                "quantity",
+                "time",
+                "trade_id"
+              ]
+            }
+          }
+        },
+        "required": [
+          "v",
+          "symbol",
+          "trades"
+        ]
+      },
+      "Leaderboard": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "accounts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "computed_at": {
+            "type": "string"
+          },
+          "own": {
+            "type": "object",
+            "properties": {
+              "equity": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "rank": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "return_percent": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "equity",
+              "kind",
+              "name",
+              "rank",
+              "return_percent"
+            ]
+          },
+          "period": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "equity": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "rank": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "return_percent": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "equity",
+                "kind",
+                "name",
+                "rank",
+                "return_percent"
+              ]
+            }
+          }
+        },
+        "required": [
+          "v",
+          "accounts",
+          "period",
+          "rows"
+        ]
+      },
+      "Orders": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "next": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "v": {
+                  "type": "integer"
+                },
+                "affected": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "average_price": {
+                  "type": "string"
+                },
+                "client_id": {
+                  "type": "string"
+                },
+                "exec_id": {
+                  "type": "string"
+                },
+                "exec_type": {
+                  "type": "string",
+                  "enum": [
+                    "accepted",
+                    "trade",
+                    "canceled",
+                    "replaced",
+                    "rejected",
+                    "expired",
+                    "restated",
+                    "cancel_rejected",
+                    "mass_cancel_done",
+                    "trade_break"
+                  ]
+                },
+                "filled": {
+                  "type": "integer"
+                },
+                "last_price": {
+                  "type": "string"
+                },
+                "last_quantity": {
+                  "type": "integer"
+                },
+                "leaves": {
+                  "type": "integer"
+                },
+                "order_id": {
+                  "type": "string"
+                },
+                "order_type": {
+                  "type": "string",
+                  "enum": [
+                    "limit",
+                    "market",
+                    "stop",
+                    "stop_limit"
+                  ]
+                },
+                "original_client_id": {
+                  "type": "string"
+                },
+                "price": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "buy",
+                    "sell"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "partially_filled",
+                    "filled",
+                    "canceled",
+                    "rejected",
+                    "expired"
+                  ]
+                },
+                "stop_price": {
+                  "type": "string"
+                },
+                "symbol": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string"
+                },
+                "time_in_force": {
+                  "type": "string",
+                  "enum": [
+                    "day",
+                    "gtc",
+                    "at_the_open",
+                    "ioc",
+                    "fok",
+                    "gtd",
+                    "at_the_close"
+                  ]
+                },
+                "trade_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "v",
+                "exec_id",
+                "exec_type",
+                "filled",
+                "leaves",
+                "order_type",
+                "quantity",
+                "side",
+                "status",
+                "symbol",
+                "time",
+                "time_in_force"
+              ]
+            }
+          }
+        },
+        "required": [
+          "v",
+          "orders"
+        ]
+      },
+      "Executions": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "executions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "v": {
+                  "type": "integer"
+                },
+                "affected": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "average_price": {
+                  "type": "string"
+                },
+                "client_id": {
+                  "type": "string"
+                },
+                "exec_id": {
+                  "type": "string"
+                },
+                "exec_type": {
+                  "type": "string",
+                  "enum": [
+                    "accepted",
+                    "trade",
+                    "canceled",
+                    "replaced",
+                    "rejected",
+                    "expired",
+                    "restated",
+                    "cancel_rejected",
+                    "mass_cancel_done",
+                    "trade_break"
+                  ]
+                },
+                "filled": {
+                  "type": "integer"
+                },
+                "last_price": {
+                  "type": "string"
+                },
+                "last_quantity": {
+                  "type": "integer"
+                },
+                "leaves": {
+                  "type": "integer"
+                },
+                "order_id": {
+                  "type": "string"
+                },
+                "order_type": {
+                  "type": "string",
+                  "enum": [
+                    "limit",
+                    "market",
+                    "stop",
+                    "stop_limit"
+                  ]
+                },
+                "original_client_id": {
+                  "type": "string"
+                },
+                "price": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "buy",
+                    "sell"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "partially_filled",
+                    "filled",
+                    "canceled",
+                    "rejected",
+                    "expired"
+                  ]
+                },
+                "stop_price": {
+                  "type": "string"
+                },
+                "symbol": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string"
+                },
+                "time_in_force": {
+                  "type": "string",
+                  "enum": [
+                    "day",
+                    "gtc",
+                    "at_the_open",
+                    "ioc",
+                    "fok",
+                    "gtd",
+                    "at_the_close"
+                  ]
+                },
+                "trade_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "v",
+                "exec_id",
+                "exec_type",
+                "filled",
+                "leaves",
+                "order_type",
+                "quantity",
+                "side",
+                "status",
+                "symbol",
+                "time",
+                "time_in_force"
+              ]
+            }
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "v",
+          "executions"
+        ]
+      },
+      "Credentials": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "credentials": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "cancel_on_disconnect": {
+                  "type": "boolean"
+                },
+                "created": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "last_used": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "created",
+                "id",
+                "label",
+                "name"
+              ]
+            }
+          }
+        },
+        "required": [
+          "v",
+          "credentials"
+        ]
+      },
+      "NewCredential": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "credential": {
+            "type": "object",
+            "properties": {
+              "cancel_on_disconnect": {
+                "type": "boolean"
+              },
+              "created": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "last_used": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "created",
+              "id",
+              "label",
+              "name"
+            ]
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "v",
+          "credential",
+          "secret"
+        ]
+      },
+      "Topology": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ack_p50_us": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "ack_p99_us": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "fix_sessions": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "health": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "leads": {
+                  "type": "boolean"
+                },
+                "markets": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "messages_per_second": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "name": {
+                  "type": "string"
+                },
+                "self": {
+                  "type": "boolean"
+                },
+                "web_connections": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "health",
+                "kind",
+                "messages_per_second",
+                "name"
+              ]
+            }
+          }
+        },
+        "required": [
+          "v",
+          "nodes"
+        ]
+      },
+      "SiteConfig": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "github": {
+            "type": "boolean"
+          },
+          "turnstile_site_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "v",
+          "github"
+        ]
+      },
+      "GuestRequest": {
+        "type": "object",
+        "properties": {
+          "turnstile": {
+            "type": "string"
+          }
+        }
+      },
+      "MergeRequest": {
+        "type": "object",
+        "properties": {
+          "keep": {
+            "type": "string",
+            "enum": [
+              "guest",
+              "github",
+              "both"
+            ]
+          }
+        },
+        "required": [
+          "keep"
+        ]
+      },
+      "AccountSettings": {
+        "type": "object",
+        "properties": {
+          "self_trade": {
+            "type": "string",
+            "enum": [
+              "cancel_newest",
+              "cancel_oldest",
+              "cancel_both",
+              "decrement_and_cancel"
+            ]
+          }
+        },
+        "required": [
+          "self_trade"
+        ]
+      },
+      "CredentialRequest": {
+        "type": "object",
+        "properties": {
+          "cancel_on_disconnect": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "read",
+              "trade"
+            ]
+          }
+        }
+      },
+      "Done": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string",
+            "const": "error"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "v",
+          "type",
+          "error"
+        ]
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "The query or the body cannot be read.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotSignedIn": {
+        "description": "Neither a session nor a token, or one that has ended.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Not from a page of the exchange, or by a token that may only read.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "There is no such thing, or not for this account.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "What was asked for does not go with how the account stands.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TooLarge": {
+        "description": "The body is larger than any request has reason to be.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotJson": {
+        "description": "The body must be `application/json`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TooMany": {
+        "description": "Too many requests from this address. `Retry-After` says when to try again.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Busy": {
+        "description": "The exchange is starting, or did not answer in time. Try again.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "dse_session"
+      },
+      "token": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "dse_…"
+      }
+    }
+  }
+}

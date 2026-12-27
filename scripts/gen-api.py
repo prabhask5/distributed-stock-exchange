@@ -8,6 +8,7 @@
     scripts/gen-api.py http-types    <schema>                 web/packages/api/src/http.ts
     scripts/gen-api.py http-examples <http examples>          web/packages/api/src/http-examples.ts
     scripts/gen-api.py http-docs     <schema> <http examples> docs/http-api.md
+    scripts/gen-api.py openapi       <schema> <http examples> docs/openapi.json
 
 <schema> is what `dse-fix-gateway api-schema` prints, from the structs of
 fix-gateway/include/dse/gateway/api/; <examples> is tests/contract/ws-examples.json
@@ -157,7 +158,7 @@ HTTP_NOTES = {
     " cash back to the starting balance and takes its positions. `account.avatar` is a GitHub"
     " user's picture.",
     "Candles": "`GET /api/v1/candles?symbol=QUILO&interval=60`: the symbol's candles of `interval`"
-    " seconds (1, 60, 300 or 3600; 60 when left out), newest first, 64 to a page. `from` and `to`"
+    " seconds (1, 60, 300, 3600, or 86400 for the trading days; 60 when left out), newest first, 64 to a page. `from` and `to`"
     " (times, as everywhere) keep it to candles that start in [`from`, `to`). A second without a"
     " trade has no candle. When there are more, `next` is what to pass as `before` for the page"
     " after. Anyone may ask. `400` for a query that cannot be read.",
@@ -217,7 +218,9 @@ def http_docs(schema, document):
         " member marked optional is left out when it has no value. An endpoint that does not exist"
         ' is `404` with `{"v":1,"type":"error","error":"not found"}`; one whose answer the gateway'
         " does not have yet, just after it starts, is `503` in the same shape.\n\n"
-        "`GET /api/v1/status` is not JSON: `200` with `ok`, or `503` with the reason, for a monitor.\n"
+        "`GET /api/v1/status` is not JSON: `200` with `ok`, or `503` with the reason, for a monitor.\n\n"
+        "[openapi.json](openapi.json) describes every endpoint for a program (OpenAPI 3.1): what it takes,"
+        " what it answers and how it refuses. A client can be generated from it.\n"
     )
     for name, body in schema["http"].items():
         example = document[name]
@@ -349,6 +352,210 @@ def docs(schema, document):
     return out
 
 
+# --- OpenAPI -------------------------------------------------------------------------------------
+
+REFUSALS = {
+    400: ("BadRequest", "The query or the body cannot be read."),
+    401: ("NotSignedIn", "Neither a session nor a token, or one that has ended."),
+    403: ("Forbidden", "Not from a page of the exchange, or by a token that may only read."),
+    404: ("NotFound", "There is no such thing, or not for this account."),
+    409: ("Conflict", "What was asked for does not go with how the account stands."),
+    413: ("TooLarge", "The body is larger than any request has reason to be."),
+    415: ("NotJson", "The body must be `application/json`."),
+    429: ("TooMany", "Too many requests from this address. `Retry-After` says when to try again."),
+    503: ("Busy", "The exchange is starting, or did not answer in time. Try again."),
+}
+TIME = {"type": "string", "format": "date-time"}
+SYMBOL = {"name": "symbol", "in": "query", "schema": {"type": "string", "minLength": 1, "maxLength": 8}}
+BEFORE = {
+    "name": "before",
+    "in": "query",
+    "description": "The `next` of the page before.",
+    "schema": {"type": "string", "pattern": "^[0-9]+$"},
+}
+ID = {
+    "name": "id",
+    "in": "query",
+    "required": True,
+    "description": "The `id` the list has.",
+    "schema": {"type": "string", "pattern": "^[0-9]+$"},
+}
+INTERVAL = {
+    "name": "interval",
+    "in": "query",
+    "description": "Seconds; 86400 is a trading day.",
+    "schema": {"type": "integer", "enum": [1, 60, 300, 3600, 86400], "default": 60},
+}
+PERIOD = {"name": "period", "in": "query", "schema": {"type": "string", "enum": ["day", "all"], "default": "day"}}
+STATUS = {"name": "status", "in": "query", "schema": {"type": "string", "enum": ["open", "all"], "default": "open"}}
+
+
+def needed(parameter):
+    return {**parameter, "required": True}
+
+
+def time_of(name, words):
+    return {"name": name, "in": "query", "description": words, "schema": TIME}
+
+
+READ = (429, 503)  # what any endpoint that asks the data service may answer
+MINE = (401, *READ)
+CHANGE = (401, 403, 413, 415, *READ)
+# Every endpoint: method, path, what it is called, what it does, its parameters, the body it takes,
+# what it answers with, and how it refuses. `tests/fix/session/test_openapi.py` holds this to the
+# gateway's routes and to what a running exchange answers.
+ENDPOINTS = (
+    ("get", "/status", "getStatus", "Whether the exchange can be traded on, for a monitor", (), None, "text", (503,)),
+    ("get", "/config", "getConfig", "How a visitor can sign in", (), None, "SiteConfig", (503,)),
+    ("get", "/markets", "getMarkets", "The markets and their phases", (), None, "Markets", (503,)),
+    ("get", "/instruments", "getInstruments", "Everything that is listed", (), None, "Instruments", (503,)),
+    ("get", "/topology", "getTopology", "The programs of the exchange that are running", (), None, "Topology", (503,)),
+    ("get", "/candles", "getCandles", "A symbol's candles, newest first",
+     (needed(SYMBOL), INTERVAL, time_of("from", "Candles that start then or later."),
+      time_of("to", "Candles that start before then."), BEFORE), None, "Candles", (400, *READ)),
+    ("get", "/trades", "getTrades", "A symbol's prints, newest first", (needed(SYMBOL), BEFORE), None, "Trades",
+     (400, *READ)),
+    ("get", "/leaderboard", "getLeaderboard", "The accounts with the best return", (PERIOD,), None, "Leaderboard",
+     (400, *READ)),
+    ("post", "/auth/guest", "makeGuest", "Make a guest account with play money, and start its session", (),
+     "GuestRequest?", "AccountView", (403, 413, 415, *READ)),
+    ("post", "/auth/logout", "logOut", "End the session", (), None, "Done", (403, 413, 415, *READ)),
+    ("get", "/auth/github", "signInWithGithub", "Send a browser to GitHub to sign in", (), None, "redirect", (404, 429)),
+    ("get", "/auth/github/callback", "githubCallback", "Where GitHub sends the browser back to", (), None, "redirect",
+     (404, 429)),
+    ("post", "/auth/merge", "mergeGuest", "Say what becomes of the guest after signing in with GitHub", (),
+     "MergeRequest", "AccountView", (400, 409, *CHANGE)),
+    ("get", "/account", "getAccount", "The account, its cash and its positions", (), None, "AccountView", MINE),
+    ("post", "/account/reset", "resetAccount",
+     "Cancel the open orders, put the cash back to the starting balance, and take the positions", (), None,
+     "AccountView", CHANGE),
+    ("patch", "/account/settings", "changeSettings", "What an order does about meeting the account's own", (),
+     "AccountSettings", "AccountView", (400, *CHANGE)),
+    ("get", "/orders", "getOrders", "The account's orders and how each stands", (STATUS, SYMBOL, BEFORE), None,
+     "Orders", (400, *MINE)),
+    ("get", "/executions", "getExecutions", "The account's execution reports, newest first", (BEFORE,), None,
+     "Executions", (400, *MINE)),
+    ("get", "/credentials/fix", "getFixCredentials", "The account's FIX credentials", (), None, "Credentials", MINE),
+    ("post", "/credentials/fix", "makeFixCredential", "Make a FIX credential; its secret is in this answer only", (),
+     "CredentialRequest?", "NewCredential", (400, 409, *CHANGE)),
+    ("delete", "/credentials/fix", "revokeFixCredential", "Revoke a FIX credential", (ID,), None, "Done",
+     (400, 404, *CHANGE)),
+    ("get", "/credentials/tokens", "getTokens", "The account's API tokens", (), None, "Credentials", MINE),
+    ("post", "/credentials/tokens", "makeToken", "Make an API token; it is in this answer only", (),
+     "CredentialRequest?", "NewCredential", (400, 409, *CHANGE)),
+    ("delete", "/credentials/tokens", "revokeToken", "Revoke an API token", (ID,), None, "Done",
+     (400, 404, *CHANGE)),
+)
+# Words a member may be, where its struct has it as any string.
+WORDS = {
+    ("MergeRequest", "keep"): ["guest", "github", "both"],
+    ("CredentialRequest", "scope"): ["read", "trade"],
+    ("AccountSettings", "self_trade"): ["cancel_newest", "cancel_oldest", "cancel_both", "decrement_and_cancel"],
+}
+
+
+def plain(node, definitions):
+    """A schema node as OpenAPI's readers take it best: no references to types of C++, one type, and
+    a member that may be left out left out of `required` in place of being null."""
+    node = present(node, definitions)
+    if "const" in node:
+        return {"type": "string", "const": node["const"]}
+    if "oneOf" in node and all("const" in choice for choice in node["oneOf"]):
+        return {"type": "string", "enum": [choice["const"] for choice in node["oneOf"]]}
+    kind = node.get("type")
+    if isinstance(kind, list):
+        kind = next(each for each in kind if each != "null")
+    if kind == "array":
+        return {"type": "array", "items": plain(node["items"], definitions)}
+    if kind == "object":
+        members_of = ordered(node)
+        body = {"type": "object", "properties": {name: plain(member, definitions) for name, member in members_of}}
+        always = [name for name, member in members_of if not optional(resolve(member, definitions))]
+        return {**body, "required": always} if always else body
+    if kind == "integer":
+        return {"type": "integer", **{limit: node[limit] for limit in ("minimum",) if node.get(limit) == 0}}
+    return {"type": kind}
+
+
+def openapi(schema, document):
+    schemas = {name: plain(body, body.get("$defs", {})) for name, body in {**schema["http"], **schema["requests"]}.items()}
+    for (name, member), words in WORDS.items():
+        schemas[name]["properties"][member] = {"type": "string", "enum": words}
+    schemas["CredentialRequest"]["properties"]["label"]["maxLength"] = 64
+    version = {"type": "integer"}
+    schemas["Done"] = {"type": "object", "properties": {"v": version}, "required": ["v"]}
+    schemas["Error"] = {
+        "type": "object",
+        "properties": {"v": version, "type": {"type": "string", "const": "error"}, "error": {"type": "string"}},
+        "required": ["v", "type", "error"],
+    }
+    example_of = {name: example["body"] for name, example in document.items()}
+
+    def json_body(name):
+        said = {"schema": {"$ref": f"#/components/schemas/{name}"}}
+        return {"application/json": {**said, "example": example_of[name]} if name in example_of else said}
+
+    paths = {}
+    for method, path, called, summary, parameters, takes, gives, refuses in ENDPOINTS:
+        if gives == "text":
+            answers = {"200": {"description": "`ok`.", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+        elif gives == "redirect":
+            answers = {"302": {"description": "Where the browser goes next.", "headers": {
+                "Location": {"schema": {"type": "string"}}}}}
+        else:
+            code = "201" if gives == "NewCredential" else "200"
+            answers = {code: {"description": "Made." if code == "201" else "The answer.", "content": json_body(gives)}}
+        for code in sorted(set(refuses)):
+            answers[str(code)] = {"$ref": f"#/components/responses/{REFUSALS[code][0]}"}
+        if gives == "text":
+            answers["503"] = {"description": "Why not.", "content": {"text/plain": {"schema": {"type": "string"}}}}
+        operation = {"operationId": called, "summary": summary}
+        if parameters:
+            operation["parameters"] = list(parameters)
+        if takes:
+            operation["requestBody"] = {"required": not takes.endswith("?"), "content": json_body(takes.rstrip("?"))}
+        operation["responses"] = answers
+        if 401 in refuses:
+            operation["security"] = [{"session": []}, {"token": []}]
+        elif path == "/leaderboard":
+            operation["security"] = [{}, {"session": []}, {"token": []}]
+        paths.setdefault(path, {})[method] = operation
+    paths["/ws"] = {"get": {
+        "operationId": "openWebSocket",
+        "summary": "The WebSocket: orders, and everything live",
+        "description": "Orders are placed, replaced and cancelled here, and books, trades, candles, phases and the"
+        " account's executions arrive as they happen. The messages are in docs/websocket-api.md, and as JSON Schema"
+        " in web/packages/api/schema.json. Anyone may connect; the account is that of the session or the token.",
+        "responses": {"101": {"description": "The connection is a WebSocket from now on."}},
+        "security": [{}, {"session": []}, {"token": []}],
+    }}
+    return {
+        "openapi": "3.1.0",
+        "info": {
+            "title": "Distributed Stock Exchange",
+            "version": "1",
+            "description": "The exchange's HTTP API. Prices are decimal strings, quantities are integers, times are"
+            " RFC 3339 in UTC with microseconds. Members and words may be added; what is here stays. In words:"
+            " docs/http-api.md.",
+            "license": {"name": "MIT", "identifier": "MIT"},
+        },
+        "servers": [{"url": "/api/v1"}],
+        "paths": paths,
+        "components": {
+            "schemas": schemas,
+            "responses": {
+                name: {"description": words, "content": {"application/json": {
+                    "schema": {"$ref": "#/components/schemas/Error"}}}}
+                for name, words in REFUSALS.values()
+            },
+            "securitySchemes": {
+                "session": {"type": "apiKey", "in": "cookie", "name": "dse_session"},
+                "token": {"type": "http", "scheme": "bearer", "bearerFormat": "dse_…"},
+            },
+        },
+    }
+
+
 def main():
     what = sys.argv[1]
     first = json.load(open(sys.argv[2]))
@@ -366,6 +573,9 @@ def main():
         sys.stdout.write(http_examples(first))
     elif what == "http-docs":
         sys.stdout.write(http_docs(first, json.load(open(sys.argv[3]))))
+    elif what == "openapi":
+        described = openapi(first, json.load(open(sys.argv[3])))
+        sys.stdout.write(json.dumps(described, indent=2, ensure_ascii=False) + "\n")
     else:
         raise SystemExit(__doc__)
 
