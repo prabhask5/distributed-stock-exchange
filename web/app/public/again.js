@@ -26,11 +26,18 @@
     }
     setTimeout(() => location.reload(), 1000);
   };
+  // The page's own files are under /assets/. A proxy may put scripts of its own into the page
+  // (Cloudflare its Web Analytics), which the content security policy or an ad blocker refuses:
+  // those never load, however often the page does.
+  const ours = (address) => address.startsWith(`${location.origin}/assets/`);
   addEventListener(
     'error',
     (event) => {
       const missing = event.target;
-      if (missing instanceof HTMLScriptElement || missing instanceof HTMLLinkElement) {
+      if (
+        (missing instanceof HTMLScriptElement && ours(missing.src)) ||
+        (missing instanceof HTMLLinkElement && ours(missing.href))
+      ) {
         again();
       }
     },
