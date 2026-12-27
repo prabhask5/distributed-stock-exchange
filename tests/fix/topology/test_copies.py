@@ -291,7 +291,10 @@ def test_who_is_there_stays_known_after_every_data_service_was_restarted_and_who
             assert now == all_there, f"{until - time.monotonic():.0f} s early: {now}\n{exchange.logs()}"
             time.sleep(1)
 
-        exchange.end("gateway-1", kill=True)
-        settle({name: seen - 1 for name, seen in all_there.items() if name != "gateway-1"})
+        # One after the other, as whom a server forgot to tell was a matter of who came to it when.
+        for gone, name in enumerate(("gateway-1", "engine-0"), start=1):
+            exchange.end(name, kill=True)
+            del all_there[name]
+            settle({left: seen - gone for left, seen in all_there.items()})
     finally:
         exchange.stop()

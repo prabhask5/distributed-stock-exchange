@@ -80,6 +80,7 @@ class Person(threading.Thread):
         self.away_since = None
         self.longest_away = 0
         self.accepted = 0
+        self.told = collections.deque(maxlen=200)
 
     def open_tab(self):
         web = WebSocket(PORT, {"Cookie": self.cookie, "Origin": ORIGIN}, host=HOST)
@@ -91,6 +92,7 @@ class Person(threading.Thread):
 
     def heard(self, message):
         kind = message["type"]
+        self.told.append(" ".join(str(message[key]) for key in ("type", "exec_type", "reason", "error") if key in message))
         if kind == "kick" and message["reason"] != "reconnect":
             problems.append(f"person {self.number} was turned out: {message}")
         elif kind == "stats":
@@ -104,6 +106,11 @@ class Person(threading.Thread):
             told = (message["symbol"], message["side"], Decimal(message["last_price"]), message["last_quantity"])
             if self.fills.setdefault((message["trade_id"], message["order_id"]), told) != told:
                 problems.append(f"a fill told twice and differently: {message}")
+
+    def standing(self):
+        open_tabs = sum(tab is not None for tab in self.tabs)
+        last = collections.Counter(self.told).most_common(6)
+        return f"{self.number}: {self.accepted} of {self.sent} accepted, {open_tabs} tabs, {len(self.references)} prices, {last}"
 
     def order(self, tab):
         symbol = self.random.choice(CHOSEN)
@@ -190,7 +197,12 @@ def gateways():
 people = [Person(number) for number in range(PEOPLE)]
 for person in people:
     person.start()
-while time.monotonic() < LAST and (len(gateways()) < 2 or not all(person.accepted > 3 for person in people)):
+waiting_since = time.monotonic()
+while time.monotonic() < LAST and ((seen := len(gateways())) < 2 or not all(person.accepted > 3 for person in people)):
+    if time.monotonic() - waiting_since > 20:
+        # What a test that gives up here has to go by.
+        waiting_since = time.monotonic()
+        say(f"not yet: {seen} gateways seen; " + "; ".join(person.standing() for person in people))
     time.sleep(0.5)
 say("trading")
 for person in people:
