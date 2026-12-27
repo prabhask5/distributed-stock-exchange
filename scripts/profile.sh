@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Where the matching path spends its time (spec 11): the engine's benchmark under `perf record`
+# Where the matching path spends its time (§ Performance): the engine's benchmark under `perf record`
 # with call graphs (the release build keeps frame pointers), folded into a flame graph when
 # Brendan Gregg's FlameGraph scripts are on the PATH, and the functions it ran most, counted by
 # the profile-guided build, either way.

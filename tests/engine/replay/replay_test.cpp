@@ -7,7 +7,7 @@
 #include "dse/engine/recovery.hpp"
 #include "markets.hpp"
 
-// Spec 04: replaying a journal gives exactly the outputs of the first run,
+// § Matching engine: replaying a journal gives exactly the outputs of the first run,
 // and leaves the markets exactly as they were, with or without a snapshot on
 // the way.
 
@@ -291,8 +291,8 @@ TEST(Replay, AMarketSavedDuringACallCrossesAndClosesExactlyAsTheOneThatSavedIt) 
   EXPECT_TRUE(original_end == copy_end);
 }
 
-// Spec 04: the journal of a market is lost. The new market closes the orders that were open in it
-// with its first input, whether or not it was saved and loaded before, and numbers on.
+// § Matching engine: the journal of a market is lost. The new market closes the orders that were
+// open in it with its first input, whether or not it was saved and loaded before, and numbers on.
 TEST(Replay, AMarketWhoseJournalIsLostClosesWhatWasOpenAndNumbersOn) {
   constexpr std::uint64_t kAfter = std::uint64_t{1} << 32;
   const std::vector<Leftover> open{{.order_id = (std::uint64_t{kMarketId} << 48U) | 17,

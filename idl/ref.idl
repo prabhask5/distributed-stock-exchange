@@ -16,7 +16,7 @@ enum ScheduleKind {
   REAL
 };
 
-/// Phase lengths in seconds of wall-clock time (spec 05).
+/// Phase lengths in seconds of wall-clock time (§ Market rules).
 @appendable
 struct Schedule {
   ScheduleKind kind;
@@ -60,7 +60,7 @@ struct Instrument {
   int64 reference_price;
   sequence<TickRule, 8> tick_table;
   /// How much the simulator's fair value of the symbol moves in a year, in hundredths of a
-  /// percent (3000 is 30 %; spec 10). 0 from a data service that does not say.
+  /// percent (3000 is 30 %; § Simulator). 0 from a data service that does not say.
   uint32 volatility;
 };
 

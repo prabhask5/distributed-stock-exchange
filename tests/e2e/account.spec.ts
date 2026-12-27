@@ -1,4 +1,4 @@
-// Spec 09: the portfolio, the leaderboard, and who the visitor is (the account menu, sign-in
+// § Website: the portfolio, the leaderboard, and who the visitor is (the account menu, sign-in
 // with GitHub and what becomes of a guest account), against the fake exchange.
 
 import { readFileSync } from 'node:fs';

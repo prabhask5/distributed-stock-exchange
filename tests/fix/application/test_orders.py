@@ -1,4 +1,4 @@
-"""Spec 07, the application suite: every order message, as it should be and
+"""§ Gateway, the application suite: every order message, as it should be and
 as it should not, and what comes back."""
 
 import pytest
@@ -35,7 +35,7 @@ def test_a_limit_order_is_accepted_with_everything_it_asked(session, sender):
     [("0", True), ("1", True), ("3", False), ("4", False), ("7", True)],
 )
 def test_each_time_in_force_is_taken(session, time_in_force, lives):
-    # At the reference price: an order for the close is not taken outside the bands (spec 05).
+    # At the reference price: an order for the close is not taken outside the bands (§ Market rules).
     session.send("D", order("tif-" + time_in_force, price="100", extra=[(59, time_in_force)]))
     has(session.told(), {150: "0", 59: time_in_force})
     if not lives:

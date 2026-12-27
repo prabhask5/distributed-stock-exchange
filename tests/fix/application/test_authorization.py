@@ -1,4 +1,4 @@
-"""Specs 08 and 13: a session cannot act on another account. Two guests on the real
+"""§ Web API and § Security: a session cannot act on another account. Two guests on the real
 exchange, each with an order, a FIX credential and a token of its own; everything one of
 them can ask, over HTTP and over the WebSocket, is answered with its own things only, and
 nothing it sends changes the other's."""

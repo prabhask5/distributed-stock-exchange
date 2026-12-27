@@ -8,7 +8,7 @@
 #include "dse/dds/sequence.hpp"
 #include "dse/wire/relay.hpp"
 
-/// Between two gateways (spec 07, "Any gateway serves any account"): the messages of the one to
+/// Between two gateways (§ Gateway, "Any gateway serves any account"): the messages of the one to
 /// the other in their order, each once, and whether the other is still there.
 namespace dse::gateway {
 

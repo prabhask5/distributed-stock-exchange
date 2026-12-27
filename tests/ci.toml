@@ -1,6 +1,6 @@
 # What standards (github.com/prabhask5/standards) cannot see for itself. Found by it: format, clang-tidy,
 # the unit tests (CTest, Vitest), the web's checks, links, hygiene and the three images (image.toml
-# beside each Dockerfile). What each suite proves is in docs/spec/14-testing-ci.md.
+# beside each Dockerfile). What each suite proves is in docs/architecture/testing.md.
 version = 2
 
 # Everything that compiles or runs the code does it in here.
@@ -54,7 +54,7 @@ needs = "build:dev"
 run = "tests/bench/run.sh"
 budgets = "budgets.toml"
 
-# Known vulnerabilities in what the terminal ships (spec 13): new ones appear without a change here.
+# Known vulnerabilities in what the terminal ships (§ Security): new ones appear without a change here.
 [suite.audit]
 run = "pnpm -C web audit --prod --audit-level high"
 nightly = "only"
@@ -82,5 +82,10 @@ forbid = [
   { match = '\bconsole\.(log|debug|trace|info)\s*\(|^\s*debugger\b', why = "a line for debugging", in = ["web/**/*.ts", "web/**/*.tsx"] },
   { match = '\b(test|it|describe)(\.\w+)*\.only\s*\(', why = "a focused test leaves all the others out", in = ["tests/**/*.ts", "tests/**/*.tsx"] },
   { match = '[A-Za-z0-9._%+-]@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}', why = "an address that is not at example.com", unless = '@([A-Za-z0-9-]+\.)*example\.(com|org|net)\b|git@github\.com|noreply', not-in = ["web/pnpm-lock.yaml"] },
+  # The code, the tests and the documents say what is there and why, for any reader, never how it came to be.
+  # A line that needs one of these words for what it is about ends with `words-ok: <reason>`.
+  { match = '''\bQA\b|\b[Mm]ilestone|\bM[0-9]{1,2}\b [a-z]|\b[Ss]pecs? [0-9]{2}\b|docs/spec\b|- \[[ x]\]|\bTBD\b|\(planned\)''', why = "how the work was planned: say what is there", unless = 'words-ok: ', not-in = ["idl/generated/**", "tests/ci.toml"] },
+  { match = '''(^|[^&A-Za-z0-9/"'(])#[0-9]{2,4}\b(?![0-9A-Fa-f;'"])|\b([Pp]ull request|PR) #?[0-9]+''', why = "a pull request's or an issue's number", unless = 'words-ok: ', not-in = ["*.css", "*.svg", "web/pnpm-lock.yaml", "tests/ci.toml"] },
+  { match = '''(?<!account's )\b[Oo]wner,? (said|decided|asked|picks|picked|chose)|by the owner\b|to the owner\b|[Oo]riginal project|\b[Aa]s built\b|\b([Mm]easured|[Cc]hecked|[Ss]een|[Ff]ound|[Cc]aptured|[Dd]ecided) on 20[0-9]{2}|[(,] ?20[0-9]{2}-[0-9]{2}-[0-9]{2}[,:;)]''', why = "who asked for it, or when: say what is true", unless = 'words-ok: ', not-in = ["idl/generated/**", "tests/ci.toml", "tests/fuzz/**"] },
   { match = '(/Users|/home)/[A-Za-z0-9._-]+/', why = "a path inside somebody's home directory", unless = '/home/(dse|runner)/' },
 ]

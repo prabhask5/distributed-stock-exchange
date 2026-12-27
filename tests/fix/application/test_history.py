@@ -1,4 +1,4 @@
-"""Spec 08: the history endpoints, against the real data service: what was traded is in the
+"""§ Web API: the history endpoints, against the real data service: what was traded is in the
 candles and the prints, an account reads its own orders and executions, and the leaderboard
 is there for anyone."""
 

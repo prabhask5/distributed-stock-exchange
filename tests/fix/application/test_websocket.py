@@ -1,4 +1,4 @@
-"""Spec 08: the WebSocket's public market data, against the real exchange: what FIX clients
+"""§ Web API: the WebSocket's public market data, against the real exchange: what FIX clients
 do to a book is what a WebSocket client that subscribed is told."""
 
 import json

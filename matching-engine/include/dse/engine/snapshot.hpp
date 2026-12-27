@@ -11,7 +11,7 @@
 
 namespace dse::engine {
 
-/// An engine's state as of a journal record (spec 04): with it, recovery
+/// An engine's state as of a journal record (§ Matching engine): with it, recovery
 /// replays only the records after `journal_seq`.
 struct Snapshot {
   std::uint64_t journal_seq = 0;

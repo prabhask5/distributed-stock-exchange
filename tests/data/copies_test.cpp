@@ -18,9 +18,9 @@
 #include "dse/data/store.hpp"
 #include "support.hpp"
 
-// Spec 06, "Copies": a data service that is two or three. Whatever the order in which things come
-// about, and also when messages are lost and copies die, one of them leads, the others become the
-// same as it, and nothing that someone was told is gone while a copy that had it is there.
+// § Data service, "Copies": a data service that is two or three. Whatever the order in which things
+// come about, and also when messages are lost and copies die, one of them leads, the others become
+// the same as it, and nothing that someone was told is gone while a copy that had it is there.
 
 namespace dse::data {
 namespace {

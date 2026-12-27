@@ -17,7 +17,7 @@ emit() {
   rm -f "$generated"
 }
 
-# idl/generated/, from idl/*.idl with the toolchain's fastddsgen (spec 03).
+# idl/generated/, from idl/*.idl with the toolchain's fastddsgen (§ Messaging).
 generate_idl() {
   local output
   output=$(mktemp -d)
@@ -36,7 +36,7 @@ generate_idl() {
   rm -rf "$output"
 }
 
-# Every wire type is @appendable (spec 03): the annotation is on the line above
+# Every wire type is @appendable (§ Messaging): the annotation is on the line above
 # each struct and union.
 unannotated=$(awk 'FNR == 1 { previous = "" }
   /^(struct|union) / && previous !~ /^@appendable$/ { print FILENAME ":" FNR ": " $0 }
@@ -54,7 +54,7 @@ cmake --preset dev >/dev/null
 cmake --build --preset dev --target dse-data-service >/dev/null
 build/dev/data-service/dse-data-service config-doc | emit docs/configuration.md
 
-# The web API's contract (spec 08): the JSON Schema of the structs in
+# The web API's contract (§ Web API): the JSON Schema of the structs in
 # fix-gateway/include/dse/gateway/api/messages.hpp, and from it the TypeScript types and the
 # tables of docs/websocket-api.md; the examples of tests/contract/ws-examples.json as
 # TypeScript the compiler holds to those types.

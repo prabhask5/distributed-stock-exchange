@@ -62,7 +62,7 @@ The gateway's image is told `DSE_MODE=gateway` here: it is the gateway of this e
 
 ## On a platform: one app per component
 
-This is how the public instance runs: three apps on a platform that builds images from the repository, one for each component, so each deploys and rolls back alone. The reasons are in [spec 12](spec/12-deployment.md). The names of the settings below describe what to set; the labels on your platform's screens will differ.
+Three apps on a platform that builds images from the repository, one for each component, so each deploys and rolls back alone. The reasons are in [Deployment](architecture/deployment.md). The names of the settings below describe what to set; the labels on your platform's screens will differ.
 
 For all three: the repository, branch `main`, build type **Dockerfile** with the path below and build context `.` (the repository root), automatic deploys on, one replica, rollback on a failed update, and rollback to an earlier image if the platform keeps them in a registry.
 

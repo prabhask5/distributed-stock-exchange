@@ -1,7 +1,7 @@
 // dse-exec-feeder: an engine's publisher with nothing behind it but a loop,
 // for the test that kills the data service while execution reports flow
 // (tests/recovery/data_service_kill_test.cpp). Configured like a service
-// (spec 02) for where its discovery server is.
+// (§ Topology) for where its discovery server is.
 //
 //   dse-exec-feeder <trades> <trades per second>
 //

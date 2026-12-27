@@ -277,7 +277,7 @@ struct Simulator::State {
   void make(std::size_t index, std::int64_t now) {
     Symbol& symbol = book[index];
     const Listing& listing = symbol.listing;
-    // Quotes stand while the symbol trades and nothing is at a band (spec 10: pulled during
+    // Quotes stand while the symbol trades and nothing is at a band (§ Simulator: pulled during
     // limit states and halts).
     const bool quoting = trading(symbol.shown.phase) && !symbol.shown.limit_state;
     const double fair_value = fair(symbol);

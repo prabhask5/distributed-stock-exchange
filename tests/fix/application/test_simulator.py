@@ -1,4 +1,4 @@
-"""Spec 10, against the real exchange: a gateway with `DSE_SIM=on` makes a market in every
+"""§ Simulator, against the real exchange: a gateway with `DSE_SIM=on` makes a market in every
 symbol with bots of their own accounts, a person can trade with them, and they are not on the
 leaderboard."""
 

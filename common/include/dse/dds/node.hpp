@@ -19,9 +19,9 @@ struct NodeCounts {
   std::uint64_t hears = 0;
 };
 
-/// A gateway's or a data service's place on `dse.node.v1` (spec 03): it says
+/// A gateway's or a data service's place on `dse.node.v1` (§ Messaging): it says
 /// who it is, how it is and how much it has done, once a second, so that
-/// the topology can be shown (spec 08, `GET /api/v1/topology`). An engine
+/// the topology can be shown (§ Web API, `GET /api/v1/topology`). An engine
 /// says the like of itself on `dse.engine.v1`.
 class NodeAnnouncer {
  public:

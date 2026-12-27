@@ -1,4 +1,4 @@
-# Spec 05, "Price bands and halts". A case starts at 400 s unless it says
+# § Market rules, "Price bands and halts". A case starts at 400 s unless it says
 # otherwise: ACME's reference price is $10.00 and its bands are $9.50 and
 # $10.50 (5 %). They are twice as wide until 398.08 s and from 556.54 s (the
 # first 15 and the last 25 session-minutes of continuous trading, on a day

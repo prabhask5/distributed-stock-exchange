@@ -10,7 +10,7 @@
 #include "dse/data/store.hpp"
 
 // How fast the data service's store records what an engine puts out
-// (spec 06): for each trade two execution reports, a print and the symbol's
+// (§ Data service): for each trade two execution reports, a print and the symbol's
 // statistics, queued to the writer as the recorder queues them and committed
 // in its batches. Prints `data.record.throughput <messages/s> messages/s`.
 

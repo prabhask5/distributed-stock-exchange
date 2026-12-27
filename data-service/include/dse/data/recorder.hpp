@@ -10,7 +10,7 @@
 #include "dse/data/store.hpp"
 #include "dse/dds/participant.hpp"
 
-/// The data service as a reader of the engines' output (specs 03 and 06):
+/// The data service as a reader of the engines' output (§ Messaging and § Data service):
 /// every market's execution reports, followed as one stream by `report_seq`,
 /// and its market data by `stream_seq`, written to the ledger through the store.
 ///

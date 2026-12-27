@@ -13,7 +13,7 @@
 #include "dse/engine/ring.hpp"
 #include "dse/engine/types.hpp"
 
-/// A market's outputs on their way out (specs 03 and 04): from the engine
+/// A market's outputs on their way out (§ Messaging and § Matching engine): from the engine
 /// thread through a ring to the publisher, which numbers them, keeps the
 /// recent ones for retransmission, and writes them to DDS.
 namespace dse::engine {
@@ -71,7 +71,7 @@ class RingSink {
   std::int64_t timestamp_ = 0;
 };
 
-/// Which of a market's two streams an output belongs to (spec 03).
+/// Which of a market's two streams an output belongs to (§ Messaging).
 enum class Stream : std::uint8_t { execution_reports, market_data };
 
 /// An output with its numbers: `market_seq` orders all of a market's outputs,
@@ -97,7 +97,7 @@ struct Numbered {
 };
 
 /// Numbers one market's outputs and keeps the most recent of them, so that a
-/// consumer that missed some can ask for them again (spec 03).
+/// consumer that missed some can ask for them again (§ Messaging).
 ///
 /// The numbers are a function of the outputs, which are a function of the
 /// journal: replaying the journal through a new market and a new `Outbox`
@@ -113,7 +113,7 @@ class Outbox {
   [[nodiscard]] std::uint16_t market_id() const noexcept { return market_id_; }
 
   /// Counts from after `number` in every stream, a gateway's that has had no report yet too: for a
-  /// new outbox whose market had another journal before (spec 04).
+  /// new outbox whose market had another journal before (§ Matching engine).
   void start_after(std::uint64_t number) noexcept {
     begins_after_ = market_seq_ = market_data_seq_ = reports_before_ = number;
     overflow_.stream_seq = number;
@@ -228,7 +228,7 @@ class Outbox {
   /// The last `size` outputs of a kind, by position: the n-th written is
   /// position n. The memory is asked for zeroed and not touched until an
   /// output is kept in it, so a window of a million outputs costs an idle
-  /// engine nothing (spec 11, idle memory).
+  /// engine nothing (§ Performance, idle memory).
   struct Kept {
     explicit Kept(std::size_t window)
         // NOLINTNEXTLINE(*-no-malloc): zero pages on demand, which new would touch

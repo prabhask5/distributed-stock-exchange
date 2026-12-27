@@ -18,7 +18,7 @@
 #include "dse/wire/rpcPubSubTypes.hpp"
 #include "dse/wire/snapshotPubSubTypes.hpp"
 
-/// The topic table of spec 03 as code: every topic's name, type and quality of
+/// The topic table of § Messaging as code: every topic's name, type and quality of
 /// service. Writers and readers are only made from these, so the table is what runs.
 namespace dse::dds {
 
@@ -31,7 +31,7 @@ enum class Durability : std::uint8_t {
   transient_local,
 };
 
-/// What partitions a topic's traffic (spec 02).
+/// What partitions a topic's traffic (§ Topology).
 enum class Partitioning : std::uint8_t { none, market, shard, gateway };
 
 struct TopicDescription {
@@ -41,7 +41,7 @@ struct TopicDescription {
   Reliability reader_reliability = Reliability::reliable;
   Durability durability = Durability::volatile_;
   /// Samples kept per instance: the oldest goes when there is one more, whether every reader has
-  /// it or not. A writer never waits for a reader, least of all for one that is gone (spec 03).
+  /// it or not. A writer never waits for a reader, least of all for one that is gone (§ Messaging).
   std::int32_t history_depth = 0;
   /// A reader that holds `history_depth` samples nobody has taken yet accepts no more, and its
   /// writers send them again; otherwise its oldest goes. For what cannot be asked for again.
@@ -60,7 +60,7 @@ struct Topic {
 
 /// What is asked, what is answered and what an account is told: nothing of it can be asked for by
 /// its number, so a reader keeps all it has not taken. What is lost all the same is asked again,
-/// or its sender is told that it did not come through (spec 07).
+/// or its sender is told that it did not come through (§ Gateway).
 inline constexpr std::int32_t kRequestDepth = 8192;
 
 inline constexpr Topic<wire::OrderRequestPubSubType> kOrders{{
@@ -73,7 +73,7 @@ inline constexpr Topic<wire::OrderRequestPubSubType> kOrders{{
 /// What an engine puts out is keep-last: its publisher must never wait for a
 /// reader, least of all one that is gone. A reader that falls further behind
 /// than this sees the gap in its sequence numbers and asks the engine, which
-/// keeps far more (spec 03).
+/// keeps far more (§ Messaging).
 inline constexpr std::int32_t kEngineOutputDepth = 8192;
 
 inline constexpr Topic<wire::ExecutionReportPubSubType> kExecutionReports{{
@@ -151,23 +151,23 @@ inline constexpr Topic<wire::AccountEventPubSubType> kAccountEvents{{
     .partitioning = Partitioning::shard,
 }};
 
-/// A session of an account that another gateway has (spec 07). Keep-last, as an engine's output is:
-/// a gateway never waits for one that is gone, and one that missed a message sees the gap.
+/// A session of an account that another gateway has (§ Gateway). Keep-last, as an engine's output
+/// is: a gateway never waits for one that is gone, and one that missed a message sees the gap.
 inline constexpr Topic<wire::RelayMessagePubSubType> kRelay{{
     .name = "dse.relay.v1",
     .history_depth = 8192,
     .partitioning = Partitioning::gateway,
 }};
 
-/// Between the copies of a data service (spec 06). Keep-last: the one that leads never waits for
-/// one that is gone, and what is missed is sent again.
+/// Between the copies of a data service (§ Data service). Keep-last: the one that leads never waits
+/// for one that is gone, and what is missed is sent again.
 inline constexpr Topic<wire::CopyMessagePubSubType> kCopies{{
     .name = "dse.copy.v1",
     .history_depth = 1024,
     .partitioning = Partitioning::shard,
 }};
 
-/// Every topic, in the order of the table in spec 03.
+/// Every topic, in the order of the table in § Messaging.
 inline constexpr std::array<const TopicDescription*, 14> kAllTopics{{
     &kOrders.description,
     &kExecutionReports.description,

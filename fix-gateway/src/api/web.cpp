@@ -264,7 +264,7 @@ struct WebApi::State {
     return proxies.visitor(request.address, request.forwarded_for);
   }
 
-  /// Spec 08, CSRF: a request that changes something is JSON from an origin that is allowed.
+  /// § Web API, CSRF: a request that changes something is JSON from an origin that is allowed.
   [[nodiscard]] std::optional<ApiResponse> forged(const ApiRequest& request) const {
     if (!request.content_type.starts_with("application/json")) {
       return error("415 Unsupported Media Type", "the body must be application/json");
@@ -392,7 +392,7 @@ struct WebApi::State {
       make_guest(address, network, plain, respond);
       return;
     }
-    // Spec 13: only for a visitor Turnstile's widget has passed. The token is the widget's
+    // § Security: only for a visitor Turnstile's widget has passed. The token is the widget's
     // word for that, and Cloudflare says whether it is one it gave, once.
     GuestRequest asked;
     constexpr glz::opts kRead{.null_terminated = false, .error_on_unknown_keys = false};
@@ -484,7 +484,7 @@ struct WebApi::State {
         });
   }
 
-  // --- sign-in with GitHub (spec 08): OAuth with `state` and PKCE ---------------------
+  // --- sign-in with GitHub (§ Web API): OAuth with `state` and PKCE ---------------------
 
   [[nodiscard]] bool github_set_up() const {
     return fetch != nullptr && !options.github_client_id.empty() &&
@@ -755,7 +755,7 @@ struct WebApi::State {
       respond(error("401 Unauthorized", "not signed in"));
       return;
     }
-    // A browser's session slides (spec 08): each time it says who it is, its cookie is
+    // A browser's session slides (§ Web API): each time it says who it is, its cookie is
     // given its ninety days again, as the data service gives the session its own.
     std::vector<std::pair<std::string, std::string>> headers;
     if (const auto value = cookie(request.cookie, kSessionCookie);
@@ -803,7 +803,7 @@ struct WebApi::State {
         });
   }
 
-  // --- history (spec 08): each a page of what the data service keeps -----------------
+  // --- history (§ Web API): each a page of what the data service keeps -----------------
 
   /// Asks one question and answers with the body `make` writes from its
   /// answer. What the data service calls invalid is the request's fault.
@@ -871,7 +871,7 @@ struct WebApi::State {
       const auto parsed = std::from_chars(text->data(), end, interval);
       readable = readable && parsed.ec == std::errc{} && parsed.ptr == end;
     }
-    // A day's candle is the day's figures (spec 06, "day statistics"), not a row of candles.
+    // A day's candle is the day's figures (§ Data service, "day statistics"), not a row of candles.
     constexpr std::uint32_t kDay = 86'400;
     constexpr std::array<std::uint32_t, 5> kIntervals{1, 60, 300, 3600, kDay};
     if (!readable || std::ranges::find(kIntervals, interval) == kIntervals.end()) {
@@ -1009,7 +1009,7 @@ struct WebApi::State {
   // --- what changes the account: reset, and credentials ---------
 
   /// Whose a request that changes the account is: a session of the
-  /// exchange's own pages (spec 08, CSRF), or a token that may trade.
+  /// exchange's own pages (§ Web API, CSRF), or a token that may trade.
   void owner(const ApiRequest& request, const ApiRespond& respond,
              std::function<void(std::uint64_t account)> then) {
     const bool token = request.authorization.starts_with("Bearer ");
@@ -1041,7 +1041,7 @@ struct WebApi::State {
         reset_now(account_id, respond);
         return;
       }
-      // Spec 06: its open orders are cancelled first, so that none of them trades what the
+      // § Data service: its open orders are cancelled first, so that none of them trades what the
       // reset has taken away.
       sweep->cancel_all(account_id, [this, respond, account_id](bool cancelled) {
         if (!cancelled) {
@@ -1132,7 +1132,7 @@ struct WebApi::State {
       std::uint64_t last = 0;
       for (const wire::CredentialInfo& info : page.credentials()) {
         last = info.credential_id();
-        // A session is an API token too (spec 08); it is ended by logging out, not here.
+        // A session is an API token too (§ Web API); it is ended by logging out, not here.
         const bool session = info.kind() == wire::CredentialKind::API_TOKEN &&
                              std::string_view{info.label().c_str()} == kSessionLabel;
         if (info.kind() == kind && !info.revoked() && !session) {
@@ -1203,7 +1203,7 @@ struct WebApi::State {
           asked.body().credential_change(create);
           ask(std::move(asked), [respond, secret](const wire::ServiceReply* reply) {
             if (reply != nullptr && reply->status() == wire::RpcStatus::RPC_INVALID) {
-              // Spec 06: an account has at most twenty that are not revoked.
+              // § Data service: an account has at most twenty that are not revoked.
               respond(error("409 Conflict", "too many credentials"));
             } else if (reply == nullptr || reply->status() != wire::RpcStatus::RPC_OK ||
                        reply->body()._d() != wire::RpcKind::CREDENTIAL_CHANGE ||
@@ -1288,7 +1288,7 @@ struct WebApi::State {
     make(request, respond, wire::CredentialKind::API_TOKEN);
   }
 
-  /// Spec 13: how fast one address may ask what the core must answer.
+  /// § Security: how fast one address may ask what the core must answer.
   [[nodiscard]] bool within_rate(const std::string& address) {
     const auto found =
         rates

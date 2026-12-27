@@ -8,7 +8,7 @@
 #include <string>
 #include <variant>
 
-// The WebSocket messages of the public API (spec 08): what is sent for each, and what is
+// The WebSocket messages of the public API (§ Web API): what is sent for each, and what is
 // taken. The JSON here is the contract as a client sees it; changing a line is changing the API.
 
 namespace dse::gateway::api {
@@ -125,7 +125,7 @@ TEST(ApiMessages, WhatCannotBeReadIsAnErrorThatSaysWhich) {
   EXPECT_EQ(versioned.error().code, "unsupported_version");
   EXPECT_EQ(versioned.error().id, "p9");
 
-  // 16 KB and no more (spec 13).
+  // 16 KB and no more (§ Security).
   std::string large = R"({"type":"ping","v":1,"id":"p1","pad":")";
   large.append(kMaxMessageBytes, 'x');
   large += "\"}";

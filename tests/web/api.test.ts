@@ -9,7 +9,7 @@ import type { ClientMessage, ServerMessage } from '../../web/packages/api/src/in
 import httpContract from '../contract/http-examples.json';
 import examples from '../contract/ws-examples.json';
 
-// The contract between the gateway and its clients (spec 08). The gateway's own structs are
+// The contract between the gateway and its clients (§ Web API). The gateway's own structs are
 // what the schema and the types are generated from; the examples are held to the structs by
 // the gateway's tests, to the types by the compiler (examples.ts says `satisfies`), and here
 // to the schema.

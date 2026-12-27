@@ -1,4 +1,4 @@
-// The frame every screen sits in (spec 09): the bar with the way to each screen and who the
+// The frame every screen sits in (§ Website): the bar with the way to each screen and who the
 // visitor is, what the connection is doing when it is not simply there, and the welcome.
 
 import type { ComponentChildren } from 'preact';
@@ -193,7 +193,7 @@ function Who() {
 
 /**
  * Back from GitHub with a guest account in this browser and an account of the person's own
- * already there (spec 08): what becomes of the guest is theirs to say.
+ * already there (§ Web API): what becomes of the guest is theirs to say.
  */
 function Merge() {
   const [busy, setBusy] = useState(false);

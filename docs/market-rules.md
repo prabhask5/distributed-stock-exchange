@@ -1,6 +1,6 @@
 # Market rules
 
-How this exchange trades, for whoever trades on it. It is modelled on the US stock exchanges. The full rules, with every edge case and the test that holds each, are in [the specification](spec/05-market-rules.md). Nothing here is real: the companies are invented and the money is play money.
+How this exchange trades, for whoever trades on it. It is modelled on the US stock exchanges. The full rules, with every edge case and the test that holds each, are in [the developers' page](architecture/market-rules.md). Nothing here is real: the companies are invented and the money is play money.
 
 ## Prices and shares
 

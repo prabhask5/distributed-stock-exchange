@@ -1,4 +1,4 @@
-# Spec 05, "Order types and instructions".
+# § Market rules, "Order types and instructions".
 
 [[case]]
 name = "a market order takes what is there and the rest is cancelled"

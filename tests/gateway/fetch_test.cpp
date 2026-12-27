@@ -18,7 +18,7 @@
 
 #include "test_certificate.hpp"
 
-// The gateway's requests to other servers (spec 08), against a server of the test's own on
+// The gateway's requests to other servers (§ Web API), against a server of the test's own on
 // the loopback address: plain, and with TLS under a certificate made for the test.
 
 namespace dse::gateway {

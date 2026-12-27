@@ -14,7 +14,7 @@
 #include "dse/gateway/sessions.hpp"
 #include "dse/wire/rpc.hpp"
 
-/// The WebSocket of the public API in the gateway's core (spec 08): who is
+/// The WebSocket of the public API in the gateway's core (§ Web API): who is
 /// connected, what each is subscribed to, and what the books tell them.
 namespace dse::gateway::api {
 
@@ -63,7 +63,7 @@ class WsMarket {
 /// it. Without `sessions` no connection has an account: the public
 /// channels are all there is.
 struct WsAccounts {
-  /// The same session API as a FIX session's (spec 07).
+  /// The same session API as a FIX session's (§ Gateway).
   Sessions* sessions = nullptr;
   /// The data service, for whose a cookie or a token is.
   fix::Asker* asker = nullptr;
@@ -73,7 +73,7 @@ struct WsAccounts {
   std::vector<std::string> allowed_origins;
   /// A question to the data service that has no answer after this long has none.
   std::int64_t patience = 5'000'000'000;
-  /// Connections one address may have (spec 13).
+  /// Connections one address may have (§ Security).
   std::size_t connections_per_address = 20;
   /// Proxies that are believed about where a connection comes from
   /// (`WebOptions::trusted_proxies`): behind one, every client has the
@@ -81,9 +81,9 @@ struct WsAccounts {
   std::vector<std::string> trusted_proxies;
 };
 
-/// Subscriptions a connection may have at a time (spec 08).
+/// Subscriptions a connection may have at a time (§ Web API).
 inline constexpr std::size_t kMaxSubscriptions = 64;
-/// Connections one account may have (spec 13).
+/// Connections one account may have (§ Security).
 inline constexpr std::size_t kMaxConnectionsPerAccount = 5;
 /// Messages about the account that wait while the connection's account is
 /// being found; one more is refused.
@@ -94,7 +94,7 @@ inline constexpr std::size_t kMaxDepth = 50;
 
 /// Single-threaded, like the rest of the core. It is the books' listener:
 /// what happens to a book is written once and broadcast to whoever
-/// subscribed (spec 11).
+/// subscribed (§ Performance).
 ///
 /// A subscription to `book:SYM` starts with a `book.snapshot` to the depth
 /// asked for and goes on with `book.update`s, numbered one after another
@@ -147,7 +147,7 @@ class WebSocketApi final : public BookEvents {
   /// sent once, as it is now. While the sender is behind they wait, and what
   /// changes meanwhile joins them.
   void flush();
-  /// The gateway is stopping (spec 12): every connection is told `kick`
+  /// The gateway is stopping (§ Deployment): every connection is told `kick`
   /// with `reconnect` and closed, as is whoever connects from now on, and
   /// the accounts are let go.
   void drain();

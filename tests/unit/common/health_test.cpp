@@ -9,7 +9,7 @@ namespace {
 
 constexpr std::chrono::seconds kTimeout{5};
 
-// The health strings are a public interface (spec 02): these are the golden values.
+// The health strings are a public interface (§ Topology): these are the golden values.
 TEST(HealthState, StartsAsStarting) {
   const HealthState health;
   EXPECT_EQ(health.response().status, 503);

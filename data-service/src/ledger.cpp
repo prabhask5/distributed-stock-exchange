@@ -578,44 +578,10 @@ std::expected<bool, std::string> ledger_is_consistent(Database& database) {
   return *count == 0;
 }
 
-std::expected<void, std::string> rebuild(Database& database) {
-  return database.transaction([&]() -> std::expected<void, std::string> {
-    return database
-        // What a position cost cannot be worked out from executions that are no longer kept:
-        // one that comes out as it was keeps what it had.
-        .execute(std::string("CREATE TEMP TABLE had AS SELECT * FROM positions;"
-                             " DELETE FROM balances; DELETE FROM positions;"
-                             " INSERT INTO balances (account_id, cash) ") +
-                 std::string(kExpectedBalances) +
-                 "; INSERT INTO positions (account_id, symbol, quantity) " +
-                 std::string(kExpectedPositions))
-        .and_then([&] { return cost_positions(database); })
-        .and_then([&] {
-          return database.execute(
-              "UPDATE positions SET cost = had.cost FROM temp.had WHERE"
-              " had.account_id = positions.account_id AND had.symbol = positions.symbol"
-              " AND had.quantity = positions.quantity AND EXISTS (SELECT 1 FROM let_go_shares l"
-              "  WHERE l.symbol = positions.symbol AND COALESCE((SELECT merged_into FROM accounts a"
-              "   WHERE a.account_id = l.account_id), l.account_id) = positions.account_id);"
-              " DROP TABLE temp.had");
-        });
-  });
-}
+namespace {
 
-std::expected<bool, std::string> positions_lack_costs(Database& database) {
-  auto statement = database.prepare(
-      "SELECT EXISTS (SELECT 1 FROM positions) AND NOT EXISTS (SELECT 1 FROM positions"
-      " WHERE cost != 0) AND EXISTS (SELECT 1 FROM executions WHERE exec_type = 1)");
-  if (!statement) {
-    return std::unexpected(std::move(statement.error()));
-  }
-  const auto lacking = one_number(*statement, 0);
-  if (!lacking) {
-    return std::unexpected(lacking.error());
-  }
-  return *lacking != 0;
-}
-
+/// Works out every position's cost again from the executions and the adjustments, each
+/// account's in the order they happened.
 std::expected<void, std::string> cost_positions(Database& database) {
   // Every move of shares, each account's in the order they happened: a trade at its price
   // (a broken one the other way), an adjustment at no price. Within one moment, a market's
@@ -666,6 +632,32 @@ std::expected<void, std::string> cost_positions(Database& database) {
     }
   }
   return {};
+}
+
+}  // namespace
+
+std::expected<void, std::string> rebuild(Database& database) {
+  return database.transaction([&]() -> std::expected<void, std::string> {
+    return database
+        // What a position cost cannot be worked out from executions that are no longer kept:
+        // one that comes out as it was keeps what it had.
+        .execute(std::string("CREATE TEMP TABLE had AS SELECT * FROM positions;"
+                             " DELETE FROM balances; DELETE FROM positions;"
+                             " INSERT INTO balances (account_id, cash) ") +
+                 std::string(kExpectedBalances) +
+                 "; INSERT INTO positions (account_id, symbol, quantity) " +
+                 std::string(kExpectedPositions))
+        .and_then([&] { return cost_positions(database); })
+        .and_then([&] {
+          return database.execute(
+              "UPDATE positions SET cost = had.cost FROM temp.had WHERE"
+              " had.account_id = positions.account_id AND had.symbol = positions.symbol"
+              " AND had.quantity = positions.quantity AND EXISTS (SELECT 1 FROM let_go_shares l"
+              "  WHERE l.symbol = positions.symbol AND COALESCE((SELECT merged_into FROM accounts a"
+              "   WHERE a.account_id = l.account_id), l.account_id) = positions.account_id);"
+              " DROP TABLE temp.had");
+        });
+  });
 }
 
 std::expected<std::optional<TradingDay>, std::string> trading_day_of(Database& database,

@@ -10,7 +10,7 @@
 
 #include "markets.hpp"
 
-// Spec 05 as a table: tests/engine/rules/*.toml. Each case sets a book up,
+// § Market rules as a table: tests/engine/rules/*.toml. Each case sets a book up,
 // gives it one or more inputs, and says exactly what those must put out. The
 // engine and the reference model each have to match the table, so the table,
 // not either of them, is what says how the exchange behaves.
@@ -162,7 +162,7 @@ std::string case_name(const ::testing::TestParamInfo<Case>& info) {
   return name;
 }
 
-INSTANTIATE_TEST_SUITE_P(Spec05, Rules, ::testing::ValuesIn(load_cases()), case_name);
+INSTANTIATE_TEST_SUITE_P(Table, Rules, ::testing::ValuesIn(load_cases()), case_name);
 
 TEST(RulesTable, EveryCaseHasAUniqueName) {
   std::vector<std::string> names;

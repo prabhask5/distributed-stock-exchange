@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FIX over TLS through Traefik (spec 12): Traefik takes the connection on its `websecure`
+# FIX over TLS through Traefik (§ Deployment): Traefik takes the connection on its `websecure`
 # entry point as TCP, tells it by the name in the TLS handshake, ends the TLS, and passes the
 # bytes to the gateway's FIX port. The routing is deploy/traefik/dse-fix.yml as it is, but
 # for the certificate: here one made for the test, there the resolver of the deployment.

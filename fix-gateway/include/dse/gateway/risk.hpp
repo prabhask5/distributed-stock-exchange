@@ -10,7 +10,7 @@
 #include "dse/gateway/id_table.hpp"
 #include "dse/wire/common.hpp"
 
-/// Pre-trade risk (spec 07): what an account's open orders have set aside of
+/// Pre-trade risk (§ Gateway): what an account's open orders have set aside of
 /// its cash and its shares, and whether there is room for one more. One
 /// gateway holds an account at a time (its lease), so what is here is the
 /// whole of the account's orders.

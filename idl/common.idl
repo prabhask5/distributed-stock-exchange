@@ -1,4 +1,4 @@
-// Types shared by every topic (spec 03).
+// Types shared by every topic (§ Messaging).
 //
 // Wire rules: integers for everything compared or summed; prices in ticks of
 // 1/10,000 dollar; quantities in shares; times in nanoseconds of session time
@@ -39,7 +39,7 @@ enum TimeInForce {
   AT_THE_CLOSE
 };
 
-/// Self-trade prevention (spec 05). ACCOUNT_DEFAULT uses the account's setting.
+/// Self-trade prevention (§ Market rules). ACCOUNT_DEFAULT uses the account's setting.
 enum SelfTradePrevention {
   ACCOUNT_DEFAULT,
   CANCEL_NEWEST,
@@ -64,7 +64,7 @@ enum TradeCondition {
   REOPENING_CROSS
 };
 
-/// The rejection reasons of spec 05; their text is fixed outside the wire.
+/// The rejection reasons of § Market rules; their text is fixed outside the wire.
 enum RejectReason {
   NONE,
   UNKNOWN_SYMBOL,

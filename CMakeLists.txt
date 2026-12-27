@@ -38,8 +38,8 @@ set(DSE_SANITIZER
     ""
     CACHE STRING "Sanitizers to build with, as for -fsanitize= (asan and tsan presets)")
 option(DSE_FUZZ "Build the fuzz targets with libFuzzer instead of the services and tests" OFF)
-# Profile-guided optimization (spec 11): `generate` builds code that counts what it runs; the path
-# of merged counts (`scripts/pgo.sh` makes them) builds code laid out by them.
+# Profile-guided optimization (§ Performance): `generate` builds code that counts what it runs; the
+# path of merged counts (`scripts/pgo.sh` makes them) builds code laid out by them.
 set(DSE_PGO
     ""
     CACHE STRING "Profile-guided optimization: empty for none, 'generate', or a .profdata to use")

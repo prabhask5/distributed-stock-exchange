@@ -12,7 +12,7 @@ namespace FIX {
 class Message;
 }  // namespace FIX
 
-/// FIX 4.4 application messages to and from the exchange's own (spec 07).
+/// FIX 4.4 application messages to and from the exchange's own (§ Gateway).
 /// FIX exists only here, at the gateway's edge: what a session asks becomes
 /// the same requests a web connection makes, and what it is told is made
 /// from the same execution reports.

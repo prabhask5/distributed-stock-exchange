@@ -1,11 +1,11 @@
-# The performance budgets CI enforces (docs/spec/11-performance.md). Each is
+# The performance budgets CI enforces (docs/architecture/performance.md). Each is
 # the median of several runs on the CI runner (GitHub ubuntu-24.04, 4 vCPU),
 # measured by a benchmark under tests/bench that prints `<name> <value> <unit>`.
 # tests/bench/run.sh runs them; CI compares, and where a number is over, measures the commit the
 # change starts from on the same machine. The images' sizes are in the image.toml of each.
 #
-# A budget is a `max` or a `min`. Changing one is a change to the
-# specification and is said in the pull request.
+# A budget is a `max` or a `min`. Changing one is said in
+# the pull request.
 
 [[budget]]
 name = "engine.mixed.p50"
@@ -53,7 +53,7 @@ what = "The data service's store: for each trade two execution reports, a print 
 name = "engine.allocations"
 unit = "count"
 max = 0
-what = "Allocations by the engine while it is measured (spec 04: none on the hot path)"
+what = "Allocations by the engine while it is measured (§ Matching engine: none on the hot path)"
 
 [[budget]]
 name = "data.idle.memory"

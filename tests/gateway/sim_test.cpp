@@ -1,4 +1,4 @@
-// Spec 10: the simulator's model and bots, by themselves. The desk here is a stand-in that
+// § Simulator: the simulator's model and bots, by themselves. The desk here is a stand-in that
 // takes every order at once and remembers what was sent; the simulated week with the real
 // matching engine is tests/integration/sim_week_test.cpp.
 

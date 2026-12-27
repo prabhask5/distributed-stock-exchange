@@ -13,7 +13,7 @@
 
 namespace dse::engine {
 
-/// The engine's way out to DDS (specs 03 and 04): one thread takes the
+/// The engine's way out to DDS (§ Messaging and § Matching engine): one thread takes the
 /// markets' outputs off their rings, numbers each (`Outbox`), writes
 /// execution reports to `dse.exec.v1` and everything else to `dse.md.v1` in
 /// the market's partition, and answers `dse.retransmit.request.v1` from what

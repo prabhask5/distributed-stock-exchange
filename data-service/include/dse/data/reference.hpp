@@ -8,7 +8,7 @@
 #include "dse/dds/participant.hpp"
 #include "dse/wire/ref.hpp"
 
-/// Reference data on `dse.ref.v1` (specs 03 and 06): one keyed record per
+/// Reference data on `dse.ref.v1` (§ Messaging and § Data service): one keyed record per
 /// market and per instrument, kept for late joiners.
 namespace dse::data {
 

@@ -15,7 +15,7 @@ namespace dse {
 /// that bring it above cost their price for as many as it is then above.
 ///
 /// The data service keeps it with each position and the gateway works it out
-/// from the same reports (specs 06 and 07): both use this, so that they agree
+/// from the same reports (§ Data service and § Gateway): both use this, so that they agree
 /// to the last unit.
 [[nodiscard]] constexpr std::int64_t cost_after(std::int64_t quantity, std::int64_t cost,
                                                 std::int64_t moved, std::int64_t price) noexcept {

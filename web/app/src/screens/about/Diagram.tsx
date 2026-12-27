@@ -1,4 +1,4 @@
-// The exchange as it runs now, drawn (spec 09): this page, the gateways, the engines with their
+// The exchange as it runs now, drawn (§ Website): this page, the gateways, the engines with their
 // markets and the data service, each as it says it is, joined by the ways an order takes; and
 // the part of its way that a step of the walk is about, lit.
 

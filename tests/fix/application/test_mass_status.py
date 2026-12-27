@@ -1,4 +1,4 @@
-"""Spec 07, the application suite: order mass status, and the orders a
+"""§ Gateway, the application suite: order mass status, and the orders a
 session did not place itself."""
 
 import time

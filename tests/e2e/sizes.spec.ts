@@ -1,4 +1,4 @@
-// Spec 09: the terminal on the windows people have, from the smallest phone to a tablet, both
+// § Website: the terminal on the windows people have, from the smallest phone to a tablet, both
 // ways up: nothing runs off the side, and what a visitor needs can be reached.
 
 import { expect, settled, test } from './exchange';

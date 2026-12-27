@@ -8,19 +8,19 @@
 
 #include "dse/data/database.hpp"
 
-/// Accounts that change (spec 06): guests, GitHub sign-in, reset and merge,
+/// Accounts that change (§ Data service): guests, GitHub sign-in, reset and merge,
 /// and what gateways are told of each.
 namespace dse::data {
 
-/// Play money a new account starts with: $100,000 (spec 01).
+/// Play money a new account starts with: $100,000 (§ Product).
 inline constexpr std::int64_t kStartingBalance = 100'000 * 10'000LL;
 /// The first id given to an account made here; the ids below are for bots and seeds.
 inline constexpr std::int64_t kFirstAccountId = 1'000'000;
 /// How far apart the first accounts of two terms are (`Copies`).
 inline constexpr std::int64_t kAccountsOfATerm = 1'000'000;
-/// What a bot of the simulator starts with (spec 10): cash, and shares of each instrument for its
-/// market makers to quote from. More than it can run out of: what a bot holds wanders by tens of
-/// thousands of shares a symbol and millions of dollars a day, and one that can no longer buy or
+/// What a bot of the simulator starts with (§ Simulator): cash, and shares of each instrument for
+/// its market makers to quote from. More than it can run out of: what a bot holds wanders by tens
+/// of thousands of shares a symbol and millions of dollars a day, and one that can no longer buy or
 /// sell leaves a book with one side.
 inline constexpr std::int64_t kBotCash = 1'000'000'000'000 * 10'000LL;
 inline constexpr std::int64_t kBotShares = 100'000'000;
@@ -44,7 +44,7 @@ struct AccountChange {
   std::int64_t github_id = 0;
   std::string github_login;
   MergeKeep keep = MergeKeep::guest;
-  /// For `set_self_trade_prevention`: 1 to 4, the modes of spec 05.
+  /// For `set_self_trade_prevention`: 1 to 4, the modes of § Market rules.
   std::int64_t self_trade_prevention = 0;
   /// For `create_bot`: its name.
   std::string bot_name;

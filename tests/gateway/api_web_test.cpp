@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-// The accounts of the web API (spec 08, spec 13), with a stand-in for the data service: the
+// The accounts of the web API (§ Web API, § Security), with a stand-in for the data service: the
 // questions it is asked are looked at and answered by the test.
 
 namespace dse::gateway::api {
@@ -214,7 +214,7 @@ TEST(ApiWeb, ThePageOfAnExchangeWithoutTlsGetsACookieItCanKeep) {
             "dse_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
 }
 
-// Spec 08, CSRF: a request that changes something is JSON from an allowed origin.
+// § Web API, CSRF: a request that changes something is JSON from an allowed origin.
 TEST(ApiWeb, ARequestThatChangesSomethingFromAnotherOriginOrNotAsJsonIsRefused) {
   Desk desk;
   for (const char* path : {"/api/v1/auth/guest", "/api/v1/auth/logout"}) {
@@ -237,7 +237,7 @@ TEST(ApiWeb, ARequestThatChangesSomethingFromAnotherOriginOrNotAsJsonIsRefused) 
   EXPECT_THAT(desk.asked, IsEmpty());
 }
 
-// Spec 08: which origins are the exchange's own pages. Named, those and no other; not
+// § Web API: which origins are the exchange's own pages. Named, those and no other; not
 // named, the origin of the address the request was sent to, so that an exchange started
 // with no configuration can be used from the pages it serves and from no other site's.
 TEST(ApiWeb, WithNoOriginsNamedTheGatewaysOwnAddressIsTheOneThatIsAllowed) {
@@ -317,7 +317,7 @@ TEST(ApiWeb, AnAccountIsToldToWhoeverShowsItsSessionOrAToken) {
   EXPECT_EQ(desk.got().status, "200 OK");
 }
 
-// Spec 13: a session cannot be made up, and one that has ended is no session.
+// § Security: a session cannot be made up, and one that has ended is no session.
 TEST(ApiWeb, WithoutASessionWithAForgedOneOrWithOneThatEndedThereIsNoAccount) {
   Desk desk;
   desk.send(Desk::request("GET", "/api/v1/account"));
@@ -373,7 +373,7 @@ TEST(ApiWeb, ALogoutEndsTheSessionAtTheDataServiceAndTakesTheCookieAway) {
   EXPECT_THAT(desk.asked, IsEmpty());
 }
 
-// Spec 13: 5 guests an address an hour, 50 a /24.
+// § Security: 5 guests an address an hour, 50 a /24.
 TEST(ApiWeb, AnAddressMayMakeFiveGuestsAnHourAndItsNetworkFifty) {
   Desk desk;
   for (int i = 0; i < 5; ++i) {
@@ -414,7 +414,7 @@ TEST(ApiWeb, AnAddressMayMakeFiveGuestsAnHourAndItsNetworkFifty) {
   EXPECT_FALSE(desk.guest().empty());
 }
 
-// Spec 13: the source address is what a trusted proxy says, and only what a trusted proxy says.
+// § Security: the source address is what a trusted proxy says, and only what a trusted proxy says.
 TEST(ApiWeb, TheAddressAProxySaysIsBelievedOnlyOfATrustedProxy) {
   Desk desk;
   // Through the proxy: each client is counted by its own address.
@@ -497,7 +497,7 @@ TEST(ApiWeb, AnotherMethodOrPathIsSaidToBe) {
   EXPECT_EQ(desk.got().status, "404 Not Found");
 }
 
-// --- history (spec 08) ---------------------------------------------------------------
+// --- history (§ Web API) ---------------------------------------------------------------
 
 /// A `GET` of `path` with `query`, as anyone might send it.
 ApiRequest get(std::string path, std::string query, std::string cookie = {}) {
@@ -579,7 +579,7 @@ TEST(ApiWeb, AQueryThatCannotBeReadIsABadRequestAndTheDataServiceIsNotAsked) {
   EXPECT_EQ(desk.got().status, "400 Bad Request");
 }
 
-// Spec 08: a day's candles are asked of the data service as its day statistics.
+// § Web API: a day's candles are asked of the data service as its day statistics.
 TEST(ApiWeb, ADaysCandlesAreTheDaysFigures) {
   Desk desk;
   desk.send(get("/api/v1/candles", "symbol=QUILO&interval=86400"));
@@ -758,7 +758,7 @@ TEST(ApiWeb, AnAccountsOrdersAndExecutionsAreItsOwnToRead) {
   EXPECT_EQ(desk.got().body, R"({"v":1,"executions":[)" + at_half_past + "]}");
 }
 
-// Spec 13: an address may ask the API 20 times a second, 40 at once.
+// § Security: an address may ask the API 20 times a second, 40 at once.
 TEST(ApiWeb, AnAddressThatAsksTooFastIsToldToWait) {
   Desk desk;
   for (int i = 0; i < 40; ++i) {
@@ -792,7 +792,7 @@ TEST(ApiWeb, AQuerysValuesAreDecoded) {
   EXPECT_EQ(query_value("a=1&c=", "c"), "");
 }
 
-// --- reset, and credentials (spec 08) ---------------------------
+// --- reset, and credentials (§ Web API) ---------------------------
 
 constexpr const char* kBearer = "Bearer dse_FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAK";
 
@@ -1059,7 +1059,7 @@ TEST(ApiWeb, CredentialsAreListedByKindWithoutTheRevokedAndTheSessionsAndRevoked
   EXPECT_EQ(desk.got().headers.front().second, "GET, POST, DELETE");
 }
 
-// --- sign-in with GitHub (spec 08) -----------------------------------------------------
+// --- sign-in with GitHub (§ Web API) -----------------------------------------------------
 
 /// GitHub, as the test answers for it: the requests it was sent, each answered when the
 /// test says.
@@ -1451,7 +1451,7 @@ TEST(ApiWeb, AMergeSaysWhatIsKeptAndNeedsBothSessionsFromTheExchangesOwnPage) {
   EXPECT_EQ(page.got().status, "409 Conflict");
 }
 
-// --- Turnstile on guest creation (spec 13) ---------------------------------------------
+// --- Turnstile on guest creation (§ Security) ---------------------------------------------
 
 TEST(ApiWeb, WithTurnstileAGuestIsMadeOnlyForAVisitorCloudflareSaysItPassed) {
   struct Gate {
@@ -1517,7 +1517,8 @@ TEST(ApiWeb, WithTurnstileAGuestIsMadeOnlyForAVisitorCloudflareSaysItPassed) {
   EXPECT_EQ(gate.desk.asked[0].body().account_change().action(), wire::AccountAction::CREATE_GUEST);
 }
 
-// --- the account's settings, and what a reset does first (specs 05 and 06) -------------
+// --- the account's settings, and what a reset does first (§ Market rules and § Data service)
+// -------------
 
 TEST(ApiWeb, TheAccountsSelfTradeSettingIsChangedByItsOwnerAndSaidWithTheAccount) {
   Desk desk;

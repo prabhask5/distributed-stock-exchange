@@ -1,4 +1,4 @@
-"""Spec 08: the gateway's HTTP listener: the public status, the published documents, the
+"""§ Web API: the gateway's HTTP listener: the public status, the published documents, the
 security headers, and no terminal where none is installed."""
 
 import json
@@ -61,7 +61,7 @@ def test_the_markets_and_instruments_are_listed_with_their_phase_and_bands(excha
 
 
 def test_the_topology_says_who_is_running_and_which_gateway_answers(exchange):
-    """Spec 08: `GET /api/v1/topology`, from what the engine, the data service and the gateway
+    """§ Web API: `GET /api/v1/topology`, from what the engine, the data service and the gateway
     say of themselves on DDS."""
     deadline = time.monotonic() + 20
     while True:
@@ -81,7 +81,7 @@ def test_the_topology_says_who_is_running_and_which_gateway_answers(exchange):
 
 
 def test_a_page_of_the_terminal_and_every_answer_carry_the_security_headers(tmp_path):
-    """Spec 13, through the gateway as it runs: a terminal's page has the content security
+    """§ Security, through the gateway as it runs: a terminal's page has the content security
     policy, and it and the API's answers the headers every response has."""
     from conftest import Exchange
 
@@ -125,7 +125,7 @@ def test_a_page_of_the_terminal_and_every_answer_carry_the_security_headers(tmp_
 
 
 def test_an_exchange_told_of_no_origin_is_used_from_its_own_pages_and_no_other_sites():
-    """Spec 08: with no `DSE_ALLOWED_ORIGINS` the gateway's own address is the origin that
+    """§ Web API: with no `DSE_ALLOWED_ORIGINS` the gateway's own address is the origin that
     is its pages': what `docker run` gives can be used at once, and still not from elsewhere."""
     from conftest import Exchange
     from wsclient import WebSocket
@@ -162,7 +162,7 @@ def test_an_exchange_told_of_no_origin_is_used_from_its_own_pages_and_no_other_s
 
 
 def test_behind_a_tunnel_and_a_proxy_each_visitor_has_limits_of_their_own():
-    """Spec 13, the public instance's way in: a tunnel's container and then the proxy's, neither with
+    """§ Security, the public instance's way in: a tunnel's container and then the proxy's, neither with
     an address that lasts. The visitor is in the tunnel's own header, which only they can write."""
     from conftest import ORIGIN, Exchange
 

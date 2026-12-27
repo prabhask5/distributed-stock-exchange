@@ -1,4 +1,4 @@
-# What the image must be (docs/spec/12-deployment.md), asked by standards. A data service needs its peers' addresses, so it is only asked who it is.
+# What the image must be (docs/architecture/deployment.md), asked by standards. A data service needs its peers' addresses, so it is only asked who it is.
 context = ".."
 max-mb = 100
 start = false

@@ -1,4 +1,4 @@
-// The tape (spec 09): each print as it happens, newest first, coloured and arrowed by who
+// The tape (§ Website): each print as it happens, newest first, coloured and arrowed by who
 // crossed the spread.
 
 import { stats, tapes } from '../../data/store';

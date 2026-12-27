@@ -1,6 +1,6 @@
 # Distributed Stock Exchange
 
-A stock exchange you can play. It is a real FIX 4.4 exchange with an order book, auctions, price bands and halts, built as three C++ services that talk over FastDDS, and a website where anyone gets $100,000 of play money and trades invented companies against other visitors and simulated traders.
+A stock exchange you can play. It is a real FIX 4.4 exchange with an order book, auctions, price bands and halts, built as three C++ services that talk over Fast DDS, and a website where anyone gets $100,000 of play money and trades invented companies against other visitors and simulated traders.
 
 ![The trade screen: the order form, the chart, the book and the tape](docs/images/trade.png)
 
@@ -16,7 +16,7 @@ A stock exchange you can play. It is a real FIX 4.4 exchange with an order book,
 - **Never loses an accepted order.** Every order is written to a journal before it is acknowledged. A service that is killed starts again in the state it was in, and whoever missed a message asks for it by number.
 - **A website for people** ([web/](web/)): one press for an account, or sign-in with GitHub. A quick tour, live charts and books, every order type, a portfolio, a leaderboard, and a page that shows the exchange as it runs. At a desk and on a phone.
 - **Interfaces for programs**: [FIX 4.4](docs/fix-api.md), a [WebSocket](docs/websocket-api.md) and an [HTTP API](docs/http-api.md).
-- **Always someone to trade with.** Market makers and other simulated traders keep a price in all 24 symbols, under the same rules as people ([how](docs/spec/10-simulator.md)).
+- **Always someone to trade with.** Market makers and other simulated traders keep a price in all 24 symbols, under the same rules as people ([how](docs/architecture/simulator.md)).
 - **Any topology.** One container, one for each service, or several gateways, engines and live copies of the data service, found over DDS.
 
 ## How it is built
@@ -40,7 +40,7 @@ flowchart LR
 | [Matching engine](matching-engine/README.md) | One or more markets: puts orders in sequence, journals them, matches them |
 | [Data service](data-service/README.md) | The record: accounts, executions, trades, candles, in SQLite |
 
-[ARCHITECTURE.md](ARCHITECTURE.md) explains how each part works.
+[ARCHITECTURE.md](ARCHITECTURE.md) explains how each part works and why, with a page for each area in [docs/architecture/](docs/architecture/).
 
 ## How fast it is
 
@@ -121,7 +121,7 @@ Each service is configured by environment variables, optionally overlaid on a TO
 | `GET /health` | `200 ok` when ready, otherwise `503 starting: <what>` or `503 degraded: <why>` |
 | `GET /metrics` | Prometheus text |
 
-[docs/development.md](docs/development.md) has every command; [ARCHITECTURE.md](ARCHITECTURE.md) explains how it works; [CLAUDE.md](CLAUDE.md) holds the rules; [docs/spec/](docs/spec/README.md) is the required behaviour. Every change comes with its tests, and `standards check` is green before it is pushed.
+[docs/development.md](docs/development.md) has every command; [ARCHITECTURE.md](ARCHITECTURE.md) explains how it works; [CLAUDE.md](CLAUDE.md) holds the rules. [CONTRIBUTING.md](CONTRIBUTING.md) says how to send a change.
 
 ## Repository
 
@@ -133,7 +133,7 @@ web/          the web terminal (pnpm workspace)
 deploy/       the toolchain image, the all-in-one entrypoint, compose and Traefik examples, the seed data
 tests/        every test, benchmark and fuzz target
 scripts/      the generators of what is committed
-docs/         the specification and guides
+docs/         the guides, and docs/architecture/: how each area works
 ```
 
 Vulnerabilities: see [SECURITY.md](SECURITY.md).

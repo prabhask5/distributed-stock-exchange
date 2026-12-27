@@ -7,7 +7,7 @@
 #include "dse/data/store.hpp"
 #include "support.hpp"
 
-// Spec 06: one writer thread, batched transactions (at most every 50 ms or
+// § Data service: one writer thread, batched transactions (at most every 50 ms or
 // 10,000 rows), immediate commits for what a user waits to see, readers on
 // connections of their own.
 

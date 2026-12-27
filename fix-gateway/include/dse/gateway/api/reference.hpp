@@ -10,7 +10,7 @@
 #include "dse/gateway/books.hpp"
 #include "dse/wire/ref.hpp"
 
-/// `GET /api/v1/markets` and `GET /api/v1/instruments` (spec 08): what the
+/// `GET /api/v1/markets` and `GET /api/v1/instruments` (§ Web API): what the
 /// exchange lists, with the phase each is in and the bands trading is held
 /// between. The structs are the contract, as in `messages.hpp`.
 namespace dse::gateway::api {
@@ -45,7 +45,7 @@ struct InstrumentInfo {
   std::uint32_t round_lot = 0;
   std::vector<TickStep> ticks;
   Phase phase = Phase::closed;
-  /// The price the bands are around, and the bands (spec 05). Left out until
+  /// The price the bands are around, and the bands (§ Market rules). Left out until
   /// the exchange has told this gateway of them.
   std::optional<std::string> reference_price;
   std::optional<std::string> lower_band;

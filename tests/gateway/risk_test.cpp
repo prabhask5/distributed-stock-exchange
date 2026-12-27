@@ -6,7 +6,7 @@
 
 #include "dse/gateway/risk.hpp"
 
-// Spec 07, pre-trade risk: an account's open orders never set aside more
+// § Gateway, pre-trade risk: an account's open orders never set aside more
 // than the account has, and nothing set aside is forgotten or kept too long.
 
 namespace dse::gateway {
@@ -94,7 +94,7 @@ TEST(Risk, AnOrderBeyondTheLimitsOfOneOrderIsTooLarge) {
             RejectReason::ORDER_TOO_LARGE);
 }
 
-// Spec 13: 500 open orders an account, unless the gateway is told otherwise.
+// § Security: 500 open orders an account, unless the gateway is told otherwise.
 TEST(Risk, TheFiveHundredAndFirstOpenOrderIsRefused) {
   AccountRisk risk = account({});
   for (std::uint64_t id = 1; id <= 500; ++id) {
@@ -404,7 +404,7 @@ TEST(Risk, RandomOrdersFillsAndCancelsNeverSetAsideMoreThanTheAccountHas) {
   }
 }
 
-// Spec 07: the gateway says what a position cost, and says what the data service will say.
+// § Gateway: the gateway says what a position cost, and says what the data service will say.
 TEST(Risk, WhatAPositionCostFollowsItsFillsAsTheDataServiceKeepsIt) {
   const Holding held{.symbol = kQuilo, .quantity = 100, .cost = 4'800 * kDollar};
   AccountRisk risk(100'000 * kDollar, std::span{&held, 1}, {});

@@ -80,7 +80,7 @@ enum AdminAction {
   END_TRADING_DAY
 };
 
-/// An operator command (spec 04), journaled like any other input.
+/// An operator command (§ Matching engine), journaled like any other input.
 @appendable
 struct AdminCommand {
   AdminAction action;
@@ -90,7 +90,7 @@ struct AdminCommand {
   int64 value;
 };
 
-/// A gateway has taken the account (its lease, spec 06): the account's open
+/// A gateway has taken the account (its lease, § Data service): the account's open
 /// orders in the market are this gateway's from now on. Reports about them
 /// go to it, and it names them by the ids they have. Answered with an
 /// execution report `ORDERS_TAKEN` that says how many there were.

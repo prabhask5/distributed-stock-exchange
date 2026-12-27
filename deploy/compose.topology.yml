@@ -1,6 +1,6 @@
 # The exchange in several parts, on one host: three gateways behind one address, three matching
 # engines that own a market each, and two copies of the data service. It shows that any number of
-# each makes one exchange (spec 02); deploy/compose.yml is the one to run for real.
+# each makes one exchange (§ Topology); deploy/compose.yml is the one to run for real.
 #
 #   docker compose -f deploy/compose.topology.yml up -d --build
 #
@@ -12,7 +12,7 @@
 name: dse-topology
 
 x-service: &service
-  # Hardened as spec 13 asks: nothing written outside the volume and /tmp, no capabilities, no
+  # Hardened as § Security asks: nothing written outside the volume and /tmp, no capabilities, no
   # way to gain privileges.
   read_only: true
   tmpfs: [/tmp]

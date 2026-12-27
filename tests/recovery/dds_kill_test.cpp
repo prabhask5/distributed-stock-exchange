@@ -16,7 +16,7 @@
 #include "dse/dds/topics.hpp"
 #include "process.hpp"
 
-// Spec 03: a process that is killed and started again hears its peers, whatever it was doing
+// § Messaging: a process that is killed and started again hears its peers, whatever it was doing
 // when it was killed.
 //
 // With `DSE_DDS_SHARED_MEMORY=on` they write to each other through shared memory, and a new process
@@ -69,8 +69,8 @@ TEST(DdsRecovery, AReaderKilledWhileItReadsHearsItsWriterWhenItIsBack) {
   EXPECT_LT(*middle, std::chrono::milliseconds(1500));
 }
 
-// Spec 03: a process that stood still for longer than its lease is there again, and what its peers
-// have of it from before does not hold them up.
+// § Messaging: a process that stood still for longer than its lease is there again, and what its
+// peers have of it from before does not hold them up.
 //
 // Whoever reads it lets go of its writer when the lease ends, and keeps what has come and was not
 // taken yet. When the writer is there again it sends what it takes to be unheard, and some of
@@ -128,8 +128,8 @@ TEST(DdsRecovery, AReaderOfAWriterThatStoodStillTakesWhatIsThereTwice) {
   }
 }
 
-// Spec 03: discovery servers are restarted one after the other, and whoever is there stays known,
-// and whoever dies after that is let go of. (With the services themselves, in a longer test:
+// § Messaging: discovery servers are restarted one after the other, and whoever is there stays
+// known, and whoever dies after that is let go of. (With the services themselves, in a longer test:
 // tests/fix/topology.)
 //
 // A server watches the processes that come to it, and a client hears from its servers who is gone.

@@ -7,7 +7,7 @@
 
 #include "dse/data/database.hpp"
 
-/// Schema migrations (spec 06): `data-service/migrations/NNNN_name.sql`,
+/// Schema migrations (§ Data service): `data-service/migrations/NNNN_name.sql`,
 /// built into the binary, applied in order at start.
 namespace dse::data {
 

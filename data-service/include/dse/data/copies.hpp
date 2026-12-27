@@ -10,8 +10,8 @@
 #include "dse/data/store.hpp"
 #include "dse/wire/copy.hpp"
 
-/// A data service that is several (spec 06, "Copies"): one leads and writes, and the others make
-/// each of its commits in their own databases as it makes them. They answer what is only read,
+/// A data service that is several (§ Data service, "Copies"): one leads and writes, and the others
+/// make each of its commits in their own databases as it makes them. They answer what is only read,
 /// and one of them leads when the leader is gone.
 namespace dse::data {
 

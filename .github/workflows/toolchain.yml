@@ -1,4 +1,4 @@
-# Resolves the toolchain image for the current inputs (spec 12): reuses the
+# Resolves the toolchain image for the current inputs (§ Deployment): reuses the
 # published one, or builds it for both architectures, publishes it to GHCR and
 # pins it in deploy/toolchain.ref on the branch. It runs when an input of the
 # image's hash changes (deploy/toolchain.sh --print-hash); CI itself is

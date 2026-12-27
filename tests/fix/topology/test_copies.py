@@ -1,4 +1,4 @@
-"""Spec 06, "Copies": several data services are one. One leads and records, the others follow it
+"""§ Data service, "Copies": several data services are one. One leads and records, the others follow it
 live and answer what is only read, and one of them leads when it is gone."""
 
 import json
@@ -260,7 +260,7 @@ def health(exchange, name):
 
 
 def test_who_is_there_stays_known_after_every_data_service_was_restarted_and_who_dies_does_not():
-    """Each data service is also a discovery server (spec 03). With every one of them new, nobody is
+    """Each data service is also a discovery server (§ Messaging). With every one of them new, nobody is
     left who met the others first, and that must not cost anybody a peer who is there, nor keep one
     who is gone."""
     exchange = Exchange(gateways=2, data_services=2)

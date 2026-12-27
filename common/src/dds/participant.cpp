@@ -78,7 +78,7 @@ struct Network {
 };
 
 /// Replaces Fast DDS's built-in transports (which include multicast discovery
-/// and every interface) with exactly those of spec 03.
+/// and every interface) with exactly those of § Messaging.
 void set_transports(fdds::DomainParticipantQos& qos, const Network& network) {
   qos.transport().use_builtin_transports = false;
   if (network.shared_memory) {
@@ -159,7 +159,7 @@ fdds::DataWriterQos writer_qos(const TopicDescription& topic) {
   qos.resource_limits().extra_samples = kSpareSamples;
   // Written in the caller's thread; a sample larger than a datagram is fragmented all the same.
   qos.publish_mode().kind = fdds::SYNCHRONOUS_PUBLISH_MODE;
-  // The wire types are @appendable, which data sharing cannot carry (spec 03).
+  // The wire types are @appendable, which data sharing cannot carry (§ Messaging).
   qos.data_sharing().off();
   qos.reliable_writer_qos().times.heartbeat_period = to_duration(kHeartbeatPeriod);
   qos.reliable_writer_qos().times.nack_response_delay = {0, 0};
@@ -497,7 +497,7 @@ struct Participant::State : fdds::DomainParticipantListener {
     return local && *local == address;
   }
 
-  /// Spec 03: addresses are resolved again whenever a server is unreachable,
+  /// § Messaging: addresses are resolved again whenever a server is unreachable,
   /// which the lease (5 s) is what notices.
   void follow_servers(const std::stop_token& stop) {
     std::mutex wait_mutex;

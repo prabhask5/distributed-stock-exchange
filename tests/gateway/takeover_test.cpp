@@ -12,10 +12,10 @@
 #include "dse/gateway/sessions.hpp"
 #include "stand_ins.hpp"
 
-// An account changes hands while it trades (specs 04, 06 and 07): its orders were another
-// gateway's, fills go on, and the data service is some way behind the engines. Whatever the order
-// in which things come about, the gateway that took it has every fill once: its cash, its shares
-// and what it has set aside are what the engines' reports make them.
+// An account changes hands while it trades (§ Matching engine, § Data service and § Gateway): its
+// orders were another gateway's, fills go on, and the data service is some way behind the engines.
+// Whatever the order in which things come about, the gateway that took it has every fill once: its
+// cash, its shares and what it has set aside are what the engines' reports make them.
 
 namespace dse::gateway {
 namespace {

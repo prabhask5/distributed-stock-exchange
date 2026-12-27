@@ -10,7 +10,7 @@
 #include "dse/data/accounts.hpp"
 #include "dse/data/database.hpp"
 
-/// FIX credentials and API tokens (spec 06): made, listed, revoked and
+/// FIX credentials and API tokens (§ Data service): made, listed, revoked and
 /// checked. No secret is kept, only its hash.
 namespace dse::data {
 
@@ -23,7 +23,7 @@ inline constexpr std::size_t kMinToken = 40;
 inline constexpr std::size_t kTokenPrefix = 12;
 /// How long a password that was verified is taken as verified again.
 inline constexpr std::int64_t kVerifiedFor = 60'000'000'000;
-/// The label of the API token that a web session is (spec 08), and how long
+/// The label of the API token that a web session is (§ Web API), and how long
 /// such a token is good for after it was last used: ninety days.
 inline constexpr std::string_view kSessionLabel = "session";
 inline constexpr std::int64_t kSessionIdle = 90LL * 86'400'000'000'000;

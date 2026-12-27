@@ -1,4 +1,4 @@
-// Where the terminal is (spec 09): the address bar as a signal. The screens are few and
+// Where the terminal is (§ Website): the address bar as a signal. The screens are few and
 // their addresses flat, so this is all the routing there is.
 
 import { computed, signal } from '@preact/signals';

@@ -1,4 +1,4 @@
-// How it works (spec 09): the exchange as it runs now (the gateways, the engines with their
+// How it works (§ Website): the exchange as it runs now (the gateways, the engines with their
 // markets, the data services, how each is and how busy), the path an order takes through
 // it, step by step, and where to read the code.
 
@@ -173,7 +173,7 @@ export function HowItWorks() {
           </li>
           <li>
             <a href="https://github.com/prabhask5/distributed-stock-exchange">The code</a>, with its
-            tests and its specification.
+            tests and its documentation.
           </li>
         </ul>
       </section>

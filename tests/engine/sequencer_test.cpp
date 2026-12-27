@@ -6,7 +6,7 @@
 
 #include "dse/engine/sequencer.hpp"
 
-// Spec 04, the sequencer: stamps, journals, and hands on only what is durable.
+// § Matching engine, the sequencer: stamps, journals, and hands on only what is durable.
 
 namespace dse::engine {
 namespace {

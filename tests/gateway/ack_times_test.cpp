@@ -5,7 +5,7 @@
 
 #include "dse/gateway/ack_times.hpp"
 
-// Spec 08: how long an engine took to acknowledge the gateway's last orders, which the terminal's
+// § Web API: how long an engine took to acknowledge the gateway's last orders, which the terminal's
 // How it works page shows.
 
 namespace dse::gateway {

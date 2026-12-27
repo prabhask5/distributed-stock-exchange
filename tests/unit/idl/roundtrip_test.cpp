@@ -26,7 +26,7 @@
 #include "dse/wire/rpcPubSubTypes.hpp"
 #include "dse/wire/snapshotPubSubTypes.hpp"
 
-// Spec 03: every topic type and every union branch survives a round trip, and
+// § Messaging: every topic type and every union branch survives a round trip, and
 // one sample of each is held as golden XCDR2 bytes so that an encoding change
 // is visible in review. To accept a deliberate change, run the test with
 // DSE_UPDATE_GOLDEN=1 and commit the files it rewrites.

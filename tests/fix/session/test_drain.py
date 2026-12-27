@@ -1,4 +1,4 @@
-"""Spec 12: a gateway that is told to stop logs its clients out with the reason, lets their
+"""§ Deployment: a gateway that is told to stop logs its clients out with the reason, lets their
 accounts go, and is gone within ten seconds."""
 
 import signal

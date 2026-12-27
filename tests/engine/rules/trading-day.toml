@@ -1,4 +1,4 @@
-# Spec 05, "The trading day". The day of these cases: closed from 300 s,
+# § Market rules, "The trading day". The day of these cases: closed from 300 s,
 # pre-open from 330, continuous from the opening cross (a little before 390),
 # closing call from 570 with the at-the-close cutoff at 590, closed again at 600.
 

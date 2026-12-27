@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# How much of a processor an engine with nothing to do uses (spec 04, `DSE_IDLE=adaptive`):
+# How much of a processor an engine with nothing to do uses (§ Matching engine, `DSE_IDLE=adaptive`):
 # the real binaries, a data service and an engine of every seeded market, left alone.
 # Prints `engine.idle.cpu <per mille of one core> permille`.
 #

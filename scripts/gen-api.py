@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What is generated from the web API's contract (docs/spec/08-web-api.md).
+"""What is generated from the web API's contract (docs/architecture/web-api.md).
 
     scripts/gen-api.py schema   <schema>             the JSON Schema, laid out to be read
     scripts/gen-api.py types    <schema>             web/packages/api/src/messages.ts

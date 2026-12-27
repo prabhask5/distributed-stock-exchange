@@ -1,4 +1,4 @@
-// The markets page's small lines and its movers (spec 09).
+// The markets page's small lines and its movers (§ Website).
 
 import { linePoints, movers } from '../../web/app/src/screens/markets/trend';
 

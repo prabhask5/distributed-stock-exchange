@@ -14,8 +14,8 @@
 
 #include "dse/dds/follower.hpp"
 
-// Spec 07, market-data fan-out: the gateway's book of each symbol, from an
-// engine's snapshots and its market-data stream (spec 03).
+// § Gateway, market-data fan-out: the gateway's book of each symbol, from an
+// engine's snapshots and its market-data stream (§ Messaging).
 
 namespace dse::gateway {
 namespace {

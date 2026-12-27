@@ -9,7 +9,7 @@
 #include "dse/data/migrations.hpp"
 #include "support.hpp"
 
-// Specs 01 and 06, the leaderboard: human accounts by return over the
+// § Product and § Data service, the leaderboard: human accounts by return over the
 // current trading day and since they were made.
 
 namespace dse::data {

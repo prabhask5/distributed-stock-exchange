@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Order to acknowledgement through the real binaries on one host (spec 11): a data service, an
+# Order to acknowledgement through the real binaries on one host (§ Performance): a data service, an
 # engine with the journal not made durable (`DSE_JOURNAL_SYNC=none`) and a gateway, one market
 # that trades all day.
 #
@@ -140,7 +140,7 @@ if [[ -f "$work/loadgen.out" ]]; then
   fi
 fi
 refused=$(awk '$1 == "e2e.session.refused" { print $2 }' "$work/loadgen.out" 2>/dev/null || true)
-# The data service records every report (spec 06): how far behind the engine it is when the
+# The data service records every report (§ Data service): how far behind the engine it is when the
 # load ends, and how long it takes to have them all. Each order that reached the engine is two
 # reports, its acceptance and its cancel; one the gateway refused is none.
 behind() {

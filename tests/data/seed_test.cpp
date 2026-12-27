@@ -8,8 +8,8 @@
 #include "dse/data/seed.hpp"
 #include "support.hpp"
 
-// Spec 06: the seed is text in deploy/seed/, loaded into an empty database.
-// Spec 01: at least 24 fictional symbols in 3 markets, from about $2 to about $900.
+// § Data service: the seed is text in deploy/seed/, loaded into an empty database.
+// § Product: at least 24 fictional symbols in 3 markets, from about $2 to about $900.
 
 namespace dse::data {
 namespace {
@@ -262,7 +262,7 @@ TEST(Seed, ADirectoryOfFilesIsOneSeed) {
   EXPECT_THAT(none.error()[0], HasSubstr("no seed files"));
 }
 
-// The seed the repository ships (spec 01).
+// The seed the repository ships (§ Product).
 TEST(Seed, TheRepositorysSeedIsValidAndWhatTheProductPromises) {
   const auto seed = read_seed(DSE_SOURCE_DIR "/deploy/seed");
   ASSERT_TRUE(seed.has_value()) << ::testing::PrintToString(seed.error());

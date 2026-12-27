@@ -1,11 +1,11 @@
-// Spec 09's performance budgets, measured in Chromium at a desk: the largest paint of the
+// § Website, performance budgets, measured in Chromium at a desk: the largest paint of the
 // trade screen, and no long task while the book changes 200 times a second. The bundle's
 // size is held by tests/e2e/bundle.mjs.
 
 import type { CDPSession } from '@playwright/test';
 import { expect, settled, test } from './exchange';
 
-/** How much slower than this machine the CPU is made, as a modest laptop is (spec 09). */
+/** How much slower than this machine the CPU is made, as a modest laptop is (§ Website). */
 const kSlower = 4;
 
 // Chromium tells long tasks, and its processor can be slowed; the budgets are a desk's.

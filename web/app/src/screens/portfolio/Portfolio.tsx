@@ -1,4 +1,4 @@
-// The portfolio (spec 09): what the account is worth and how it got there. Cash, buying
+// The portfolio (§ Website): what the account is worth and how it got there. Cash, buying
 // power, equity, the day's and the whole gain; the positions with their cost and what they
 // gained; every execution, a page at a time, to read or to take away as CSV; the reset, and
 // what an order does by default when it meets the account's own.
@@ -13,7 +13,7 @@ import { Button, Dialog, Empty, Select, tone } from '../../ui';
 import { Logo } from '../../ui/Logo';
 import css from './portfolio.module.css';
 
-/** What every account starts with (spec 01). */
+/** What every account starts with (§ Product). */
 const kStart = 100_000;
 
 type Report = Executions['executions'][number];

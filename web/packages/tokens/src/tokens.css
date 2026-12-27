@@ -1,4 +1,4 @@
-/* The terminal's design tokens (spec 09). Everything a screen is drawn with is named here:
+/* The terminal's design tokens (§ Website). Everything a screen is drawn with is named here:
    a component never writes a colour, a size of type or a gap of its own.
 
    The look is "Graphite": near-black, neutral greys, and one amber for what is the visitor's

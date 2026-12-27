@@ -29,7 +29,7 @@ struct ScanKernel {
 /// The fastest kernel this processor can run, chosen once at start.
 [[nodiscard]] const ScanKernel& scan_kernel() noexcept;
 
-/// One bit per price level of a ladder (spec 04), with a summary bit per
+/// One bit per price level of a ladder (§ Matching engine), with a summary bit per
 /// 64 levels, so that the next occupied level is found by looking at the
 /// level's own word and then scanning the summary instead of the levels.
 class OccupancyBitmap {

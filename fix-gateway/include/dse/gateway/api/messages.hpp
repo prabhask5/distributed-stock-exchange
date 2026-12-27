@@ -10,7 +10,7 @@
 #include <variant>
 #include <vector>
 
-/// The WebSocket messages of the public API (spec 08), as the structs they
+/// The WebSocket messages of the public API (§ Web API), as the structs they
 /// are written from and read into. **This file is the contract**: the JSON
 /// Schema, the TypeScript types of `web/packages/api` and the tables of
 /// `docs/websocket-api.md` are generated from it (`scripts/gen.sh`).
@@ -40,7 +40,7 @@ enum class TimeInForce : std::uint8_t {
   gtd,
   at_the_close,
 };
-/// Self-trade prevention (spec 05); `account` is the account's own setting.
+/// Self-trade prevention (§ Market rules); `account` is the account's own setting.
 enum class SelfTrade : std::uint8_t {
   account,
   cancel_newest,
@@ -124,7 +124,7 @@ struct OrderNew {
   /// For `gtd`: when the order expires.
   std::optional<std::string> expire_time;
   std::optional<SelfTrade> self_trade;
-  /// All or none (spec 05): never filled in part. Left out, it is not.
+  /// All or none (§ Market rules): never filled in part. Left out, it is not.
   std::optional<bool> all_or_none;
 };
 
@@ -137,7 +137,7 @@ struct OrderCancel {
 };
 
 /// Replaces the order named by `order_id` or `client_id` with one of this
-/// quantity and these prices (spec 05 says when it keeps its place).
+/// quantity and these prices (§ Market rules says when it keeps its place).
 struct OrderReplace {
   int v = kVersion;
   std::string id;
@@ -241,7 +241,7 @@ struct Stats {
   std::optional<std::string> low;
   std::string previous_close;
   std::int64_t volume = 0;
-  /// The prices trading is held between (spec 05).
+  /// The prices trading is held between (§ Market rules).
   std::string lower_band;
   std::string upper_band;
 };
@@ -271,7 +271,7 @@ struct PhaseChange {
   std::optional<std::string> until;
 };
 
-/// What an auction would do if it ended now (spec 05).
+/// What an auction would do if it ended now (§ Market rules).
 struct Imbalance {
   int v = kVersion;
   std::string symbol;
@@ -284,7 +284,7 @@ struct Imbalance {
 };
 
 /// An execution report: everything that happens to an order of the account,
-/// with the fields FIX has in its `8` (spec 07).
+/// with the fields FIX has in its `8` (§ Gateway).
 struct Exec {
   int v = kVersion;
   ExecKind exec_type = ExecKind::accepted;
@@ -312,7 +312,7 @@ struct Exec {
   std::optional<std::string> last_price;
   std::optional<std::int64_t> last_quantity;
   std::optional<std::string> trade_id;
-  /// For a refusal: the reason of spec 05, as a code and in words.
+  /// For a refusal: the reason of § Market rules, as a code and in words.
   std::optional<std::string> reason;
   std::optional<std::string> text;
   /// For `mass_cancel_done`: how many orders were cancelled.
@@ -364,7 +364,7 @@ inline constexpr std::string_view kRateLimit = "rate_limit";
 inline constexpr std::string_view kTooManyConnections = "too_many_connections";
 }  // namespace code
 
-/// The largest message a client may send (spec 13).
+/// The largest message a client may send (§ Security).
 inline constexpr std::size_t kMaxMessageBytes = 16'384;
 
 /// Reads a client's message. What cannot be read is the `error` to answer

@@ -127,7 +127,7 @@ struct Connection::State final : Ports {
     });
   }
 
-  // --- the data service, which may be several (spec 06, "Copies") ---
+  // --- the data service, which may be several (§ Data service, "Copies") ---
 
   /// Hears of a data service: which one leads, and which copies answer what is only read.
   void meet_data_service(const wire::NodeStatus& status, std::int64_t now) {

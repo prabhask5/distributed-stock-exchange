@@ -1,6 +1,6 @@
 #pragma once
 
-// The simulator in a gateway (spec 10, `DSE_SIM=on`): its bots are accounts of their own,
+// The simulator in a gateway (§ Simulator, `DSE_SIM=on`): its bots are accounts of their own,
 // made by the data service, and trade through the gateway's sessions like anyone, under the
 // same risk checks and rules, with a rate tier of their own. What the bots see is the
 // gateway's books: what anyone on the terminal sees.

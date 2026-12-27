@@ -1,4 +1,4 @@
-// Spec 09 and spec 01, against the real exchange: the three services of `dse-all-in-one`
+// § Website and § Product, against the real exchange: the three services of `dse-all-in-one`
 // serving the built terminal, as `docker run` of the gateway's image does. What only the
 // whole can show: a first visit to a placed order, and what one visitor does seen by another.
 
@@ -204,7 +204,7 @@ test('what one visitor does is seen by another, and each sees only their own', a
   await expect(blotter).toContainText('No open orders.');
 });
 
-test('the exchange refuses what spec 05 refuses, and the ticket says why', async ({
+test('the exchange refuses what its market rules refuse, and the ticket says why', async ({
   page,
   real,
 }) => {

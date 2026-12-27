@@ -708,7 +708,7 @@ Encoded encode(const wire::ExecutionReport& report, const ReportText& text, FIX:
     put_number(out, tag::OrdRejReason, order_reject_code(report.reject_reason()));
   }
   if (!standing && report.exec_type() == wire::ExecType::RESTATED) {
-    // "Market (exchange) option": the exchange changed the order (spec 05).
+    // "Market (exchange) option": the exchange changed the order (§ Market rules).
     put_number(out, tag::ExecRestatementReason, 8);
   }
   put_symbol(out, report, text);

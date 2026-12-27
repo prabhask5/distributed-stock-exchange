@@ -12,7 +12,7 @@ namespace dse::engine {
 /// The size of a cache line on the processors this runs on.
 inline constexpr std::size_t kCacheLine = 64;
 
-/// A bounded queue from one thread to one other (spec 04): fixed-size records
+/// A bounded queue from one thread to one other (§ Matching engine): fixed-size records
 /// in a ring allocated once, no locks, no allocation. The producer's and the
 /// consumer's positions are on cache lines of their own, and each side keeps
 /// its last view of the other's, so the common case touches one shared line.

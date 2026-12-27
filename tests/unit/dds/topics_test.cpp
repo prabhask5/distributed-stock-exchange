@@ -22,7 +22,7 @@ struct Row {
   Partitioning partitioning;
 };
 
-// The topic table of spec 03. Names are a wire contract: a change here is a
+// The topic table of § Messaging. Names are a wire contract: a change here is a
 // new major version of the topic.
 constexpr std::array<Row, 14> kSpecTable{{
     {"dse.orders.v1", Reliability::reliable, Durability::volatile_, 8192, true, false,
@@ -55,7 +55,7 @@ constexpr std::array<Row, 14> kSpecTable{{
      Partitioning::shard},
 }};
 
-TEST(Topics, EveryTopicHasTheNameAndQosOfSpec03) {
+TEST(Topics, EveryTopicHasTheNameAndQosOfTheTable) {
   ASSERT_EQ(kAllTopics.size(), kSpecTable.size());
   for (std::size_t i = 0; i < kSpecTable.size(); ++i) {
     const TopicDescription& topic = *kAllTopics.at(i);

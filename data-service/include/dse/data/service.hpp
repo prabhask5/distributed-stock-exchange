@@ -4,7 +4,7 @@
 
 namespace dse::data {
 
-/// The data service's own part of its process (spec 06): opens the database
+/// The data service's own part of its process (§ Data service): opens the database
 /// in `DSE_DATA_DIR`, loads the seed if it has no reference data, runs the
 /// embedded discovery server if one is configured, joins DDS, publishes the
 /// reference data, answers requests, and records every market's execution

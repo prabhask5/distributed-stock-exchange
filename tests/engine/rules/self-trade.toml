@@ -1,4 +1,4 @@
-# Spec 05, "Self-trade prevention": two orders of one account never trade.
+# § Market rules, "Self-trade prevention": two orders of one account never trade.
 
 [[case]]
 name = "cancel newest, the default: the incoming order's remainder is cancelled and the resting order stays"

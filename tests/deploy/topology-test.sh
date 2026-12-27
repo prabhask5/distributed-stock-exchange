@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# deploy/compose.topology.yml (spec 12): three gateways behind one address, three engines with a
+# deploy/compose.topology.yml (§ Deployment): three gateways behind one address, three engines with a
 # market each and two data services come up healthy and are one exchange, as each gateway tells it,
 # and each gateway answers a FIX logon by way of the data service, as does the address of them all.
 # Then people trade through that address, on whichever gateways it sends them to, while one

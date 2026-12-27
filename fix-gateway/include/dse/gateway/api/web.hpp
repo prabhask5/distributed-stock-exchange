@@ -14,7 +14,7 @@
 #include "dse/gateway/http.hpp"
 #include "dse/wire/rpc.hpp"
 
-/// The accounts of the web API (spec 08, "Accounts and authentication"):
+/// The accounts of the web API (§ Web API, "Accounts and authentication"):
 /// who a request is from, and the endpoints that make and end that.
 namespace dse::gateway::api {
 
@@ -45,7 +45,7 @@ inline constexpr std::string_view kSessionCookie = "dse_session";
 inline constexpr std::int64_t kSessionSeconds = 90LL * 24 * 60 * 60;
 
 /// A new secret for a session: `dse_` and 43 characters from 32 random bytes.
-/// It is what the data service keeps the hash of (an API token, spec 06).
+/// It is what the data service keeps the hash of (an API token, § Data service).
 [[nodiscard]] std::string new_session_token();
 /// The cookie's value: the token, a dot, and its HMAC-SHA256 under the
 /// gateways' secret, so that a made-up cookie is turned away without the
@@ -75,7 +75,7 @@ struct AccountView {
   std::string cash;
   std::vector<Position> positions;
   /// What an order of the account does about meeting the account's own
-  /// when it does not say (spec 05): never `account`.
+  /// when it does not say (§ Market rules): never `account`.
   SelfTrade self_trade = SelfTrade::cancel_newest;
 };
 
@@ -87,7 +87,7 @@ struct AccountSettings {
 
 /// Cancels every open order of an account, wherever it is held, before
 /// something is done to the account that its orders must not outlive (a
-/// reset, spec 06). The gateway's `Sessions` does it; a test stands in.
+/// reset, § Data service). The gateway's `Sessions` does it; a test stands in.
 class OrderSweep {
  public:
   OrderSweep() = default;
@@ -167,7 +167,7 @@ struct WebOptions {
   /// Guests one address, and its network, may make in an hour (`limit_key`, `network_key`).
   std::uint32_t guests_per_address = 5;
   std::uint32_t guests_per_network = 50;
-  /// Requests one address may send in a second, and twice as many at once (spec 13).
+  /// Requests one address may send in a second, and twice as many at once (§ Security).
   std::uint32_t requests_per_second = 20;
   /// A question to the data service that has no answer after this long is
   /// answered `503`.
@@ -178,7 +178,7 @@ struct WebOptions {
 /// one thread, with `now` in Unix nanoseconds.
 class WebApi {
  public:
-  /// `fetch` is how GitHub is asked (spec 08); its answers must come on the
+  /// `fetch` is how GitHub is asked (§ Web API); its answers must come on the
   /// thread of the other calls. Without one there is no GitHub sign-in.
   /// `sweep` cancels an account's orders before a reset; without one a reset
   /// leaves them (a test of something else).

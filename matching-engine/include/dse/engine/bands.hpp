@@ -5,7 +5,7 @@
 #include "dse/engine/schedule.hpp"
 #include "dse/engine/types.hpp"
 
-/// The price bands of spec 05 (Limit Up–Limit Down, single venue) as
+/// The price bands of § Market rules (Limit Up–Limit Down, single venue) as
 /// arithmetic: how wide the band around a reference price is, where its
 /// edges fall on the instrument's ticks, and how long a stretch of session
 /// time lasts on the wall clock.
@@ -24,7 +24,7 @@ struct Bands {
 /// wall clock.
 inline constexpr std::int64_t kSessionSeconds = 23'400;
 
-/// The times of spec 05, in session-seconds: the bands are twice as wide
+/// The times of § Market rules, in session-seconds: the bands are twice as wide
 /// until `kNarrowAfter` from the start of continuous trading and from
 /// `kWidenBefore` before its end; a limit state of `kLimitState` becomes a
 /// pause of `kPause`; the reference price's trades are kept by steps of
@@ -44,7 +44,7 @@ inline constexpr std::int64_t kReferenceStep = 10;
   return session_seconds * session * kNanosecondsPerSecond / kSessionSeconds;
 }
 
-/// How far each band is from the reference price (spec 05): 5 % for tier 1
+/// How far each band is from the reference price (§ Market rules): 5 % for tier 1
 /// and 10 % for tier 2 above $3.00; 20 % from $0.75 to $3.00; below $0.75 the
 /// lesser of $0.15 and 75 %. Twice that when `doubled` (the first 15 and the
 /// last 25 session-minutes of continuous trading). `override_hundredths`,

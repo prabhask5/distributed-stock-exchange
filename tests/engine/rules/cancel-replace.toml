@@ -1,4 +1,4 @@
-# Spec 05, "Priority and matching": cancel and cancel/replace.
+# § Market rules, "Priority and matching": cancel and cancel/replace.
 
 [[case]]
 name = "a cancel removes the order and its quantity from the level"

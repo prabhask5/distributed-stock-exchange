@@ -4,7 +4,7 @@
 #include "dse/gateway/sessions.hpp"
 #include "stand_ins.hpp"
 
-// Spec 07, the internal session API: what every kind of client goes
+// § Gateway, the internal session API: what every kind of client goes
 // through. The engine and the data service are stood in for here; the tests
 // say what they answer.
 
@@ -1342,7 +1342,7 @@ TEST(Sessions, ASessionIsToldWhenItsAccountWasChangedFromOutside) {
   EXPECT_EQ(client.changes, 1);
 }
 
-// Spec 05: an order that does not say what is to happen when it meets the account's own
+// § Market rules: an order that does not say what is to happen when it meets the account's own
 // has what the account's owner chose.
 TEST(Sessions, AnOrderThatNamesNoSelfTradePreventionHasTheAccountsOwn) {
   Gateway gateway;

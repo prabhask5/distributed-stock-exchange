@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-// Spec 13: whose address counts when the exchange is behind reverse proxies.
+// § Security: whose address counts when the exchange is behind reverse proxies.
 
 namespace dse::gateway {
 namespace {

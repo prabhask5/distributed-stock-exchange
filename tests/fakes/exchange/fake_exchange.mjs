@@ -1,5 +1,5 @@
-// A stand-in for the gateway, for the browser tests of the terminal (spec 14): it serves
-// the built terminal with the gateway's headers and speaks the public API (spec 08) over
+// A stand-in for the gateway, for the browser tests of the terminal (§ Testing): it serves
+// the built terminal with the gateway's headers and speaks the public API (§ Web API) over
 // HTTP and a WebSocket, with a market that is always the same. A test tells it what else
 // to say (`POST /__fake/say`) and asks what it heard (`GET /__fake/heard`).
 //

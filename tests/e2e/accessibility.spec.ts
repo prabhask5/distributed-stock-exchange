@@ -1,4 +1,4 @@
-// Spec 09: every screen and every dialog passes axe's checks (WCAG 2.1 A and AA), at a desk
+// § Website: every screen and every dialog passes axe's checks (WCAG 2.1 A and AA), at a desk
 // and on a phone. A rule is never switched off to make a screen pass.
 
 import AxeBuilder from '@axe-core/playwright';

@@ -9,7 +9,7 @@
 #include "dse/common/metrics.hpp"
 #include "dse/dds/participant.hpp"
 
-// Spec 03 on real Fast DDS over loopback: each test has its own discovery
+// § Messaging on real Fast DDS over loopback: each test has its own discovery
 // server, so it sees only the participants it made.
 
 namespace dse::dds {
@@ -392,7 +392,7 @@ TEST(Dds, AParticipantStartedBeforeItsDiscoveryServerConnectsWhenItAppears) {
 }
 
 // The discovery server's name starts without an address, gets one, and then
-// moves to another, as when its container is replaced (spec 03).
+// moves to another, as when its container is replaced (§ Messaging).
 TEST(Dds, FollowsADiscoveryServerWhoseNameChangesAddress) {
   DdsLoopback loopback;
   loopback.stop_server();
@@ -447,7 +447,7 @@ TEST(Dds, PeersThatAlreadyMatchedKeepTalkingWithoutTheDiscoveryServer) {
   EXPECT_THAT(gateway_seqs(collect(reader, 1)), ElementsAre(1));
 }
 
-// Spec 03, "Several discovery servers": each copy of the data service hosts one, and everybody
+// § Messaging, "Several discovery servers": each copy of the data service hosts one, and everybody
 // knows them all.
 TEST(Dds, TheOthersGoOnFindingEachOtherWhenOneOfTheDiscoveryServersIsGone) {
   DdsLoopback loopback;

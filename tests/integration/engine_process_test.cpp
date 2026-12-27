@@ -19,7 +19,7 @@
 #include "process.hpp"
 #include "support.hpp"
 
-// Spec 04, the engine as a process: the real `dse-matching-engine` beside the
+// § Matching engine, the engine as a process: the real `dse-matching-engine` beside the
 // real `dse-data-service`, with the test in the place of a gateway on DDS.
 
 namespace dse::engine {
@@ -73,7 +73,7 @@ volatility = 2000
 
 /// A data service with the test's seed, and the test as a gateway beside it.
 struct Exchange {
-  // A DDS domain of its own as well as a discovery server (spec 03): the
+  // A DDS domain of its own as well as a discovery server (§ Messaging): the
   // exchanges of the tests running beside this one are then on other ports.
   Exchange()
       : discovery_port(dse::test::free_port()), domain(std::to_string(dse::test::own_domain())) {
@@ -318,7 +318,7 @@ TEST(EngineProcess, StartsFromTheReferenceDataTakesOrdersAndSaysWhatItOwns) {
   engine.stop();
 }
 
-// Spec 03: the data service's answers to every gateway come to whoever reads the topic. The
+// § Messaging: the data service's answers to every gateway come to whoever reads the topic. The
 // engine asks for prices once, at its start; a reader it left open would fill, and the data
 // service would keep a history of answers for it, which makes each one dearer.
 TEST(EngineProcess, OnceItHasItsPricesItNoLongerReadsTheAnswersOfTheDataService) {
@@ -341,7 +341,7 @@ TEST(EngineProcess, ARequestDeliveredTwiceIsMatchedOnceAndAMissingOneIsCounted) 
   ASSERT_TRUE(connected(exchange, 1));
 
   exchange.send(1, Exchange::order(1, wire::Side::BUY));
-  // The same request again, as Fast DDS delivers one after a lost match (spec 03).
+  // The same request again, as Fast DDS delivers one after a lost match (§ Messaging).
   exchange.sent[0] = 0;
   exchange.send(1, Exchange::order(1, wire::Side::BUY));
   // Request 2 never arrives.
@@ -453,9 +453,9 @@ std::vector<wire::ExecutionReport> orders_of(const Exchange& exchange, std::uint
   return {orders.begin(), orders.end()};
 }
 
-// Spec 04: the volume with the journal is lost, or the market is given to another engine. The new
-// journal goes on where the record ends: nothing is taken for something seen before, no number is
-// given twice, and nobody is left with an order that no engine has.
+// § Matching engine: the volume with the journal is lost, or the market is given to another engine.
+// The new journal goes on where the record ends: nothing is taken for something seen before, no
+// number is given twice, and nobody is left with an order that no engine has.
 TEST(EngineProcess, WithoutItsJournalItGoesOnFromTheRecordAndClosesTheOrdersThatWereOpen) {
   Exchange exchange;
   std::uint64_t traded_order = 0;

@@ -1,4 +1,5 @@
-# The matching core (spec 04): books and the rules of spec 05, free of messaging and of the clock.
+# The matching core (§ Matching engine): books and the rules of § Market rules, free of messaging
+# and of the clock.
 add_library(
   dse_engine STATIC
   src/bands.cpp
@@ -21,7 +22,7 @@ target_link_libraries(
   PUBLIC dse_engine dse_dds
   PRIVATE dse_warnings)
 
-# Spec 04: in a debug build a market checks its invariants after every input.
+# § Matching engine: in a debug build a market checks its invariants after every input.
 target_compile_definitions(dse_engine PUBLIC $<$<CONFIG:Debug>:DSE_CHECK_INVARIANTS>)
 
 # The engine as a process: the parts on their threads, between DDS at both ends.

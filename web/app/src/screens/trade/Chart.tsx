@@ -1,4 +1,4 @@
-// The chart (spec 09): candles and volume of the symbol, the last one moving as it is made.
+// The chart (§ Website): candles and volume of the symbol, the last one moving as it is made.
 // The library draws on a canvas; it is loaded with this screen, not with the page.
 
 import { effect } from '@preact/signals';

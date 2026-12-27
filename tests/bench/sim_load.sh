@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What the whole exchange costs with the simulator at its default rate (spec 11): the
+# What the whole exchange costs with the simulator at its default rate (§ Performance): the
 # all-in-one with the seed's 24 symbols, every market open all day so that the bots never
 # rest, measured for a minute after half a minute to settle. Prints, for
 # scripts/check-budgets.py:

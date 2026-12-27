@@ -12,7 +12,7 @@
 
 namespace dse::engine {
 
-/// One record of the journal: an input as the sequencer stamped it (spec 04).
+/// One record of the journal: an input as the sequencer stamped it (§ Matching engine).
 /// 128 bytes, written as they are; `crc` covers everything after itself.
 struct JournalRecord {
   static constexpr std::uint16_t kMagic = 0xD5E1;
@@ -44,7 +44,7 @@ struct JournalConfig {
   std::uint64_t segment_records = 2'097'152;
 };
 
-/// The engine's append-only journal (spec 04): fixed-size records in
+/// The engine's append-only journal (§ Matching engine): fixed-size records in
 /// pre-allocated segment files, made durable a batch at a time.
 ///
 /// One thread uses a journal. `append` only copies into the batch; `commit`

@@ -1,4 +1,4 @@
-"""A stand-in for Cloudflare Turnstile's verification (spec 14): `siteverify` says a token
+"""A stand-in for Cloudflare Turnstile's verification (§ Testing): `siteverify` says a token
 is good when it is the one the test calls good and the secret is the widget's, once."""
 
 import http.server

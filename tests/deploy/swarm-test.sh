@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The exchange as three Swarm services, as docs/deploy-docker.md runs them on a Swarm (spec 12): an
+# The exchange as three Swarm services, as docs/deploy-docker.md runs them on a Swarm (§ Deployment): an
 # overlay network, service names, volumes, the images' own health checks, updates that roll
 # back by themselves.
 #
@@ -9,12 +9,12 @@
 #   3. The gateway is replaced `start-first` while a client trades through it: the client is
 #      logged out with `gateway restarting`, logs on to the new one, and every order that was
 #      acknowledged to it is in the exchange's record.
-#   4. Chaos (spec 13's integrity): while an account trades with the simulator's bots, each
+#   4. Chaos (§ Security, integrity): while an account trades with the simulator's bots, each
 #      service's container is killed in turn, and then all three are stopped and started again
 #      in a random order; every order acknowledged to it is still in the record, and nothing it
 #      was told it bought is taken back.
 #   5. From the host, outside the deployment's network, the only ports the deployment added
-#      are the two the gateway publishes, its web and FIX ports (spec 13): every TCP port of
+#      are the two the gateway publishes, its web and FIX ports (§ Security): every TCP port of
 #      the host is tried before the exchange is deployed and after.
 #
 #   tests/deploy/swarm-test.sh <toolchain image> <dse-test-desk binary>
@@ -131,7 +131,7 @@ docker service create --name "$prefix-engine" "${common[@]}" \
   --mount "type=volume,source=$prefix-journal,destination=/var/lib/dse" \
   --env DSE_MAX_ORDERS=100000 --env DSE_JOURNAL_SEGMENT_RECORDS=65536 \
   --update-order stop-first dse-matching-engine:check >/dev/null
-# The gateway drains for up to eight seconds (spec 12): it is given fifteen to stop.
+# The gateway drains for up to eight seconds (§ Deployment): it is given fifteen to stop.
 docker service create --name "$prefix-gateway" "${common[@]}" \
   --env DSE_MODE=gateway --env DSE_FIX_LOGONS_PER_MINUTE=10000 \
   --publish "published=$web_port,target=8080" --publish "published=$fix_port,target=9878" \

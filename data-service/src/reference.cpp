@@ -50,7 +50,7 @@ wire::ReferenceRecord to_wire(const SeedInstrument& instrument) {
     made.tick_table().push_back(rule);
   };
   if (instrument.tick_table.empty()) {
-    // The exchange's (spec 05): a hundredth of a cent below a dollar, a cent from there.
+    // The exchange's (§ Market rules): a hundredth of a cent below a dollar, a cent from there.
     add_rule(0, 1);
     add_rule(10'000, 100);
   }

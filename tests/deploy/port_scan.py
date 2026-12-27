@@ -4,7 +4,7 @@
 
 127.0.0.1 unless told otherwise. `tests/deploy/swarm-test.sh` runs it on the host, before the
 exchange is deployed and after, from a container on the host's network: what a visitor from
-outside the deployment's network can reach (spec 13).
+outside the deployment's network can reach (§ Security).
 """
 
 import errno

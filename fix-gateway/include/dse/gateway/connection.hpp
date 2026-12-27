@@ -11,7 +11,7 @@
 #include "dse/gateway/sessions.hpp"
 #include "dse/wire/ref.hpp"
 
-/// The gateway's sessions on DDS (specs 03 and 07): orders out to the
+/// The gateway's sessions on DDS (§ Messaging and § Gateway): orders out to the
 /// engines, their reports back, the data service asked and heard, and what
 /// is known of every symbol kept up to date.
 namespace dse::gateway {
@@ -113,7 +113,7 @@ class Connection {
   /// Orders that could not be written to an engine, and samples of a market it cannot read.
   [[nodiscard]] std::uint64_t refused_orders() const noexcept;
 
-  /// A node of the exchange as this gateway hears of it (spec 08, the
+  /// A node of the exchange as this gateway hears of it (§ Web API, the
   /// topology): an engine by what it says on `dse.engine.v1`, a gateway or a
   /// data service by `dse.node.v1`.
   struct Node {
@@ -143,7 +143,7 @@ class Connection {
   /// then gateways, then data services, each kind by name.
   [[nodiscard]] std::vector<Node> nodes(std::int64_t now) const;
   /// The first engine or data service among them that speaks another version of the
-  /// protocol than this gateway (spec 03), in words; empty when all speak the same.
+  /// protocol than this gateway (§ Messaging), in words; empty when all speak the same.
   [[nodiscard]] std::string stranger(std::int64_t now) const;
   /// The number of the data service that is heard to lead; 0 for none.
   [[nodiscard]] std::uint64_t data_service(std::int64_t now) const noexcept;

@@ -12,7 +12,7 @@
 #include "dse/wire/rpc.hpp"
 
 /// The data service's answers on `dse.rpc.reply.v1` to what gateways and
-/// engines ask on `dse.rpc.request.v1` in its shard's partition (specs 03 and 06).
+/// engines ask on `dse.rpc.request.v1` in its shard's partition (§ Messaging and § Data service).
 namespace dse::data {
 
 /// The answer to one request, worked out from the database. The reply has

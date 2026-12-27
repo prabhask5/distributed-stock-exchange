@@ -1,4 +1,4 @@
-# Spec 05, "Market data": what the engine publishes about a book besides the
+# § Market rules, "Market data": what the engine publishes about a book besides the
 # execution reports. Level 2 updates, prints and indicatives are in every
 # table; these cases are about what they add up to.
 

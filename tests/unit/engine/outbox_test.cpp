@@ -489,7 +489,7 @@ TEST(Wire, EachKindOfMarketDataBecomesItsBranch) {
   EXPECT_EQ(update.body().statistics().notional(), 6);
 }
 
-// Spec 04: a market whose journal is lost goes on under numbers nothing has had.
+// § Matching engine: a market whose journal is lost goes on under numbers nothing has had.
 TEST(Outbox, OneThatBeginsAfterAnotherJournalCountsOnInEveryStreamAndSaysWhatIsGone) {
   constexpr std::uint64_t kAfter = std::uint64_t{1} << 32;
   Outbox outbox(3, 64);

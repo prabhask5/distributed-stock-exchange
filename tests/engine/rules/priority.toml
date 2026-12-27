@@ -1,4 +1,4 @@
-# Spec 05, "Priority and matching".
+# § Market rules, "Priority and matching".
 
 [[case]]
 name = "a limit order that does not cross rests and shows its level"

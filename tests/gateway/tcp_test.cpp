@@ -22,7 +22,7 @@
 
 #include "test_certificate.hpp"
 
-// The gateway's TCP connections (spec 07), against real sockets on loopback.
+// The gateway's TCP connections (§ Gateway), against real sockets on loopback.
 
 namespace dse::gateway {
 namespace {
@@ -213,7 +213,7 @@ TEST(Tcp, AnAddressInUseIsAnErrorThatSaysSo) {
   EXPECT_THAT(second.error(), ::testing::HasSubstr("cannot listen on 127.0.0.1:"));
 }
 
-// TLS (spec 07): the same connections with a certificate.
+// TLS (§ Gateway): the same connections with a certificate.
 
 [[nodiscard]] TcpOptions options(const Certificate& certificate) {
   return {.tls_certificate = certificate.certificate(), .tls_key = certificate.key_file()};

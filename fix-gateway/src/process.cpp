@@ -125,7 +125,7 @@ class Gateway final : public RunningService,
     }
     announcer_ = std::make_unique<dds::NodeAnnouncer>(std::move(*announcer));
     if (config_->sim) {
-      // Spec 10: the bots, in this gateway. A seed from the clock unless one was given.
+      // § Simulator: the bots, in this gateway. A seed from the clock unless one was given.
       const std::uint64_t seed =
           config_->sim_seed != 0 ? config_->sim_seed : std::random_device{}() | 1U;
       bots_ = std::make_unique<sim::Bots>(
@@ -317,7 +317,7 @@ class Gateway final : public RunningService,
     drain();
   }
 
-  /// A peer that speaks another version of the protocol (spec 03) is said once and shown in
+  /// A peer that speaks another version of the protocol (§ Messaging) is said once and shown in
   /// the health for as long as it is there: nothing it is asked would be answered.
   void mind_versions() {
     std::string stranger = connection_->stranger(now_);
@@ -374,7 +374,7 @@ class Gateway final : public RunningService,
     return tasks.size();
   }
 
-  /// Says once, for each, what makes visitors share one address's limits (spec 13): a proxy
+  /// Says once, for each, what makes visitors share one address's limits (§ Security): a proxy
   /// that is not trusted, and trusted ones that say nothing of the visitor.
   void check_proxy(const ApiRequest& request) {
     if (request.forwarded_for.empty()) {
@@ -399,7 +399,7 @@ class Gateway final : public RunningService,
   }
 
   /// The markets and the instruments, with their phases and bands, for the HTTP listener to
-  /// answer with (spec 08): made anew twice a second, and published when they have changed.
+  /// answer with (§ Web API): made anew twice a second, and published when they have changed.
   void publish_reference() {
     constexpr std::int64_t kEvery = 500'000'000;
     if (!http_ || now_ - published_at_ < kEvery) {
@@ -429,7 +429,7 @@ class Gateway final : public RunningService,
     }
   }
 
-  /// The programs of the exchange that this gateway hears of now (spec 08).
+  /// The programs of the exchange that this gateway hears of now (§ Web API).
   [[nodiscard]] api::Topology topology() const {
     api::Topology body;
     for (const Connection::Node& node : connection_->nodes(now_)) {
@@ -475,7 +475,7 @@ class Gateway final : public RunningService,
     return body;
   }
 
-  /// Spec 12: told to stop, the gateway takes no more clients, logs out those it has with
+  /// § Deployment: told to stop, the gateway takes no more clients, logs out those it has with
   /// `gateway restarting`, lets go of their accounts' leases, and is gone within ten seconds
   /// whether or not they have answered.
   void drain() {

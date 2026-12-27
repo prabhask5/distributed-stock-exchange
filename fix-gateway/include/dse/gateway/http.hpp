@@ -14,7 +14,7 @@
 #include "dse/common/health.hpp"
 #include "dse/common/net.hpp"
 
-/// The gateway's public HTTP listener (spec 08): the web terminal's files
+/// The gateway's public HTTP listener (§ Web API): the web terminal's files
 /// and the API, on uWebSockets event loops of their own threads. Nothing of
 /// uWebSockets leaves `fix-gateway/src/`.
 namespace dse::gateway {
@@ -41,7 +41,7 @@ struct ApiRequest {
   std::string address;
 };
 
-/// Spec 08: whether a browser's request from `origin` is one of the exchange's own pages.
+/// § Web API: whether a browser's request from `origin` is one of the exchange's own pages.
 /// With origins named (`DSE_ALLOWED_ORIGINS`), one of them. With none named, the origin of
 /// the very address the request was sent to: a page served from `host` itself, whatever
 /// the scheme (a proxy that ends TLS passes the `Host` on). Another site's page has another
@@ -110,14 +110,15 @@ struct WsHandlers {
   std::function<void(WsId)> caught_up;
 };
 
-/// The largest message a WebSocket client may send (spec 13); a larger one closes the connection.
+/// The largest message a WebSocket client may send (§ Security); a larger one closes the
+/// connection.
 inline constexpr std::size_t kMaxWsMessageBytes = 16'384;
 /// What may wait for a WebSocket client that does not read; more is not sent to it.
 inline constexpr std::size_t kMaxWsBacklogBytes = 262'144;
-/// A WebSocket client that sends nothing for this long is closed (spec 13).
+/// A WebSocket client that sends nothing for this long is closed (§ Security).
 inline constexpr int kWsIdleSeconds = 120;
 
-/// The largest body a request may have (spec 13).
+/// The largest body a request may have (§ Security).
 inline constexpr std::size_t kMaxBodyBytes = 65'536;
 
 struct HttpOptions {
@@ -141,17 +142,17 @@ struct HttpOptions {
   ApiHandler api;
   /// Who is told of the WebSocket; without `opened` there is none.
   WsHandlers ws;
-  /// A WebSocket that says nothing for so long is closed (spec 13: two minutes). uWebSockets
+  /// A WebSocket that says nothing for so long is closed (§ Security: two minutes). uWebSockets
   /// takes 8 s at the least, in steps of 4 s.
   int ws_idle_seconds = kWsIdleSeconds;
 };
 
-/// The headers every response has (spec 13), and what else the terminal's pages have.
+/// The headers every response has (§ Security), and what else the terminal's pages have.
 inline constexpr std::string_view kContentSecurityPolicy =
     "default-src 'self'; script-src 'self'; style-src 'self'; "
     "img-src 'self' data: https://avatars.githubusercontent.com; connect-src 'self'; "
     "base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
-/// Cloudflare Turnstile's widget (spec 13) is a script and a frame of Cloudflare's.
+/// Cloudflare Turnstile's widget (§ Security) is a script and a frame of Cloudflare's.
 inline constexpr std::string_view kTurnstileOrigin = "https://challenges.cloudflare.com";
 /// The policy of the terminal's pages: `kContentSecurityPolicy`, or with
 /// Turnstile the same with its script and its frame let in.
@@ -186,7 +187,7 @@ class HttpServer {
   void subscribe(WsId connection, std::string topic);
   void unsubscribe(WsId connection, std::string topic);
   /// Sends `text` to every connection subscribed to `topic`. It is written
-  /// once and shared by them all (spec 11).
+  /// once and shared by them all (§ Performance).
   void broadcast(std::string topic, std::string text);
   /// Whether an event loop has two broadcasts or more that it has not finished. With
   /// thousands of connections one takes a loop milliseconds; whoever broadcasts faster than

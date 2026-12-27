@@ -1,4 +1,4 @@
-// The head of the trade screen (spec 09): which symbol, where it trades now and against
+// The head of the trade screen (§ Website): which symbol, where it trades now and against
 // yesterday, what phase it is in and until when, the day's figures; and under it, when there
 // is something to say, that trading is paused or halted, or what an auction would do now.
 

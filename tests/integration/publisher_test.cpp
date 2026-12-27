@@ -11,7 +11,7 @@
 #include "dds_loopback.hpp"
 #include "dse/engine/publisher.hpp"
 
-// Specs 03 and 04 on real Fast DDS: what the engine puts out reaches the
+// § Messaging and § Matching engine on real Fast DDS: what the engine puts out reaches the
 // gateway it is for and every reader of market data, numbered so that a gap
 // shows, and a consumer that missed a range gets it again.
 

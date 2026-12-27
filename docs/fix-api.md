@@ -1,6 +1,6 @@
 # Trading over FIX
 
-The gateway takes FIX 4.4 clients on `DSE_FIX_ADDR` (default port 9878). Any FIX engine works; the tests use QuickFIX/J and Python's `simplefix`. This page is what a client needs to know. [The specification](spec/07-fix-gateway.md) has every case, and [`fix-gateway/spec/FIX44.xml`](../fix-gateway/spec/FIX44.xml) is the data dictionary: a message, field or value that is not in it is refused.
+The gateway takes FIX 4.4 clients on `DSE_FIX_ADDR` (default port 9878). Any FIX engine works; the tests use QuickFIX/J and Python's `simplefix`. This page is what a client needs to know. [The gateway's page](architecture/gateway.md) has every case, and [`fix-gateway/spec/FIX44.xml`](../fix-gateway/spec/FIX44.xml) is the data dictionary: a message, field or value that is not in it is refused.
 
 ## A credential
 

@@ -6,7 +6,7 @@
 
 #include "dse/common/net.hpp"
 
-/// Whose address a visitor's limits are counted against (spec 13).
+/// Whose address a visitor's limits are counted against (§ Security).
 namespace dse::gateway {
 
 /// Finds the visitor behind the reverse proxies that are trusted.

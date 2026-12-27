@@ -310,7 +310,7 @@ TEST_P(Service, HealthcheckFailsWhenTheInstanceIsNotReady) {
 TEST_P(Service, VersionPrintsNameAndVersion) {
   Process process(GetParam().path, {"version"}, {});
   EXPECT_EQ(process.wait_for_exit(kExitTimeout), 0);
-  // Built from source, it says so: only a release's images say the bare version (spec 12).
+  // Built from source, it says so: only a release's images say the bare version (§ Deployment).
   EXPECT_THAT(process.standard_output(),
               MatchesRegex(binary_name() + " [0-9]+\\.[0-9]+\\.[0-9]+\\+source\n"));
 }

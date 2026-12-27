@@ -13,7 +13,7 @@ using ::testing::IsEmpty;
 using ::testing::SizeIs;
 using ::testing::UnorderedElementsAre;
 
-TEST(Config, DefaultsMatchTheSharedTableOfSpec02) {
+TEST(Config, DefaultsMatchTheDocumentedTable) {
   const auto loaded = load_config(Component::matching_engine, {});
   ASSERT_TRUE(loaded.has_value());
   const Config& config = loaded->config;
@@ -130,7 +130,7 @@ TEST(Config, TheMatchingEngineHasOptionsOfItsOwn) {
           "DSE_SNAPSHOT_INTERVAL: 'often' is not a number of milliseconds (0 to 3600000)"));
 }
 
-// Spec 10: the simulator is off unless asked for, with a seed of its own unless given one.
+// § Simulator: the simulator is off unless asked for, with a seed of its own unless given one.
 TEST(Config, TheSimulatorIsOffUnlessAskedForAndItsSeedAndRateAreNumbers) {
   const auto defaults = load_config(Component::fix_gateway, {});
   ASSERT_TRUE(defaults.has_value());

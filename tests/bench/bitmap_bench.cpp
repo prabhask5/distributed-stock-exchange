@@ -1,4 +1,4 @@
-// dse-bench-bitmap: each word-scan kernel this processor has (spec 04), and
+// dse-bench-bitmap: each word-scan kernel this processor has (§ Matching engine), and
 // the occupancy bitmap that uses the chosen one, on a ladder's worth of
 // levels. Informative: nothing in budgets.toml depends on it.
 

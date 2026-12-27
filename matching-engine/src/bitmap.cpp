@@ -8,8 +8,8 @@
 #include <arm_neon.h>
 #endif
 
-// Scans of 64-bit words for the first or last one that is not zero (spec 04,
-// spec 11). One binary carries every variant its architecture has and picks at
+// Scans of 64-bit words for the first or last one that is not zero (§ Matching engine,
+// § Performance). One binary carries every variant its architecture has and picks at
 // start: AVX2 tests four words per comparison, NEON two. There is no SSE2
 // variant: measured on the CI runner it was slower than the plain loop.
 

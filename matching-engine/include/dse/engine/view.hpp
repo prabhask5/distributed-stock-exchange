@@ -7,7 +7,7 @@
 #include "dse/engine/outputs.hpp"
 #include "dse/engine/types.hpp"
 
-/// A market's books as its market-data stream describes them (spec 03,
+/// A market's books as its market-data stream describes them (§ Messaging,
 /// snapshots): what a consumer that has applied every update holds. The
 /// publisher keeps one per market and makes the book snapshots from it, so
 /// that a snapshot is exactly the stream up to a known `stream_seq` and the

@@ -16,7 +16,7 @@ namespace {
 /// A session's own order numbers are below this, so that a session and a
 /// number make one key.
 constexpr std::uint64_t kSessionOrderIds = std::uint64_t{1} << 40U;
-/// How long a lease lasts (spec 06).
+/// How long a lease lasts (§ Data service).
 constexpr std::int64_t kLongestLease = 15'000'000'000;
 constexpr std::int64_t kAcquireAgain = 500'000'000;
 /// The longest between two looks at whether the data service has caught up.
@@ -125,7 +125,7 @@ struct Fill {
 struct Account {
   std::uint64_t account_id = 0;
   Step step = Step::acquiring;
-  /// What an order of it that names no self-trade prevention has (spec 05).
+  /// What an order of it that names no self-trade prevention has (§ Market rules).
   wire::SelfTradePrevention self_trade = wire::SelfTradePrevention::ACCOUNT_DEFAULT;
   /// A request to the data service is out.
   bool asking = false;

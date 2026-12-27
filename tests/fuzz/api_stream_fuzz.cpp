@@ -9,7 +9,7 @@
 
 #include "dse/gateway/api/stream.hpp"
 
-// The WebSocket's core (spec 08) with a client that sends anything: every line of the input
+// The WebSocket's core (§ Web API) with a client that sends anything: every line of the input
 // is a message on a connection that is a session of an account, through the real `Sessions`
 // to an engine that accepts what it is sent. Whatever comes back to the client is a message
 // of the contract, and the account's books stay consistent.

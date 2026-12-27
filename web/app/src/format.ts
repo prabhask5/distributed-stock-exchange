@@ -1,4 +1,4 @@
-// How figures are written (spec 09). Prices come from the exchange as decimal strings and
+// How figures are written (§ Website). Prices come from the exchange as decimal strings and
 // are shown with the decimals they came with, never through a float that could change them.
 
 const kThousands = /\B(?=(\d{3})+(?!\d))/g;

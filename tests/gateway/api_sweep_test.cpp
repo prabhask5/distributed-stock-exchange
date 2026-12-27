@@ -7,7 +7,7 @@
 
 #include "stand_ins.hpp"
 
-// Spec 06: a reset cancels the account's open orders first. The gateway does it as a session
+// § Data service: a reset cancels the account's open orders first. The gateway does it as a session
 // of the account would: here with the real `Sessions` and stand-ins for the engines and the
 // data service.
 

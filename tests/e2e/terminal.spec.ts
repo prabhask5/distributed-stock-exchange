@@ -1,4 +1,4 @@
-// Spec 09: the terminal's shell, its welcome, the trade screen and the markets, against a
+// § Website: the terminal's shell, its welcome, the trade screen and the markets, against a
 // fake exchange with a market that is always the same. The screenshots are the look that
 // was approved: a change to one is a design change.
 

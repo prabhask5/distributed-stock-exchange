@@ -1,4 +1,4 @@
-// The browser tests of the terminal (spec 14). `pnpm -C web e2e` builds the terminal
+// The browser tests of the terminal (§ Testing). `pnpm -C web e2e` builds the terminal
 // and runs them.
 
 import { defineConfig, devices } from '@playwright/test';
@@ -36,7 +36,7 @@ export default defineConfig({
       name: 'phone',
       use: { ...devices['Pixel 7'] },
     },
-    // The look is Chromium's (spec 09): the other browsers are held to the behaviour.
+    // The look is Chromium's (§ Website): the other browsers are held to the behaviour.
     {
       name: 'desk-firefox',
       use: { ...devices['Desktop Firefox'], viewport: { width: 1440, height: 900 } },

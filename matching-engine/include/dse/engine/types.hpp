@@ -8,7 +8,7 @@
 
 #include "dse/engine/schedule.hpp"
 
-/// The vocabulary of the matching engine (specs 04 and 05): what goes into a
+/// The vocabulary of the matching engine (§ Matching engine and § Market rules): what goes into a
 /// market and what comes out of it. Everything here is a fixed-size, trivially
 /// copyable value, because inputs are journaled as they are and nothing on the
 /// matching path owns memory.
@@ -57,7 +57,7 @@ enum class RejectReason : std::uint8_t {
   order_too_large,
   rate_limit_exceeded,
   protocol_version_mismatch,
-  // The two below are the gateway's (spec 07); an engine never gives them.
+  // The two below are the gateway's (§ Gateway); an engine never gives them.
   too_many_open_orders,
   request_pending,
 };
@@ -122,9 +122,10 @@ enum class InputKind : std::uint8_t {
   cancel,
   replace,
   mass_cancel,
-  /// A timer the market asked for has come due (spec 04): `client_order_id` is the timer's id.
+  /// A timer the market asked for has come due (§ Matching engine): `client_order_id` is the
+  /// timer's id.
   timer,
-  /// An operator's command (spec 04): `admin_action` says which, about `symbol`
+  /// An operator's command (§ Matching engine): `admin_action` says which, about `symbol`
   /// or `account_id`; `quantity` is its parameter.
   admin,
   /// The gateway of the input has taken the account (its lease): the
@@ -132,7 +133,7 @@ enum class InputKind : std::uint8_t {
   take_orders,
 };
 
-/// What an operator can tell a market to do (spec 04).
+/// What an operator can tell a market to do (§ Matching engine).
 enum class AdminAction : std::uint8_t {
   halt_symbol,
   resume_symbol,
@@ -270,7 +271,7 @@ struct Statistics {
   Price last = 0;
   Quantity volume = 0;
   std::int64_t notional = 0;
-  /// What the price bands are around, and the bands: nothing trades outside them (spec 05).
+  /// What the price bands are around, and the bands: nothing trades outside them (§ Market rules).
   Price reference_price = 0;
   Price lower_band = 0;
   Price upper_band = 0;
@@ -302,7 +303,7 @@ struct PhaseUpdate {
   friend bool operator==(const PhaseUpdate&, const PhaseUpdate&) = default;
 };
 
-/// What a cross would do if it ran now (spec 05): published during a call.
+/// What a cross would do if it ran now (§ Market rules): published during a call.
 struct Indicative {
   Symbol symbol;
   /// The price the cross would be at; meaningless when `has_price` is false.
@@ -317,7 +318,7 @@ struct Indicative {
   friend bool operator==(const Indicative&, const Indicative&) = default;
 };
 
-/// What a market's timers are for (spec 04). A timer's id says which, for
+/// What a market's timers are for (§ Matching engine). A timer's id says which, for
 /// which of the market's books (0 when it is for the market), and in which
 /// generation of the market's phases or of that book's halts: a timer whose
 /// generation is no longer the current one is stale and its input is ignored.
@@ -369,7 +370,8 @@ inline constexpr Quantity kMaxQuantity = 1'000'000'000;
 /// The largest price an order may have: $100,000,000.
 inline constexpr Price kMaxPrice = 1'000'000'000'000;
 
-/// Up to this many price steps; an instrument without its own uses the default table (spec 05).
+/// Up to this many price steps; an instrument without its own uses the default table (§ Market
+/// rules).
 inline constexpr std::size_t kMaxTickRules = 8;
 
 /// Prices at or above `from_price` move in steps of `tick`.
@@ -380,12 +382,12 @@ struct TickRule {
 
 struct Instrument {
   Symbol symbol;
-  /// Where the price ladder is centred until the bands move it (spec 04).
+  /// Where the price ladder is centred until the bands move it (§ Matching engine).
   Price reference_price = 0;
   /// Ascending by `from_price`, the first starting at 0; `tick_rules` of them are used.
   std::array<TickRule, kMaxTickRules> tick_table{};
   std::size_t tick_rules = 0;
-  /// The Limit Up–Limit Down tier, 1 or 2: how wide the bands are above $3 (spec 05).
+  /// The Limit Up–Limit Down tier, 1 or 2: how wide the bands are above $3 (§ Market rules).
   std::uint8_t tier = 1;
 };
 

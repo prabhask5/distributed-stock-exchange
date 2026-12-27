@@ -9,7 +9,7 @@
 
 namespace dse::dds {
 
-/// Follows one stream through its gaps (spec 03): gives its messages to the
+/// Follows one stream through its gaps (§ Messaging): gives its messages to the
 /// consumer in order, each once, keeps those that come early, and says
 /// which range to ask the sender for again and when.
 ///

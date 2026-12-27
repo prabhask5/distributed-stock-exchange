@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the benchmarks of tests/bench on the release build and prints what each measured,
-# `<name> <value> <unit>`, the median of its runs (docs/spec/11-performance.md). `standards run
+# `<name> <value> <unit>`, the median of its runs (docs/architecture/performance.md). `standards run
 # budgets` runs it in the toolchain image and holds the numbers to budgets.toml, as CI does.
 #
 # A benchmark of the engine runs DSE_BENCH_RUNS times (default 5), the longer ones three times,
@@ -37,7 +37,7 @@ done
 echo "idle memory" >&2
 tests/bench/idle_memory.sh build/release >>"$results"
 
-# Order to acknowledgement through the three binaries (spec 11). The load generator exits 1
+# Order to acknowledgement through the three binaries (§ Performance). The load generator exits 1
 # when orders were refused or unanswered: the exchange did not keep up, and the numbers say how
 # far it was from it.
 #
@@ -69,7 +69,7 @@ for run in 1 2 3; do
   tests/bench/e2e_latency.sh build/release fix >>"$results" || true
 done
 
-# The gateway with 10,000 WebSocket clients on one book (spec 11).
+# The gateway with 10,000 WebSocket clients on one book (§ Performance).
 for run in 1 2 3; do
   echo "10,000 WebSocket clients on a book, run $run of 3" >&2
   tests/bench/ws_fanout.sh build/release >>"$results" || true
@@ -78,7 +78,7 @@ done
 # Time the hypervisor gave other machines while ours wanted to run, over the runs so far.
 echo "host: $(($(awk '/^cpu / { print $9 }' /proc/stat) - steal_before)) ticks stolen" >&2
 
-# The whole exchange with the simulator at its default rate (spec 11).
+# The whole exchange with the simulator at its default rate (§ Performance).
 echo "the exchange with the simulator on" >&2
 tests/bench/sim_load.sh build/release >>"$results" || true
 

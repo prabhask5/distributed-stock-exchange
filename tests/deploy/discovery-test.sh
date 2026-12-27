@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Discovery on real Docker networks, where multicast does not exist (spec 03):
+# Discovery on real Docker networks, where multicast does not exist (§ Messaging):
 # participants find each other through a Discovery Server on a bridge network
 # and on a Swarm overlay network, and find it again after its container is
 # replaced by one with another address.

@@ -12,7 +12,7 @@
 #include "dse/data/migrations.hpp"
 #include "support.hpp"
 
-// Spec 06, retention: what the data service lets go of, and what it never does.
+// § Data service, retention: what the data service lets go of, and what it never does.
 
 namespace dse::data {
 namespace {
@@ -211,7 +211,7 @@ TEST(Retention, NoMoreGuestsAreDeletedInOnePassThanItIsToldTo) {
   EXPECT_EQ(books.number("SELECT COUNT(*) FROM accounts"), 0);
 }
 
-// Spec 08: a session is good for ninety days after it was last used.
+// § Web API: a session is good for ninety days after it was last used.
 TEST(Retention, ASessionSlidesWithEveryUseAndEndsNinetyDaysAfterTheLast) {
   Books books;
   const std::int64_t person = books.github(kNow);

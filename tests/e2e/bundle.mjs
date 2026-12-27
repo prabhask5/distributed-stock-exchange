@@ -1,4 +1,4 @@
-// Spec 09: the JavaScript a first visit loads is at most 150 KB compressed (Brotli, as the
+// § Website: the JavaScript a first visit loads is at most 150 KB compressed (Brotli, as the
 // gateway serves it). The first visit loads the page's scripts and modules it names and the
 // worker; the chart library comes with the trade screen and is not counted.
 //

@@ -6,7 +6,7 @@
 
 #include "dse/data/database.hpp"
 
-/// What the data service lets go of (spec 06, "Retention"): guest accounts
+/// What the data service lets go of (§ Data service, "Retention"): guest accounts
 /// nobody has used for a while, sessions nobody has used for longer, market
 /// history older than it is asked to keep, and what the simulated traders did
 /// some hours ago. Without it a public exchange's database only grows, by

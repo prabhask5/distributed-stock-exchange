@@ -1,10 +1,10 @@
-# The gateway's image, which is also the whole exchange in one container (spec 12). Built from the repository root:
+# The gateway's image, which is also the whole exchange in one container (§ Deployment). Built from the repository root:
 #
 #   docker build -f fix-gateway/Dockerfile .
 #
 # The toolchain is the image deploy/toolchain.ref pins; deploy/toolchain.sh --pin keeps the
 # line below the same as that file, and CI fails when they differ.
-ARG TOOLCHAIN=ghcr.io/prabhask5/dse-toolchain:02594151781e9ffa@sha256:ebbcf6f238665b669ec0bf48bf31e1c55a021d71de18ad0ce78750dc1d9f8330
+ARG TOOLCHAIN=ghcr.io/prabhask5/dse-toolchain:5205b338d343015d@sha256:cc48b16cbb3e19ad6315cd6aa14fced2038ad8b07914dba61180a12391fb6ec3
 FROM ${TOOLCHAIN} AS build
 WORKDIR /src
 COPY . .

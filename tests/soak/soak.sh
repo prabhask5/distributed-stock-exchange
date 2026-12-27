@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The soak (spec 11): the exchange for hours, with two data services, an engine for each of its two
+# The soak (§ Performance): the exchange for hours, with two data services, an engine for each of its two
 # markets and two gateways, the trading day shortened so that the run covers ten of them, the
 # simulator making the market and a load generator standing in for people. It passes when every
 # service is still ready at the end, none logged an error, the memory of each is flat once the
