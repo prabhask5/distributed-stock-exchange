@@ -679,6 +679,7 @@ TEST(Sessions, AllGuestsTogetherAreHeldToARateAndNoneIsLoggedOutForTheOthers) {
   Gateway gateway;
   std::array<Client, 60> crowd;
   std::vector<SessionId> guests;
+  guests.reserve(crowd.size());
   for (std::size_t i = 0; i < crowd.size(); ++i) {
     guests.push_back(gateway.open(crowd[i], {.account_id = 100 + i, .kind = SessionKind::guest}));
   }
