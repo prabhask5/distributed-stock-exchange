@@ -146,160 +146,6 @@ void register_NodeKind_type_identifier(
         }
     }
 }// TypeIdentifier is returned by reference: dependent structures/unions are registered in this same method
-void register_AnswerTimes_type_identifier(
-        TypeIdentifierPair& type_ids_AnswerTimes)
-{
-
-    ReturnCode_t return_code_AnswerTimes {eprosima::fastdds::dds::RETCODE_OK};
-    return_code_AnswerTimes =
-        eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
-        "dse::wire::AnswerTimes", type_ids_AnswerTimes);
-    if (eprosima::fastdds::dds::RETCODE_OK != return_code_AnswerTimes)
-    {
-        StructTypeFlag struct_flags_AnswerTimes = TypeObjectUtils::build_struct_type_flag(eprosima::fastdds::dds::xtypes::ExtensibilityKind::APPENDABLE,
-                false, false);
-        QualifiedTypeName type_name_AnswerTimes = "dse::wire::AnswerTimes";
-        eprosima::fastcdr::optional<AppliedBuiltinTypeAnnotations> type_ann_builtin_AnswerTimes;
-        eprosima::fastcdr::optional<AppliedAnnotationSeq> ann_custom_AnswerTimes;
-        AppliedAnnotationSeq tmp_ann_custom_AnswerTimes;
-        if (!tmp_ann_custom_AnswerTimes.empty())
-        {
-            ann_custom_AnswerTimes = tmp_ann_custom_AnswerTimes;
-        }
-
-        CompleteTypeDetail detail_AnswerTimes = TypeObjectUtils::build_complete_type_detail(type_ann_builtin_AnswerTimes, ann_custom_AnswerTimes, type_name_AnswerTimes.to_string());
-        CompleteStructHeader header_AnswerTimes;
-        header_AnswerTimes = TypeObjectUtils::build_complete_struct_header(TypeIdentifier(), detail_AnswerTimes);
-        CompleteStructMemberSeq member_seq_AnswerTimes;
-        {
-            TypeIdentifierPair type_ids_engine_id;
-            ReturnCode_t return_code_engine_id {eprosima::fastdds::dds::RETCODE_OK};
-            return_code_engine_id =
-                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
-                "_uint64_t", type_ids_engine_id);
-
-            if (eprosima::fastdds::dds::RETCODE_OK != return_code_engine_id)
-            {
-                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
-                        "engine_id Structure member TypeIdentifier unknown to TypeObjectRegistry.");
-                return;
-            }
-            StructMemberFlag member_flags_engine_id = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
-                    false, false, false, false);
-            MemberId member_id_engine_id = 0x00000000;
-            bool common_engine_id_ec {false};
-            CommonStructMember common_engine_id {TypeObjectUtils::build_common_struct_member(member_id_engine_id, member_flags_engine_id, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_engine_id, common_engine_id_ec))};
-            if (!common_engine_id_ec)
-            {
-                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure engine_id member TypeIdentifier inconsistent.");
-                return;
-            }
-            MemberName name_engine_id = "engine_id";
-            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_engine_id;
-            ann_custom_AnswerTimes.reset();
-            CompleteMemberDetail detail_engine_id = TypeObjectUtils::build_complete_member_detail(name_engine_id, member_ann_builtin_engine_id, ann_custom_AnswerTimes);
-            CompleteStructMember member_engine_id = TypeObjectUtils::build_complete_struct_member(common_engine_id, detail_engine_id);
-            TypeObjectUtils::add_complete_struct_member(member_seq_AnswerTimes, member_engine_id);
-        }
-        {
-            TypeIdentifierPair type_ids_p50_us;
-            ReturnCode_t return_code_p50_us {eprosima::fastdds::dds::RETCODE_OK};
-            return_code_p50_us =
-                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
-                "_uint32_t", type_ids_p50_us);
-
-            if (eprosima::fastdds::dds::RETCODE_OK != return_code_p50_us)
-            {
-                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
-                        "p50_us Structure member TypeIdentifier unknown to TypeObjectRegistry.");
-                return;
-            }
-            StructMemberFlag member_flags_p50_us = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
-                    false, false, false, false);
-            MemberId member_id_p50_us = 0x00000001;
-            bool common_p50_us_ec {false};
-            CommonStructMember common_p50_us {TypeObjectUtils::build_common_struct_member(member_id_p50_us, member_flags_p50_us, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_p50_us, common_p50_us_ec))};
-            if (!common_p50_us_ec)
-            {
-                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure p50_us member TypeIdentifier inconsistent.");
-                return;
-            }
-            MemberName name_p50_us = "p50_us";
-            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_p50_us;
-            ann_custom_AnswerTimes.reset();
-            CompleteMemberDetail detail_p50_us = TypeObjectUtils::build_complete_member_detail(name_p50_us, member_ann_builtin_p50_us, ann_custom_AnswerTimes);
-            CompleteStructMember member_p50_us = TypeObjectUtils::build_complete_struct_member(common_p50_us, detail_p50_us);
-            TypeObjectUtils::add_complete_struct_member(member_seq_AnswerTimes, member_p50_us);
-        }
-        {
-            TypeIdentifierPair type_ids_p99_us;
-            ReturnCode_t return_code_p99_us {eprosima::fastdds::dds::RETCODE_OK};
-            return_code_p99_us =
-                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
-                "_uint32_t", type_ids_p99_us);
-
-            if (eprosima::fastdds::dds::RETCODE_OK != return_code_p99_us)
-            {
-                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
-                        "p99_us Structure member TypeIdentifier unknown to TypeObjectRegistry.");
-                return;
-            }
-            StructMemberFlag member_flags_p99_us = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
-                    false, false, false, false);
-            MemberId member_id_p99_us = 0x00000002;
-            bool common_p99_us_ec {false};
-            CommonStructMember common_p99_us {TypeObjectUtils::build_common_struct_member(member_id_p99_us, member_flags_p99_us, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_p99_us, common_p99_us_ec))};
-            if (!common_p99_us_ec)
-            {
-                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure p99_us member TypeIdentifier inconsistent.");
-                return;
-            }
-            MemberName name_p99_us = "p99_us";
-            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_p99_us;
-            ann_custom_AnswerTimes.reset();
-            CompleteMemberDetail detail_p99_us = TypeObjectUtils::build_complete_member_detail(name_p99_us, member_ann_builtin_p99_us, ann_custom_AnswerTimes);
-            CompleteStructMember member_p99_us = TypeObjectUtils::build_complete_struct_member(common_p99_us, detail_p99_us);
-            TypeObjectUtils::add_complete_struct_member(member_seq_AnswerTimes, member_p99_us);
-        }
-        {
-            TypeIdentifierPair type_ids_timed;
-            ReturnCode_t return_code_timed {eprosima::fastdds::dds::RETCODE_OK};
-            return_code_timed =
-                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
-                "_uint64_t", type_ids_timed);
-
-            if (eprosima::fastdds::dds::RETCODE_OK != return_code_timed)
-            {
-                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
-                        "timed Structure member TypeIdentifier unknown to TypeObjectRegistry.");
-                return;
-            }
-            StructMemberFlag member_flags_timed = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
-                    false, false, false, false);
-            MemberId member_id_timed = 0x00000003;
-            bool common_timed_ec {false};
-            CommonStructMember common_timed {TypeObjectUtils::build_common_struct_member(member_id_timed, member_flags_timed, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_timed, common_timed_ec))};
-            if (!common_timed_ec)
-            {
-                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure timed member TypeIdentifier inconsistent.");
-                return;
-            }
-            MemberName name_timed = "timed";
-            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_timed;
-            ann_custom_AnswerTimes.reset();
-            CompleteMemberDetail detail_timed = TypeObjectUtils::build_complete_member_detail(name_timed, member_ann_builtin_timed, ann_custom_AnswerTimes);
-            CompleteStructMember member_timed = TypeObjectUtils::build_complete_struct_member(common_timed, detail_timed);
-            TypeObjectUtils::add_complete_struct_member(member_seq_AnswerTimes, member_timed);
-        }
-        CompleteStructType struct_type_AnswerTimes = TypeObjectUtils::build_complete_struct_type(struct_flags_AnswerTimes, header_AnswerTimes, member_seq_AnswerTimes);
-        if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
-                TypeObjectUtils::build_and_register_struct_type_object(struct_type_AnswerTimes, type_name_AnswerTimes.to_string(), type_ids_AnswerTimes))
-        {
-            EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
-                    "dse::wire::AnswerTimes already registered in TypeObjectRegistry for a different type.");
-        }
-    }
-}// TypeIdentifier is returned by reference: dependent structures/unions are registered in this same method
 void register_NodeStatus_type_identifier(
         TypeIdentifierPair& type_ids_NodeStatus)
 {
@@ -642,32 +488,263 @@ void register_NodeStatus_type_identifier(
             CompleteStructMember member_hears = TypeObjectUtils::build_complete_struct_member(common_hears, detail_hears);
             TypeObjectUtils::add_complete_struct_member(member_seq_NodeStatus, member_hears);
         }
+        CompleteStructType struct_type_NodeStatus = TypeObjectUtils::build_complete_struct_type(struct_flags_NodeStatus, header_NodeStatus, member_seq_NodeStatus);
+        if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                TypeObjectUtils::build_and_register_struct_type_object(struct_type_NodeStatus, type_name_NodeStatus.to_string(), type_ids_NodeStatus))
         {
-            TypeIdentifierPair type_ids_answers;
-            ReturnCode_t return_code_answers {eprosima::fastdds::dds::RETCODE_OK};
-            return_code_answers =
+            EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                    "dse::wire::NodeStatus already registered in TypeObjectRegistry for a different type.");
+        }
+    }
+}// TypeIdentifier is returned by reference: dependent structures/unions are registered in this same method
+void register_AnswerTimes_type_identifier(
+        TypeIdentifierPair& type_ids_AnswerTimes)
+{
+
+    ReturnCode_t return_code_AnswerTimes {eprosima::fastdds::dds::RETCODE_OK};
+    return_code_AnswerTimes =
+        eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+        "dse::wire::AnswerTimes", type_ids_AnswerTimes);
+    if (eprosima::fastdds::dds::RETCODE_OK != return_code_AnswerTimes)
+    {
+        StructTypeFlag struct_flags_AnswerTimes = TypeObjectUtils::build_struct_type_flag(eprosima::fastdds::dds::xtypes::ExtensibilityKind::APPENDABLE,
+                false, false);
+        QualifiedTypeName type_name_AnswerTimes = "dse::wire::AnswerTimes";
+        eprosima::fastcdr::optional<AppliedBuiltinTypeAnnotations> type_ann_builtin_AnswerTimes;
+        eprosima::fastcdr::optional<AppliedAnnotationSeq> ann_custom_AnswerTimes;
+        AppliedAnnotationSeq tmp_ann_custom_AnswerTimes;
+        if (!tmp_ann_custom_AnswerTimes.empty())
+        {
+            ann_custom_AnswerTimes = tmp_ann_custom_AnswerTimes;
+        }
+
+        CompleteTypeDetail detail_AnswerTimes = TypeObjectUtils::build_complete_type_detail(type_ann_builtin_AnswerTimes, ann_custom_AnswerTimes, type_name_AnswerTimes.to_string());
+        CompleteStructHeader header_AnswerTimes;
+        header_AnswerTimes = TypeObjectUtils::build_complete_struct_header(TypeIdentifier(), detail_AnswerTimes);
+        CompleteStructMemberSeq member_seq_AnswerTimes;
+        {
+            TypeIdentifierPair type_ids_engine_id;
+            ReturnCode_t return_code_engine_id {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_engine_id =
                 eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
-                "anonymous_sequence_dse_wire_AnswerTimes_64", type_ids_answers);
+                "_uint64_t", type_ids_engine_id);
 
-            if (eprosima::fastdds::dds::RETCODE_OK != return_code_answers)
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_engine_id)
             {
-                return_code_answers =
-                    eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
-                    "dse::wire::AnswerTimes", type_ids_answers);
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "engine_id Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_engine_id = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_engine_id = 0x00000000;
+            bool common_engine_id_ec {false};
+            CommonStructMember common_engine_id {TypeObjectUtils::build_common_struct_member(member_id_engine_id, member_flags_engine_id, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_engine_id, common_engine_id_ec))};
+            if (!common_engine_id_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure engine_id member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_engine_id = "engine_id";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_engine_id;
+            ann_custom_AnswerTimes.reset();
+            CompleteMemberDetail detail_engine_id = TypeObjectUtils::build_complete_member_detail(name_engine_id, member_ann_builtin_engine_id, ann_custom_AnswerTimes);
+            CompleteStructMember member_engine_id = TypeObjectUtils::build_complete_struct_member(common_engine_id, detail_engine_id);
+            TypeObjectUtils::add_complete_struct_member(member_seq_AnswerTimes, member_engine_id);
+        }
+        {
+            TypeIdentifierPair type_ids_p50_us;
+            ReturnCode_t return_code_p50_us {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_p50_us =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint32_t", type_ids_p50_us);
 
-                if (eprosima::fastdds::dds::RETCODE_OK != return_code_answers)
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_p50_us)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "p50_us Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_p50_us = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_p50_us = 0x00000001;
+            bool common_p50_us_ec {false};
+            CommonStructMember common_p50_us {TypeObjectUtils::build_common_struct_member(member_id_p50_us, member_flags_p50_us, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_p50_us, common_p50_us_ec))};
+            if (!common_p50_us_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure p50_us member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_p50_us = "p50_us";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_p50_us;
+            ann_custom_AnswerTimes.reset();
+            CompleteMemberDetail detail_p50_us = TypeObjectUtils::build_complete_member_detail(name_p50_us, member_ann_builtin_p50_us, ann_custom_AnswerTimes);
+            CompleteStructMember member_p50_us = TypeObjectUtils::build_complete_struct_member(common_p50_us, detail_p50_us);
+            TypeObjectUtils::add_complete_struct_member(member_seq_AnswerTimes, member_p50_us);
+        }
+        {
+            TypeIdentifierPair type_ids_p99_us;
+            ReturnCode_t return_code_p99_us {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_p99_us =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint32_t", type_ids_p99_us);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_p99_us)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "p99_us Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_p99_us = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_p99_us = 0x00000002;
+            bool common_p99_us_ec {false};
+            CommonStructMember common_p99_us {TypeObjectUtils::build_common_struct_member(member_id_p99_us, member_flags_p99_us, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_p99_us, common_p99_us_ec))};
+            if (!common_p99_us_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure p99_us member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_p99_us = "p99_us";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_p99_us;
+            ann_custom_AnswerTimes.reset();
+            CompleteMemberDetail detail_p99_us = TypeObjectUtils::build_complete_member_detail(name_p99_us, member_ann_builtin_p99_us, ann_custom_AnswerTimes);
+            CompleteStructMember member_p99_us = TypeObjectUtils::build_complete_struct_member(common_p99_us, detail_p99_us);
+            TypeObjectUtils::add_complete_struct_member(member_seq_AnswerTimes, member_p99_us);
+        }
+        {
+            TypeIdentifierPair type_ids_timed;
+            ReturnCode_t return_code_timed {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_timed =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint64_t", type_ids_timed);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_timed)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "timed Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_timed = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_timed = 0x00000003;
+            bool common_timed_ec {false};
+            CommonStructMember common_timed {TypeObjectUtils::build_common_struct_member(member_id_timed, member_flags_timed, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_timed, common_timed_ec))};
+            if (!common_timed_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure timed member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_timed = "timed";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_timed;
+            ann_custom_AnswerTimes.reset();
+            CompleteMemberDetail detail_timed = TypeObjectUtils::build_complete_member_detail(name_timed, member_ann_builtin_timed, ann_custom_AnswerTimes);
+            CompleteStructMember member_timed = TypeObjectUtils::build_complete_struct_member(common_timed, detail_timed);
+            TypeObjectUtils::add_complete_struct_member(member_seq_AnswerTimes, member_timed);
+        }
+        CompleteStructType struct_type_AnswerTimes = TypeObjectUtils::build_complete_struct_type(struct_flags_AnswerTimes, header_AnswerTimes, member_seq_AnswerTimes);
+        if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                TypeObjectUtils::build_and_register_struct_type_object(struct_type_AnswerTimes, type_name_AnswerTimes.to_string(), type_ids_AnswerTimes))
+        {
+            EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                    "dse::wire::AnswerTimes already registered in TypeObjectRegistry for a different type.");
+        }
+    }
+}// TypeIdentifier is returned by reference: dependent structures/unions are registered in this same method
+void register_GatewayTimes_type_identifier(
+        TypeIdentifierPair& type_ids_GatewayTimes)
+{
+
+    ReturnCode_t return_code_GatewayTimes {eprosima::fastdds::dds::RETCODE_OK};
+    return_code_GatewayTimes =
+        eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+        "dse::wire::GatewayTimes", type_ids_GatewayTimes);
+    if (eprosima::fastdds::dds::RETCODE_OK != return_code_GatewayTimes)
+    {
+        StructTypeFlag struct_flags_GatewayTimes = TypeObjectUtils::build_struct_type_flag(eprosima::fastdds::dds::xtypes::ExtensibilityKind::APPENDABLE,
+                false, false);
+        QualifiedTypeName type_name_GatewayTimes = "dse::wire::GatewayTimes";
+        eprosima::fastcdr::optional<AppliedBuiltinTypeAnnotations> type_ann_builtin_GatewayTimes;
+        eprosima::fastcdr::optional<AppliedAnnotationSeq> ann_custom_GatewayTimes;
+        AppliedAnnotationSeq tmp_ann_custom_GatewayTimes;
+        if (!tmp_ann_custom_GatewayTimes.empty())
+        {
+            ann_custom_GatewayTimes = tmp_ann_custom_GatewayTimes;
+        }
+
+        CompleteTypeDetail detail_GatewayTimes = TypeObjectUtils::build_complete_type_detail(type_ann_builtin_GatewayTimes, ann_custom_GatewayTimes, type_name_GatewayTimes.to_string());
+        CompleteStructHeader header_GatewayTimes;
+        header_GatewayTimes = TypeObjectUtils::build_complete_struct_header(TypeIdentifier(), detail_GatewayTimes);
+        CompleteStructMemberSeq member_seq_GatewayTimes;
+        {
+            TypeIdentifierPair type_ids_gateway_id;
+            ReturnCode_t return_code_gateway_id {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_gateway_id =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint64_t", type_ids_gateway_id);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_gateway_id)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "gateway_id Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_gateway_id = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, true, false);
+            MemberId member_id_gateway_id = 0x00000000;
+            bool common_gateway_id_ec {false};
+            CommonStructMember common_gateway_id {TypeObjectUtils::build_common_struct_member(member_id_gateway_id, member_flags_gateway_id, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_gateway_id, common_gateway_id_ec))};
+            if (!common_gateway_id_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure gateway_id member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_gateway_id = "gateway_id";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_gateway_id;
+            ann_custom_GatewayTimes.reset();
+            AppliedAnnotationSeq tmp_ann_custom_gateway_id;
+            eprosima::fastcdr::optional<std::string> unit_gateway_id;
+            eprosima::fastcdr::optional<AnnotationParameterValue> min_gateway_id;
+            eprosima::fastcdr::optional<AnnotationParameterValue> max_gateway_id;
+            eprosima::fastcdr::optional<std::string> hash_id_gateway_id;
+            if (unit_gateway_id.has_value() || min_gateway_id.has_value() || max_gateway_id.has_value() || hash_id_gateway_id.has_value())
+            {
+                member_ann_builtin_gateway_id = TypeObjectUtils::build_applied_builtin_member_annotations(unit_gateway_id, min_gateway_id, max_gateway_id, hash_id_gateway_id);
+            }
+            if (!tmp_ann_custom_gateway_id.empty())
+            {
+                ann_custom_GatewayTimes = tmp_ann_custom_gateway_id;
+            }
+            CompleteMemberDetail detail_gateway_id = TypeObjectUtils::build_complete_member_detail(name_gateway_id, member_ann_builtin_gateway_id, ann_custom_GatewayTimes);
+            CompleteStructMember member_gateway_id = TypeObjectUtils::build_complete_struct_member(common_gateway_id, detail_gateway_id);
+            TypeObjectUtils::add_complete_struct_member(member_seq_GatewayTimes, member_gateway_id);
+        }
+        {
+            TypeIdentifierPair type_ids_engines;
+            ReturnCode_t return_code_engines {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_engines =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "anonymous_sequence_dse_wire_AnswerTimes_64", type_ids_engines);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_engines)
+            {
+                return_code_engines =
+                    eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                    "dse::wire::AnswerTimes", type_ids_engines);
+
+                if (eprosima::fastdds::dds::RETCODE_OK != return_code_engines)
                 {
-                    ::dse::wire::register_AnswerTimes_type_identifier(type_ids_answers);
+                    ::dse::wire::register_AnswerTimes_type_identifier(type_ids_engines);
                 }
                 bool element_identifier_anonymous_sequence_dse_wire_AnswerTimes_64_ec {false};
-                TypeIdentifier* element_identifier_anonymous_sequence_dse_wire_AnswerTimes_64 {new TypeIdentifier(TypeObjectUtils::retrieve_complete_type_identifier(type_ids_answers, element_identifier_anonymous_sequence_dse_wire_AnswerTimes_64_ec))};
+                TypeIdentifier* element_identifier_anonymous_sequence_dse_wire_AnswerTimes_64 {new TypeIdentifier(TypeObjectUtils::retrieve_complete_type_identifier(type_ids_engines, element_identifier_anonymous_sequence_dse_wire_AnswerTimes_64_ec))};
                 if (!element_identifier_anonymous_sequence_dse_wire_AnswerTimes_64_ec)
                 {
                     EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Sequence element TypeIdentifier inconsistent.");
                     return;
                 }
                 EquivalenceKind equiv_kind_anonymous_sequence_dse_wire_AnswerTimes_64 = EK_COMPLETE;
-                if (TK_NONE == type_ids_answers.type_identifier2()._d())
+                if (TK_NONE == type_ids_engines.type_identifier2()._d())
                 {
                     equiv_kind_anonymous_sequence_dse_wire_AnswerTimes_64 = EK_BOTH;
                 }
@@ -678,36 +755,36 @@ void register_NodeStatus_type_identifier(
                     PlainSequenceSElemDefn seq_sdefn = TypeObjectUtils::build_plain_sequence_s_elem_defn(header_anonymous_sequence_dse_wire_AnswerTimes_64, bound,
                                 eprosima::fastcdr::external<TypeIdentifier>(element_identifier_anonymous_sequence_dse_wire_AnswerTimes_64));
                     if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
-                            TypeObjectUtils::build_and_register_s_sequence_type_identifier(seq_sdefn, "anonymous_sequence_dse_wire_AnswerTimes_64", type_ids_answers))
+                            TypeObjectUtils::build_and_register_s_sequence_type_identifier(seq_sdefn, "anonymous_sequence_dse_wire_AnswerTimes_64", type_ids_engines))
                     {
                         EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
                             "anonymous_sequence_dse_wire_AnswerTimes_64 already registered in TypeObjectRegistry for a different type.");
                     }
                 }
             }
-            StructMemberFlag member_flags_answers = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+            StructMemberFlag member_flags_engines = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
                     false, false, false, false);
-            MemberId member_id_answers = 0x0000000a;
-            bool common_answers_ec {false};
-            CommonStructMember common_answers {TypeObjectUtils::build_common_struct_member(member_id_answers, member_flags_answers, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_answers, common_answers_ec))};
-            if (!common_answers_ec)
+            MemberId member_id_engines = 0x00000001;
+            bool common_engines_ec {false};
+            CommonStructMember common_engines {TypeObjectUtils::build_common_struct_member(member_id_engines, member_flags_engines, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_engines, common_engines_ec))};
+            if (!common_engines_ec)
             {
-                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure answers member TypeIdentifier inconsistent.");
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure engines member TypeIdentifier inconsistent.");
                 return;
             }
-            MemberName name_answers = "answers";
-            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_answers;
-            ann_custom_NodeStatus.reset();
-            CompleteMemberDetail detail_answers = TypeObjectUtils::build_complete_member_detail(name_answers, member_ann_builtin_answers, ann_custom_NodeStatus);
-            CompleteStructMember member_answers = TypeObjectUtils::build_complete_struct_member(common_answers, detail_answers);
-            TypeObjectUtils::add_complete_struct_member(member_seq_NodeStatus, member_answers);
+            MemberName name_engines = "engines";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_engines;
+            ann_custom_GatewayTimes.reset();
+            CompleteMemberDetail detail_engines = TypeObjectUtils::build_complete_member_detail(name_engines, member_ann_builtin_engines, ann_custom_GatewayTimes);
+            CompleteStructMember member_engines = TypeObjectUtils::build_complete_struct_member(common_engines, detail_engines);
+            TypeObjectUtils::add_complete_struct_member(member_seq_GatewayTimes, member_engines);
         }
-        CompleteStructType struct_type_NodeStatus = TypeObjectUtils::build_complete_struct_type(struct_flags_NodeStatus, header_NodeStatus, member_seq_NodeStatus);
+        CompleteStructType struct_type_GatewayTimes = TypeObjectUtils::build_complete_struct_type(struct_flags_GatewayTimes, header_GatewayTimes, member_seq_GatewayTimes);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
-                TypeObjectUtils::build_and_register_struct_type_object(struct_type_NodeStatus, type_name_NodeStatus.to_string(), type_ids_NodeStatus))
+                TypeObjectUtils::build_and_register_struct_type_object(struct_type_GatewayTimes, type_name_GatewayTimes.to_string(), type_ids_GatewayTimes))
         {
             EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
-                    "dse::wire::NodeStatus already registered in TypeObjectRegistry for a different type.");
+                    "dse::wire::GatewayTimes already registered in TypeObjectRegistry for a different type.");
         }
     }
 }

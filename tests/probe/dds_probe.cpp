@@ -102,6 +102,7 @@ int run_publish(dds::Participant& participant) {
   auto account_events = participant.writer(dds::kAccountEvents, shard).value();
   auto relayed = participant.writer(dds::kRelay, dds::gateway_partition(kGateway)).value();
   auto copied = participant.writer(dds::kCopies, shard).value();
+  auto times = participant.writer(dds::kGatewayTimes).value();
   say("publishing");
 
   for (std::uint64_t count = 1; g_stop == 0; ++count) {
@@ -207,6 +208,11 @@ int run_publish(dds::Participant& participant) {
     copy.body().change(change);
     written = copied.write(copy) && written;
 
+    wire::GatewayTimes timed;
+    timed.gateway_id(kGateway);
+    timed.engines().emplace_back().engine_id(1);
+    written = times.write(timed) && written;
+
     if (!written && orders.matched() > 0) {
       say("a write was refused");
     }
@@ -253,7 +259,9 @@ struct Expectation {
   std::string problem;
 };
 
-int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout) {
+/// `unwritten`: the topics the other build does not have.
+int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout,
+                  std::span<const std::string_view> unwritten) {
   const std::vector<std::string> market{dds::market_partition(kMarket)};
   const std::vector<std::string> shard{dds::shard_partition(0)};
   const dds::ContentFilter mine = dds::gateway_filter(kGateway);
@@ -272,11 +280,13 @@ int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout) {
   const std::vector<std::string> own{dds::gateway_partition(kGateway)};
   auto relayed = participant.reader(dds::kRelay, own).value();
   auto copied = participant.reader(dds::kCopies, shard).value();
+  auto times = participant.reader(dds::kGatewayTimes).value();
 
   std::vector<Expectation> expectations;
   expectations.reserve(dds::kAllTopics.size());
   for (const dds::TopicDescription* topic : dds::kAllTopics) {
-    expectations.push_back({.topic = topic->name});
+    expectations.push_back(
+        {.topic = topic->name, .met = std::ranges::contains(unwritten, topic->name)});
   }
   // Marks topic `index` (the order of dds::kAllTopics) met, or records what was wrong.
   const auto check = [&](std::size_t index, bool valid, std::string_view what) {
@@ -343,6 +353,9 @@ int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout) {
                 s.body().change().bytes().size() == wire::COPY_BYTES,
             "an incomplete change of a copy");
     });
+    times.take([&](const wire::GatewayTimes& s) {
+      check(14, s.gateway_id() == kGateway && s.engines().size() == 1, "unexpected times");
+    });
 
     bool done = true;
     for (const Expectation& expectation : expectations) {
@@ -370,14 +383,16 @@ int run(int argc, char** argv) {
   const std::string_view command = arguments.empty() ? std::string_view{} : arguments.front();
   unsigned seconds = 0;
   const bool subscribe =
-      command == "subscribe" && arguments.size() == 2 &&
+      command == "subscribe" && arguments.size() >= 2 &&
       std::from_chars(arguments[1].data(), arguments[1].data() + arguments[1].size(), seconds).ec ==
           std::errc{};
   const bool alone = arguments.size() == 1 && (command == "server" || command == "publish" ||
                                                command == "flood" || command == "drink");
   if (!subscribe && !alone) {
-    std::fputs("usage: dse-dds-probe server | publish | flood | drink | subscribe <seconds>\n",
-               stderr);
+    std::fputs(
+        "usage: dse-dds-probe server | publish | flood | drink | subscribe <seconds> "
+        "[<topic nobody writes>...]\n",
+        stderr);
     return 2;
   }
 
@@ -404,7 +419,8 @@ int run(int argc, char** argv) {
   if (command == "drink") {
     return run_drink(**participant);
   }
-  return subscribe ? run_subscribe(**participant, std::chrono::seconds(seconds))
+  return subscribe ? run_subscribe(**participant, std::chrono::seconds(seconds),
+                                   std::span(arguments).subspan(2))
                    : run_publish(**participant);
 }
 

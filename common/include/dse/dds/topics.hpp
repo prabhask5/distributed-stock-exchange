@@ -123,6 +123,14 @@ inline constexpr Topic<wire::NodeStatusPubSubType> kNodeStatus{{
     .keyed = true,
 }};
 
+/// How long the engines took to answer each gateway's orders.
+inline constexpr Topic<wire::GatewayTimesPubSubType> kGatewayTimes{{
+    .name = "dse.times.v1",
+    .durability = Durability::transient_local,
+    .history_depth = 1,
+    .keyed = true,
+}};
+
 inline constexpr Topic<wire::ReferenceRecordPubSubType> kReference{{
     .name = "dse.ref.v1",
     .durability = Durability::transient_local,
@@ -168,7 +176,7 @@ inline constexpr Topic<wire::CopyMessagePubSubType> kCopies{{
 }};
 
 /// Every topic, in the order of the table in § Messaging.
-inline constexpr std::array<const TopicDescription*, 14> kAllTopics{{
+inline constexpr std::array<const TopicDescription*, 15> kAllTopics{{
     &kOrders.description,
     &kExecutionReports.description,
     &kMarketData.description,
@@ -183,6 +191,7 @@ inline constexpr std::array<const TopicDescription*, 14> kAllTopics{{
     &kAccountEvents.description,
     &kRelay.description,
     &kCopies.description,
+    &kGatewayTimes.description,
 }};
 
 /// The partition of a market's traffic: `m<market_id>`.

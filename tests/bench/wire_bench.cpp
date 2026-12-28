@@ -1,5 +1,5 @@
 // dse-bench-wire: what encoding and decoding an execution report and an order
-// costs through the generated type support (XCDR2, @appendable), against a
+// costs through the generated type support (XCDR1, @appendable), against a
 // copy of the same bytes. Informative: it is the measurement behind § Messaging, on the
 // choice of @appendable over @final with data sharing.
 
@@ -17,7 +17,7 @@ namespace dse::wire {
 namespace {
 
 constexpr auto kRepresentation =
-    eprosima::fastdds::dds::DataRepresentationId_t::XCDR2_DATA_REPRESENTATION;
+    eprosima::fastdds::dds::DataRepresentationId_t::XCDR_DATA_REPRESENTATION;
 
 ExecutionReport a_report() {
   ExecutionReport report;

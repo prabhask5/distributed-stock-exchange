@@ -1,6 +1,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <set>
 
 #include <map>
@@ -535,8 +536,12 @@ TEST(Publisher, ADeepBookGoesOutInChunksOfOneSnapshot) {
     exchange.put_out_a_level("ACME", Side::sell, 100'000 + (i * 100), 10 + i);
   }
   EXPECT_EQ(exchange.publisher->poll(), 300U);
-  EXPECT_EQ(exchange.publisher->snapshots(1), 3U);
-  const std::vector<wire::BookSnapshot> chunks = collect(exchange.snapshots, 3);
+  // A snapshot is sent best-effort: what is lost of one comes with the next.
+  std::vector<wire::BookSnapshot> chunks;
+  for (std::int64_t round = 0; round < 20 && chunks.size() != 3; ++round) {
+    EXPECT_EQ(exchange.publisher->snapshots(1 + (round * Exchange::kInterval)), 3U);
+    chunks = collect(exchange.snapshots, 3, std::chrono::seconds(1));
+  }
   ASSERT_EQ(chunks.size(), 3U);
   std::size_t levels = 0;
   for (std::uint32_t i = 0; i < 3; ++i) {

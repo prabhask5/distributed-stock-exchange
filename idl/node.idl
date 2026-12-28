@@ -1,5 +1,6 @@
 // dse.node.v1: gateway and data service → all, no partition; transient-local,
 // the last one per node. What an engine says of itself is dse.engine.v1.
+// dse.times.v1: gateway → gateway, no partition; transient-local, the last one per gateway.
 
 #ifndef DSE_IDL_NODE_IDL
 #define DSE_IDL_NODE_IDL
@@ -18,17 +19,6 @@ enum NodeHealth {
   NODE_STARTING,
   NODE_READY,
   NODE_DEGRADED
-};
-
-/// How long an engine took to acknowledge the last orders of the gateway that says it.
-@appendable
-struct AnswerTimes {
-  uint64 engine_id;
-  /// Microseconds: the median, and what 99 in 100 are not above.
-  uint32 p50_us;
-  uint32 p99_us;
-  /// Orders it has timed at the engine since the gateway started.
-  uint64 timed;
 };
 
 /// What a gateway or a data service says of itself, about once a second:
@@ -52,9 +42,25 @@ struct NodeStatus {
   boolean leads;
   /// Of a gateway: the data service it hears that leads; 0 when it hears none.
   uint64 hears;
-  /// Of a gateway: the engines it has sent orders to. Every gateway shows of an engine what the one
-  /// that has timed the most says.
-  sequence<AnswerTimes, 64> answers;
+};
+
+/// How long an engine took to acknowledge the last orders of the gateway that says it.
+@appendable
+struct AnswerTimes {
+  uint64 engine_id;
+  /// Microseconds: the median, and what 99 in 100 are not above.
+  uint32 p50_us;
+  uint32 p99_us;
+  /// Orders it has timed at the engine since the gateway started.
+  uint64 timed;
+};
+
+/// What a gateway has timed of the engines it has sent orders to, about once a second. Every
+/// gateway shows of an engine what the one that has timed the most says (§ Web API).
+@appendable
+struct GatewayTimes {
+  @key uint64 gateway_id;
+  sequence<AnswerTimes, 64> engines;
 };
 
 };

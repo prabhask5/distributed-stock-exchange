@@ -31,9 +31,9 @@ std::expected<NodeAnnouncer, std::string> NodeAnnouncer::create(Participant& par
 }
 
 void NodeAnnouncer::tick(std::int64_t now, HealthState::Phase health, const NodeCounts& counts) {
+  constexpr std::int64_t kEvery = 1'000'000'000;
   const bool news = status_.leads() != counts.leads || status_.hears() != counts.hears;
-  const bool counted = due(now);
-  if (!counted && !news) {
+  if (said_ && !news && now - said_at_ < kEvery) {
     return;
   }
   said_ = true;
@@ -46,10 +46,6 @@ void NodeAnnouncer::tick(std::int64_t now, HealthState::Phase health, const Node
   status_.web_connections(counts.web_connections);
   status_.leads(counts.leads);
   status_.hears(counts.hears);
-  // Between two times it is due nobody counted them: what was said stands.
-  if (counted) {
-    status_.answers(counts.answers);
-  }
   [[maybe_unused]] const bool written = writer_.write(status_);
 }
 

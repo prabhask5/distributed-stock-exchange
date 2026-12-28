@@ -12,6 +12,7 @@
 #include "dse/wire/enginePubSubTypes.hpp"
 #include "dse/wire/execPubSubTypes.hpp"
 #include "dse/wire/mdPubSubTypes.hpp"
+#include "dse/wire/nodePubSubTypes.hpp"
 #include "dse/wire/ordersPubSubTypes.hpp"
 #include "dse/wire/refPubSubTypes.hpp"
 #include "dse/wire/relayPubSubTypes.hpp"
@@ -38,7 +39,7 @@ void decode_and_encode(const std::uint8_t* data, std::size_t size) {
     return;
   }
   constexpr auto representation =
-      eprosima::fastdds::dds::DataRepresentationId_t::XCDR2_DATA_REPRESENTATION;
+      eprosima::fastdds::dds::DataRepresentationId_t::XCDR_DATA_REPRESENTATION;
   const std::uint32_t encoded_size = support.calculate_serialized_size(&value, representation);
   if (encoded_size == 0) {
     return;
@@ -101,6 +102,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
       break;
     case 11:
       decode_and_encode<RelayMessagePubSubType, RelayMessage>(body, body_size);
+      break;
+    case 12:
+      decode_and_encode<GatewayTimesPubSubType, GatewayTimes>(body, body_size);
       break;
     default:
       decode_and_encode<CopyMessagePubSubType, CopyMessage>(body, body_size);

@@ -132,8 +132,7 @@ class Connection {
     /// gateway takes it from what they all say, so that it is the same whichever is asked.
     std::uint32_t ack_p50_us = 0;
     std::uint32_t ack_p99_us = 0;
-    /// Of a gateway: what it has timed of each engine.
-    std::vector<wire::AnswerTimes> answers;
+    /// Of a gateway.
     std::uint32_t fix_sessions = 0;
     std::uint32_t web_connections = 0;
     /// Of a data service: it leads, and others are copies of it.
@@ -144,8 +143,6 @@ class Connection {
   /// Those heard within the last five seconds before `now`, engines first,
   /// then gateways, then data services, each kind by name.
   [[nodiscard]] std::vector<Node> nodes(std::int64_t now) const;
-  /// How long each engine heard of took to acknowledge this gateway's last orders.
-  [[nodiscard]] std::vector<wire::AnswerTimes> answers(std::int64_t now) const;
   /// The first engine or data service among them that speaks another version of the
   /// protocol than this gateway (§ Messaging), in words; empty when all speak the same.
   [[nodiscard]] std::string stranger(std::int64_t now) const;

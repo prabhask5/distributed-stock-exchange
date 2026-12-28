@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <expected>
 #include <string>
-#include <vector>
 
 #include "dse/common/health.hpp"
 #include "dse/dds/participant.hpp"
@@ -18,7 +17,6 @@ struct NodeCounts {
   std::uint32_t web_connections = 0;
   bool leads = false;
   std::uint64_t hears = 0;
-  std::vector<wire::AnswerTimes> answers;
 };
 
 /// A gateway's or a data service's place on `dse.node.v1` (§ Messaging): it says
@@ -38,17 +36,9 @@ class NodeAnnouncer {
   /// any clock that goes forward, in nanoseconds.
   void tick(std::int64_t now, HealthState::Phase health, const NodeCounts& counts);
 
-  /// Whether `tick` would say it now, had nothing changed: what takes work to count is counted
-  /// then.
-  [[nodiscard]] bool due(std::int64_t now) const noexcept {
-    return !said_ || now - said_at_ >= kEvery;
-  }
-
   [[nodiscard]] std::uint64_t node_id() const noexcept { return status_.node_id(); }
 
  private:
-  static constexpr std::int64_t kEvery = 1'000'000'000;
-
   NodeAnnouncer(Writer<wire::NodeStatus> writer, wire::NodeStatus status)
       : writer_(writer), status_(std::move(status)) {}
 

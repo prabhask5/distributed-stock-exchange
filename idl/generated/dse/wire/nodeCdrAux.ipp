@@ -37,6 +37,194 @@ namespace fastcdr {
 template<>
 eProsima_user_DllExport size_t calculate_serialized_size(
         eprosima::fastcdr::CdrSizeCalculator& calculator,
+        const dse::wire::NodeStatus& data,
+        size_t& current_alignment)
+{
+    using namespace dse::wire;
+
+    static_cast<void>(data);
+
+    eprosima::fastcdr::EncodingAlgorithmFlag previous_encoding = calculator.get_encoding();
+    size_t calculated_size {calculator.begin_calculate_type_serialized_size(
+                                eprosima::fastcdr::CdrVersion::XCDRv2 == calculator.get_cdr_version() ?
+                                eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+                                eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR,
+                                current_alignment)};
+
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(0),
+                data.node_id(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(1),
+                data.protocol_version(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(2),
+                data.kind(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(3),
+                data.node_name(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(4),
+                data.health(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(5),
+                data.messages(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(6),
+                data.fix_sessions(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(7),
+                data.web_connections(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(8),
+                data.leads(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(9),
+                data.hears(), current_alignment);
+
+
+    calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
+
+    return calculated_size;
+}
+
+template<>
+eProsima_user_DllExport void serialize(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::NodeStatus& data)
+{
+    using namespace dse::wire;
+
+    eprosima::fastcdr::Cdr::state current_state(scdr);
+    scdr.begin_serialize_type(current_state,
+            eprosima::fastcdr::CdrVersion::XCDRv2 == scdr.get_cdr_version() ?
+            eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+            eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR);
+
+    scdr
+        << eprosima::fastcdr::MemberId(0) << data.node_id()
+        << eprosima::fastcdr::MemberId(1) << data.protocol_version()
+        << eprosima::fastcdr::MemberId(2) << data.kind()
+        << eprosima::fastcdr::MemberId(3) << data.node_name()
+        << eprosima::fastcdr::MemberId(4) << data.health()
+        << eprosima::fastcdr::MemberId(5) << data.messages()
+        << eprosima::fastcdr::MemberId(6) << data.fix_sessions()
+        << eprosima::fastcdr::MemberId(7) << data.web_connections()
+        << eprosima::fastcdr::MemberId(8) << data.leads()
+        << eprosima::fastcdr::MemberId(9) << data.hears()
+;
+    scdr.end_serialize_type(current_state);
+}
+
+template<>
+eProsima_user_DllExport void deserialize(
+        eprosima::fastcdr::Cdr& cdr,
+        dse::wire::NodeStatus& data)
+{
+    using namespace dse::wire;
+
+        data.node_id(0);
+
+        data.protocol_version(0);
+
+        data.kind(dse::wire::NodeKind::NODE_GATEWAY);
+
+        data.node_name({});
+
+        data.health(dse::wire::NodeHealth::NODE_STARTING);
+
+        data.messages(0);
+
+        data.fix_sessions(0);
+
+        data.web_connections(0);
+
+        data.leads(false);
+
+        data.hears(0);
+
+
+    cdr.deserialize_type(eprosima::fastcdr::CdrVersion::XCDRv2 == cdr.get_cdr_version() ?
+            eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+            eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR,
+            [&data](eprosima::fastcdr::Cdr& dcdr, const eprosima::fastcdr::MemberId& mid) -> bool
+            {
+                bool ret_value = true;
+                switch (mid.id)
+                {
+                                        case 0:
+                                                dcdr >> data.node_id();
+                                            break;
+
+                                        case 1:
+                                                dcdr >> data.protocol_version();
+                                            break;
+
+                                        case 2:
+                                                dcdr >> data.kind();
+                                            break;
+
+                                        case 3:
+                                                dcdr >> data.node_name();
+                                            break;
+
+                                        case 4:
+                                                dcdr >> data.health();
+                                            break;
+
+                                        case 5:
+                                                dcdr >> data.messages();
+                                            break;
+
+                                        case 6:
+                                                dcdr >> data.fix_sessions();
+                                            break;
+
+                                        case 7:
+                                                dcdr >> data.web_connections();
+                                            break;
+
+                                        case 8:
+                                                dcdr >> data.leads();
+                                            break;
+
+                                        case 9:
+                                                dcdr >> data.hears();
+                                            break;
+
+                    default:
+                        ret_value = false;
+                        break;
+                }
+                return ret_value;
+            });
+}
+
+void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::NodeStatus& data)
+{
+    using namespace dse::wire;
+
+    static_cast<void>(scdr);
+    static_cast<void>(data);
+                        scdr << data.node_id();
+
+
+
+
+
+
+
+
+
+
+}
+
+
+template<>
+eProsima_user_DllExport size_t calculate_serialized_size(
+        eprosima::fastcdr::CdrSizeCalculator& calculator,
         const dse::wire::AnswerTimes& data,
         size_t& current_alignment)
 {
@@ -162,7 +350,7 @@ void serialize_key(
 template<>
 eProsima_user_DllExport size_t calculate_serialized_size(
         eprosima::fastcdr::CdrSizeCalculator& calculator,
-        const dse::wire::NodeStatus& data,
+        const dse::wire::GatewayTimes& data,
         size_t& current_alignment)
 {
     using namespace dse::wire;
@@ -178,37 +366,10 @@ eProsima_user_DllExport size_t calculate_serialized_size(
 
 
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(0),
-                data.node_id(), current_alignment);
+                data.gateway_id(), current_alignment);
 
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(1),
-                data.protocol_version(), current_alignment);
-
-        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(2),
-                data.kind(), current_alignment);
-
-        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(3),
-                data.node_name(), current_alignment);
-
-        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(4),
-                data.health(), current_alignment);
-
-        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(5),
-                data.messages(), current_alignment);
-
-        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(6),
-                data.fix_sessions(), current_alignment);
-
-        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(7),
-                data.web_connections(), current_alignment);
-
-        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(8),
-                data.leads(), current_alignment);
-
-        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(9),
-                data.hears(), current_alignment);
-
-        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(10),
-                data.answers(), current_alignment);
+                data.engines(), current_alignment);
 
 
     calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
@@ -219,7 +380,7 @@ eProsima_user_DllExport size_t calculate_serialized_size(
 template<>
 eProsima_user_DllExport void serialize(
         eprosima::fastcdr::Cdr& scdr,
-        const dse::wire::NodeStatus& data)
+        const dse::wire::GatewayTimes& data)
 {
     using namespace dse::wire;
 
@@ -230,17 +391,8 @@ eProsima_user_DllExport void serialize(
             eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR);
 
     scdr
-        << eprosima::fastcdr::MemberId(0) << data.node_id()
-        << eprosima::fastcdr::MemberId(1) << data.protocol_version()
-        << eprosima::fastcdr::MemberId(2) << data.kind()
-        << eprosima::fastcdr::MemberId(3) << data.node_name()
-        << eprosima::fastcdr::MemberId(4) << data.health()
-        << eprosima::fastcdr::MemberId(5) << data.messages()
-        << eprosima::fastcdr::MemberId(6) << data.fix_sessions()
-        << eprosima::fastcdr::MemberId(7) << data.web_connections()
-        << eprosima::fastcdr::MemberId(8) << data.leads()
-        << eprosima::fastcdr::MemberId(9) << data.hears()
-        << eprosima::fastcdr::MemberId(10) << data.answers()
+        << eprosima::fastcdr::MemberId(0) << data.gateway_id()
+        << eprosima::fastcdr::MemberId(1) << data.engines()
 ;
     scdr.end_serialize_type(current_state);
 }
@@ -248,29 +400,11 @@ eProsima_user_DllExport void serialize(
 template<>
 eProsima_user_DllExport void deserialize(
         eprosima::fastcdr::Cdr& cdr,
-        dse::wire::NodeStatus& data)
+        dse::wire::GatewayTimes& data)
 {
     using namespace dse::wire;
 
-        data.node_id(0);
-
-        data.protocol_version(0);
-
-        data.kind(dse::wire::NodeKind::NODE_GATEWAY);
-
-        data.node_name({});
-
-        data.health(dse::wire::NodeHealth::NODE_STARTING);
-
-        data.messages(0);
-
-        data.fix_sessions(0);
-
-        data.web_connections(0);
-
-        data.leads(false);
-
-        data.hears(0);
+        data.gateway_id(0);
 
 
 
@@ -283,47 +417,11 @@ eProsima_user_DllExport void deserialize(
                 switch (mid.id)
                 {
                                         case 0:
-                                                dcdr >> data.node_id();
+                                                dcdr >> data.gateway_id();
                                             break;
 
                                         case 1:
-                                                dcdr >> data.protocol_version();
-                                            break;
-
-                                        case 2:
-                                                dcdr >> data.kind();
-                                            break;
-
-                                        case 3:
-                                                dcdr >> data.node_name();
-                                            break;
-
-                                        case 4:
-                                                dcdr >> data.health();
-                                            break;
-
-                                        case 5:
-                                                dcdr >> data.messages();
-                                            break;
-
-                                        case 6:
-                                                dcdr >> data.fix_sessions();
-                                            break;
-
-                                        case 7:
-                                                dcdr >> data.web_connections();
-                                            break;
-
-                                        case 8:
-                                                dcdr >> data.leads();
-                                            break;
-
-                                        case 9:
-                                                dcdr >> data.hears();
-                                            break;
-
-                                        case 10:
-                                                dcdr >> data.answers();
+                                                dcdr >> data.engines();
                                             break;
 
                     default:
@@ -336,22 +434,13 @@ eProsima_user_DllExport void deserialize(
 
 void serialize_key(
         eprosima::fastcdr::Cdr& scdr,
-        const dse::wire::NodeStatus& data)
+        const dse::wire::GatewayTimes& data)
 {
     using namespace dse::wire;
 
     static_cast<void>(scdr);
     static_cast<void>(data);
-                        scdr << data.node_id();
-
-
-
-
-
-
-
-
-
+                        scdr << data.gateway_id();
 
 
 }

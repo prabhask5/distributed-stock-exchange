@@ -54,6 +54,16 @@ using Resolver = std::function<std::vector<std::string>(const std::string& host)
 /// or nothing when there is no route to it.
 [[nodiscard]] std::optional<std::string> local_address_towards(const std::string& address);
 
+/// A type whose messages may be longer than this build knows. Fast DDS gives the messages of a
+/// type that says it is bounded exactly the bytes its longest can have, and drops what a later
+/// release has made longer with a field at its end (§ Messaging). Room for the longest this build
+/// knows is set aside all the same: only a longer one takes memory when it comes.
+template <class Support>
+class MayGrow final : public Support {
+ public:
+  [[nodiscard]] bool is_bounded() const override { return false; }
+};
+
 struct ParticipantOptions {
   std::uint32_t domain_id = 0;
   /// The discovery servers; names are resolved now and again whenever fewer
@@ -238,8 +248,8 @@ class Participant {
   template <class Support>
   [[nodiscard]] std::expected<Writer<typename Support::type>, std::string> writer(
       const Topic<Support>& topic, std::string_view partition = {}) {
-    return make_writer(topic.description, eprosima::fastdds::dds::TypeSupport(new Support()),
-                       partition)
+    return make_writer(topic.description,
+                       eprosima::fastdds::dds::TypeSupport(new MayGrow<Support>()), partition)
         .transform([](auto* made) { return Writer<typename Support::type>(made); });
   }
 
@@ -248,8 +258,9 @@ class Participant {
   [[nodiscard]] std::expected<Reader<typename Support::type>, std::string> reader(
       const Topic<Support>& topic, std::span<const std::string> partitions = {},
       const ContentFilter* filter = nullptr) {
-    return make_reader(topic.description, eprosima::fastdds::dds::TypeSupport(new Support()),
-                       partitions, filter)
+    return make_reader(topic.description,
+                       eprosima::fastdds::dds::TypeSupport(new MayGrow<Support>()), partitions,
+                       filter)
         .transform([](auto* made) { return Reader<typename Support::type>(made); });
   }
 
