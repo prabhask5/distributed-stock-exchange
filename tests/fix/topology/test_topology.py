@@ -22,7 +22,7 @@ MARKETS = {
 
 
 def test_two_gateways_and_three_engines_each_with_a_market_trade_every_market():
-    exchange = Exchange(markets=MARKETS, engines=("main", "growth", "micro"), gateways=2)
+    exchange = Exchange(markets=MARKETS, engines=("main", "growth", "micro"), gateways=3)
     try:
         shares = {symbol: 1000 for symbols in MARKETS.values() for symbol in symbols}
         first_seller = exchange.session(exchange.trader(shares), gateway=0)
@@ -55,17 +55,26 @@ def test_two_gateways_and_three_engines_each_with_a_market_trade_every_market():
                     assert sold[880] == bought[880]
                     # The market's own engine made it: executions are numbered by market.
                     assert sold[17].startswith(f"E{market}-") and bought[17].startswith(f"E{market}-")
-        # Each gateway has timed the three engines' acknowledgements (§ Web API, the topology).
-        for port in exchange.http_ports:
-            deadline = time.monotonic() + 10
-            while True:
-                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/v1/topology", timeout=10) as answer:
-                    engines = [node for node in json.loads(answer.read())["nodes"] if node["kind"] == "engine"]
-                if len(engines) == 3 and all("ack_p99_us" in engine for engine in engines):
-                    break
-                assert time.monotonic() < deadline, engines
-                time.sleep(0.3)
-            assert all(0 < engine["ack_p50_us"] <= engine["ack_p99_us"] < 5_000_000 for engine in engines), engines
+        # The three engines' acknowledgements are timed, and every gateway says the same of them, the
+        # third too, which has sent no order (§ Web API, the topology): behind a load balancer the
+        # terminal asks another one each time.
+        def engine_times(port):
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/v1/topology", timeout=10) as answer:
+                nodes = json.loads(answer.read())["nodes"]
+            return [
+                (node["name"], node.get("ack_p50_us"), node.get("ack_p99_us"))
+                for node in nodes
+                if node["kind"] == "engine"
+            ]
+
+        deadline = time.monotonic() + 15
+        while True:
+            said = [engine_times(port) for port in exchange.http_ports]
+            if len(said[0]) == 3 and said[0] == said[1] == said[2] and all(p99 for _, _, p99 in said[0]):
+                break
+            assert time.monotonic() < deadline, said
+            time.sleep(0.3)
+        assert all(0 < p50 <= p99 < 5_000_000 for _, p50, p99 in said[0]), said[0]
         # A mass cancel of everything goes to every market the account has orders in, and is
         # answered once, with what the three engines cancelled between them.
         for number, symbols in enumerate(MARKETS.values(), start=1):

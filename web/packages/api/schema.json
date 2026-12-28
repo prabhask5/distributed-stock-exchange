@@ -454,6 +454,12 @@
       {
         "type": "object",
         "properties": {
+          "gateway": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "string"
           },

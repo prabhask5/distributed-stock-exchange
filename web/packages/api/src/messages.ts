@@ -95,6 +95,7 @@ export interface Error {
 export interface Pong {
   type: 'pong';
   v: number;
+  gateway?: string;
   id: string;
 }
 

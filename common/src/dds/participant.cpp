@@ -79,6 +79,13 @@ struct Network {
 
 /// Replaces Fast DDS's built-in transports (which include multicast discovery
 /// and every interface) with exactly those of § Messaging.
+/// Two sides that both say what their types look like are matched only if the types are the very
+/// same, so a field added at the end would part a new service from an old one (§ Messaging).
+/// Without that a reader and a writer go by the type's name.
+void leave_types_out(fdds::DomainParticipantQos& qos) {
+  qos.properties().properties().emplace_back(fdds::parameter_policy_type_propagation, "disabled");
+}
+
 void set_transports(fdds::DomainParticipantQos& qos, const Network& network) {
   qos.transport().use_builtin_transports = false;
   if (network.shared_memory) {
@@ -159,6 +166,8 @@ fdds::DataWriterQos writer_qos(const TopicDescription& topic) {
   qos.resource_limits().extra_samples = kSpareSamples;
   // Written in the caller's thread; a sample larger than a datagram is fragmented all the same.
   qos.publish_mode().kind = fdds::SYNCHRONOUS_PUBLISH_MODE;
+  // Said although it is the default: 1.0.0 and 1.0.1 are matched with nothing else (§ Messaging).
+  qos.representation().m_value = {fdds::XCDR_DATA_REPRESENTATION};
   // The wire types are @appendable, which data sharing cannot carry (§ Messaging).
   qos.data_sharing().off();
   qos.reliable_writer_qos().times.heartbeat_period = to_duration(kHeartbeatPeriod);
@@ -175,6 +184,8 @@ fdds::DataReaderQos reader_qos(const TopicDescription& topic) {
                               ? fdds::TRANSIENT_LOCAL_DURABILITY_QOS
                               : fdds::VOLATILE_DURABILITY_QOS;
   set_history(qos.history(), qos.resource_limits(), topic, topic.reader_keeps_all);
+  // Both, so that a later release may write the second (§ Messaging).
+  qos.representation().m_value = {fdds::XCDR_DATA_REPRESENTATION, fdds::XCDR2_DATA_REPRESENTATION};
   qos.data_sharing().off();
   qos.reliable_reader_qos().times.heartbeat_response_delay = {0, 0};
   return qos;
@@ -236,8 +247,9 @@ class GatewayFilter final : public fdds::IContentFilter {
       eprosima::fastcdr::FastBuffer buffer(reinterpret_cast<char*>(payload.data), payload.length);
       eprosima::fastcdr::Cdr decoder(buffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN);
       decoder.read_encapsulation();
-      // An appendable type begins with its length; then market_id, market_seq, stream_seq,
-      // timestamp, gateway_id (idl/exec.idl: fields are only ever added at the end).
+      // market_id, market_seq, stream_seq, timestamp, gateway_id (idl/exec.idl), and before them in
+      // XCDR2 the report's length. In XCDR1 market_id is where that is, and the gap after it is as
+      // long as both: market_seq is at the same place in either.
       std::uint32_t length = 0;
       std::uint16_t market_id = 0;
       std::uint64_t market_seq = 0;
@@ -550,6 +562,7 @@ std::expected<std::unique_ptr<Participant>, std::string> Participant::create(
 
   fdds::DomainParticipantQos qos;
   qos.name(settings.name);
+  leave_types_out(qos);
   auto& discovery = qos.wire_protocol().builtin.discovery_config;
   discovery.discoveryProtocol = rtps::DiscoveryProtocol::CLIENT;
   if (settings.serve) {
@@ -766,6 +779,7 @@ std::expected<std::unique_ptr<DiscoveryServer>, std::string> DiscoveryServer::st
 
   fdds::DomainParticipantQos qos;
   qos.name(options.name);
+  leave_types_out(qos);
   auto& builtin = qos.wire_protocol().builtin;
   builtin.discovery_config.discoveryProtocol = rtps::DiscoveryProtocol::SERVER;
   builtin.metatrafficUnicastLocatorList.push_back(

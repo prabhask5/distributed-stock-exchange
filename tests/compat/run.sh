@@ -52,7 +52,12 @@ trap cleanup EXIT
 
 # $1 serves discovery and publishes; $2 subscribes. $3 names the direction.
 exchange() {
-  local writer=$1 reader=$2 name=$3 port
+  local writer=$1 reader=$2 name=$3 port topic
+  local unwritten=()
+  # A topic that is new in this version is not written by the one before.
+  for topic in $(sed -n 's/^    \.name = "\(dse\..*\)",$/\1/p' common/include/dse/dds/topics.hpp); do
+    grep -aqF "$topic" "$writer" || unwritten+=("$topic")
+  done
   # A port of this run's own: a domain nothing else on the machine is in.
   port=$((20000 + RANDOM % 20000))
   export DSE_DISCOVERY=127.0.0.1:$port DSE_DISCOVERY_SERVER=127.0.0.1:$port
@@ -60,14 +65,14 @@ exchange() {
   pids+=($!)
   DSE_NODE_NAME=writer "$writer" publish >"$logs/$name.publish" 2>&1 &
   pids+=($!)
-  if ! DSE_NODE_NAME=reader "$reader" subscribe 60 >"$logs/$name.subscribe" 2>&1; then
+  if ! DSE_NODE_NAME=reader "$reader" subscribe 60 "${unwritten[@]}" >"$logs/$name.subscribe" 2>&1; then
     echo "compat: $name: the reader did not get every topic" >&2
     return 1
   fi
   kill "${pids[@]}"
   wait "${pids[@]}" 2>/dev/null || true
   pids=()
-  echo "compat: $name: every topic read"
+  echo "compat: $name: every topic read${unwritten[*]:+, but those it does not have: ${unwritten[*]}}"
 }
 
 exchange "$a" "$b" "A writes, B reads"

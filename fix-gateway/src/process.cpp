@@ -201,6 +201,7 @@ class Gateway final : public RunningService,
                                   .patience = 5'000'000'000,
                                   .connections_per_address = config_->ws_connections_per_address,
                                   .connections_in_all = config_->ws_connections_total,
+                                  .gateway = config_->node_name,
                                   .trusted_proxies = web.trusted_proxies};
       // GitHub and Turnstile are asked from a thread of their own.
       Fetch* github = nullptr;

@@ -127,8 +127,9 @@ class Connection {
     std::uint64_t rate = 0;
     /// Of an engine: the markets it owns.
     std::vector<std::uint16_t> markets;
-    /// Of an engine: how long it took to acknowledge this gateway's last orders, in microseconds,
-    /// the median and the 99th percentile; 0 while the gateway has sent it none.
+    /// Of an engine: how long it took to acknowledge the last orders of the gateway that has sent
+    /// it the most, in microseconds, the median and the 99th percentile; 0 while none has. Every
+    /// gateway takes it from what they all say, so that it is the same whichever is asked.
     std::uint32_t ack_p50_us = 0;
     std::uint32_t ack_p99_us = 0;
     /// Of a gateway.

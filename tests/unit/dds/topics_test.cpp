@@ -24,7 +24,7 @@ struct Row {
 
 // The topic table of § Messaging. Names are a wire contract: a change here is a
 // new major version of the topic.
-constexpr std::array<Row, 14> kSpecTable{{
+constexpr std::array<Row, 15> kSpecTable{{
     {"dse.orders.v1", Reliability::reliable, Durability::volatile_, 8192, true, false,
      Partitioning::market},
     {"dse.exec.v1", Reliability::reliable, Durability::volatile_, 8192, false, false,
@@ -53,6 +53,8 @@ constexpr std::array<Row, 14> kSpecTable{{
      Partitioning::gateway},
     {"dse.copy.v1", Reliability::reliable, Durability::volatile_, 1024, false, false,
      Partitioning::shard},
+    {"dse.times.v1", Reliability::reliable, Durability::transient_local, 1, false, true,
+     Partitioning::none},
 }};
 
 TEST(Topics, EveryTopicHasTheNameAndQosOfTheTable) {

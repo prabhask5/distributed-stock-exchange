@@ -27,15 +27,15 @@
 #include "dse/wire/snapshotPubSubTypes.hpp"
 
 // § Messaging: every topic type and every union branch survives a round trip, and
-// one sample of each is held as golden XCDR2 bytes so that an encoding change
-// is visible in review. To accept a deliberate change, run the test with
-// DSE_UPDATE_GOLDEN=1 and commit the files it rewrites.
+// one sample of each is held as golden XCDR1 bytes, as it is on the wire, so that an encoding
+// change is visible in review. To accept a deliberate change, run the test with DSE_UPDATE_GOLDEN=1
+// and commit the files it rewrites.
 
 namespace dse::wire {
 namespace {
 
 constexpr auto kRepresentation =
-    eprosima::fastdds::dds::DataRepresentationId_t::XCDR2_DATA_REPRESENTATION;
+    eprosima::fastdds::dds::DataRepresentationId_t::XCDR_DATA_REPRESENTATION;
 
 template <class Support, class Value>
 std::vector<std::uint8_t> encode(const Value& value) {
@@ -473,6 +473,20 @@ TEST(WireNode, NodeStatus) {
   status.fix_sessions(3);
   status.web_connections(41);
   check<NodeStatusPubSubType>("node_status", status);
+}
+
+// --- dse.times.v1 --------------------------------------------------------------
+
+TEST(WireNode, GatewayTimes) {
+  AnswerTimes engine;
+  engine.engine_id(0x1112131415161718ULL);
+  engine.p50_us(4'900);
+  engine.p99_us(15'000);
+  engine.timed(1'000'000);
+  GatewayTimes times;
+  times.gateway_id(0x0807060504030201ULL);
+  times.engines({engine});
+  check<GatewayTimesPubSubType>("gateway_times", times);
 }
 
 // --- dse.ref.v1 ----------------------------------------------------------------

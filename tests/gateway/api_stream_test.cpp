@@ -467,6 +467,17 @@ TEST(ApiStream, AnAddressMayHaveTwentyConnections) {
   EXPECT_EQ(desk.api.connections(), 21U);
 }
 
+TEST(ApiStream, APongSaysWhichGatewayTheConnectionIsTo) {
+  Desk desk;
+  WebSocketApi named(desk.wire, desk, {.gateway = "gateway-2"});
+  WsOpened opened;
+  opened.id = 1;
+  named.opened(opened);
+  named.message(1, R"({"type":"ping","v":1,"id":"p1"})");
+  EXPECT_THAT(desk.wire.take(),
+              ElementsAre(R"(send 1 {"type":"pong","v":1,"id":"p1","gateway":"gateway-2"})"));
+}
+
 // § Security: many addresses with a connection each are held to what the gateway has room for.
 TEST(ApiStream, TheGatewayTakesSoManyConnectionsInAll) {
   Desk desk;

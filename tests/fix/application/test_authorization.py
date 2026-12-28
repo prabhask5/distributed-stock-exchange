@@ -169,7 +169,8 @@ def test_an_order_of_another_account_cannot_be_cancelled_or_replaced_by_its_id(e
     assert (resting["order_id"], resting["status"], resting["leaves"], resting["price"]) == (bob.order_id, "open", 10, "16.00")
     # And bob was told nothing of any of it.
     bob.web.send({"type": "ping", "v": 1, "id": "p"})
-    assert bob.web.receive() == {"type": "pong", "v": 1, "id": "p"}
+    pong = bob.web.receive()
+    assert (pong["type"], pong["id"]) == ("pong", "p"), pong
 
 
 def test_a_token_is_whose_it_is_whatever_cookie_comes_with_it(exchange, people):

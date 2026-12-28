@@ -77,6 +77,8 @@ struct WsAccounts {
   std::size_t connections_per_address = 20;
   /// Connections in all.
   std::size_t connections_in_all = 10'000;
+  /// This gateway's name, which a `pong` says.
+  std::string gateway;
   /// Proxies that are believed about where a connection comes from
   /// (`WebOptions::trusted_proxies`): behind one, every client has the
   /// proxy's address, and an address's limit would be everyone's.

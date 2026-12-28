@@ -16,19 +16,21 @@
 namespace dse::dds {
 namespace {
 
-constexpr auto kRepresentation =
-    eprosima::fastdds::dds::DataRepresentationId_t::XCDR2_DATA_REPRESENTATION;
+using Representation = eprosima::fastdds::dds::DataRepresentationId_t;
+/// What every writer sends, and what a later release may send (§ Messaging).
+constexpr auto kSent = Representation::XCDR_DATA_REPRESENTATION;
+constexpr auto kDelimited = Representation::XCDR2_DATA_REPRESENTATION;
 constexpr std::uint32_t kRevision = 0xAABBCCDD;
 constexpr std::uint8_t kUnknownBranch = 99;
 
 /// A reference record of a market, encoded; `discriminator` is where its
-/// union's discriminator is, eight bytes after the revision.
+/// union's discriminator is: after the revision, and in XCDR2 the union's length.
 struct EncodedRecord {
   std::vector<std::uint8_t> bytes;
   std::size_t discriminator = 0;
 };
 
-EncodedRecord encoded_market_record() {
+EncodedRecord encoded_market_record(Representation representation) {
   wire::Market market;
   market.name("MAIN");
   wire::ReferenceRecord record;
@@ -37,15 +39,15 @@ EncodedRecord encoded_market_record() {
   record.body().market(market);
 
   wire::ReferenceRecordPubSubType support;
-  const std::uint32_t size = support.calculate_serialized_size(&record, kRepresentation);
+  const std::uint32_t size = support.calculate_serialized_size(&record, representation);
   eprosima::fastdds::rtps::SerializedPayload_t payload(size);
-  EXPECT_TRUE(support.serialize(&record, payload, kRepresentation));
+  EXPECT_TRUE(support.serialize(&record, payload, representation));
   EncodedRecord encoded{.bytes = {payload.data, payload.data + payload.length}};
   for (std::size_t i = 0; i + 4 <= encoded.bytes.size(); ++i) {
     std::uint32_t word = 0;
     std::memcpy(&word, &encoded.bytes[i], sizeof word);
     if (word == kRevision) {
-      encoded.discriminator = i + 8;
+      encoded.discriminator = i + (representation == kDelimited ? 8 : 4);
     }
   }
   EXPECT_NE(encoded.discriminator, 0U);
@@ -62,20 +64,59 @@ bool decode(const std::vector<std::uint8_t>& bytes, wire::ReferenceRecord& recor
 
 // Why a union never gains a branch within a topic version: a reader built
 // before the branch existed cannot read anything of the sample.
-TEST(WireUnions, ASampleWithABranchTheReaderDoesNotKnowDoesNotDecode) {
-  EncodedRecord encoded = encoded_market_record();
-  wire::ReferenceRecord record;
-  ASSERT_TRUE(decode(encoded.bytes, record));
-  ASSERT_TRUE(well_formed(record));
+TEST(WireUnions, ASampleWithABranchTheReaderDoesNotKnowIsNotRead) {
+  for (const Representation representation : {kSent, kDelimited}) {
+    EncodedRecord encoded = encoded_market_record(representation);
+    wire::ReferenceRecord record;
+    ASSERT_TRUE(decode(encoded.bytes, record));
+    ASSERT_TRUE(well_formed(record));
 
-  encoded.bytes[encoded.discriminator] = kUnknownBranch;
-  EXPECT_FALSE(decode(encoded.bytes, record));
+    encoded.bytes[encoded.discriminator] = kUnknownBranch;
+    wire::ReferenceRecord unknown;
+    EXPECT_FALSE(decode(encoded.bytes, unknown) && well_formed(unknown));
+  }
+}
+
+// Why a message may get a field at its end: what an earlier release sent without it is read.
+TEST(WireStructs, AMessageThatEndsBeforeItsLastFieldIsRead) {
+  wire::NodeStatus status;
+  status.node_name("gateway-1");
+  status.web_connections(5);
+  status.leads(true);
+  wire::NodeStatusPubSubType support;
+  const auto without_the_last = [&](Representation representation) {
+    eprosima::fastdds::rtps::SerializedPayload_t payload(
+        support.calculate_serialized_size(&status, representation));
+    EXPECT_TRUE(support.serialize(&status, payload, representation));
+    // What an earlier release sent ends with `leads`, the last byte here that is not 0.
+    std::vector<std::uint8_t> bytes(payload.data, payload.data + payload.length);
+    while (bytes.back() == 0) {
+      bytes.pop_back();
+    }
+    return bytes;
+  };
+  const auto read = [&](const std::vector<std::uint8_t>& bytes, wire::NodeStatus& into) {
+    eprosima::fastdds::rtps::SerializedPayload_t payload(static_cast<std::uint32_t>(bytes.size()));
+    std::memcpy(payload.data, bytes.data(), bytes.size());
+    payload.length = static_cast<std::uint32_t>(bytes.size());
+    return support.deserialize(payload, &into);
+  };
+  std::vector<std::uint8_t> delimited = without_the_last(kDelimited);
+  delimited[4] = static_cast<std::uint8_t>(delimited.size() - 8);
+  for (const std::vector<std::uint8_t>& bytes : {without_the_last(kSent), delimited}) {
+    wire::NodeStatus earlier;
+    ASSERT_TRUE(read(bytes, earlier));
+    EXPECT_EQ(earlier.node_name(), "gateway-1");
+    EXPECT_EQ(earlier.web_connections(), 5U);
+    EXPECT_TRUE(earlier.leads());
+    EXPECT_EQ(earlier.hears(), 0U);
+  }
 }
 
 // Found by the wire_decode fuzz target: a union that ends after its
 // discriminator decodes, with no branch, and still names its first branch.
 TEST(WireUnions, AUnionThatIsOnlyADiscriminatorDecodesWithoutABranch) {
-  EncodedRecord encoded = encoded_market_record();
+  EncodedRecord encoded = encoded_market_record(kDelimited);
   encoded.bytes[encoded.discriminator] = kUnknownBranch;
   encoded.bytes.resize(encoded.discriminator + 4);
   // The lengths that delimit the union and the record, now that they are shorter.
@@ -89,7 +130,7 @@ TEST(WireUnions, AUnionThatIsOnlyADiscriminatorDecodesWithoutABranch) {
   EXPECT_FALSE(well_formed(record));
   // It cannot be written back either.
   wire::ReferenceRecordPubSubType support;
-  EXPECT_EQ(support.calculate_serialized_size(&record, kRepresentation), 0U);
+  EXPECT_EQ(support.calculate_serialized_size(&record, kDelimited), 0U);
 }
 
 TEST(WireUnions, EveryTopicTypeWithAUnionIsCheckedForItsBranch) {
@@ -154,10 +195,10 @@ TEST(WireEnums, AnEnumeratorTheReaderDoesNotKnowDecodesAsItsNumber) {
   // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
   report.exec_type(static_cast<wire::ExecType>(77));
   wire::ExecutionReportPubSubType support;
-  const std::uint32_t size = support.calculate_serialized_size(&report, kRepresentation);
+  const std::uint32_t size = support.calculate_serialized_size(&report, kSent);
   ASSERT_GT(size, 0U);
   eprosima::fastdds::rtps::SerializedPayload_t payload(size);
-  ASSERT_TRUE(support.serialize(&report, payload, kRepresentation));
+  ASSERT_TRUE(support.serialize(&report, payload, kSent));
   wire::ExecutionReport decoded;
   ASSERT_TRUE(support.deserialize(payload, &decoded));
   EXPECT_EQ(static_cast<int>(decoded.exec_type()), 77);

@@ -1,7 +1,10 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -127,6 +130,46 @@ TEST(Dds, AGatewayReadsOnlyItsOwnExecutionReports) {
   ASSERT_TRUE(writer.wait_for_acknowledgments(std::chrono::seconds(5)));
   EXPECT_EQ(reader_1.take([](const wire::ExecutionReport&) {}), 0U);
   EXPECT_EQ(reader_2.take([](const wire::ExecutionReport&) {}), 0U);
+}
+
+/// The node status of a later release: with fields more at its end.
+class LaterNodeStatus : public wire::NodeStatusPubSubType {
+ public:
+  LaterNodeStatus() { max_serialized_type_size += kMore; }
+  std::uint32_t calculate_serialized_size(
+      const void* data, eprosima::fastdds::dds::DataRepresentationId_t representation) override {
+    return wire::NodeStatusPubSubType::calculate_serialized_size(data, representation) + kMore;
+  }
+  bool serialize(const void* data, eprosima::fastdds::rtps::SerializedPayload_t& payload,
+                 eprosima::fastdds::dds::DataRepresentationId_t representation) override {
+    if (!wire::NodeStatusPubSubType::serialize(data, payload, representation)) {
+      return false;
+    }
+    std::ranges::fill(std::span(payload.data, payload.max_size).subspan(payload.length, kMore),
+                      std::uint8_t{7});
+    payload.length += kMore;
+    return true;
+  }
+
+ private:
+  static constexpr std::uint32_t kMore = 2000;
+};
+
+TEST(Dds, AReaderTakesAMessageThatALaterReleaseHasMadeLonger) {
+  const DdsLoopback loopback;
+  const auto later = loopback.join("later");
+  const auto here = loopback.join("here");
+  auto writer = later->writer(Topic<LaterNodeStatus>{kNodeStatus.description}).value();
+  auto reader = here->reader(kNodeStatus).value();
+  wire::NodeStatus status;
+  status.node_id(7);
+  status.node_name("gateway-1");
+  status.hears(9);
+  ASSERT_TRUE(writer.write(status));
+  const auto received = collect(reader, 1);
+  ASSERT_EQ(received.size(), 1U);
+  EXPECT_EQ(received.front().node_name(), "gateway-1");
+  EXPECT_EQ(received.front().hears(), 9U);
 }
 
 TEST(Dds, ALateReaderGetsTheLastStatusOfEachEngine) {
@@ -313,7 +356,7 @@ TEST(Dds, AReplyLargerThanADatagramArrivesWhole) {
   reply.body().order_status(page);
   wire::ServiceReplyPubSubType support;
   ASSERT_GT(support.calculate_serialized_size(
-                &reply, eprosima::fastdds::dds::DataRepresentationId_t::XCDR2_DATA_REPRESENTATION),
+                &reply, eprosima::fastdds::dds::DataRepresentationId_t::XCDR_DATA_REPRESENTATION),
             8U * network_only.max_message);
 
   ASSERT_TRUE(writer.write(reply));

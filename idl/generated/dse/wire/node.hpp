@@ -25,6 +25,8 @@
 #include <cstdint>
 #include <string>
 #include <utility>
+#include <vector>
+
 #include <fastcdr/cdr/fixed_size_string.hpp>
 #include "common.hpp"
 
@@ -539,6 +541,410 @@ private:
     uint32_t m_web_connections{0};
     bool m_leads{false};
     uint64_t m_hears{0};
+
+};
+/*!
+ * @brief This class represents the structure AnswerTimes defined by the user in the IDL file.
+ * @ingroup node
+ */
+class AnswerTimes
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport AnswerTimes()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~AnswerTimes()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object AnswerTimes that will be copied.
+     */
+    eProsima_user_DllExport AnswerTimes(
+            const AnswerTimes& x)
+    {
+                    m_engine_id = x.m_engine_id;
+
+                    m_p50_us = x.m_p50_us;
+
+                    m_p99_us = x.m_p99_us;
+
+                    m_timed = x.m_timed;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object AnswerTimes that will be copied.
+     */
+    eProsima_user_DllExport AnswerTimes(
+            AnswerTimes&& x) noexcept
+    {
+        m_engine_id = x.m_engine_id;
+        m_p50_us = x.m_p50_us;
+        m_p99_us = x.m_p99_us;
+        m_timed = x.m_timed;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object AnswerTimes that will be copied.
+     */
+    eProsima_user_DllExport AnswerTimes& operator =(
+            const AnswerTimes& x)
+    {
+
+                    m_engine_id = x.m_engine_id;
+
+                    m_p50_us = x.m_p50_us;
+
+                    m_p99_us = x.m_p99_us;
+
+                    m_timed = x.m_timed;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object AnswerTimes that will be copied.
+     */
+    eProsima_user_DllExport AnswerTimes& operator =(
+            AnswerTimes&& x) noexcept
+    {
+
+        m_engine_id = x.m_engine_id;
+        m_p50_us = x.m_p50_us;
+        m_p99_us = x.m_p99_us;
+        m_timed = x.m_timed;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x AnswerTimes object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const AnswerTimes& x) const
+    {
+        return (m_engine_id == x.m_engine_id &&
+           m_p50_us == x.m_p50_us &&
+           m_p99_us == x.m_p99_us &&
+           m_timed == x.m_timed);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x AnswerTimes object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const AnswerTimes& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function sets a value in member engine_id
+     * @param _engine_id New value for member engine_id
+     */
+    eProsima_user_DllExport void engine_id(
+            uint64_t _engine_id)
+    {
+        m_engine_id = _engine_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member engine_id
+     * @return Value of member engine_id
+     */
+    eProsima_user_DllExport uint64_t engine_id() const
+    {
+        return m_engine_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member engine_id
+     * @return Reference to member engine_id
+     */
+    eProsima_user_DllExport uint64_t& engine_id()
+    {
+        return m_engine_id;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member p50_us
+     * @param _p50_us New value for member p50_us
+     */
+    eProsima_user_DllExport void p50_us(
+            uint32_t _p50_us)
+    {
+        m_p50_us = _p50_us;
+    }
+
+    /*!
+     * @brief This function returns the value of member p50_us
+     * @return Value of member p50_us
+     */
+    eProsima_user_DllExport uint32_t p50_us() const
+    {
+        return m_p50_us;
+    }
+
+    /*!
+     * @brief This function returns a reference to member p50_us
+     * @return Reference to member p50_us
+     */
+    eProsima_user_DllExport uint32_t& p50_us()
+    {
+        return m_p50_us;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member p99_us
+     * @param _p99_us New value for member p99_us
+     */
+    eProsima_user_DllExport void p99_us(
+            uint32_t _p99_us)
+    {
+        m_p99_us = _p99_us;
+    }
+
+    /*!
+     * @brief This function returns the value of member p99_us
+     * @return Value of member p99_us
+     */
+    eProsima_user_DllExport uint32_t p99_us() const
+    {
+        return m_p99_us;
+    }
+
+    /*!
+     * @brief This function returns a reference to member p99_us
+     * @return Reference to member p99_us
+     */
+    eProsima_user_DllExport uint32_t& p99_us()
+    {
+        return m_p99_us;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member timed
+     * @param _timed New value for member timed
+     */
+    eProsima_user_DllExport void timed(
+            uint64_t _timed)
+    {
+        m_timed = _timed;
+    }
+
+    /*!
+     * @brief This function returns the value of member timed
+     * @return Value of member timed
+     */
+    eProsima_user_DllExport uint64_t timed() const
+    {
+        return m_timed;
+    }
+
+    /*!
+     * @brief This function returns a reference to member timed
+     * @return Reference to member timed
+     */
+    eProsima_user_DllExport uint64_t& timed()
+    {
+        return m_timed;
+    }
+
+
+
+private:
+
+    uint64_t m_engine_id{0};
+    uint32_t m_p50_us{0};
+    uint32_t m_p99_us{0};
+    uint64_t m_timed{0};
+
+};
+/*!
+ * @brief This class represents the structure GatewayTimes defined by the user in the IDL file.
+ * @ingroup node
+ */
+class GatewayTimes
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport GatewayTimes()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~GatewayTimes()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object GatewayTimes that will be copied.
+     */
+    eProsima_user_DllExport GatewayTimes(
+            const GatewayTimes& x)
+    {
+                    m_gateway_id = x.m_gateway_id;
+
+                    m_engines = x.m_engines;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object GatewayTimes that will be copied.
+     */
+    eProsima_user_DllExport GatewayTimes(
+            GatewayTimes&& x) noexcept
+    {
+        m_gateway_id = x.m_gateway_id;
+        m_engines = std::move(x.m_engines);
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object GatewayTimes that will be copied.
+     */
+    eProsima_user_DllExport GatewayTimes& operator =(
+            const GatewayTimes& x)
+    {
+
+                    m_gateway_id = x.m_gateway_id;
+
+                    m_engines = x.m_engines;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object GatewayTimes that will be copied.
+     */
+    eProsima_user_DllExport GatewayTimes& operator =(
+            GatewayTimes&& x) noexcept
+    {
+
+        m_gateway_id = x.m_gateway_id;
+        m_engines = std::move(x.m_engines);
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x GatewayTimes object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const GatewayTimes& x) const
+    {
+        return (m_gateway_id == x.m_gateway_id &&
+           m_engines == x.m_engines);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x GatewayTimes object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const GatewayTimes& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function sets a value in member gateway_id
+     * @param _gateway_id New value for member gateway_id
+     */
+    eProsima_user_DllExport void gateway_id(
+            uint64_t _gateway_id)
+    {
+        m_gateway_id = _gateway_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member gateway_id
+     * @return Value of member gateway_id
+     */
+    eProsima_user_DllExport uint64_t gateway_id() const
+    {
+        return m_gateway_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member gateway_id
+     * @return Reference to member gateway_id
+     */
+    eProsima_user_DllExport uint64_t& gateway_id()
+    {
+        return m_gateway_id;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member engines
+     * @param _engines New value to be copied in member engines
+     */
+    eProsima_user_DllExport void engines(
+            const std::vector<AnswerTimes>& _engines)
+    {
+        m_engines = _engines;
+    }
+
+    /*!
+     * @brief This function moves the value in member engines
+     * @param _engines New value to be moved in member engines
+     */
+    eProsima_user_DllExport void engines(
+            std::vector<AnswerTimes>&& _engines)
+    {
+        m_engines = std::move(_engines);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member engines
+     * @return Constant reference to member engines
+     */
+    eProsima_user_DllExport const std::vector<AnswerTimes>& engines() const
+    {
+        return m_engines;
+    }
+
+    /*!
+     * @brief This function returns a reference to member engines
+     * @return Reference to member engines
+     */
+    eProsima_user_DllExport std::vector<AnswerTimes>& engines()
+    {
+        return m_engines;
+    }
+
+
+
+private:
+
+    uint64_t m_gateway_id{0};
+    std::vector<AnswerTimes> m_engines;
 
 };
 

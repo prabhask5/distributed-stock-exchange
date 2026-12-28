@@ -411,6 +411,8 @@ struct Connection::State final : Ports {
   dds::Reader<wire::ReferenceRecord> reference;
   dds::Reader<wire::EngineStatus> engines;
   dds::Reader<wire::NodeStatus> node_statuses;
+  dds::Writer<wire::GatewayTimes> own_times;
+  dds::Reader<wire::GatewayTimes> all_times;
   /// The nodes heard of, by kind and id: what each last said, when, and how much it had
   /// done the time before.
   struct Heard {
@@ -419,6 +421,48 @@ struct Connection::State final : Ports {
     std::int64_t at = 0;
   };
   std::map<std::pair<Node::Kind, std::uint64_t>, Heard> heard;
+
+  /// What each gateway, this one too, last said of how long the engines take to answer it.
+  struct Times {
+    std::vector<wire::AnswerTimes> engines;
+    std::int64_t at = 0;
+  };
+  std::map<std::uint64_t, Times> times;
+  std::int64_t times_said_at = 0;
+
+  /// Tells every gateway how long each engine took to acknowledge this one's last orders.
+  void say_times(std::int64_t now) {
+    constexpr std::int64_t kEvery = 1'000'000'000;
+    if (times_said_at != 0 && now - times_said_at < kEvery) {
+      return;
+    }
+    times_said_at = now;
+    wire::GatewayTimes said;
+    said.gateway_id(options.sessions.gateway_id);
+    for (const auto& [key, entry] : heard) {
+      if (entry.node.kind != Node::Kind::engine || now - entry.at > kHeardWithin) {
+        continue;
+      }
+      std::vector<std::uint32_t> kept;
+      std::uint64_t timed = 0;
+      for (const auto& link : links) {
+        if (std::ranges::contains(entry.node.markets, link.market_id)) {
+          kept.insert(kept.end(), link.acks.kept().begin(), link.acks.kept().end());
+          timed += link.acks.timed();
+        }
+      }
+      constexpr std::size_t kMost = 64;
+      if (timed == 0 || said.engines().size() == kMost) {
+        continue;
+      }
+      wire::AnswerTimes& of = said.engines().emplace_back();
+      of.engine_id(entry.node.id);
+      of.p50_us(percentile(kept, 50));
+      of.p99_us(percentile(kept, 99));
+      of.timed(timed);
+    }
+    [[maybe_unused]] const bool written = own_times.write(said);
+  }
 
   /// A node has said how much it has done by now: its rate since it last did.
   void hear(Node node, std::uint64_t messages, std::int64_t now) {
@@ -507,6 +551,8 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
   auto reference = participant.reader(dds::kReference);
   auto engines = participant.reader(dds::kEngineStatus);
   auto node_statuses = participant.reader(dds::kNodeStatus);
+  auto own_times = participant.writer(dds::kGatewayTimes);
+  auto all_times = participant.reader(dds::kGatewayTimes);
   auto requests = participant.writer(dds::kRpcRequests, shard.front());
   auto replies = participant.reader(dds::kRpcReplies, shard);
   auto events = participant.reader(dds::kAccountEvents, shard);
@@ -516,7 +562,8 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
        {reference ? nullptr : &reference.error(), engines ? nullptr : &engines.error(),
         requests ? nullptr : &requests.error(), replies ? nullptr : &replies.error(),
         events ? nullptr : &events.error(), node_statuses ? nullptr : &node_statuses.error(),
-        relayed ? nullptr : &relayed.error()}) {
+        relayed ? nullptr : &relayed.error(), own_times ? nullptr : &own_times.error(),
+        all_times ? nullptr : &all_times.error()}) {
     if (error != nullptr) {
       return std::unexpected(*error);
     }
@@ -524,6 +571,8 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
   state->reference = std::move(*reference);
   state->engines = std::move(*engines);
   state->node_statuses = std::move(*node_statuses);
+  state->own_times = *own_times;
+  state->all_times = std::move(*all_times);
   state->requests = *requests;
   state->replies = std::move(*replies);
   state->events = std::move(*events);
@@ -602,6 +651,12 @@ std::size_t Connection::poll(std::int64_t now) {
          .protocol_version = status.protocol_version()},
         status.messages(), now);
   });
+  taken += state.all_times.take([&](const wire::GatewayTimes& said) {
+    state.times[said.gateway_id()] = {.engines = {said.engines().begin(), said.engines().end()},
+                                      .at = now};
+  });
+  std::erase_if(state.times, [&](const auto& each) { return now - each.second.at > kHeardWithin; });
+  state.say_times(now);
   taken += state.engines.take([&](const wire::EngineStatus& status) {
     // What an engine has done is what its markets have put out.
     Node engine{.kind = Node::Kind::engine,
@@ -726,17 +781,19 @@ std::vector<Connection::Node> Connection::nodes(std::int64_t now) const {
   for (const auto& [key, entry] : state_->heard) {
     if (now - entry.at <= kHeardWithin) {
       nodes.push_back(entry.node);
-      Node& node = nodes.back();
-      std::vector<std::uint32_t> times;
-      for (const std::uint16_t market_id : node.markets) {
-        for (const auto& link : state_->links) {
-          if (link.market_id == market_id) {
-            times.insert(times.end(), link.acks.kept().begin(), link.acks.kept().end());
-          }
+    }
+  }
+  // This gateway's own times are among them as it said them, for it hears itself.
+  for (Node& engine : nodes) {
+    std::uint64_t most = 0;
+    for (const auto& [gateway, times] : state_->times) {
+      for (const wire::AnswerTimes& of : times.engines) {
+        if (of.engine_id() == engine.id && of.timed() > most) {
+          most = of.timed();
+          engine.ack_p50_us = of.p50_us();
+          engine.ack_p99_us = of.p99_us();
         }
       }
-      node.ack_p50_us = percentile(times, 50);
-      node.ack_p99_us = percentile(times, 99);
     }
   }
   const auto order = [](Node::Kind kind) {
