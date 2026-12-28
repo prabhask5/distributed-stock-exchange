@@ -86,8 +86,8 @@ std::expected<Pruned, std::string> prune(Database& database, std::int64_t now,
     // The account last: the others name it.
     for (const std::string_view table :
          {"executions", "orders", "let_go_cash", "let_go_shares", "adjustments", "credentials",
-          "account_events", "equity_marks", "firm_results", "balances", "positions", "leases", "account_requests",
-          "accounts"}) {
+          "account_events", "equity_marks", "firm_results", "balances", "positions", "leases",
+          "account_requests", "accounts"}) {
       const auto gone = changed(
           database, std::string{"DELETE FROM "} + std::string{table} + " WHERE account_id = ?",
           {guest});
