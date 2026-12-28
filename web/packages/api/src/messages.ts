@@ -238,6 +238,53 @@ export interface Kick {
   reason: 'signed_in_elsewhere' | 'account_closed' | 'reconnect' | 'rate_limit';
 }
 
+export interface FloorSnapshot {
+  type: 'floor.snapshot';
+  v: number;
+  sides: {
+    bought: number[];
+    firm?: string;
+    sold: number[];
+    trades: number[];
+  }[];
+  symbol?: string;
+  time: string;
+}
+
+export interface FloorUpdate {
+  type: 'floor.update';
+  v: number;
+  sides: {
+    bought: number;
+    firm?: string;
+    sold: number;
+    trades: number;
+  }[];
+  symbol?: string;
+  time: string;
+}
+
+export interface FloorNews {
+  type: 'floor.news';
+  v: number;
+  events: {
+    dollars?: number;
+    firm: string;
+    kind: 'began' | 'paired' | 'crossed' | 'large';
+    side?: 'buy' | 'sell';
+    sold?: string;
+    symbol?: string;
+    symbols?: number;
+    time: string;
+  }[];
+  moving?: {
+    change_percent: string;
+    moved_at?: string;
+    moved_percent?: string;
+    symbol: string;
+  };
+}
+
 export type ServerMessage =
   | Ack
   | Error
@@ -251,4 +298,7 @@ export type ServerMessage =
   | Imbalance
   | Exec
   | Account
-  | Kick;
+  | Kick
+  | FloorSnapshot
+  | FloorUpdate
+  | FloorNews;

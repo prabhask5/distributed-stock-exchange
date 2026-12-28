@@ -103,6 +103,9 @@ int run_publish(dds::Participant& participant) {
   auto relayed = participant.writer(dds::kRelay, dds::gateway_partition(kGateway)).value();
   auto copied = participant.writer(dds::kCopies, shard).value();
   auto times = participant.writer(dds::kGatewayTimes).value();
+  auto firms = participant.writer(dds::kFirms).value();
+  auto results = participant.writer(dds::kResults).value();
+  auto floor = participant.writer(dds::kFloor).value();
   say("publishing");
 
   for (std::uint64_t count = 1; g_stop == 0; ++count) {
@@ -213,6 +216,17 @@ int run_publish(dds::Participant& participant) {
     timed.engines().emplace_back().engine_id(1);
     written = times.write(timed) && written;
 
+    wire::FirmFigures figures;
+    figures.account_id(1);
+    figures.minutes().assign(wire::FIRM_MINUTES, 1);
+    written = firms.write(figures) && written;
+    wire::ResultChunk results_now;
+    results_now.rows().resize(wire::RESULT_ROWS);
+    written = results.write(results_now) && written;
+    wire::FloorSecond second;
+    second.cells().resize(wire::FLOOR_CELLS);
+    written = floor.write(second) && written;
+
     if (!written && orders.matched() > 0) {
       say("a write was refused");
     }
@@ -281,6 +295,9 @@ int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout,
   auto relayed = participant.reader(dds::kRelay, own).value();
   auto copied = participant.reader(dds::kCopies, shard).value();
   auto times = participant.reader(dds::kGatewayTimes).value();
+  auto firms = participant.reader(dds::kFirms).value();
+  auto results = participant.reader(dds::kResults).value();
+  auto floor = participant.reader(dds::kFloor).value();
 
   std::vector<Expectation> expectations;
   expectations.reserve(dds::kAllTopics.size());
@@ -355,6 +372,16 @@ int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout,
     });
     times.take([&](const wire::GatewayTimes& s) {
       check(14, s.gateway_id() == kGateway && s.engines().size() == 1, "unexpected times");
+    });
+    firms.take([&](const wire::FirmFigures& s) {
+      check(15, s.account_id() == 1 && s.minutes().size() == wire::FIRM_MINUTES,
+            "incomplete figures of a firm");
+    });
+    results.take([&](const wire::ResultChunk& s) {
+      check(16, s.rows().size() == wire::RESULT_ROWS, "an incomplete chunk of results");
+    });
+    floor.take([&](const wire::FloorSecond& s) {
+      check(17, s.cells().size() == wire::FLOOR_CELLS, "an incomplete second of the floor");
     });
 
     bool done = true;

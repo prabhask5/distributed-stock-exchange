@@ -3,12 +3,14 @@
 #include <chrono>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "dse/data/store.hpp"
 #include "dse/dds/participant.hpp"
+#include "dse/wire/exec.hpp"
 
 /// The data service as a reader of the engines' output (§ Messaging and § Data service):
 /// every market's execution reports, followed as one stream by `report_seq`,
@@ -34,6 +36,8 @@ struct RecorderOptions {
   /// The most messages kept aside per stream while a gap is open; what would
   /// be more is dropped and asked for again later.
   std::size_t held_limit = 100'000;
+  /// Told of every execution report as it is recorded: in order, each once.
+  std::function<void(const wire::ExecutionReport&)> heard;
 };
 
 class Recorder {

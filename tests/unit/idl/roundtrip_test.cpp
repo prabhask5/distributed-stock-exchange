@@ -17,6 +17,7 @@
 #include "dse/wire/copyPubSubTypes.hpp"
 #include "dse/wire/enginePubSubTypes.hpp"
 #include "dse/wire/execPubSubTypes.hpp"
+#include "dse/wire/firmsPubSubTypes.hpp"
 #include "dse/wire/mdPubSubTypes.hpp"
 #include "dse/wire/nodePubSubTypes.hpp"
 #include "dse/wire/ordersPubSubTypes.hpp"
@@ -487,6 +488,66 @@ TEST(WireNode, GatewayTimes) {
   times.gateway_id(0x0807060504030201ULL);
   times.engines({engine});
   check<GatewayTimesPubSubType>("gateway_times", times);
+}
+
+// --- dse.firms.v1, dse.results.v1, dse.floor.v1 ----------------------------------
+
+TEST(WireFirms, FirmFigures) {
+  FirmShares shares;
+  shares.symbol("QUILO");
+  shares.quantity(-1'800);
+  FirmTrade trade;
+  trade.symbol("ZEPHA");
+  trade.side(Side::SELL);
+  trade.quantity(2'400);
+  trade.notional(1'157'040'000);
+  FirmFigures figures;
+  figures.account_id(0x0807060504030201ULL);
+  figures.name("maker-1");
+  figures.computed_at(1'800'000'000'000'000'000);
+  figures.trading_day(125'000);
+  figures.all_trades(812'345);
+  figures.with_people(1'498);
+  figures.trades(402'110);
+  figures.shares(51'200'400);
+  figures.made(-182'205'000);
+  figures.open_orders(144);
+  figures.last_minute(30'000'000);
+  figures.minutes({840, 912});
+  figures.last_day_shares({shares});
+  figures.last_day_largest({trade});
+  check<FirmFiguresPubSubType>("firm_figures", figures);
+}
+
+TEST(WireFirms, ResultChunk) {
+  AgainstFirm against;
+  against.firm_account_id(0x1112131415161718ULL);
+  against.trades(2);
+  against.made(-84'000);
+  ResultRow row;
+  row.account_id(0x0807060504030201ULL);
+  row.display_name("swift-otter-4821");
+  row.kind(AccountKind::GITHUB);
+  row.firms({against});
+  ResultChunk chunk;
+  chunk.chunk(1);
+  chunk.chunks(2);
+  chunk.computed_at(1'800'000'000'000'000'000);
+  chunk.rows({row});
+  check<ResultChunkPubSubType>("result_chunk", chunk);
+}
+
+TEST(WireFirms, FloorSecond) {
+  FloorCell cell;
+  cell.symbol("QUILO");
+  cell.account_id(0x0807060504030201ULL);
+  cell.bought(48'200'000);
+  cell.sold(24'100'000);
+  cell.trades(3);
+  FloorSecond second;
+  second.second(1'800'000'000);
+  second.cells({cell});
+  check<FloorSecondPubSubType>("floor_second", second);
 }
 
 // --- dse.ref.v1 ----------------------------------------------------------------

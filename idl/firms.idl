@@ -1,0 +1,113 @@
+// What the simulated traders do, for the terminal's pages about them (§ Simulator): from the data
+// service that leads to every gateway, no partition, so that no visitor's page asks for it.
+// dse.firms.v1: transient-local, the last one per firm. dse.results.v1: transient-local, the last
+// one per chunk. dse.floor.v1: transient-local, the last few minutes.
+
+#ifndef DSE_IDL_FIRMS_IDL
+#define DSE_IDL_FIRMS_IDL
+
+#include "rpc.idl"
+
+module dse {
+module wire {
+
+const uint32 FIRM_SYMBOLS = 16;
+const uint32 FIRM_LARGEST = 8;
+const uint32 FIRM_MINUTES = 30;
+const uint32 MOST_FIRMS = 16;
+const uint32 RESULT_ROWS = 32;
+const uint32 FLOOR_CELLS = 64;
+
+/// Shares bought less shares sold.
+@appendable
+struct FirmShares {
+  Symbol symbol;
+  int64 quantity;
+};
+
+/// One order of a firm, by what of it traded.
+@appendable
+struct FirmTrade {
+  Symbol symbol;
+  Side side;
+  int64 quantity;
+  /// Sum of price × quantity.
+  int64 notional;
+};
+
+/// A simulated trader over the trading day, worked out about every ten seconds.
+@appendable
+struct FirmFigures {
+  @key uint64 account_id;
+  /// The simulator's name for it (`maker-1`).
+  string<32> name;
+  /// Unix nanoseconds.
+  int64 computed_at;
+  int64 trading_day;
+  /// Of the whole exchange today: its trades, and those with a person on a side.
+  uint64 all_trades;
+  uint64 with_people;
+  uint64 trades;
+  int64 shares;
+  /// What it made today: what its trades brought in, with what they left it at the last price.
+  int64 made;
+  uint32 open_orders;
+  /// Its trades in each of the last minutes, the newest last; `last_minute` counts minutes since
+  /// the Unix epoch.
+  int64 last_minute;
+  sequence<uint32, FIRM_MINUTES> minutes;
+  /// Of the last trading day that is over, never of this one: what it holds now is its own.
+  sequence<FirmShares, FIRM_SYMBOLS> last_day_shares;
+  sequence<FirmTrade, FIRM_LARGEST> last_day_largest;
+};
+
+/// How a person stands against a firm today.
+@appendable
+struct AgainstFirm {
+  uint64 firm_account_id;
+  uint32 trades;
+  int64 made;
+};
+
+@appendable
+struct ResultRow {
+  uint64 account_id;
+  string<64> display_name;
+  AccountKind kind;
+  sequence<AgainstFirm, MOST_FIRMS> firms;
+};
+
+/// Everybody who has traded with a firm today, a chunk at a time.
+@appendable
+struct ResultChunk {
+  @key uint32 chunk;
+  /// How many chunks this working-out has; one beyond them is of an earlier one.
+  uint32 chunks;
+  int64 computed_at;
+  sequence<ResultRow, RESULT_ROWS> rows;
+};
+
+/// What one side of the floor traded of a symbol in a second: a firm, or all people together.
+@appendable
+struct FloorCell {
+  Symbol symbol;
+  /// 0 for people.
+  uint64 account_id;
+  /// Sums of price × quantity.
+  int64 bought;
+  int64 sold;
+  uint32 trades;
+};
+
+/// Trades of one second. A second may come in several of these, which add up.
+@appendable
+struct FloorSecond {
+  /// Seconds since the Unix epoch.
+  int64 second;
+  sequence<FloorCell, FLOOR_CELLS> cells;
+};
+
+};
+};
+
+#endif

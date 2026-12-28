@@ -122,6 +122,8 @@ struct Leaderboard {
 /// of a dollar; none for a position of no shares.
 [[nodiscard]] std::optional<std::string> average_cost(std::int64_t quantity, std::int64_t cost);
 [[nodiscard]] Side side_of(wire::Side side) noexcept;
+/// Hundredths of a percent as the API writes them: `"12.50"`, `"-3.07"`.
+[[nodiscard]] std::string percent_text(std::int64_t hundredths);
 [[nodiscard]] TradeCondition condition_of(wire::TradeCondition condition) noexcept;
 /// A time as the API writes it: RFC 3339 in UTC with microseconds.
 [[nodiscard]] std::string time_text(std::int64_t unix_nanoseconds);

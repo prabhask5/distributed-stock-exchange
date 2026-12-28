@@ -658,6 +658,45 @@ TEST(ApiWeb, TradesAreThePrintsNewestFirst) {
             R"("aggressor":"sell","condition":"regular"}]})");
 }
 
+TEST(ApiWeb, TheResultsAgainstTheFirmsAreAnsweredWithoutAskingForThem) {
+  Desk desk;
+  FirmBook firms;
+  wire::FirmFigures figures;
+  figures.account_id(1'000'001);
+  figures.name("maker-1");
+  firms.told(figures);
+  wire::AgainstFirm against;
+  against.firm_account_id(1'000'001);
+  against.trades(2);
+  against.made(84'000);
+  wire::ResultRow row;
+  row.account_id(kAccount);
+  row.display_name("swift-otter-4821");
+  row.firms().push_back(against);
+  wire::ResultChunk chunk;
+  chunk.chunks(1);
+  chunk.rows().push_back(row);
+  firms.told(chunk);
+  desk.api.shows(firms);
+
+  const std::string cookie = desk.guest();
+  desk.asked.clear();
+  desk.send(get("/api/v1/firms/results", ""));
+  EXPECT_THAT(desk.asked, ::testing::IsEmpty());
+  EXPECT_EQ(desk.got().body,
+            R"({"v":1,"best":[{"rank":1,"name":"swift-otter-4821","kind":"guest","ahead":1,)"
+            R"("made":"8.40"}],"firms":[{"firm":"halden-pryce","people_ahead_percent":100}],)"
+            R"("ahead_of_all":1,"people":1})");
+  // Whose the session is, is all that is asked.
+  desk.send(get("/api/v1/firms/results", "", cookie));
+  desk.credential_is(true);
+  EXPECT_EQ(desk.asked.size(), 1U);
+  EXPECT_THAT(desk.got().body,
+              ::testing::HasSubstr(R"("own":{"standing":{"rank":1,"name":"swift-otter-4821",)"
+                                   R"("kind":"guest","ahead":1,"made":"8.40"},"firms":[{"firm":)"
+                                   R"("halden-pryce","trades":2,"made":"8.40"}]})"));
+}
+
 TEST(ApiWeb, TheLeaderboardIsAnyonesToReadAndTellsWhoIsSignedInTheirOwnPlace) {
   Desk desk;
   const auto board = [](wire::RpcReplyBody& body) {

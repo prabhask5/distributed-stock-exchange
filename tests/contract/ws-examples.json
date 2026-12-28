@@ -23,6 +23,9 @@
     {"type":"exec","v":1,"exec_type":"trade","exec_id":"E1-77","order_id":"281474976710657","client_id":"mine-7","symbol":"QUILO","side":"sell","order_type":"limit","time_in_force":"gtc","status":"partially_filled","quantity":300,"price":"48.25","leaves":200,"filled":100,"average_price":"48.25","last_price":"48.25","last_quantity":100,"trade_id":"9001","time":"2026-12-02T14:30:00.123456Z"},
     {"type":"exec","v":1,"exec_type":"rejected","exec_id":"G12","client_id":"mine-9","symbol":"QUILO","side":"buy","order_type":"market","time_in_force":"ioc","status":"rejected","quantity":10,"leaves":0,"filled":0,"reason":"insufficient_buying_power","text":"insufficient buying power","time":"2026-12-02T14:30:01.000000Z"},
     {"type":"account","v":1,"cash":"100000.00","buying_power":"95180.00","positions":[{"symbol":"QUILO","quantity":300,"reserved":100,"average_cost":"48.10"}]},
+    {"type":"floor.snapshot","v":1,"symbol":"QUILO","time":"2026-12-02T14:30:00.000000Z","sides":[{"firm":"halden-pryce","bought":[0,4820,0],"sold":[960,0,0],"trades":[2,1,0]},{"bought":[0,0,0],"sold":[0,4820,0],"trades":[0,1,0]}]},
+    {"type":"floor.update","v":1,"symbol":"QUILO","time":"2026-12-02T14:30:01.000000Z","sides":[{"firm":"halden-pryce","bought":0,"sold":2410,"trades":1}]},
+    {"type":"floor.news","v":1,"moving":{"symbol":"QUILO","change_percent":"-3.40","moved_at":"2026-12-02T14:29:12.000000Z","moved_percent":"-3.10"},"events":[{"time":"2026-12-02T14:29:58.000000Z","firm":"counterwick-capital","kind":"began","symbol":"QUILO","side":"buy"},{"time":"2026-12-02T14:28:40.000000Z","firm":"quickfall-trading","kind":"large","symbol":"ZEPHA","side":"sell","dollars":168420}]},
     {"type":"kick","v":1,"reason":"signed_in_elsewhere"}
   ]
 }

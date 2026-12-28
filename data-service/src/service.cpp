@@ -14,6 +14,8 @@
 
 #include "dse/common/log.hpp"
 #include "dse/data/copies.hpp"
+#include "dse/data/firms.hpp"
+#include "dse/data/firms_told.hpp"
 #include "dse/data/leaderboard.hpp"
 #include "dse/data/ledger.hpp"
 #include "dse/data/recorder.hpp"
@@ -319,6 +321,7 @@ class DataService final : public RunningService {
     announcer_.reset();
     rpc_.reset();
     recorder_.reset();
+    firms_told_.reset();
     copies_.reset();
     publisher_.reset();
     participant_.reset();
@@ -362,6 +365,15 @@ class DataService final : public RunningService {
     }
     // Different at every start, so that the answers to an earlier life's requests are not taken.
     recording.requester_id = static_cast<std::uint64_t>(steady_now());
+    auto told = FirmsTold::create(*participant_);
+    if (!told) {
+      return std::unexpected(std::move(told.error()));
+    }
+    recorder_.reset();
+    firms_told_ = std::move(*told);
+    recording.heard = [this](const wire::ExecutionReport& report) {
+      firms_told_->heard(report, unix_now());
+    };
     auto recorder = Recorder::create(*participant_, *store_, std::move(recording));
     if (!recorder) {
       return std::unexpected(std::move(recorder.error()));
@@ -372,6 +384,7 @@ class DataService final : public RunningService {
     changes_ = 0;
     board_due_ = 0;
     prune_due_ = 0;
+    firms_due_ = 0;
     // The events a crash kept back, then those of each change as it is made.
     rpc_->publish_events();
     health_->set_ready();
@@ -384,6 +397,7 @@ class DataService final : public RunningService {
     leads_now_ = false;
     rpc_.reset();
     recorder_.reset();
+    firms_told_.reset();
     if (publisher_) {
       participant_->close(*publisher_);
       publisher_.reset();
@@ -666,6 +680,23 @@ class DataService final : public RunningService {
         });
       }
     }
+    // What the simulated traders do: counted with the next batch of writes, told when it is there.
+    if (now >= firms_due_ || firms_on_.exchange(false)) {
+      firms_due_ = now + kFirmsEvery;
+      store_->write([this, now](Database& database) -> std::expected<void, std::string> {
+        const auto more = count_firms(database, now);
+        if (!more) {
+          return std::unexpected(more.error());
+        }
+        firms_on_ = *more;
+        firms_new_ = true;
+        return {};
+      });
+    }
+    if (firms_new_.exchange(false)) {
+      firms_told_->say(*store_, now);
+    }
+    firms_told_->floor(now);
     // What comes in all day long goes a little at a time, and sooner while there is more.
     if (now >= trim_due_) {
       trim_due_ = now + (trim_on_.exchange(false) ? kTrimOnAfter : kTrimEvery);
@@ -755,6 +786,8 @@ class DataService final : public RunningService {
   dds::Reader<wire::NodeStatus> nodes_;
   std::unique_ptr<Copies> copies_;
   std::unique_ptr<RpcServer> rpc_;
+  /// Longer-lived than the recorder, which tells it what it hears.
+  std::unique_ptr<FirmsTold> firms_told_;
   std::unique_ptr<Recorder> recorder_;
   std::unique_ptr<dds::NodeAnnouncer> announcer_;
   bool leads_now_ = false;
@@ -763,6 +796,10 @@ class DataService final : public RunningService {
   std::int64_t board_due_ = 0;
   std::int64_t prune_due_ = 0;
   std::int64_t trim_due_ = 0;
+  std::int64_t firms_due_ = 0;
+  /// The last count left executions for another at once; and one is done and has not been told.
+  std::atomic<bool> firms_on_{false};
+  std::atomic<bool> firms_new_{false};
   /// The last trim left something to let go of.
   std::atomic<bool> trim_on_{false};
   /// The last pass over the idle guests left some: the next one is with the next leaderboard.

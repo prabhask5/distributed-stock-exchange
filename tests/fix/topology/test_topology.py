@@ -215,7 +215,7 @@ def test_the_market_makers_run_on_one_gateway_and_move_to_another_when_it_is_gon
         deadline = time.monotonic() + 40
         while not bids(exchange, 0, 2):
             assert time.monotonic() < deadline, exchange.logs()
-        # The second gateway trades nothing of its own: the six bots' accounts are on the first or
+        # The second gateway trades nothing of its own: the bots' accounts are on the first or
         # on the second, all of them.
         with sqlite3.connect(f"file:{exchange.directory / 'data' / 'dse.db'}?mode=ro", uri=True) as database:
             holders = database.execute(

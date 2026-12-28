@@ -29,7 +29,7 @@ constexpr std::array<std::uint32_t, 4> kCandleIntervals{1, 60, 300, 3600};
 
 /// A channel a client names, taken apart.
 struct Channel {
-  enum class Kind : std::uint8_t { book, trades, stats, market, account, candles };
+  enum class Kind : std::uint8_t { book, trades, stats, market, account, candles, news, floor };
   Kind kind = Kind::book;
   /// The symbol, or the market's name.
   std::string name;
@@ -49,6 +49,11 @@ struct Channel {
   if (kind == "account" && colon == std::string_view::npos) {
     channel.kind = Channel::Kind::account;
     channel.topic = "account";
+    return channel;
+  }
+  if (kind == "floor" && colon == std::string_view::npos) {
+    channel.kind = Channel::Kind::news;
+    channel.topic = "floor";
     return channel;
   }
   if (rest.empty()) {
@@ -73,6 +78,8 @@ struct Channel {
     channel.kind = Channel::Kind::market;
   } else if (kind == "candles") {
     channel.kind = Channel::Kind::candles;
+  } else if (kind == "floor") {
+    channel.kind = Channel::Kind::floor;
   } else {
     return std::nullopt;
   }
@@ -236,6 +243,12 @@ struct Channel {
 [[nodiscard]] bool an_order(const ClientMessage& message) {
   return !std::holds_alternative<Subscribe>(message) &&
          !std::holds_alternative<Unsubscribe>(message) && !std::holds_alternative<Ping>(message);
+}
+
+/// What is written only while somebody follows it.
+[[nodiscard]] bool counts_followers(Channel::Kind kind) {
+  return kind == Channel::Kind::candles || kind == Channel::Kind::news ||
+         kind == Channel::Kind::floor;
 }
 
 /// Whether the message can only be answered once it is known whose the connection is.
@@ -713,6 +726,16 @@ struct WebSocketApi::State {
       }
       return;
     }
+    if (channel.kind == Channel::Kind::news) {
+      sender->send(id, write(ServerMessage{floor.news()}));
+      return;
+    }
+    if (channel.kind == Channel::Kind::floor) {
+      if (floor.last() != 0) {
+        sender->send(id, write(ServerMessage{floor.snapshot(channel.name)}));
+      }
+      return;
+    }
     if (channel.kind != Channel::Kind::book && channel.kind != Channel::Kind::stats) {
       return;
     }
@@ -796,6 +819,12 @@ struct WebSocketApi::State {
           case Channel::Kind::account:
             known = connection.who == Who::ready;
             break;
+          case Channel::Kind::news:
+            known = true;
+            break;
+          case Channel::Kind::floor:
+            known = channel->name == kEverySymbol || market->listed(channel->name);
+            break;
           case Channel::Kind::candles:
           case Channel::Kind::book:
           case Channel::Kind::trades:
@@ -826,7 +855,7 @@ struct WebSocketApi::State {
     for (Channel& channel : channels) {
       const std::string topic = channel.topic;
       const bool broadcast = channel.kind != Channel::Kind::account;
-      if (channel.kind == Channel::Kind::candles && !connection.subscriptions.contains(topic)) {
+      if (counts_followers(channel.kind) && !connection.subscriptions.contains(topic)) {
         ++followers[topic];
       }
       const Channel& kept =
@@ -849,7 +878,7 @@ struct WebSocketApi::State {
       if (channel && connection.subscriptions.erase(channel->topic) != 0 &&
           channel->kind != Channel::Kind::account) {
         sender->unsubscribe(id, channel->topic);
-        if (channel->kind == Channel::Kind::candles) {
+        if (counts_followers(channel->kind)) {
           unfollow(channel->topic);
         }
       }
@@ -1129,7 +1158,11 @@ struct WebSocketApi::State {
     bool changed = false;
   };
   std::map<std::string, std::array<Making, kCandleIntervals.size()>, std::less<>> candles;
-  /// How many connections follow each candles channel: one nobody follows is not written.
+  Floor floor;
+  /// The news of the floor as last sent.
+  std::string news_sent;
+  /// How many connections follow each candles channel, and each of the floor: one nobody follows is
+  /// not written.
   std::unordered_map<std::string, std::size_t> followers;
 
   [[nodiscard]] static std::string candle_text(const std::string& symbol, std::uint32_t interval,
@@ -1163,6 +1196,26 @@ struct WebSocketApi::State {
       candle.low = std::min(candle.low, price);
       candle.close = price;
       candle.volume += quantity;
+    }
+  }
+
+  /// The seconds of the floor that are due, to those who look at it.
+  void tell_floor() {
+    constexpr std::int64_t kSecond = 1'000'000'000;
+    while (floor.turn(now / kSecond)) {
+      for (const auto& [topic, count] : followers) {
+        constexpr std::string_view kFloorTopic = "floor:";
+        if (topic.starts_with(kFloorTopic)) {
+          sender->broadcast(topic, write(ServerMessage{floor.update(
+                                       std::string_view{topic}.substr(kFloorTopic.size()))}));
+        }
+      }
+      if (followers.contains("floor")) {
+        if (std::string text = write(ServerMessage{floor.news()}); text != news_sent) {
+          news_sent = text;
+          sender->broadcast("floor", std::move(text));
+        }
+      }
     }
   }
 
@@ -1275,7 +1328,7 @@ void WebSocketApi::closed(WsId connection) {
     }
   }
   for (const auto& [topic, subscription] : found->second.subscriptions) {
-    if (subscription.channel.kind == Channel::Kind::candles) {
+    if (counts_followers(subscription.channel.kind)) {
       state.unfollow(topic);
     }
   }
@@ -1323,7 +1376,10 @@ void WebSocketApi::tick(std::int64_t now) {
   for (const State::Then& then : given_up) {
     then(nullptr);
   }
+  state.tell_floor();
 }
+
+Floor& WebSocketApi::floor() noexcept { return state_->floor; }
 
 void WebSocketApi::drain() {
   State& state = *state_;
@@ -1360,6 +1416,7 @@ void WebSocketApi::updated(const Book& book, const wire::MarketDataUpdate& updat
     case wire::MarketDataKind::TRADE_PRINT: {
       const wire::TradePrint& print = update.body().trade();
       state.print(symbol, update.timestamp(), print.price(), print.quantity());
+      state.floor.price(symbol, print.price());
       state.sender->broadcast(
           "trades:" + symbol,
           write(ServerMessage{Trade{.v = kVersion,
@@ -1437,6 +1494,7 @@ void WebSocketApi::replaced(const Book& book) {
       "book:" + symbol,
       write(ServerMessage{State::snapshot_of(book, kMaxDepth, state.next_seq(symbol))}));
   state.sender->broadcast("stats:" + symbol, write(ServerMessage{stats_of(book)}));
+  state.floor.price(symbol, book.statistics.last());
   // The engine may have gone from one phase to another, or paused the symbol, meanwhile.
   state.tell_phase(book, 0);
 }

@@ -53,6 +53,8 @@ find_package(glaze CONFIG REQUIRED)
 find_package(unofficial-sodium CONFIG REQUIRED)
 add_library(
   dse_gateway_api STATIC
+  src/api/firms.cpp
+  src/api/floor.cpp
   src/api/history.cpp
   src/api/messages.cpp
   src/api/reference.cpp

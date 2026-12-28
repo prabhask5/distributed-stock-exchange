@@ -6,12 +6,15 @@
 #include <cstdint>
 #include <map>
 #include <numeric>
+#include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include "dse/gateway/sim/firms.hpp"
 #include "dse/gateway/sim/simulator.hpp"
 
 namespace dse::gateway::sim {
@@ -239,7 +242,7 @@ TEST(Simulator, AMakerSendsOneOrderEachWayForTheOpeningAndTheClosingCross) {
       int buys = 0;
       int sells = 0;
       for (const Order& order : desk.sent) {
-        if (order.stands == stands && order.symbol == symbol) {
+        if (order.stands == stands && order.symbol == symbol && order.bot != Bot::auctions) {
           EXPECT_EQ(order.bot, Bot::maker_1);
           (order.side == Side::buy ? buys : sells) += 1;
         }
@@ -248,6 +251,163 @@ TEST(Simulator, AMakerSendsOneOrderEachWayForTheOpeningAndTheClosingCross) {
       EXPECT_EQ(sells, 1);
     }
   }
+}
+
+/// Tells the simulator of a book around `price` of each symbol, a second at a time.
+void show(Simulator& simulator, Desk& desk, std::int64_t& now, const std::vector<Price>& prices,
+          Phase phase = Phase::continuous) {
+  for (std::size_t symbol = 0; symbol < prices.size(); ++symbol) {
+    simulator.state(symbol, {.phase = phase,
+                             .best_bid = prices[symbol] - 100,
+                             .best_ask = prices[symbol] + 100,
+                             .last = prices[symbol]});
+  }
+  now += kSecond;
+  simulator.tick(now);
+  desk.answer(simulator);
+}
+
+std::vector<Order> sent_by(const Desk& desk, Bot bot) {
+  std::vector<Order> orders;
+  for (const Order& order : desk.sent) {
+    if (order.bot == bot) {
+      orders.push_back(order);
+    }
+  }
+  return orders;
+}
+
+TEST(Simulator, EveryBotIsAFirmWithANameOfItsOwn) {
+  std::set<std::string_view> names;
+  ASSERT_EQ(kFirms.size(), kBots);
+  for (std::size_t bot = 0; bot < kBots; ++bot) {
+    EXPECT_EQ(kFirms.at(bot).bot, bot_name(static_cast<Bot>(bot)));
+    names.insert(kFirms.at(bot).name);
+  }
+  EXPECT_EQ(names.size(), kBots);
+}
+
+TEST(Simulator, TheContrarianSellsWhatRoseAndThenLeavesItAloneForAWhile) {
+  Desk desk;
+  Simulator simulator(listings(), {.seed = 21, .rate = 20}, desk);
+  std::int64_t now = kStart;
+  std::vector<Price> prices{4'820'000, 8'725'000, 231'800};
+  for (int second = 0; second < 130; ++second) {
+    show(simulator, desk, now, prices);
+  }
+  EXPECT_THAT(sent_by(desk, Bot::contrarian), ::testing::IsEmpty()) << "nothing has moved";
+  prices[0] += prices[0] / 50;  // 2 % up
+  prices[2] -= prices[2] / 50;
+  for (int second = 0; second < 45; ++second) {
+    show(simulator, desk, now, prices);
+  }
+  const std::vector<Order> orders = sent_by(desk, Bot::contrarian);
+  // At once, after 21 seconds and after 42, in each of the two.
+  ASSERT_EQ(orders.size(), 6U);
+  for (const Order& order : orders) {
+    EXPECT_EQ(order.stands, Stands::ioc);
+    EXPECT_NE(order.symbol, 1U);
+    EXPECT_EQ(order.side, order.symbol == 0 ? Side::sell : Side::buy);
+  }
+}
+
+TEST(Simulator, TheAuctionTraderSendsOneOrderForEachCrossAndNothingBetweenThem) {
+  Desk desk;
+  Simulator simulator(listings(), {.seed = 22, .rate = 20}, desk);
+  std::int64_t now = kStart;
+  const std::vector<Price> prices{4'820'000, 8'725'000, 231'800};
+  for (int second = 0; second < 20; ++second) {
+    show(simulator, desk, now, prices, Phase::pre_open);
+  }
+  std::vector<Order> orders = sent_by(desk, Bot::auctions);
+  ASSERT_EQ(orders.size(), 3U);
+  for (const Order& order : orders) {
+    EXPECT_EQ(order.stands, Stands::at_the_open);
+    // Far enough through the last price to trade at whatever the cross comes to.
+    EXPECT_EQ(order.side == Side::buy, order.price > prices[order.symbol]);
+  }
+  for (int second = 0; second < 60; ++second) {
+    show(simulator, desk, now, prices);
+  }
+  EXPECT_EQ(sent_by(desk, Bot::auctions).size(), 3U);
+  for (int second = 0; second < 20; ++second) {
+    show(simulator, desk, now, prices, Phase::closing_call);
+  }
+  orders = sent_by(desk, Bot::auctions);
+  ASSERT_EQ(orders.size(), 6U);
+  EXPECT_EQ(orders.back().stands, Stands::at_the_close);
+}
+
+TEST(Simulator, TheSteadyTraderSendsTheSamePieceTheSameWayEveryHalfMinuteOfADay) {
+  Desk desk;
+  // Many symbols, of which it takes about one in eight.
+  std::vector<Listing> many;
+  for (int i = 0; i < 80; ++i) {
+    many.push_back(listings()[2]);
+  }
+  Simulator simulator(many, {.seed = 23, .rate = 0.0001}, desk);
+  std::int64_t now = kStart;
+  const std::vector<Price> prices(80, 231'800);
+  const auto a_day = [&] {
+    const std::size_t before = sent_by(desk, Bot::steady).size();
+    for (int second = 0; second < 301; ++second) {
+      show(simulator, desk, now, prices);
+    }
+    std::map<std::size_t, std::vector<Order>> by_symbol;
+    const std::vector<Order> orders = sent_by(desk, Bot::steady);
+    for (std::size_t i = before; i < orders.size(); ++i) {
+      by_symbol[orders[i].symbol].push_back(orders[i]);
+    }
+    for (int second = 0; second < 3; ++second) {
+      show(simulator, desk, now, prices, Phase::closed);
+    }
+    return by_symbol;
+  };
+  const auto first = a_day();
+  EXPECT_GE(first.size(), 3U);
+  EXPECT_LE(first.size(), 20U);
+  for (const auto& [symbol, orders] : first) {
+    EXPECT_EQ(orders.size(), 10U);
+    for (const Order& order : orders) {
+      EXPECT_EQ(order.quantity, 300);
+      EXPECT_EQ(order.side, orders.front().side);
+    }
+  }
+  const auto second = a_day();
+  std::vector<std::size_t> one;
+  std::vector<std::size_t> other;
+  for (const auto& [symbol, orders] : first) {
+    one.push_back(symbol);
+  }
+  for (const auto& [symbol, orders] : second) {
+    other.push_back(symbol);
+  }
+  EXPECT_NE(one, other) << "another day, other symbols";
+}
+
+TEST(Simulator, ThePairsTraderBuysTheLaggardOfASectorAndSellsItsLeader) {
+  Desk desk;
+  Simulator simulator(listings(), {.seed = 24, .rate = 20}, desk);
+  std::int64_t now = kStart;
+  std::vector<Price> prices{480'000, 400'000, 231'800};
+  for (int second = 0; second < 305; ++second) {
+    show(simulator, desk, now, prices);
+  }
+  EXPECT_THAT(sent_by(desk, Bot::pairs), ::testing::IsEmpty());
+  prices[0] += prices[0] / 50;  // QUILO, of ZEPHA's sector; NIMBQ is alone in its own
+  prices[2] += prices[2] / 10;
+  for (int second = 0; second < 40; ++second) {
+    show(simulator, desk, now, prices);
+  }
+  const std::vector<Order> orders = sent_by(desk, Bot::pairs);
+  ASSERT_EQ(orders.size(), 2U);
+  EXPECT_EQ(orders[0].symbol, 0U);
+  EXPECT_EQ(orders[0].side, Side::sell);
+  EXPECT_EQ(orders[1].symbol, 1U);
+  EXPECT_EQ(orders[1].side, Side::buy);
+  // About $40,000 of each: 8 lots at $49, 10 at $40.
+  EXPECT_EQ(orders[0].quantity, 800);
+  EXPECT_EQ(orders[1].quantity, 1000);
 }
 
 TEST(Simulator, AMakerThatHoldsTooMuchLeansItsQuotesAway) {

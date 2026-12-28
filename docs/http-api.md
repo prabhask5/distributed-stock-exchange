@@ -92,6 +92,37 @@ Whose the session cookie or the `Authorization: Bearer dse_…` token is: the ac
 {"v": 1, "period": "day", "rows": [{"rank": 1, "name": "swift-otter-4821", "kind": "guest", "equity": "112500.00", "return_percent": "12.50"}, {"rank": 2, "name": "octocat", "kind": "github", "equity": "96930.00", "return_percent": "-3.07"}], "own": {"rank": 2, "name": "octocat", "kind": "github", "equity": "96930.00", "return_percent": "-3.07"}, "accounts": 2, "computed_at": "2026-12-02T14:30:10.000000Z"}
 ```
 
+## `GET /api/v1/firms`
+
+`GET /api/v1/firms`: the firms that the simulated traders are (none where nobody is simulated), and what each did over the trading day, worked out every ten seconds: its trades, the shares in them, what it `made` at the last prices, its trades in each of the last thirty `minutes`, the newest last. `last_day` is what it bought less what it sold of each symbol over the last trading day that is over, and `last_day_largest` its largest orders of it: of the day that goes on they are not told. `trades` and `with_people` are the whole exchange's, and `spread_percent` is the usual distance between the best bid and the best offer. `kind` is how the firm trades.
+
+| Member | Type | |
+|---|---|---|
+| `firms` | list of object: `id` (string), `kind` (one of `market_maker`, `patient`, `impulsive`, `momentum`, `contrarian`, `auctions`, `steady`, `pairs`), `last_day` (list of object: `quantity` (integer), `symbol` (string)), `last_day_largest` (list of object: `price` (string), `quantity` (integer), `side` (one of `buy`, `sell`), `symbol` (string)), `made` (string), `minutes` (list of integer), `name` (string), `open_orders` (integer), `shares` (integer), `trades` (integer) |  |
+| `spread_percent` | string | optional |
+| `trades` | integer |  |
+| `with_people` | integer |  |
+
+```json
+{"v": 1, "trades": 812345, "with_people": 1498, "spread_percent": "0.42", "firms": [{"id": "halden-pryce", "name": "Halden Pryce", "kind": "market_maker", "trades": 402110, "shares": 51200400, "made": "18220.50", "open_orders": 144, "minutes": [840, 912, 877], "last_day": [{"symbol": "QUILO", "quantity": 4200}, {"symbol": "ZEPHA", "quantity": -1800}], "last_day_largest": [{"symbol": "QUILO", "side": "buy", "quantity": 2400, "price": "48.21"}]}]}
+```
+
+## `GET /api/v1/firms/results`
+
+`GET /api/v1/firms/results`: how people stand today against the simulated firms: what each made in trades with each firm, at the last prices. `best` is the first ten, by how many firms they are `ahead` of and then by what they made; `own` is the asker's, when the request shows a session or a token, with their `standing` left out until they have traded with a firm; `people_ahead_percent` is of those who traded with that firm. A reset of the account begins them anew.
+
+| Member | Type | |
+|---|---|---|
+| `ahead_of_all` | integer |  |
+| `best` | list of object: `ahead` (integer), `kind` (string), `made` (string), `name` (string), `rank` (integer) |  |
+| `firms` | list of object: `firm` (string), `people_ahead_percent` (integer) |  |
+| `own` | object: `firms` (list of object: `firm` (string), `made` (string), `trades` (integer)), `standing` (object: `ahead` (integer), `kind` (string), `made` (string), `name` (string), `rank` (integer)) | optional |
+| `people` | integer |  |
+
+```json
+{"v": 1, "best": [{"rank": 1, "name": "octocat", "kind": "github", "ahead": 1, "made": "41.50"}], "own": {"standing": {"rank": 2, "name": "swift-otter-4821", "kind": "guest", "ahead": 0, "made": "-8.40"}, "firms": [{"firm": "halden-pryce", "trades": 2, "made": "-8.40"}]}, "firms": [{"firm": "halden-pryce", "people_ahead_percent": 50}], "ahead_of_all": 1, "people": 2}
+```
+
 ## `GET /api/v1/orders`
 
 `GET /api/v1/orders`: how each open order of the account stands, as the last execution report about it, with the fields of the WebSocket's `exec` (no `client_id`: that is a connection's own). `status=all` has the orders that are over too; `symbol=` keeps it to one symbol's (a page then has those of the 64 it would have had); `next` and `before` as for candles. `401` without a session or a token.

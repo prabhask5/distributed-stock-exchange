@@ -168,6 +168,20 @@ HTTP_NOTES = {
     " (not the simulated traders) with the best return over the trading day or since they were"
     " made, worked out every ten seconds. `own` is the asker's own row, when the request shows a"
     " session or a token and the account is on the board.",
+    "Firms": "`GET /api/v1/firms`: the firms that the simulated traders are (none where nobody is"
+    " simulated), and what each did over the trading day, worked out every ten seconds: its trades,"
+    " the shares in them, what it `made` at the last prices, its trades in each of the last thirty"
+    " `minutes`, the newest last. `last_day` is what it bought less what it sold of each symbol over"
+    " the last trading day that is over, and `last_day_largest` its largest orders of it: of the day"
+    " that goes on they are not told. `trades` and `with_people` are the whole exchange's, and"
+    " `spread_percent` is the usual distance between the best bid and the best offer. `kind` is how"
+    " the firm trades.",
+    "FirmResults": "`GET /api/v1/firms/results`: how people stand today against the simulated firms:"
+    " what each made in trades with each firm, at the last prices. `best` is the first ten, by how many"
+    " firms they are `ahead` of and then by what they made; `own` is the asker's, when the request"
+    " shows a session or a token, with their `standing` left out until they have traded with a firm;"
+    " `people_ahead_percent` is of those who traded with that firm. A reset of the account begins"
+    " them anew.",
     "Orders": "`GET /api/v1/orders`: how each open order of the account stands, as the last execution"
     " report about it, with the fields of the WebSocket's `exec` (no `client_id`: that is a"
     " connection's own). `status=all` has the orders that are over too; `symbol=` keeps it to one"
@@ -261,9 +275,11 @@ def describe(node, definitions):
 NOTES = {
     "subscribe": "Asks for channels: `book:SYM` or `book:SYM:DEPTH` (depth 1 to 50, default 10),"
     " `trades:SYM`, `stats:SYM`, `candles:SYM:INTERVAL` (seconds: 1, 60, 300 or 3600), `market:NAME`,"
-    " `account`. At most 64 at a time on a connection; a request is taken whole or not at all."
+    " `account`, `floor`, `floor:*` or `floor:SYM`. At most 64 at a time on a connection; a request is taken whole or not at all."
     " `book` brings `book.snapshot` and `book.update`; `trades` brings `trade`; `stats` brings"
-    " `stats` (at once, and when a figure changes) and `imbalance`; `market` brings `phase`."
+    " `stats` (at once, and when a figure changes) and `imbalance`; `market` brings `phase`;"
+    " `floor:SYM`, or `floor:*` for every symbol together, brings `floor.snapshot` and then a"
+    " `floor.update` a second; `floor` brings `floor.news`."
     " The depth is that of the first snapshot: updates carry every level that changed.",
     "unsubscribe": "Stops channels that were subscribed to.",
     "order.new": "A new order. `client_id` is the client's own name for it, unique among its open"
@@ -309,6 +325,17 @@ NOTES = {
     "account": "The account, sent when a subscription to `account` starts and whenever anything in"
     " it changes. `buying_power` is the cash that is not held back for open buy orders; a"
     " position's `reserved` is what is held back for open sell orders.",
+    "floor.snapshot": "What each simulated firm, and people together (the side without a `firm`),"
+    " traded in each of the last 300 seconds, the oldest first: whole dollars bought and sold, and"
+    " trades. `time` is the newest second. Without a `symbol` it is every symbol together.",
+    "floor.update": "The next second of the floor, about three seconds after it, with the sides that"
+    " traded in it; it comes when none did, too. A client that sees another second than the next"
+    " subscribes again.",
+    "floor.news": "What goes on on the floor, all of it each time it changes: the symbol whose price"
+    " moved the most in five minutes (`moved_at` and `moved_percent` are its sharpest half minute,"
+    " when that was 1 % or more), and the last twelve things a firm did: it `began` to trade a symbol,"
+    " `paired` one it bought with one it `sold`, `crossed` in an auction of so many `symbols`, or made"
+    " a `large` trade, the largest of a firm in five minutes.",
     "kick": "The connection is about to be closed, and why.",
 }
 
@@ -417,6 +444,9 @@ ENDPOINTS = (
      (400, *READ)),
     ("get", "/leaderboard", "getLeaderboard", "The accounts with the best return", (PERIOD,), None, "Leaderboard",
      (400, *READ)),
+    ("get", "/firms", "getFirms", "The simulated firms and what they did today", (), None, "Firms", (503,)),
+    ("get", "/firms/results", "getFirmResults", "How people stand against the simulated firms", (), None,
+     "FirmResults", READ),
     ("post", "/auth/guest", "makeGuest", "Make a guest account with play money, and start its session", (),
      "GuestRequest?", "AccountView", (403, 413, 415, *READ)),
     ("post", "/auth/logout", "logOut", "End the session", (), None, "Done", (403, 413, 415, *READ)),
@@ -517,7 +547,7 @@ def openapi(schema, document):
         operation["responses"] = answers
         if 401 in refuses:
             operation["security"] = [{"session": []}, {"token": []}]
-        elif path == "/leaderboard":
+        elif path in ("/leaderboard", "/firms/results"):
             operation["security"] = [{}, {"session": []}, {"token": []}]
         paths.setdefault(path, {})[method] = operation
     paths["/ws"] = {"get": {

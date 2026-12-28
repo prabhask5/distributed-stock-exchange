@@ -392,6 +392,12 @@
           "additionalProperties": false
         }
       },
+      "std::vector<int64_t>": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/int64_t"
+        }
+      },
       "uint32_t": {
         "type": "integer",
         "minimum": 0,
@@ -1110,9 +1116,235 @@
           "type"
         ],
         "title": "kick"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "sides": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "bought": {
+                  "$ref": "#/$defs/std::vector<int64_t>"
+                },
+                "firm": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sold": {
+                  "$ref": "#/$defs/std::vector<int64_t>"
+                },
+                "trades": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/uint32_t"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "symbol": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time": {
+            "type": "string"
+          },
+          "type": {
+            "const": "floor.snapshot"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "floor.snapshot"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "sides": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "bought": {
+                  "$ref": "#/$defs/int64_t"
+                },
+                "firm": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sold": {
+                  "$ref": "#/$defs/int64_t"
+                },
+                "trades": {
+                  "$ref": "#/$defs/uint32_t"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "symbol": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time": {
+            "type": "string"
+          },
+          "type": {
+            "const": "floor.update"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "floor.update"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "dollars": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/int64_t"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "firm": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "oneOf": [
+                    {
+                      "title": "began",
+                      "const": "began"
+                    },
+                    {
+                      "title": "paired",
+                      "const": "paired"
+                    },
+                    {
+                      "title": "crossed",
+                      "const": "crossed"
+                    },
+                    {
+                      "title": "large",
+                      "const": "large"
+                    }
+                  ]
+                },
+                "side": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/dse::gateway::api::Side"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "sold": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "symbol": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "symbols": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/uint32_t"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "time": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "moving": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "change_percent": {
+                    "type": "string"
+                  },
+                  "moved_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "moved_percent": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "symbol": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "floor.news"
+          },
+          "v": {
+            "$ref": "#/$defs/int32_t"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "title": "floor.news"
       }
     ],
-    "title": "std::variant<dse::gateway::api::Ack, dse::gateway::api::Error, dse::gateway::api::Pong, dse::gateway::api::BookSnapshot, dse::gateway::api::BookUpdate, dse::gateway::api::Trade, dse::gateway::api::Stats, dse::gateway::api::Candle, dse::gateway::api::PhaseChange, dse::gateway::api::Imbalance, dse::gateway::api::Exec, dse::gateway::api::Account, dse::gateway::api::Kick>"
+    "title": "std::variant<dse::gateway::api::Ack, dse::gateway::api::Error, dse::gateway::api::Pong, dse::gateway::api::BookSnapshot, dse::gateway::api::BookUpdate, dse::gateway::api::Trade, dse::gateway::api::Stats, dse::gateway::api::Candle, dse::gateway::api::PhaseChange, dse::gateway::api::Imbalance, dse::gateway::api::Exec, dse::gateway::api::Account, dse::gateway::api::Kick, dse::gateway::api::FloorSnapshot, dse::gateway::api::FloorUpdate, dse::gateway::api::FloorNews>"
   },
   "http": {
     "Markets": {
@@ -1618,6 +1850,284 @@
         }
       },
       "title": "dse::gateway::api::Leaderboard"
+    },
+    "Firms": {
+      "type": "object",
+      "properties": {
+        "firms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "oneOf": [
+                  {
+                    "title": "market_maker",
+                    "const": "market_maker"
+                  },
+                  {
+                    "title": "patient",
+                    "const": "patient"
+                  },
+                  {
+                    "title": "impulsive",
+                    "const": "impulsive"
+                  },
+                  {
+                    "title": "momentum",
+                    "const": "momentum"
+                  },
+                  {
+                    "title": "contrarian",
+                    "const": "contrarian"
+                  },
+                  {
+                    "title": "auctions",
+                    "const": "auctions"
+                  },
+                  {
+                    "title": "steady",
+                    "const": "steady"
+                  },
+                  {
+                    "title": "pairs",
+                    "const": "pairs"
+                  }
+                ]
+              },
+              "last_day": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "quantity": {
+                      "$ref": "#/$defs/int64_t"
+                    },
+                    "symbol": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "last_day_largest": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "price": {
+                      "type": "string"
+                    },
+                    "quantity": {
+                      "$ref": "#/$defs/int64_t"
+                    },
+                    "side": {
+                      "type": "string",
+                      "oneOf": [
+                        {
+                          "title": "buy",
+                          "const": "buy"
+                        },
+                        {
+                          "title": "sell",
+                          "const": "sell"
+                        }
+                      ]
+                    },
+                    "symbol": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "made": {
+                "type": "string"
+              },
+              "minutes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/uint32_t"
+                }
+              },
+              "name": {
+                "type": "string"
+              },
+              "open_orders": {
+                "$ref": "#/$defs/uint32_t"
+              },
+              "shares": {
+                "$ref": "#/$defs/int64_t"
+              },
+              "trades": {
+                "$ref": "#/$defs/uint64_t"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "spread_percent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "trades": {
+          "$ref": "#/$defs/uint64_t"
+        },
+        "v": {
+          "$ref": "#/$defs/int32_t"
+        },
+        "with_people": {
+          "$ref": "#/$defs/uint64_t"
+        }
+      },
+      "additionalProperties": false,
+      "$defs": {
+        "int32_t": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "int64_t": {
+          "type": "integer",
+          "minimum": -9223372036854775808,
+          "maximum": 9223372036854775807
+        },
+        "uint32_t": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "uint64_t": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        }
+      },
+      "title": "dse::gateway::api::Firms"
+    },
+    "FirmResults": {
+      "type": "object",
+      "properties": {
+        "ahead_of_all": {
+          "$ref": "#/$defs/uint32_t"
+        },
+        "best": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dse::gateway::api::RankedPerson"
+          }
+        },
+        "firms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "firm": {
+                "type": "string"
+              },
+              "people_ahead_percent": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/uint32_t"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "own": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "firms": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "firm": {
+                        "type": "string"
+                      },
+                      "made": {
+                        "type": "string"
+                      },
+                      "trades": {
+                        "$ref": "#/$defs/uint32_t"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "standing": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/dse::gateway::api::RankedPerson"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "people": {
+          "$ref": "#/$defs/uint32_t"
+        },
+        "v": {
+          "$ref": "#/$defs/int32_t"
+        }
+      },
+      "additionalProperties": false,
+      "$defs": {
+        "dse::gateway::api::RankedPerson": {
+          "type": "object",
+          "properties": {
+            "ahead": {
+              "$ref": "#/$defs/uint32_t"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "made": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "rank": {
+              "$ref": "#/$defs/uint32_t"
+            }
+          },
+          "additionalProperties": false
+        },
+        "int32_t": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "uint32_t": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "title": "dse::gateway::api::FirmResults"
     },
     "Orders": {
       "type": "object",

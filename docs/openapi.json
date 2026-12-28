@@ -469,6 +469,136 @@
         ]
       }
     },
+    "/firms": {
+      "get": {
+        "operationId": "getFirms",
+        "summary": "The simulated firms and what they did today",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Firms"
+                },
+                "example": {
+                  "v": 1,
+                  "trades": 812345,
+                  "with_people": 1498,
+                  "spread_percent": "0.42",
+                  "firms": [
+                    {
+                      "id": "halden-pryce",
+                      "name": "Halden Pryce",
+                      "kind": "market_maker",
+                      "trades": 402110,
+                      "shares": 51200400,
+                      "made": "18220.50",
+                      "open_orders": 144,
+                      "minutes": [
+                        840,
+                        912,
+                        877
+                      ],
+                      "last_day": [
+                        {
+                          "symbol": "QUILO",
+                          "quantity": 4200
+                        },
+                        {
+                          "symbol": "ZEPHA",
+                          "quantity": -1800
+                        }
+                      ],
+                      "last_day_largest": [
+                        {
+                          "symbol": "QUILO",
+                          "side": "buy",
+                          "quantity": 2400,
+                          "price": "48.21"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/firms/results": {
+      "get": {
+        "operationId": "getFirmResults",
+        "summary": "How people stand against the simulated firms",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmResults"
+                },
+                "example": {
+                  "v": 1,
+                  "best": [
+                    {
+                      "rank": 1,
+                      "name": "octocat",
+                      "kind": "github",
+                      "ahead": 1,
+                      "made": "41.50"
+                    }
+                  ],
+                  "own": {
+                    "standing": {
+                      "rank": 2,
+                      "name": "swift-otter-4821",
+                      "kind": "guest",
+                      "ahead": 0,
+                      "made": "-8.40"
+                    },
+                    "firms": [
+                      {
+                        "firm": "halden-pryce",
+                        "trades": 2,
+                        "made": "-8.40"
+                      }
+                    ]
+                  },
+                  "firms": [
+                    {
+                      "firm": "halden-pryce",
+                      "people_ahead_percent": 50
+                    }
+                  ],
+                  "ahead_of_all": 1,
+                  "people": 2
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/auth/guest": {
       "post": {
         "operationId": "makeGuest",
@@ -1848,6 +1978,272 @@
           "accounts",
           "period",
           "rows"
+        ]
+      },
+      "Firms": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "firms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "market_maker",
+                    "patient",
+                    "impulsive",
+                    "momentum",
+                    "contrarian",
+                    "auctions",
+                    "steady",
+                    "pairs"
+                  ]
+                },
+                "last_day": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "quantity": {
+                        "type": "integer"
+                      },
+                      "symbol": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "quantity",
+                      "symbol"
+                    ]
+                  }
+                },
+                "last_day_largest": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "price": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      },
+                      "side": {
+                        "type": "string",
+                        "enum": [
+                          "buy",
+                          "sell"
+                        ]
+                      },
+                      "symbol": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "price",
+                      "quantity",
+                      "side",
+                      "symbol"
+                    ]
+                  }
+                },
+                "made": {
+                  "type": "string"
+                },
+                "minutes": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "name": {
+                  "type": "string"
+                },
+                "open_orders": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "shares": {
+                  "type": "integer"
+                },
+                "trades": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "last_day",
+                "last_day_largest",
+                "made",
+                "minutes",
+                "name",
+                "open_orders",
+                "shares",
+                "trades"
+              ]
+            }
+          },
+          "spread_percent": {
+            "type": "string"
+          },
+          "trades": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "with_people": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "v",
+          "firms",
+          "trades",
+          "with_people"
+        ]
+      },
+      "FirmResults": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "ahead_of_all": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "best": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ahead": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "made": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "rank": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "ahead",
+                "kind",
+                "made",
+                "name",
+                "rank"
+              ]
+            }
+          },
+          "firms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "firm": {
+                  "type": "string"
+                },
+                "people_ahead_percent": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "firm"
+              ]
+            }
+          },
+          "own": {
+            "type": "object",
+            "properties": {
+              "firms": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "firm": {
+                      "type": "string"
+                    },
+                    "made": {
+                      "type": "string"
+                    },
+                    "trades": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "firm",
+                    "made",
+                    "trades"
+                  ]
+                }
+              },
+              "standing": {
+                "type": "object",
+                "properties": {
+                  "ahead": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "made": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "rank": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "ahead",
+                  "kind",
+                  "made",
+                  "name",
+                  "rank"
+                ]
+              }
+            },
+            "required": [
+              "firms"
+            ]
+          },
+          "people": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "v",
+          "ahead_of_all",
+          "best",
+          "firms",
+          "people"
         ]
       },
       "Orders": {

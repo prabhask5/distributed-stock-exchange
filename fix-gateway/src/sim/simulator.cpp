@@ -38,6 +38,27 @@ constexpr double kLongestRest = 60;
 constexpr double kMomentumMove = 0.004;
 constexpr std::size_t kMomentumWindow = 30;
 
+/// The contrarian: against a move of more than this over two minutes, and then not in the symbol
+/// for a while.
+constexpr double kContrarianMove = 0.01;
+constexpr std::size_t kContrarianWindow = 120;
+constexpr int kContrarianRest = 20;
+/// At the crosses: an order this far through the last price, so that it trades at what the cross
+/// comes to.
+constexpr double kAuctionReach = 0.01;
+/// The steady trader: a symbol in this many, for the day, one way; a piece this often.
+constexpr double kSteadySymbols = 1.0 / 8;
+constexpr double kSteadyBuys = 0.7;
+constexpr int kSteadyEvery = 30;
+constexpr std::int64_t kSteadyLots = 3;
+/// Pairs: two symbols of a sector this far apart over five minutes, for about as many dollars
+/// each, and then neither for a while.
+constexpr double kPairsApart = 0.015;
+constexpr std::size_t kPairsWindow = 300;
+constexpr int kPairsRest = 45;
+constexpr double kPairsDollars = 40'000;
+constexpr double kPricesPerDollar = 10'000;
+
 /// A market maker's inventory, in round lots, at which its quotes lean as far as they go.
 constexpr double kInventoryLots = 60;
 
@@ -132,8 +153,28 @@ struct Symbol {
   double log_close = 0;
   Phase was = Phase::closed;
   std::array<Maker, kMakers> makers{};
-  /// The last price each second, newest last, for the momentum traders.
+  /// The last price each second, newest last, for those who go by what the price did.
   std::deque<Price> recent;
+  /// Seconds until the contrarian, and the pairs trader, look at it again.
+  int contrarian_rests = 0;
+  int pairs_rests = 0;
+  /// The order for the cross of the call it is in has been sent.
+  bool in_cross = false;
+  /// What the steady trader does in it today, once that is settled, and the seconds to its next
+  /// piece.
+  enum class Steady : std::uint8_t { unsettled, no, buys, sells };
+  Steady steady = Steady::unsettled;
+  int steady_due = 0;
+
+  /// How much the price has moved over the last `seconds`; 0 while that is not known.
+  [[nodiscard]] double moved(std::size_t seconds) const {
+    if (recent.size() <= seconds) {
+      return 0;
+    }
+    return (static_cast<double>(recent.back()) /
+            static_cast<double>(recent[recent.size() - 1 - seconds])) -
+           1;
+  }
   double tokens = 0;
   /// Seconds to the noise traders' next order in it.
   double noise_due = 0;
@@ -161,6 +202,14 @@ const char* bot_name(Bot bot) noexcept {
       return "taker";
     case Bot::momentum:
       return "momentum";
+    case Bot::contrarian:
+      return "contrarian";
+    case Bot::auctions:
+      return "auctions";
+    case Bot::steady:
+      return "steady";
+    case Bot::pairs:
+      return "pairs";
   }
   return "noise";
 }
@@ -492,23 +541,45 @@ struct Simulator::State {
 
   // --- momentum traders ---------------------------------------------------------------------
 
+  /// The last price, once a second.
+  static void remember(Symbol& symbol) {
+    if (symbol.shown.last > 0) {
+      symbol.recent.push_back(symbol.shown.last);
+      if (symbol.recent.size() > kPairsWindow + 1) {
+        symbol.recent.pop_front();
+      }
+    }
+  }
+
+  /// An order that trades at once or not at all, a few ticks through the best price.
+  void take(Bot bot, std::size_t index, Side side, std::int64_t lots) {
+    const Symbol& symbol = book[index];
+    const Price touch = side == Side::buy ? symbol.shown.best_ask : symbol.shown.best_bid;
+    if (touch == 0) {
+      return;
+    }
+    const Price through = 2 * tick_at(symbol.listing, touch);
+    send(bot,
+         {.symbol = index,
+          .side = side,
+          .kind = Kind::limit,
+          .stands = Stands::ioc,
+          .price =
+              fit(symbol,
+                  static_cast<double>(side == Side::buy ? touch + through : touch - through), side),
+          .quantity = symbol.listing.round_lot * lots},
+         {.symbol = index, .side = side});
+  }
+
   /// Once a second: a symbol that moved more than `kMomentumMove` over the window draws
   /// orders the same way, so news spreads and bands are sometimes reached.
   void momentum(std::size_t index) {
     Symbol& symbol = book[index];
     const Shown& shown = symbol.shown;
-    if (shown.last > 0) {
-      symbol.recent.push_back(shown.last);
-      if (symbol.recent.size() > kMomentumWindow) {
-        symbol.recent.pop_front();
-      }
-    }
     if (shown.phase != Phase::continuous || symbol.recent.size() < kMomentumWindow) {
       return;
     }
-    const double moved =
-        (static_cast<double>(symbol.recent.back()) / static_cast<double>(symbol.recent.front())) -
-        1;
+    const double moved = symbol.moved(kMomentumWindow - 1);
     if (std::abs(moved) < kMomentumMove ||
         !random.chance(std::min(1.0, kMomentumShare * options.rate))) {
       return;
@@ -530,6 +601,117 @@ struct Simulator::State {
           .price = price,
           .quantity = symbol.listing.round_lot * random.lots(20) * 2},
          {.symbol = index, .side = side});
+  }
+
+  // --- the others who go by what the prices do ------------------------------------------------
+
+  /// Once a second: against a move that has gone far, and then not again for a while.
+  void contrarian(std::size_t index) {
+    Symbol& symbol = book[index];
+    if (symbol.contrarian_rests > 0) {
+      --symbol.contrarian_rests;
+      return;
+    }
+    const double moved = symbol.moved(kContrarianWindow);
+    if (symbol.shown.phase == Phase::continuous && std::abs(moved) > kContrarianMove) {
+      symbol.contrarian_rests = kContrarianRest;
+      take(Bot::contrarian, index, moved > 0 ? Side::sell : Side::buy, 2 * random.lots(20));
+    }
+  }
+
+  /// One order in each symbol for each cross.
+  void auctions(std::size_t index) {
+    Symbol& symbol = book[index];
+    const Shown& shown = symbol.shown;
+    if (shown.phase != Phase::pre_open && shown.phase != Phase::closing_call) {
+      symbol.in_cross = false;
+      return;
+    }
+    if (symbol.in_cross || shown.last == 0) {
+      return;
+    }
+    symbol.in_cross = true;
+    const Side side = random.chance(0.5) ? Side::buy : Side::sell;
+    const double reach = side == Side::buy ? 1 + kAuctionReach : 1 - kAuctionReach;
+    send(Bot::auctions,
+         {.symbol = index,
+          .side = side,
+          .kind = Kind::limit,
+          .stands = shown.phase == Phase::pre_open ? Stands::at_the_open : Stands::at_the_close,
+          .price = fit(symbol, static_cast<double>(shown.last) * reach, side),
+          .quantity = symbol.listing.round_lot * (4 + random.lots(30))},
+         {.symbol = index, .side = side});
+  }
+
+  /// A few symbols a day, a small piece at a time.
+  void steady(std::size_t index) {
+    Symbol& symbol = book[index];
+    using Steady = Symbol::Steady;
+    if (symbol.shown.phase == Phase::closed) {
+      symbol.steady = Steady::unsettled;
+      return;
+    }
+    if (symbol.shown.phase != Phase::continuous) {
+      return;
+    }
+    if (symbol.steady == Steady::unsettled) {
+      symbol.steady = !random.chance(kSteadySymbols) ? Steady::no
+                      : random.chance(kSteadyBuys)   ? Steady::buys
+                                                     : Steady::sells;
+      symbol.steady_due = kSteadyEvery;
+    }
+    if (symbol.steady == Steady::no || --symbol.steady_due > 0) {
+      return;
+    }
+    symbol.steady_due = kSteadyEvery;
+    take(Bot::steady, index, symbol.steady == Steady::buys ? Side::buy : Side::sell, kSteadyLots);
+  }
+
+  /// In each sector: the symbol that did best over the window is sold and the one that did worst
+  /// bought, when they have come far enough apart.
+  void pairs() {
+    struct Ends {
+      std::size_t best = 0;
+      std::size_t worst = 0;
+      double most = 0;
+      double least = 0;
+      std::size_t symbols = 0;
+    };
+    std::vector<Ends> sectors(sector_shocks.size());
+    for (std::size_t index = 0; index < book.size(); ++index) {
+      Symbol& symbol = book[index];
+      if (symbol.pairs_rests > 0) {
+        --symbol.pairs_rests;
+        continue;
+      }
+      if (symbol.shown.phase != Phase::continuous || symbol.recent.size() <= kPairsWindow) {
+        continue;
+      }
+      const double moved = symbol.moved(kPairsWindow);
+      Ends& ends = sectors[symbol.sector];
+      if (ends.symbols == 0 || moved > ends.most) {
+        ends.most = moved;
+        ends.best = index;
+      }
+      if (ends.symbols == 0 || moved < ends.least) {
+        ends.least = moved;
+        ends.worst = index;
+      }
+      ++ends.symbols;
+    }
+    for (const Ends& ends : sectors) {
+      if (ends.symbols < 2 || ends.most - ends.least < kPairsApart) {
+        continue;
+      }
+      for (const std::size_t index : {ends.best, ends.worst}) {
+        Symbol& symbol = book[index];
+        symbol.pairs_rests = kPairsRest;
+        const double lot = static_cast<double>(symbol.shown.last) / kPricesPerDollar *
+                           static_cast<double>(symbol.listing.round_lot);
+        take(Bot::pairs, index, index == ends.best ? Side::sell : Side::buy,
+             std::clamp<std::int64_t>(static_cast<std::int64_t>(kPairsDollars / lot), 1, 50));
+      }
+    }
   }
 };
 
@@ -566,8 +748,15 @@ void Simulator::tick(std::int64_t now) {
     s.make(index, now);
     s.noise(index, seconds, now);
     if (second) {
+      State::remember(symbol);
       s.momentum(index);
+      s.contrarian(index);
+      s.auctions(index);
+      s.steady(index);
     }
+  }
+  if (second) {
+    s.pairs();
   }
 }
 
