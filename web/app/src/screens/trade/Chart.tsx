@@ -4,7 +4,7 @@
 import { effect } from '@preact/signals';
 import { token } from '@dse/tokens';
 import type { Trade } from '@dse/api';
-import type { CandlestickData, HistogramData, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
+import type { CandlestickData, HistogramData, UTCTimestamp } from 'lightweight-charts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api } from '../../data/http';
 import { candles, returns, stats, tapes } from '../../data/store';
@@ -41,9 +41,35 @@ interface Bar {
   volume: number;
 }
 
-/** Where a candle is on the chart: by the reader's clock, and a day's by its date. */
+/** How wide a candle is with the gap after it, in pixels: wider when there are few. */
+const kWidth = 8;
+/** Room kept free at the right, before the prices, in pixels. */
+const kAhead = 16;
+/** Candles left of the chart's edge below which the ones before them are asked for. */
+const kEarly = 20;
+
+/** Where a candle is on the chart: by the reader's clock, and a day that is a date by its date. */
 function place(time: string, interval: Interval): UTCTimestamp {
-  return onTheClock(time, interval === kDay ? 0 : undefined) as UTCTimestamp;
+  const date = interval === kDay && time.includes('T00:00:00');
+  return onTheClock(time, date ? 0 : undefined) as UTCTimestamp;
+}
+
+/**
+ * A symbol's newest candles, oldest first: at least `count`, or all there are. A page has few of
+ * them, so it may take several; one that does not come leaves the chart shorter, not empty.
+ */
+async function newest(symbol: string, interval: Interval, count: number) {
+  let page = await api.candles(symbol, Number(interval));
+  const bars: Bar[] = [...page.candles].reverse();
+  while (page.next !== undefined && bars.length < count) {
+    try {
+      page = await api.candles(symbol, Number(interval), page.next);
+    } catch {
+      break;
+    }
+    bars.unshift(...[...page.candles].reverse());
+  }
+  return { bars, next: page.next };
 }
 
 function candle(bar: Bar, interval: Interval): CandlestickData<UTCTimestamp> {
@@ -70,38 +96,43 @@ function volume(
 }
 
 interface Drawn {
-  price: ISeriesApi<'Candlestick'>;
-  volume: ISeriesApi<'Histogram'>;
-  /** The time of the newest bar drawn: an older one is history, not an update. */
-  newest: number;
+  /** The newest bar drawn. */
+  last: () => Bar | undefined;
+  /** Draws the bar that is being made: the newest one anew, or the one after it. */
+  make: (bar: Bar) => void;
   /** Marks the auctions among these prints on the candles they fell in. */
   mark: (prints: readonly Trade[]) => void;
   remove: () => void;
 }
 
-/** The candle that is being made: the channel's, or for a day the day's figures. */
-function making(symbol: string, interval: Interval): Bar | undefined {
+/**
+ * The candle that is being made: the channel's, or for a day the day's figures. Those do not say
+ * when the day began, which the exchange's history does: `day` is the newest one it has.
+ */
+function making(symbol: string, interval: Interval, day: Bar | undefined): Bar | undefined {
   if (interval !== kDay) {
     return candles.value[`${symbol}:${interval}`];
   }
-  const day = stats.value[symbol];
+  const now = stats.value[symbol];
   if (
-    day?.open === undefined ||
-    day.high === undefined ||
-    day.low === undefined ||
-    day.last === undefined
+    now?.open === undefined ||
+    now.high === undefined ||
+    now.low === undefined ||
+    now.last === undefined ||
+    day === undefined ||
+    // Another day's, or behind the history.
+    Number(now.open) !== Number(day.open) ||
+    now.volume < day.volume
   ) {
     return undefined;
   }
-  // A day starts at midnight on the chart's scale, whenever its first print was.
-  const midnight = new Date(new Date().setUTCHours(0, 0, 0, 0)).toISOString();
   return {
-    time: midnight,
-    open: day.open,
-    high: day.high,
-    low: day.low,
-    close: day.last,
-    volume: day.volume,
+    time: day.time,
+    open: now.open,
+    high: now.high,
+    low: now.low,
+    close: now.last,
+    volume: now.volume,
   };
 }
 
@@ -118,6 +149,8 @@ export function Chart({
   const [state, setState] = useState<'loading' | 'ready' | 'empty' | 'failed'>('loading');
   // The candles made while the connection was away are in the history.
   const connection = returns.value;
+  /** Counts the days that began while the chart is open: they are in the history too. */
+  const [days, setDays] = useState(0);
 
   useEffect(() => {
     const element = box.current;
@@ -128,7 +161,8 @@ export function Chart({
     setState('loading');
     const up = token('up');
     const down = token('down');
-    void Promise.all([import('lightweight-charts'), api.candles(symbol, Number(interval))])
+    const wanted = Math.ceil(element.clientWidth / kWidth);
+    void Promise.all([import('lightweight-charts'), newest(symbol, interval, wanted)])
       .then(([charts, history]) => {
         if (gone) {
           return;
@@ -149,7 +183,10 @@ export function Chart({
           rightPriceScale: { borderColor: token('rule') },
           timeScale: {
             borderColor: token('rule'),
-            timeVisible: interval !== kDay,
+            // Days shorter than a date have a time too.
+            timeVisible: !history.bars.every((bar) => bar.time.includes('T00:00:00')),
+            barSpacing: kWidth,
+            rightOffset: kAhead / kWidth,
             secondsVisible: interval === '1',
           },
           crosshair: {
@@ -175,14 +212,64 @@ export function Chart({
         });
         sizes.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
         const marks = charts.createSeriesMarkers(price, []);
-        // The exchange answers newest first; the chart wants oldest first.
-        const bars = [...history.candles].reverse();
-        price.setData(bars.map((bar) => candle(bar, interval)));
-        sizes.setData(bars.map((bar) => volume(bar, interval, `${up}66`, `${down}66`)));
+        const { bars } = history;
+        let { next } = history;
+        const draw = () => {
+          price.setData(bars.map((bar) => candle(bar, interval)));
+          sizes.setData(bars.map((bar) => volume(bar, interval, `${up}66`, `${down}66`)));
+        };
+        draw();
+        const scale = chart.timeScale();
+        // The candles fill the chart: where there are too few for that they are drawn wider, until
+        // somebody moves or zooms it. (The library does not say how wide a candle is by then.)
+        let touched = false;
+        const touch = () => (touched = true);
+        element.addEventListener('pointerdown', touch);
+        element.addEventListener('wheel', touch, { passive: true });
+        const fill = () => {
+          if (!gone && bars.length > 0 && !touched) {
+            const width = Math.max((scale.width() - kAhead) / bars.length, kWidth);
+            scale.applyOptions({ barSpacing: width, rightOffset: kAhead / width });
+          }
+        };
+        fill();
+        // Once the library is through with the new size: a width set meanwhile is not taken.
+        scale.subscribeSizeChange(() => requestAnimationFrame(fill));
+        // Whoever looks further back gets the candles before these.
+        let asking = false;
+        scale.subscribeVisibleLogicalRangeChange((range) => {
+          if (range === null || range.from > kEarly || next === undefined || asking) {
+            return;
+          }
+          asking = true;
+          api
+            .candles(symbol, Number(interval), next)
+            .then((page) => {
+              if (!gone) {
+                next = page.next;
+                bars.unshift(...[...page.candles].reverse());
+                draw();
+              }
+            })
+            // The next move asks again.
+            .catch(() => undefined)
+            .finally(() => (asking = false));
+        });
         drawn.current = {
-          price,
-          volume: sizes,
-          newest: bars.length === 0 ? 0 : place(bars[bars.length - 1]?.time ?? '', interval),
+          last: () => bars[bars.length - 1],
+          make: (bar) => {
+            const last = bars[bars.length - 1];
+            const after =
+              last === undefined ? 1 : place(bar.time, interval) - place(last.time, interval);
+            if (after < 0) {
+              // An older one is history, not an update.
+              return;
+            }
+            bars.splice(after === 0 ? bars.length - 1 : bars.length, 1, bar);
+            price.update(candle(bar, interval));
+            sizes.update(volume(bar, interval, `${up}66`, `${down}66`));
+            fill();
+          },
           mark: (prints) => {
             const length = Number(interval);
             const own = token('own');
@@ -204,7 +291,11 @@ export function Chart({
                 .sort((a, b) => a.time - b.time),
             );
           },
-          remove: () => chart.remove(),
+          remove: () => {
+            element.removeEventListener('pointerdown', touch);
+            element.removeEventListener('wheel', touch);
+            chart.remove();
+          },
         };
         drawn.current.mark(tapes.peek()[symbol] ?? []);
         setState(bars.length === 0 ? 'empty' : 'ready');
@@ -219,7 +310,7 @@ export function Chart({
       drawn.current?.remove();
       drawn.current = undefined;
     };
-  }, [symbol, interval, connection]);
+  }, [symbol, interval, connection, days]);
 
   // What follows is begun anew with the symbol: an effect that has read no signal, for there was no
   // symbol yet, is never run again.
@@ -227,22 +318,29 @@ export function Chart({
   useEffect(
     () =>
       effect(() => {
-        const live = symbol === undefined ? undefined : making(symbol, interval);
-        const chart = drawn.current;
-        if (
-          live === undefined ||
-          chart === undefined ||
-          place(live.time, interval) < chart.newest
-        ) {
-          return;
+        const live =
+          symbol === undefined ? undefined : making(symbol, interval, drawn.current?.last());
+        if (live !== undefined && drawn.current !== undefined) {
+          drawn.current.make(live);
+          setState('ready');
         }
-        chart.newest = place(live.time, interval);
-        chart.price.update(candle(live, interval));
-        chart.volume.update(volume(live, interval, `${token('up')}66`, `${token('down')}66`));
-        setState('ready');
       }),
     [symbol, interval],
   );
+  // A day that begins is asked for once, when its first print has been recorded.
+  const opened = symbol === undefined ? undefined : stats.value[symbol]?.open;
+  useEffect(() => {
+    if (interval !== kDay || opened === undefined) {
+      return undefined;
+    }
+    const recorded = setTimeout(() => {
+      const last = drawn.current?.last();
+      if (drawn.current !== undefined && Number(last?.open) !== Number(opened)) {
+        setDays((count) => count + 1);
+      }
+    }, 2000);
+    return () => clearTimeout(recorded);
+  }, [symbol, interval, opened]);
   // The auctions among the prints the page has.
   useEffect(
     () =>

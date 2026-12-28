@@ -63,8 +63,12 @@ export const api = {
   /** A new guest account with play money; the session comes as a cookie. */
   guest: (turnstile?: string) =>
     ask<AccountView>('POST', '/auth/guest', turnstile === undefined ? {} : { turnstile }),
-  candles: (symbol: string, interval: number) =>
-    ask<Candles>('GET', `/candles?symbol=${encodeURIComponent(symbol)}&interval=${interval}`),
+  /** A page of a symbol's candles, newest first; `before` is a page's `next`. */
+  candles: (symbol: string, interval: number, before?: string) =>
+    ask<Candles>(
+      'GET',
+      `/candles?symbol=${encodeURIComponent(symbol)}&interval=${interval}${before === undefined ? '' : `&before=${before}`}`,
+    ),
   /** A symbol's latest prints, newest first. */
   trades: (symbol: string) => ask<Trades>('GET', `/trades?symbol=${encodeURIComponent(symbol)}`),
   /** Every open order of the account: all the pages of them. */

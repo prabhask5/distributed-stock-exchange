@@ -103,6 +103,10 @@ def test_what_traded_is_in_the_prints_and_the_candles(exchange, traded):
     assert volume == 15
     assert body["candles"][0]["close"] == "20.10" and body["candles"][-1]["open"] == "20.00"
     assert body["candles"][0]["time"].endswith("Z")
+    # So has the trading day's.
+    status, body = get(exchange, "/api/v1/candles?symbol=TESTB&interval=86400")
+    assert status == 200 and sum(day["volume"] for day in body["candles"]) == 15, body
+    assert body["candles"][0]["close"] == "20.10" and body["candles"][-1]["open"] == "20.00"
     # A window that ended before any of it has none; another symbol has none either.
     assert get(exchange, "/api/v1/candles?symbol=TESTB&to=2020-01-01T00:00:00Z")[1]["candles"] == []
     assert get(exchange, "/api/v1/trades?symbol=TESTA")[1]["trades"] == []
