@@ -1,6 +1,6 @@
 # Running the exchange with Docker
 
-Four ways, from the least to the most to set up. Every release has its images on GHCR for amd64 and arm64, `ghcr.io/prabhask5/dse-fix-gateway`, `dse-matching-engine` and `dse-data-service`, each as its version (`1.0.0`) and as `latest`; and each way below can build them from this repository instead. `gh attestation verify oci://ghcr.io/prabhask5/dse-fix-gateway:latest --repo prabhask5/distributed-stock-exchange` shows that an image was built here.
+Four ways, from the least to the most to set up. Every release has its images on GHCR for amd64 and arm64, `ghcr.io/prabhask5/dse-fix-gateway`, `dse-matching-engine` and `dse-data-service`, each as its version (`1.0.0`) and as `latest`; and each way below can build them from this repository instead. `gh attestation verify oci://ghcr.io/prabhask5/dse-fix-gateway:latest --repo prabhask5/distributed-stock-exchange --signer-repo prabhask5/standards` shows that an image was built from this repository, by its pipeline.
 
 Port 8080 has the website, the HTTP API ([http-api.md](http-api.md)) and the WebSocket ([websocket-api.md](websocket-api.md)); port 9878 has FIX 4.4 ([fix-api.md](fix-api.md)). The simulator's bots make a market in every symbol: in the single container unless `DSE_SIM=off`, and in `deploy/compose.yml`, where its gateway has `DSE_SIM=on`.
 

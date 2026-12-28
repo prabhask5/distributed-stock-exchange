@@ -54,6 +54,6 @@ Follow [CLAUDE.md](../CLAUDE.md), section 3: read the page of what you touch, wr
 
 1. Move the libraries forward: the newest commit of vcpkg as `builtin-baseline` in `vcpkg.json`, and the overlay ports in `deploy/vcpkg-ports` to match. A pull request with that gets its new toolchain image by itself; it is ready when every suite is green.
 2. Run the exchange for five hours (`tests/soak`, [Performance](architecture/performance.md)).
-3. Make it: `standards release patch` (or `minor`, `major`), the same on the dashboard, or push a tag `v1.2.3`. Every suite runs, then the release is out with the compose file, and `images.yml` builds its images for both architectures and puts them on GHCR about a quarter of an hour later.
+3. Make it: `standards release patch` (or `minor`, `major`), the same on the dashboard, or push a tag `v1.2.3`. Every suite runs and the images are built for both architectures beside them. When all of it has passed, the images are put on GHCR and the release is out with the compose file: from then on it can be deployed.
 
 Nothing is changed in the repository for a version: the images are told theirs. The version in `CMakeLists.txt` is what a build from source says, with `+source` behind it.

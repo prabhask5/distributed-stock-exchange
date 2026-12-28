@@ -28,7 +28,7 @@ project(
   VERSION 1.0.0
   LANGUAGES CXX)
 
-# What the programs say they are. The build of a release's images is told (images.yml); any other is
+# What the programs say they are. The build of a release's images is told (VERSION in each Dockerfile); any other is
 # built from source, after the version above.
 set(DSE_VERSION
     ""
