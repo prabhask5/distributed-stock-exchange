@@ -83,7 +83,7 @@ interface Fixtures {
   exchange: Exchange;
   /** Opens a path of the terminal as a visitor who already has a guest account. */
   visit: (path: string) => Promise<void>;
-  /** The test takes files of the page away: the browser reports those. */
+  /** The test takes files of the page away, or has it name some that are refused: the browser reports those. */
   filesGoMissing: boolean;
 }
 
@@ -111,8 +111,8 @@ export const test = base.extend<Fixtures>({
         (message.text().includes('401') && message.location().url.endsWith('/api/v1/account')) ||
         leaves(message.text()) ||
         (filesGoMissing &&
-          message.text().includes('404') &&
-          message.location().url.includes('/assets/'));
+          ((message.text().includes('404') && message.location().url.includes('/assets/')) ||
+            /beacon\.min\.js|cdn-cgi/.test(message.text() + message.location().url)));
       if (message.type() === 'error' && !expected) {
         const from = message.location();
         errors.push(`${message.text()} (${from.url}:${from.lineNumber})`);

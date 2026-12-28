@@ -85,6 +85,7 @@ Five things in that table are easy to get wrong:
   ```
 
   If a Cloudflare tunnel stands before the proxy, also `DSE_CLIENT_ADDRESS_HEADER=CF-Connecting-IP`. The gateway's log says so if one of the two is missing, at the first request that shows it.
+- **Cloudflare's Web Analytics does nothing here.** Cloudflare can put its script into every page it proxies; the terminal's content security policy allows no script but its own, and the browser says so in its console. To be rid of the message, exclude the exchange's name in the Web Analytics rules.
 - **`DSE_SIM=on` on the gateway.** It runs the simulated traders. Without them the books are empty and nobody has anyone to trade with. With several gateways, set it on all: one of them runs the traders, and another when that one is gone.
 - **`stop-first` for the data service and the engine.** Each is the one writer of its volume. Two at once would be two writers.
 - **15 seconds for the gateway to stop.** Told to stop, the gateway logs its FIX clients out with `gateway restarting`, lets go of their accounts, and exits, which can take eight seconds. Docker kills a container ten seconds after asking it to stop unless told to wait longer.

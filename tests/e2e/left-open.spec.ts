@@ -137,4 +137,33 @@ test.describe('while a new version is put in place', () => {
     expect(missing).toBe(2);
     await expect(page.getByRole('region', { name: 'Order ticket' })).toBeVisible();
   });
+
+  // What a proxy in front of the gateway puts into its pages (Cloudflare its Web Analytics), and
+  // the content security policy or the visitor's ad blocker then refuses, is no file of the page.
+  for (const src of [
+    'https://static.cloudflareinsights.com/beacon.min.js',
+    '/cdn-cgi/scripts/injected.js',
+  ]) {
+    test(`a script of somebody else's that does not load is no reason to: ${src}`, async ({
+      page,
+      visit,
+    }) => {
+      let loads = 0;
+      await page.route(/\/s\/QUILO$/, async (route) => {
+        loads += 1;
+        const answer = await route.fetch();
+        const html = (await answer.text()).replace(
+          '</body>',
+          `<script src="${src}"></script></body>`,
+        );
+        await route.fulfill({ response: answer, body: html });
+      });
+      await page.route(/beacon\.min\.js|cdn-cgi/, (route) => route.abort());
+      await visit('/s/QUILO');
+      await settled(page);
+      // Longer than a page that loads itself again waits.
+      await new Promise((later) => setTimeout(later, 2_500));
+      expect(loads).toBe(1);
+    });
+  }
 });
