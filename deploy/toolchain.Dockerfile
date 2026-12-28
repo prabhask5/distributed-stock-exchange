@@ -6,7 +6,7 @@ FROM node:${NODE_VERSION}-trixie-slim AS node
 
 # fastddsgen is distributed as source only. v4.3.1 is the generator that
 # Fast DDS 3.6.3 (the version at the vcpkg baseline) is released with.
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS fastddsgen
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS fastddsgen
 ARG FASTDDSGEN_COMMIT=bcbdd03090965b79fa2b992b106cd76dd9df6073
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -19,7 +19,7 @@ RUN git init -q /fastddsgen \
  && git submodule update -q --init --depth 1 \
  && ./gradlew --no-daemon assemble
 
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 ARG TARGETARCH
 ARG VCPKG_COMMIT
 ARG PNPM_VERSION
