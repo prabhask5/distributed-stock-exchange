@@ -204,6 +204,40 @@ TEST(Dds, ALateReaderGetsTheLastStatusOfEachEngine) {
   EXPECT_TRUE(collect(reader, 1, std::chrono::milliseconds(300)).empty());
 }
 
+// Memory for a few key values is taken at the start (§ Messaging):
+// what a crowd's results need beyond that is taken as they are written, each and again, and none is
+// refused with a reader there that takes nothing meanwhile.
+TEST(Dds, AKeyedTopicTakesManyMoreKeysThanItBeginsWithAndRefusesNone) {
+  constexpr std::uint32_t kChunks = 128;  // 4,096 people
+  const DdsLoopback loopback;
+  const auto data_service = loopback.join("data-service");
+  const auto gateway = loopback.join("gateway");
+  auto writer = data_service->writer(kResults).value();
+  auto slow = gateway->reader(kResults).value();
+  ASSERT_TRUE(eventually([&] { return writer.matched() == 1; }));
+  constexpr std::int64_t kRounds = 5;
+  for (std::int64_t round = 1; round <= kRounds; ++round) {
+    for (std::uint32_t number = 0; number < kChunks; ++number) {
+      wire::ResultChunk chunk;
+      chunk.chunk(number);
+      chunk.chunks(kChunks);
+      chunk.computed_at(round);
+      chunk.rows().resize(wire::RESULT_ROWS);
+      ASSERT_TRUE(writer.write(chunk)) << round << ", " << number;
+    }
+  }
+  const auto late = loopback.join("late");
+  auto reader = late->reader(kResults).value();
+  for (auto* const each : {&slow, &reader}) {
+    std::vector<std::int64_t> last(kChunks);
+    EXPECT_TRUE(eventually([&] {
+      each->take(
+          [&](const wire::ResultChunk& chunk) { last.at(chunk.chunk()) = chunk.computed_at(); });
+      return std::ranges::all_of(last, [](std::int64_t round) { return round == kRounds; });
+    }));
+  }
+}
+
 TEST(Dds, AVolatileTopicGivesALateReaderNothingOfThePast) {
   const DdsLoopback loopback;
   const auto gateway = loopback.join("gateway");

@@ -274,6 +274,50 @@ describe('the feed', () => {
     expect(feed.take()?.gateway).toBe('gateway-3');
   });
 
+  it('moves the floor on by a second, and asks for it again when one is missing', () => {
+    const { feed, sent } = connected(['floor:QUILO']);
+    const at = (second: string) => `2026-12-02T14:30:${second}.000000Z`;
+    const minutes = (last: number) => [...Array.from({ length: 299 }, () => 0), last];
+    feed.message({
+      type: 'floor.update',
+      v: 1,
+      symbol: 'QUILO',
+      time: at('00'),
+      sides: [],
+    });
+    feed.message({
+      type: 'floor.snapshot',
+      v: 1,
+      symbol: 'QUILO',
+      time: at('01'),
+      prices: ['48.20'],
+      sides: [
+        { firm: 'halden-pryce', bought: minutes(5), sold: minutes(0), trades: minutes(1) },
+        { bought: minutes(0), sold: minutes(0), trades: minutes(0) },
+      ],
+    });
+    feed.message({
+      type: 'floor.update',
+      v: 1,
+      symbol: 'QUILO',
+      time: at('02'),
+      price: '48.21',
+      sides: [{ bought: 0, sold: 9, trades: 2 }],
+    });
+    const [floor] = feed.take()?.floors ?? [];
+    expect(floor?.time).toBe(at('02'));
+    expect(floor?.prices).toEqual(['48.20', '48.21']);
+    expect(floor?.sides[0]?.bought).toHaveLength(300);
+    expect(floor?.sides[0]?.bought.slice(-2)).toEqual([5, 0]);
+    expect(floor?.sides[1]?.sold.slice(-2)).toEqual([0, 9]);
+    // The same second again changes nothing.
+    feed.message({ type: 'floor.update', v: 1, symbol: 'QUILO', time: at('02'), sides: [] });
+    expect(feed.take()).toBeUndefined();
+    sent.length = 0;
+    feed.message({ type: 'floor.update', v: 1, symbol: 'QUILO', time: at('05'), sides: [] });
+    expect(sent.map((message) => message.type)).toEqual(['unsubscribe', 'subscribe']);
+  });
+
   it('passes a kick on', () => {
     const { feed } = connected();
     feed.take();

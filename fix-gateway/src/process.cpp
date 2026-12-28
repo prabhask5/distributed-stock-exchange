@@ -52,6 +52,7 @@ constexpr std::string_view kMarketsPath = "/api/v1/markets";
 constexpr std::string_view kInstrumentsPath = "/api/v1/instruments";
 constexpr std::string_view kConfigPath = "/api/v1/config";
 constexpr std::string_view kTopologyPath = "/api/v1/topology";
+constexpr std::string_view kFirmsPath = "/api/v1/firms";
 
 class Gateway final : public RunningService,
                       private TcpEvents,
@@ -60,6 +61,7 @@ class Gateway final : public RunningService,
                       private fix::MarketView,
                       private api::WsMarket,
                       private dds::Waker,
+                      private FirmEvents,
                       private Replies {
  public:
   explicit Gateway(const ServiceContext& context)
@@ -91,6 +93,7 @@ class Gateway final : public RunningService,
     // the cancels of those that asked for them.
     if (connection_) {
       connection_->book_events(nullptr);
+      connection_->firm_events(nullptr);
     }
     fix_.reset();
     // Fast DDS wakes this gateway's sockets from a thread of its own for as long as there is
@@ -224,12 +227,15 @@ class Gateway final : public RunningService,
       const api::WsMarket& ws_market = *this;
       stream_ = std::make_unique<api::WebSocketApi>(ws_out_, ws_market, std::move(ws_accounts));
       book_fanout_.listeners.push_back(stream_.get());
+      web_->shows(firms_);
+      connection_->firm_events(this);
       auto http = HttpServer::start(
           {.address = *config_->http_addr,
            .threads = config_->http_threads,
            .web_dir = config_->web_dir,
            .documents = {std::string{kMarketsPath}, std::string{kInstrumentsPath},
-                         std::string{kConfigPath}, std::string{kTopologyPath}},
+                         std::string{kConfigPath}, std::string{kTopologyPath},
+                         std::string{kFirmsPath}},
            .turnstile = !config_->turnstile_site_key.empty(),
            .address_header = config_->address_header,
            // On a thread of the listener: the request waits for the gateway's own thread,
@@ -407,6 +413,7 @@ class Gateway final : public RunningService,
   /// answer with (§ Web API): made anew twice a second, and published when they have changed.
   void publish_reference() {
     constexpr std::int64_t kEvery = 500'000'000;
+    constexpr std::int64_t kFirmsEvery = 5'000'000'000;
     if (!http_ || now_ - published_at_ < kEvery) {
       return;
     }
@@ -425,6 +432,15 @@ class Gateway final : public RunningService,
       if (body != instruments_json_) {
         instruments_json_ = body;
         http_->publish(kInstrumentsPath, std::move(body));
+      }
+    }
+    if (now_ - firms_at_ >= kFirmsEvery && firms_.settled(now_) &&
+        connection_->knows_what_is_listed(now_)) {
+      firms_at_ = now_;
+      body = api::write(firms_.firms(instruments, connection_->books()));
+      if (body != firms_json_) {
+        firms_json_ = body;
+        http_->publish(kFirmsPath, std::move(body));
       }
     }
     body = api::write(topology());
@@ -587,6 +603,14 @@ class Gateway final : public RunningService,
     }
   }
 
+  // FirmEvents
+  void figures(const wire::FirmFigures& figures) override {
+    firms_.told(figures);
+    stream_->floor().meet(figures.account_id(), figures.name().c_str());
+  }
+  void results(const wire::ResultChunk& chunk) override { firms_.told(chunk); }
+  void traded(const wire::FloorSecond& second) override { stream_->floor().traded(second); }
+
   // dds::Waker
   void wake() noexcept override { tcp_->wake(); }
 
@@ -675,6 +699,8 @@ class Gateway final : public RunningService,
   std::unique_ptr<api::SessionSweep> sweep_;
   /// The simulator's bots, when this gateway runs them (`DSE_SIM`).
   std::unique_ptr<sim::Bots> bots_;
+  /// What the data service last said of the simulated traders; outlives `web_`, which shows it.
+  api::FirmBook firms_;
   std::unique_ptr<api::WebApi> web_;
   SourceAddress proxies_{{}};
   bool warned_untrusted_ = false;
@@ -684,6 +710,8 @@ class Gateway final : public RunningService,
   std::string markets_json_;
   std::string instruments_json_;
   std::string topology_json_;
+  std::string firms_json_;
+  std::int64_t firms_at_ = 0;
   /// This gateway's own place among the nodes, and how much it has done.
   std::unique_ptr<dds::NodeAnnouncer> announcer_;
   std::uint64_t messages_ = 0;

@@ -1,11 +1,21 @@
 // The worker's part that is not a worker: the exchange's messages in, frames out. It knows
 // nothing of sockets or timers, so that it can be tested by handing it messages.
 
-import type { BookSnapshot, BookUpdate, ClientMessage, ServerMessage } from '@dse/api';
-import type { Book, Frame, Level, Request } from './protocol';
+import type {
+  BookSnapshot,
+  BookUpdate,
+  ClientMessage,
+  FloorSnapshot,
+  FloorUpdate,
+  ServerMessage,
+} from '@dse/api';
+import type { Book, FloorView, Frame, Level, Request } from './protocol';
 
 /** Levels of a side the page is shown at most (the deepest a subscription can ask for). */
 const kDepth = 50;
+
+/** Seconds of the floor that are shown. */
+const kFloorSeconds = 300;
 
 interface Sides {
   bids: Map<string, Level>;
@@ -43,7 +53,13 @@ function bookChannel(channels: Iterable<string>, symbol: string): string | undef
   return undefined;
 }
 
+/** `values` with one more, and the first gone when there are too many. */
+function pushed<T>(values: readonly T[], next: T): T[] {
+  return [...values, next].slice(-kFloorSeconds);
+}
+
 export class Feed {
+  private readonly floors = new Map<string, FloorView>();
   private readonly books = new Map<string, Sides>();
   private wanted = new Set<string>();
   private subscribed = new Set<string>();
@@ -64,6 +80,7 @@ export class Feed {
     this.connected = true;
     this.subscribed = new Set();
     this.books.clear();
+    this.floors.clear();
     this.first = this.reconcile();
     if (this.first === undefined) {
       this.pending.link = 'open';
@@ -87,6 +104,11 @@ export class Feed {
     for (const symbol of this.books.keys()) {
       if (bookChannel(this.wanted, symbol) === undefined) {
         this.books.delete(symbol);
+      }
+    }
+    for (const of of this.floors.keys()) {
+      if (!this.wanted.has(`floor:${of}`)) {
+        this.floors.delete(of);
       }
     }
     this.reconcile();
@@ -140,6 +162,15 @@ export class Feed {
           ),
           message,
         ];
+        break;
+      case 'floor.snapshot':
+        this.floor(message);
+        break;
+      case 'floor.update':
+        this.second(message);
+        break;
+      case 'floor.news':
+        frame.floorNews = message;
         break;
       case 'account':
         frame.account = message;
@@ -232,6 +263,58 @@ export class Feed {
     sides.dirty = true;
     apply(sides.bids, message.bids);
     apply(sides.asks, message.asks);
+  }
+
+  private show(view: FloorView): void {
+    this.floors.set(view.of, view);
+    this.pending.floors = [
+      ...(this.pending.floors ?? []).filter((old) => old.of !== view.of),
+      view,
+    ];
+  }
+
+  private floor(message: FloorSnapshot): void {
+    this.show({
+      of: message.symbol ?? '*',
+      time: message.time,
+      prices: message.prices ?? [],
+      sides: message.sides,
+    });
+  }
+
+  /** The next second: every side moves on by one, those that did not trade with nothing. */
+  private second(message: FloorUpdate): void {
+    const of = message.symbol ?? '*';
+    const view = this.floors.get(of);
+    if (view === undefined) {
+      return;
+    }
+    const step = Date.parse(message.time) - Date.parse(view.time);
+    if (step <= 0) {
+      return;
+    }
+    if (step !== 1000) {
+      // Seconds were lost: asked for again, it starts with all of them.
+      this.floors.delete(of);
+      const channels = [`floor:${of}`];
+      this.send({ type: 'unsubscribe', v: 1, id: this.own(), channels });
+      this.send({ type: 'subscribe', v: 1, id: this.own(), channels });
+      return;
+    }
+    this.show({
+      of,
+      time: message.time,
+      prices: message.price === undefined ? view.prices : pushed(view.prices, message.price),
+      sides: view.sides.map((side) => {
+        const now = message.sides.find((one) => one.firm === side.firm);
+        return {
+          ...side,
+          bought: pushed(side.bought, now?.bought ?? 0),
+          sold: pushed(side.sold, now?.sold ?? 0),
+          trades: pushed(side.trades, now?.trades ?? 0),
+        };
+      }),
+    });
   }
 
   /** The first request of a connection has its answer: the stream has begun. */

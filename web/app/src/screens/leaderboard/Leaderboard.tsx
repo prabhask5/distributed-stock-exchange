@@ -1,5 +1,6 @@
 // The leaderboard (§ Website): the people's accounts by return, today or since they began; the
-// visitor's own row marked, and said beneath when it is not among those shown.
+// visitor's own row marked, and said beneath when it is not among those shown. Or how people stand
+// against the simulated firms.
 
 import type { Leaderboard as Board } from '@dse/api';
 import { useEffect, useState } from 'preact/hooks';
@@ -7,7 +8,9 @@ import { api } from '../../data/http';
 import { me } from '../../data/store';
 import { clock, money } from '../../format';
 import { Choice, Empty, tone } from '../../ui';
+import { go } from '../../router';
 import css from '../portfolio/portfolio.module.css';
+import { Against } from './Against';
 
 type Period = 'day' | 'all';
 type Row = Board['rows'][number];
@@ -22,7 +25,7 @@ function Line({ row, own }: { row: Row; own: boolean }) {
   return (
     <tr class={own ? css.own : undefined} aria-current={own ? 'true' : undefined}>
       <td class={css.number}>{row.rank}</td>
-      <td>
+      <td class={css.name}>
         {row.name}
         {own && <span class="quiet"> (you)</span>}
       </td>
@@ -36,14 +39,38 @@ function Line({ row, own }: { row: Row; own: boolean }) {
   );
 }
 
-export function Leaderboard() {
+export function Leaderboard({ of }: { of: 'people' | 'firms' }) {
+  useEffect(() => {
+    document.title = 'DSE - Leaderboard';
+  }, []);
+  return (
+    <div class={css.portfolio}>
+      <header class={css.partHead}>
+        <h1>Leaderboard</h1>
+        <div class={css.which}>
+          <Choice
+            label="Who against whom"
+            chosen={of}
+            onChoose={(to) => go(to === 'firms' ? '/leaderboard/firms' : '/leaderboard')}
+            options={[
+              { id: 'people', name: 'People' },
+              { id: 'firms', name: 'Against the firms' },
+            ]}
+          />
+        </div>
+      </header>
+      {of === 'firms' ? <Against /> : <People />}
+    </div>
+  );
+}
+
+function People() {
   const [period, setPeriod] = useState<Period>('day');
   const [board, setBoard] = useState<Board>();
   const [failed, setFailed] = useState(false);
   const signedIn = me.value !== null && me.value !== undefined;
 
   useEffect(() => {
-    document.title = 'DSE - Leaderboard';
     let gone = false;
     setFailed(false);
     const load = () =>
@@ -64,9 +91,8 @@ export function Leaderboard() {
   const shown =
     own !== undefined && board?.rows.some((row) => row.rank === own.rank && row.name === own.name);
   return (
-    <div class={css.portfolio}>
-      <header class={css.partHead}>
-        <h1>Leaderboard</h1>
+    <>
+      <div class={css.byPeriod}>
         <div class={css.period}>
           <Choice
             label="Period"
@@ -78,10 +104,10 @@ export function Leaderboard() {
             ]}
           />
         </div>
-      </header>
+      </div>
       <p class={css.note}>
-        People only: the simulated market makers are not ranked. Return on the $100,000 each account
-        starts with
+        People only: the simulated firms are not ranked. Return on the $100,000 each account starts
+        with
         {board?.computed_at === undefined ? '.' : `, as of ${clock(board.computed_at)}.`}
       </p>
       {board === undefined ? (
@@ -126,6 +152,6 @@ export function Leaderboard() {
       {board !== undefined && (
         <p class={css.note}>{board.accounts.toLocaleString('en-US')} accounts ranked.</p>
       )}
-    </div>
+    </>
   );
 }

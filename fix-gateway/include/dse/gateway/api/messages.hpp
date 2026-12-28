@@ -72,6 +72,28 @@ enum class OrderState : std::uint8_t {
   rejected,
   expired,
 };
+/// How a simulated firm trades (§ Simulator).
+enum class FirmKind : std::uint8_t {
+  market_maker,
+  patient,
+  impulsive,
+  momentum,
+  contrarian,
+  auctions,
+  steady,
+  pairs,
+};
+/// What a firm did that is worth a line (§ Web API, the floor).
+enum class FloorEventKind : std::uint8_t {
+  /// It began to trade a symbol it had left alone.
+  began,
+  /// It bought one symbol and sold another of its sector.
+  paired,
+  /// It traded in an opening or a closing cross.
+  crossed,
+  /// It took more in a second than any firm had in five minutes.
+  large,
+};
 /// Why the account's connections were closed.
 enum class KickReason : std::uint8_t {
   /// The account was opened on another gateway: another device signed in.
@@ -91,7 +113,8 @@ enum class KickReason : std::uint8_t {
 
 /// Channels: `book:SYM` or `book:SYM:DEPTH` (depth 1 to 50, default 10),
 /// `trades:SYM`, `stats:SYM`, `candles:SYM:INTERVAL` (seconds: 1, 60, 300 or
-/// 3600), `market:NAME`, `account`. At most 64 at a time on a connection.
+/// 3600), `market:NAME`, `account`, `floor`, `floor:*` or `floor:SYM`. At most 64 at a time on a
+/// connection.
 struct Subscribe {
   int v = kVersion;
   std::string id;
@@ -285,6 +308,79 @@ struct Imbalance {
   std::optional<Side> side;
 };
 
+/// The firms' trades of the last five minutes, by the second: a side of the floor. Dollars, whole.
+struct FloorSide {
+  /// Left out for people, all of them together.
+  std::optional<std::string> firm;
+  std::vector<std::int64_t> bought;
+  std::vector<std::int64_t> sold;
+  std::vector<std::uint32_t> trades;
+};
+
+/// The last 300 seconds of the floor, sent when a subscription to `floor:SYM` or `floor:*` (every
+/// symbol together) starts: the oldest second first, `time` the newest.
+struct FloorSnapshot {
+  int v = kVersion;
+  /// Left out for every symbol together.
+  std::optional<std::string> symbol;
+  std::string time;
+  /// Of a symbol: its last price in each second, the newest last; fewer than 300 while the gateway
+  /// has not known it that long.
+  std::optional<std::vector<std::string>> prices;
+  std::vector<FloorSide> sides;
+};
+
+struct FloorTrades {
+  std::optional<std::string> firm;
+  std::int64_t bought = 0;
+  std::int64_t sold = 0;
+  std::uint32_t trades = 0;
+};
+
+/// The next second, sent about three seconds after it ended, whether or not anything traded.
+struct FloorUpdate {
+  int v = kVersion;
+  std::optional<std::string> symbol;
+  std::string time;
+  std::optional<std::string> price;
+  std::vector<FloorTrades> sides;
+};
+
+/// The symbol whose price has moved the most in five minutes.
+struct FloorMoving {
+  std::string symbol;
+  /// In percent, with two decimals.
+  std::string change_percent;
+  /// The half minute in which it moved the most, when that was by 1 % or more.
+  std::optional<std::string> moved_at;
+  std::optional<std::string> moved_percent;
+};
+
+struct FloorEvent {
+  std::string time;
+  std::string firm;
+  FloorEventKind kind = FloorEventKind::began;
+  /// Left out of a cross, which is of many.
+  std::optional<std::string> symbol;
+  std::optional<Side> side;
+  /// `paired`: the symbol it sold.
+  std::optional<std::string> sold;
+  /// `large`: how much of it, in whole dollars.
+  std::optional<std::int64_t> dollars;
+  /// `crossed`: in how many symbols.
+  std::optional<std::uint32_t> symbols;
+};
+
+/// What goes on on the floor, all of it each time: sent when a subscription to `floor` starts, and
+/// when it has changed.
+struct FloorNews {
+  int v = kVersion;
+  /// Left out while no price has moved.
+  std::optional<FloorMoving> moving;
+  /// The last twelve, newest first.
+  std::vector<FloorEvent> events;
+};
+
 /// An execution report: everything that happens to an order of the account,
 /// with the fields FIX has in its `8` (§ Gateway).
 struct Exec {
@@ -349,8 +445,9 @@ struct Kick {
   KickReason reason = KickReason::reconnect;
 };
 
-using ServerMessage = std::variant<Ack, Error, Pong, BookSnapshot, BookUpdate, Trade, Stats, Candle,
-                                   PhaseChange, Imbalance, Exec, Account, Kick>;
+using ServerMessage =
+    std::variant<Ack, Error, Pong, BookSnapshot, BookUpdate, Trade, Stats, Candle, PhaseChange,
+                 Imbalance, Exec, Account, Kick, FloorSnapshot, FloorUpdate, FloorNews>;
 
 /// The codes of an `error` that is not about an order.
 namespace code {
@@ -432,6 +529,17 @@ struct glz::meta<dse::gateway::api::OrderState> {
       enumerate(open, partially_filled, filled, canceled, rejected, expired);
 };
 template <>
+struct glz::meta<dse::gateway::api::FirmKind> {
+  using enum dse::gateway::api::FirmKind;
+  static constexpr auto value =
+      enumerate(market_maker, patient, impulsive, momentum, contrarian, auctions, steady, pairs);
+};
+template <>
+struct glz::meta<dse::gateway::api::FloorEventKind> {
+  using enum dse::gateway::api::FloorEventKind;
+  static constexpr auto value = enumerate(began, paired, crossed, large);
+};
+template <>
 struct glz::meta<dse::gateway::api::KickReason> {
   using enum dse::gateway::api::KickReason;
   static constexpr auto value =
@@ -447,7 +555,8 @@ struct glz::meta<dse::gateway::api::ClientMessage> {
 template <>
 struct glz::meta<dse::gateway::api::ServerMessage> {
   static constexpr std::string_view tag = "type";
-  static constexpr auto ids =
-      std::array{"ack",    "error", "pong",      "book.snapshot", "book.update", "trade", "stats",
-                 "candle", "phase", "imbalance", "exec",          "account",     "kick"};
+  static constexpr auto ids = std::array{
+      "ack",   "error",          "pong",         "book.snapshot", "book.update", "trade",
+      "stats", "candle",         "phase",        "imbalance",     "exec",        "account",
+      "kick",  "floor.snapshot", "floor.update", "floor.news"};
 };

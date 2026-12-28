@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include "dse/gateway/api/firms.hpp"
 #include "dse/gateway/api/messages.hpp"
 #include "dse/gateway/fetch.hpp"
 #include "dse/gateway/fix_server.hpp"
@@ -191,6 +192,10 @@ class WebApi {
   WebApi(WebApi&&) = delete;
   WebApi& operator=(WebApi&&) = delete;
   ~WebApi();
+
+  /// Where `/firms/results` is answered from; it must outlive this. Without one nobody has traded
+  /// with a firm.
+  void shows(const FirmBook& firms) noexcept;
 
   /// A request to the API. It is answered through `respond`, now or when the
   /// data service has answered.

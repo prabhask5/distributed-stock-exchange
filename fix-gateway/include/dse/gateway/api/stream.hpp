@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "dse/gateway/api/floor.hpp"
 #include "dse/gateway/api/history.hpp"
 #include "dse/gateway/api/messages.hpp"
 #include "dse/gateway/books.hpp"
@@ -114,6 +115,10 @@ inline constexpr std::size_t kMaxDepth = 50;
 /// print changes it. Candles that are over are the data service's
 /// (`GET /api/v1/candles`).
 ///
+/// `floor:SYM` and `floor:*` are what each simulated firm, and people together, traded in each
+/// second (`Floor`): the last five minutes at once, then a second at a time. `floor` is what goes
+/// on there in words. All of it is what the data service pushed to this gateway.
+///
 /// `market:NAME` is the market's phase, at once and whenever it changes, and that of each symbol
 /// that is held back by itself: a pause or a halt, and again when it trades with the rest.
 ///
@@ -159,6 +164,9 @@ class WebSocketApi final : public BookEvents {
   // BookEvents
   void updated(const Book& book, const wire::MarketDataUpdate& update) override;
   void replaced(const Book& book) override;
+
+  /// What the simulated traders do, for the gateway to keep up.
+  [[nodiscard]] Floor& floor() noexcept;
 
   [[nodiscard]] std::size_t connections() const noexcept;
   /// Connections that are a session of an account.

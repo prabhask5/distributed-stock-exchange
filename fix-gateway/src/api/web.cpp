@@ -970,6 +970,34 @@ struct WebApi::State {
         [board](std::uint64_t account_id, std::uint64_t /*credential*/) { board(account_id); });
   }
 
+  void firm_results(const ApiRequest& request, const ApiRespond& respond) {
+    if (firms != nullptr && !firms->settled(now)) {
+      respond(error("503 Service Unavailable", "exchange busy"));
+      return;
+    }
+    const auto answer = [this, respond](std::uint64_t account_id) {
+      respond({.status = "200 OK",
+               .body = write(firms != nullptr ? firms->results(account_id) : FirmResults{}),
+               .headers = {}});
+    };
+    // Anyone may read it, as the leaderboard; who is signed in is told their own besides.
+    const auto secret = credential(request);
+    if (!secret) {
+      answer(0);
+      return;
+    }
+    identify(
+        *secret,
+        [answer, respond](const ApiResponse& refused) {
+          if (refused.status.starts_with("503")) {
+            respond(refused);
+          } else {
+            answer(0);
+          }
+        },
+        [answer](std::uint64_t account_id, std::uint64_t /*credential*/) { answer(account_id); });
+  }
+
   void orders(const ApiRequest& request, const ApiRespond& respond) {
     const auto secret = credential(request);
     if (!secret) {
@@ -1348,6 +1376,7 @@ struct WebApi::State {
   fix::Asker* asker;
   Fetch* fetch;
   OrderSweep* sweep;
+  const FirmBook* firms = nullptr;
   std::int64_t now = 0;
   std::unordered_map<std::uint64_t, Question> questions;
   struct Rate {
@@ -1369,6 +1398,8 @@ WebApi::WebApi(WebOptions options, fix::Asker& asker, Fetch* fetch, OrderSweep* 
 }
 
 WebApi::~WebApi() = default;
+
+void WebApi::shows(const FirmBook& firms) noexcept { state_->firms = &firms; }
 
 void WebApi::handle(const ApiRequest& request, const ApiRespond& respond, std::int64_t now) {
   State& state = *state_;
@@ -1392,6 +1423,7 @@ void WebApi::handle(const ApiRequest& request, const ApiRespond& respond, std::i
       Route{.path = "/candles", .method = "GET", .handler = &State::candles},
       Route{.path = "/trades", .method = "GET", .handler = &State::trades},
       Route{.path = "/leaderboard", .method = "GET", .handler = &State::leaderboard},
+      Route{.path = "/firms/results", .method = "GET", .handler = &State::firm_results},
       Route{.path = "/orders", .method = "GET", .handler = &State::orders},
       Route{.path = "/executions", .method = "GET", .handler = &State::executions},
       Route{.path = "/account/reset", .method = "POST", .handler = &State::reset},

@@ -190,14 +190,22 @@ interface SelectProps<T extends string> {
   options: readonly { id: T; name: string; disabled?: boolean }[];
   chosen: T;
   onChoose: (id: T) => void;
+  /** The label is for a screen reader alone: what stands around it says it already. */
+  bare?: boolean;
 }
 
 /** One of several, of which one is in sight: the browser's own list, which every hand knows. */
-export function Select<T extends string>({ label, options, chosen, onChoose }: SelectProps<T>) {
+export function Select<T extends string>({
+  label,
+  options,
+  chosen,
+  onChoose,
+  bare = false,
+}: SelectProps<T>) {
   const id = useId();
   return (
     <div class={css.field}>
-      <span class={css.label}>
+      <span class={bare ? 'quiet' : css.label}>
         <label for={id}>{label}</label>
       </span>
       <select
@@ -232,7 +240,7 @@ export function Moved({
   part = 'both',
 }: {
   change: Change | undefined;
-  part?: 'both' | 'percent';
+  part?: 'both' | 'percent' | 'amount';
 }) {
   if (change === undefined) {
     return <span class={css.flat}>–</span>;
@@ -241,8 +249,9 @@ export function Moved({
   return (
     <span class={css[change.direction]}>
       {arrow !== '' && <span aria-hidden="true">{arrow} </span>}
-      {part === 'both' && <>{change.amount} </>}
-      {change.percent}
+      {part !== 'percent' && change.amount}
+      {part === 'both' && ' '}
+      {part !== 'amount' && change.percent}
     </span>
   );
 }

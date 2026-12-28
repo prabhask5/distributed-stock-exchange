@@ -1391,5 +1391,57 @@ TEST(ApiStream, AClientThatGoesEndsItsSessionAndLeavesItsOrders) {
   EXPECT_EQ(asked[0].body().lease().action(), wire::LeaseAction::RELEASE);
 }
 
+TEST(ApiStream, TheFloorIsToldToWhoFollowsItASecondAtATime) {
+  Desk desk;
+  constexpr std::int64_t kSecond = 1'000'000'000;
+  constexpr std::int64_t kThen = 1'796'221'800;
+  desk.api.floor().meet(1'000'001, "contrarian");
+  const auto trade = [&](std::int64_t second, std::uint64_t account, const char* symbol) {
+    wire::FloorCell cell;
+    cell.symbol(symbol);
+    cell.account_id(account);
+    cell.bought(4820LL * 10'000);
+    cell.trades(1);
+    wire::FloorSecond said;
+    said.second(second);
+    said.cells().push_back(cell);
+    desk.api.floor().traded(said);
+  };
+  desk.api.tick(kThen * kSecond);
+  desk.connect(kOne);
+  EXPECT_THAT(desk.wire.take(), IsEmpty()) << "nobody follows it";
+  desk.api.message(kOne, R"({"type":"subscribe","v":1,"id":"a","channels":["floor:QUILO"]})");
+  const auto began = desk.wire.take();
+  ASSERT_EQ(began.size(), 3U);
+  EXPECT_THAT(began[1], StartsWith(R"(send 11 {"type":"floor.snapshot","v":1,"symbol":"QUILO",)"
+                                   R"("time":"2026-12-02T14:29:57.000000Z","sides":[{"firm":)"));
+  EXPECT_EQ(began[2], "subscribe 11 floor:QUILO");
+
+  trade(kThen - 2, 1'000'001, "QUILO");
+  trade(kThen - 2, 0, "ZEPHA");
+  desk.api.tick((kThen + 1) * kSecond);
+  EXPECT_THAT(desk.wire.take(),
+              ElementsAre(R"(broadcast floor:QUILO {"type":"floor.update","v":1,"symbol":"QUILO",)"
+                          R"("time":"2026-12-02T14:29:58.000000Z","sides":[{"firm":)"
+                          R"("counterwick-capital","bought":4820,"sold":0,"trades":1}]})"));
+  // A second without a trade is told too.
+  desk.api.tick((kThen + 2) * kSecond);
+  EXPECT_THAT(desk.wire.take(),
+              ElementsAre(R"(broadcast floor:QUILO {"type":"floor.update","v":1,"symbol":"QUILO",)"
+                          R"("time":"2026-12-02T14:29:59.000000Z","sides":[]})"));
+
+  desk.api.message(kOne, R"({"type":"subscribe","v":1,"id":"b","channels":["floor","floor:*"]})");
+  const auto all = desk.wire.take();
+  ASSERT_EQ(all.size(), 5U);
+  EXPECT_EQ(all[1], R"(send 11 {"type":"floor.news","v":1,"events":[]})");
+  EXPECT_THAT(all[3], StartsWith(R"(send 11 {"type":"floor.snapshot","v":1,"time":)"));
+  desk.api.message(kOne, R"({"type":"subscribe","v":1,"id":"c","channels":["floor:NOPE"]})");
+  EXPECT_THAT(desk.wire.take(),
+              ElementsAre(StartsWith(R"(send 11 {"type":"error","v":1,"id":"c")")));
+  desk.api.closed(kOne);
+  desk.api.tick((kThen + 3) * kSecond);
+  EXPECT_THAT(desk.wire.take(), IsEmpty()) << "nobody follows it any more";
+}
+
 }  // namespace
 }  // namespace dse::gateway::api

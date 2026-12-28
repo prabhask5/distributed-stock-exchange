@@ -76,9 +76,11 @@ const kRing = 4;
 
 /** Where the element's ring is, if it can be seen. */
 function boxOf(name: string): Box | undefined {
-  const element = document.querySelector(`[data-tour="${name}"]`);
-  const box = element?.getBoundingClientRect();
-  return box === undefined || box.width === 0 || box.left >= innerWidth || box.right <= 0
+  // What is in the bar of a wide window is behind More in a narrow one: the one that is in sight.
+  const box = [...document.querySelectorAll(`[data-tour="${name}"]`)]
+    .map((element) => element.getBoundingClientRect())
+    .find((one) => one.width > 0);
+  return box === undefined || box.left >= innerWidth || box.right <= 0
     ? undefined
     : {
         left: box.left - kRing,

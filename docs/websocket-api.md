@@ -20,7 +20,7 @@ The machine-readable form of this page is `web/packages/api/schema.json` (JSON S
 
 ### `subscribe`
 
-Asks for channels: `book:SYM` or `book:SYM:DEPTH` (depth 1 to 50, default 10), `trades:SYM`, `stats:SYM`, `candles:SYM:INTERVAL` (seconds: 1, 60, 300 or 3600), `market:NAME`, `account`. At most 64 at a time on a connection; a request is taken whole or not at all. `book` brings `book.snapshot` and `book.update`; `trades` brings `trade`; `stats` brings `stats` (at once, and when a figure changes) and `imbalance`; `market` brings `phase`. The depth is that of the first snapshot: updates carry every level that changed.
+Asks for channels: `book:SYM` or `book:SYM:DEPTH` (depth 1 to 50, default 10), `trades:SYM`, `stats:SYM`, `candles:SYM:INTERVAL` (seconds: 1, 60, 300 or 3600), `market:NAME`, `account`, `floor`, `floor:*` or `floor:SYM`. At most 64 at a time on a connection; a request is taken whole or not at all. `book` brings `book.snapshot` and `book.update`; `trades` brings `trade`; `stats` brings `stats` (at once, and when a figure changes) and `imbalance`; `market` brings `phase`; `floor:SYM`, or `floor:*` for every symbol together, brings `floor.snapshot` and then a `floor.update` a second; `floor` brings `floor.news`. The depth is that of the first snapshot: updates carry every level that changed.
 
 | Member | Type | |
 |---|---|---|
@@ -341,4 +341,47 @@ The connection is about to be closed, and why.
 
 ```json
 {"type": "kick", "v": 1, "reason": "signed_in_elsewhere"}
+```
+
+### `floor.snapshot`
+
+What each simulated firm, and people together (the side without a `firm`), traded in each of the last 300 seconds, the oldest first: whole dollars bought and sold, and trades. `time` is the newest second. Without a `symbol` it is every symbol together; with one, `prices` is its last price in each second, the newest last.
+
+| Member | Type | |
+|---|---|---|
+| `prices` | list of string | optional |
+| `sides` | list of object: `bought` (list of integer), `firm` (string), `sold` (list of integer), `trades` (list of integer) |  |
+| `symbol` | string | optional |
+| `time` | string |  |
+
+```json
+{"type": "floor.snapshot", "v": 1, "symbol": "QUILO", "time": "2026-12-02T14:30:00.000000Z", "prices": ["48.20", "48.20", "48.22"], "sides": [{"firm": "halden-pryce", "bought": [0, 4820, 0], "sold": [960, 0, 0], "trades": [2, 1, 0]}, {"bought": [0, 0, 0], "sold": [0, 4820, 0], "trades": [0, 1, 0]}]}
+```
+
+### `floor.update`
+
+The next second of the floor, about three seconds after it, with the sides that traded in it; it comes when none did, too. A client that sees another second than the next subscribes again.
+
+| Member | Type | |
+|---|---|---|
+| `price` | string | optional |
+| `sides` | list of object: `bought` (integer), `firm` (string), `sold` (integer), `trades` (integer) |  |
+| `symbol` | string | optional |
+| `time` | string |  |
+
+```json
+{"type": "floor.update", "v": 1, "symbol": "QUILO", "time": "2026-12-02T14:30:01.000000Z", "price": "48.21", "sides": [{"firm": "halden-pryce", "bought": 0, "sold": 2410, "trades": 1}]}
+```
+
+### `floor.news`
+
+What goes on on the floor, all of it each time it changes: the symbol whose price moved the most in five minutes (`moved_at` and `moved_percent` are its sharpest half minute, when that was 1 % or more), and the last twelve things a firm did: it `began` to trade a symbol, `paired` one it bought with one it `sold`, `crossed` in an auction of so many `symbols`, or made a `large` trade, the largest of a firm in five minutes.
+
+| Member | Type | |
+|---|---|---|
+| `events` | list of object: `dollars` (integer), `firm` (string), `kind` (one of `began`, `paired`, `crossed`, `large`), `side` (one of `buy`, `sell`), `sold` (string), `symbol` (string), `symbols` (integer), `time` (string) |  |
+| `moving` | object: `change_percent` (string), `moved_at` (string), `moved_percent` (string), `symbol` (string) | optional |
+
+```json
+{"type": "floor.news", "v": 1, "moving": {"symbol": "QUILO", "change_percent": "-3.40", "moved_at": "2026-12-02T14:29:12.000000Z", "moved_percent": "-3.10"}, "events": [{"time": "2026-12-02T14:29:58.000000Z", "firm": "counterwick-capital", "kind": "began", "symbol": "QUILO", "side": "buy"}, {"time": "2026-12-02T14:28:40.000000Z", "firm": "quickfall-trading", "kind": "large", "symbol": "ZEPHA", "side": "sell", "dollars": 168420}]}
 ```

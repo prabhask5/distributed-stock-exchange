@@ -108,6 +108,9 @@ struct Recorder::State {
 
   void record(const wire::ExecutionReport& report) {
     ++counters.reports;
+    if (options.heard) {
+      options.heard(report);
+    }
     store->write([shared = ledger, execution = from_wire(report)](
                      Database& database) -> std::expected<void, std::string> {
       const auto on = ledger_on(shared, database);

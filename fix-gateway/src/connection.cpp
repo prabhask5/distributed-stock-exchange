@@ -413,6 +413,11 @@ struct Connection::State final : Ports {
   dds::Reader<wire::NodeStatus> node_statuses;
   dds::Writer<wire::GatewayTimes> own_times;
   dds::Reader<wire::GatewayTimes> all_times;
+  dds::Reader<wire::FirmFigures> firms;
+  dds::Reader<wire::ResultChunk> results;
+  dds::Reader<wire::FloorSecond> floor;
+  bool met_firms = false;
+  FirmEvents* firm_events = nullptr;
   /// The nodes heard of, by kind and id: what each last said, when, and how much it had
   /// done the time before.
   struct Heard {
@@ -553,6 +558,9 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
   auto node_statuses = participant.reader(dds::kNodeStatus);
   auto own_times = participant.writer(dds::kGatewayTimes);
   auto all_times = participant.reader(dds::kGatewayTimes);
+  auto firms = participant.reader(dds::kFirms);
+  auto results = participant.reader(dds::kResults);
+  auto floor = participant.reader(dds::kFloor);
   auto requests = participant.writer(dds::kRpcRequests, shard.front());
   auto replies = participant.reader(dds::kRpcReplies, shard);
   auto events = participant.reader(dds::kAccountEvents, shard);
@@ -563,7 +571,8 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
         requests ? nullptr : &requests.error(), replies ? nullptr : &replies.error(),
         events ? nullptr : &events.error(), node_statuses ? nullptr : &node_statuses.error(),
         relayed ? nullptr : &relayed.error(), own_times ? nullptr : &own_times.error(),
-        all_times ? nullptr : &all_times.error()}) {
+        all_times ? nullptr : &all_times.error(), firms ? nullptr : &firms.error(),
+        results ? nullptr : &results.error(), floor ? nullptr : &floor.error()}) {
     if (error != nullptr) {
       return std::unexpected(*error);
     }
@@ -573,6 +582,9 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
   state->node_statuses = std::move(*node_statuses);
   state->own_times = *own_times;
   state->all_times = std::move(*all_times);
+  state->firms = std::move(*firms);
+  state->results = std::move(*results);
+  state->floor = std::move(*floor);
   state->requests = *requests;
   state->replies = std::move(*replies);
   state->events = std::move(*events);
@@ -655,6 +667,26 @@ std::size_t Connection::poll(std::int64_t now) {
     state.times[said.gateway_id()] = {.engines = {said.engines().begin(), said.engines().end()},
                                       .at = now};
   });
+  // Nothing here wakes the gateway: a page is as well served by the next turn.
+  taken += state.firms.take([&](const wire::FirmFigures& figures) {
+    state.met_firms = true;
+    if (state.firm_events != nullptr) {
+      state.firm_events->figures(figures);
+    }
+  });
+  taken += state.results.take([&](const wire::ResultChunk& chunk) {
+    if (state.firm_events != nullptr) {
+      state.firm_events->results(chunk);
+    }
+  });
+  // A second names the firms by their accounts: whose those are is to be known before it is read.
+  if (state.met_firms) {
+    taken += state.floor.take([&](const wire::FloorSecond& second) {
+      if (state.firm_events != nullptr) {
+        state.firm_events->traded(second);
+      }
+    });
+  }
   std::erase_if(state.times, [&](const auto& each) { return now - each.second.at > kHeardWithin; });
   state.say_times(now);
   taken += state.engines.take([&](const wire::EngineStatus& status) {
@@ -742,6 +774,7 @@ std::size_t Connection::symbols() const noexcept { return state_->known.size(); 
 const Books& Connection::books() const noexcept { return state_->books; }
 std::uint64_t Connection::book_resyncs() const noexcept { return state_->resyncs; }
 void Connection::book_events(BookEvents* events) noexcept { state_->books.listen(events); }
+void Connection::firm_events(FirmEvents* events) noexcept { state_->firm_events = events; }
 
 Connection::Stream Connection::market_data_stream(std::uint16_t market_id) const noexcept {
   for (const MarketLink& link : state_->links) {

@@ -4,6 +4,8 @@ import type {
   AccountView,
   Candles,
   Executions,
+  FirmResults,
+  Firms,
   Instruments,
   Leaderboard,
   Markets,
@@ -80,6 +82,10 @@ export const api = {
   executions: (before?: string) =>
     ask<Executions>('GET', before === undefined ? '/executions' : `/executions?before=${before}`),
   leaderboard: (period: 'day' | 'all') => ask<Leaderboard>('GET', `/leaderboard?period=${period}`),
+  /** The simulated firms and what they did today. */
+  firms: () => ask<Firms>('GET', '/firms'),
+  /** How people stand against them. */
+  firmResults: () => ask<FirmResults>('GET', '/firms/results'),
   /** Back to the starting balance: open orders cancelled, positions gone. */
   reset: () => ask<AccountView>('POST', '/account/reset', {}),
   settings: (settings: { self_trade: AccountView['self_trade'] }) =>

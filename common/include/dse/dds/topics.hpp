@@ -9,6 +9,7 @@
 #include "dse/wire/copyPubSubTypes.hpp"
 #include "dse/wire/enginePubSubTypes.hpp"
 #include "dse/wire/execPubSubTypes.hpp"
+#include "dse/wire/firmsPubSubTypes.hpp"
 #include "dse/wire/mdPubSubTypes.hpp"
 #include "dse/wire/nodePubSubTypes.hpp"
 #include "dse/wire/ordersPubSubTypes.hpp"
@@ -175,8 +176,31 @@ inline constexpr Topic<wire::CopyMessagePubSubType> kCopies{{
     .partitioning = Partitioning::shard,
 }};
 
+/// What the simulated traders do (§ Simulator): each firm's day, how people stand against them, and
+/// their trades by the second. All of it pushed to the gateways, which answer from what they have.
+inline constexpr Topic<wire::FirmFiguresPubSubType> kFirms{{
+    .name = "dse.firms.v1",
+    .durability = Durability::transient_local,
+    .history_depth = 1,
+    .keyed = true,
+}};
+
+inline constexpr Topic<wire::ResultChunkPubSubType> kResults{{
+    .name = "dse.results.v1",
+    .durability = Durability::transient_local,
+    .history_depth = 1,
+    .keyed = true,
+}};
+
+/// Five minutes of a busy market, for a gateway that starts.
+inline constexpr Topic<wire::FloorSecondPubSubType> kFloor{{
+    .name = "dse.floor.v1",
+    .durability = Durability::transient_local,
+    .history_depth = 1024,
+}};
+
 /// Every topic, in the order of the table in § Messaging.
-inline constexpr std::array<const TopicDescription*, 15> kAllTopics{{
+inline constexpr std::array<const TopicDescription*, 18> kAllTopics{{
     &kOrders.description,
     &kExecutionReports.description,
     &kMarketData.description,
@@ -192,6 +216,9 @@ inline constexpr std::array<const TopicDescription*, 15> kAllTopics{{
     &kRelay.description,
     &kCopies.description,
     &kGatewayTimes.description,
+    &kFirms.description,
+    &kResults.description,
+    &kFloor.description,
 }};
 
 /// The partition of a market's traffic: `m<market_id>`.

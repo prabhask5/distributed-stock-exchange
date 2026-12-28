@@ -12,7 +12,18 @@ const kWindows = [
   { what: 'a tablet on its side', width: 1024, height: 768 },
   { what: 'a small laptop', width: 1366, height: 768 },
 ];
-const kScreens = ['/s/QUILO', '/markets', '/portfolio', '/leaderboard', '/how-it-works', '/rules'];
+const kScreens = [
+  '/s/QUILO',
+  '/markets',
+  '/portfolio',
+  '/leaderboard',
+  '/leaderboard/firms',
+  '/traders',
+  '/traders/counterwick-capital',
+  '/floor',
+  '/how-it-works',
+  '/rules',
+];
 
 // The tests make their own window sizes: one browser is enough, and `desk` is it.
 const one = (name: string) => name === 'desk';
@@ -26,13 +37,18 @@ for (const { what, width, height } of kWindows) {
       if (path.startsWith('/s/')) {
         await settled(page);
       }
-      const here = page.locator('nav[aria-label="Screens"] a[aria-current="page"]');
+      // The screen's name in the bar, or More where that is behind it.
+      const here = page.locator(
+        'nav[aria-label="Screens"] :is(a[aria-current="page"], button[data-here="true"]):visible',
+      );
       await expect(here).toBeInViewport({ ratio: 0.99 });
       await expect(page.getByRole('button', { name: /swift-otter/ })).toBeInViewport({
         ratio: 0.99,
       });
       const wide = await page.evaluate(() => document.documentElement.scrollWidth);
       expect(wide, `${path} at ${width}`).toBeLessThanOrEqual(width);
+      const main = await page.getByRole('main').evaluate((it) => it.scrollWidth - it.clientWidth);
+      expect(main, `${path} at ${width}`).toBeLessThanOrEqual(0);
       // Nor is a table cut off by the part of the page it is in, which would not say so.
       const cut = await page.evaluate(() =>
         [...document.querySelectorAll('main section:not([aria-label]) table')]

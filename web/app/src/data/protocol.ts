@@ -8,6 +8,7 @@ import type {
   ClientMessage,
   Error,
   Exec,
+  FloorNews,
   Imbalance,
   Kick,
   Phase,
@@ -27,6 +28,22 @@ export interface Book {
   symbol: string;
   bids: Level[];
   asks: Level[];
+}
+
+/** The last five minutes of the floor: of a symbol, or of all of them (`*`). */
+export interface FloorView {
+  of: string;
+  /** The newest second. */
+  time: string;
+  /** The last price in each second, the newest last. */
+  prices: readonly string[];
+  sides: readonly {
+    /** Absent for people. */
+    firm?: string;
+    bought: readonly number[];
+    sold: readonly number[];
+    trades: readonly number[];
+  }[];
 }
 
 export type Link = 'connecting' | 'open' | 'closed';
@@ -64,6 +81,9 @@ export interface Frame {
   phases?: Phase[];
   /** The candle being made, by `symbol:interval`. */
   candles?: Candle[];
+  /** The floor as it stands, whole. */
+  floors?: FloorView[];
+  floorNews?: FloorNews;
   account?: Account;
   execs?: Exec[];
   /** `ack` (no `error`) or `error` for each request answered. */

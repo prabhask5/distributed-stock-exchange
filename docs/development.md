@@ -37,6 +37,7 @@ The terminal's browser tests run beside the image, on a machine with Node and th
 ```bash
 pnpm -C web e2e                          # against tests/fakes/exchange, and build/dev's services
 pnpm -C web e2e --update-snapshots=all   # after a change of the design: the screenshots anew
+#   made on Ubuntu 24.04 with fonts-dejavu-core, as CI draws them: another system has other arrows
 ```
 
 ## CI

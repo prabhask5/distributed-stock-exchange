@@ -142,6 +142,11 @@ void set_discovery_times(rtps::DiscoverySettings& discovery, std::chrono::millis
 /// the new sample when that is gone: so many datagrams' worth never are on their way at once.
 constexpr std::int32_t kSpareSamples = 256;
 
+/// Memory for this many samples of a keyed topic is taken at the start, and more as there are more:
+/// each is as large as the largest sample of the type. Its history has room for far more key values
+/// than there are, so a new sample never waits for an old one's and none are kept to spare.
+constexpr std::int32_t kKeyedSamplesAtFirst = 16;
+
 void set_history(fdds::HistoryQosPolicy& history, fdds::ResourceLimitsQosPolicy& limits,
                  const TopicDescription& topic, bool keep_all) {
   const std::int32_t per_instance = topic.history_depth;
@@ -151,7 +156,8 @@ void set_history(fdds::HistoryQosPolicy& history, fdds::ResourceLimitsQosPolicy&
   limits.max_instances = instances;
   limits.max_samples_per_instance = per_instance;
   limits.max_samples = instances * per_instance;
-  limits.allocated_samples = std::min(limits.allocated_samples, limits.max_samples);
+  limits.allocated_samples =
+      std::min(topic.keyed ? kKeyedSamplesAtFirst : limits.allocated_samples, limits.max_samples);
 }
 
 fdds::DataWriterQos writer_qos(const TopicDescription& topic) {
@@ -163,7 +169,7 @@ fdds::DataWriterQos writer_qos(const TopicDescription& topic) {
                               ? fdds::TRANSIENT_LOCAL_DURABILITY_QOS
                               : fdds::VOLATILE_DURABILITY_QOS;
   set_history(qos.history(), qos.resource_limits(), topic, false);
-  qos.resource_limits().extra_samples = kSpareSamples;
+  qos.resource_limits().extra_samples = topic.keyed ? 1 : kSpareSamples;
   // Written in the caller's thread; a sample larger than a datagram is fragmented all the same.
   qos.publish_mode().kind = fdds::SYNCHRONOUS_PUBLISH_MODE;
   // Said although it is the default: 1.0.0 and 1.0.1 are matched with nothing else (§ Messaging).

@@ -99,6 +99,64 @@ export interface Leaderboard {
   }[];
 }
 
+export interface Firms {
+  v: number;
+  firms: {
+    id: string;
+    kind: 'market_maker' | 'patient' | 'impulsive' | 'momentum' | 'contrarian' | 'auctions' | 'steady' | 'pairs';
+    last_day: {
+      quantity: number;
+      symbol: string;
+    }[];
+    last_day_largest: {
+      price: string;
+      quantity: number;
+      side: 'buy' | 'sell';
+      symbol: string;
+    }[];
+    made: string;
+    minutes: number[];
+    name: string;
+    open_orders: number;
+    shares: number;
+    trades: number;
+  }[];
+  spread_percent?: string;
+  trades: number;
+  with_people: number;
+}
+
+export interface FirmResults {
+  v: number;
+  ahead_of_all: number;
+  best: {
+    ahead: number;
+    kind: string;
+    made: string;
+    name: string;
+    rank: number;
+  }[];
+  firms: {
+    firm: string;
+    people_ahead_percent?: number;
+  }[];
+  own?: {
+    firms: {
+      firm: string;
+      made: string;
+      trades: number;
+    }[];
+    standing?: {
+      ahead: number;
+      kind: string;
+      made: string;
+      name: string;
+      rank: number;
+    };
+  };
+  people: number;
+}
+
 export interface Orders {
   v: number;
   next?: string;

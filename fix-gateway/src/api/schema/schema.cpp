@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "dse/gateway/api/firms.hpp"
 #include "dse/gateway/api/history.hpp"
 #include "dse/gateway/api/messages.hpp"
 #include "dse/gateway/api/reference.hpp"
@@ -30,6 +31,10 @@ std::string schema() {
   document += glz::write_json_schema<Trades>().value_or("{}");
   document += R"(,"Leaderboard":)";
   document += glz::write_json_schema<Leaderboard>().value_or("{}");
+  document += R"(,"Firms":)";
+  document += glz::write_json_schema<Firms>().value_or("{}");
+  document += R"(,"FirmResults":)";
+  document += glz::write_json_schema<FirmResults>().value_or("{}");
   document += R"(,"Orders":)";
   document += glz::write_json_schema<Orders>().value_or("{}");
   document += R"(,"Executions":)";

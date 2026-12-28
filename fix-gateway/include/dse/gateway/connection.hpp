@@ -9,6 +9,7 @@
 #include "dse/dds/participant.hpp"
 #include "dse/gateway/books.hpp"
 #include "dse/gateway/sessions.hpp"
+#include "dse/wire/firms.hpp"
 #include "dse/wire/ref.hpp"
 
 /// The gateway's sessions on DDS (§ Messaging and § Gateway): orders out to the
@@ -33,6 +34,21 @@ class Replies {
   virtual ~Replies() = default;
 
   virtual void on_reply(const wire::ServiceReply& reply, std::int64_t now) = 0;
+};
+
+/// Who is told what the data service says of the simulated traders (§ Data service, "The firms").
+class FirmEvents {
+ public:
+  FirmEvents() = default;
+  FirmEvents(const FirmEvents&) = delete;
+  FirmEvents& operator=(const FirmEvents&) = delete;
+  FirmEvents(FirmEvents&&) = delete;
+  FirmEvents& operator=(FirmEvents&&) = delete;
+  virtual ~FirmEvents() = default;
+
+  virtual void figures(const wire::FirmFigures& figures) = 0;
+  virtual void results(const wire::ResultChunk& chunk) = 0;
+  virtual void traded(const wire::FloorSecond& second) = 0;
 };
 
 /// One gateway's end of the exchange. Single-threaded: `poll` takes
@@ -104,6 +120,8 @@ class Connection {
   [[nodiscard]] std::uint64_t report_resyncs() const noexcept;
   /// Who is told of what happens to the books; null for no one.
   void book_events(BookEvents* events) noexcept;
+  /// Who is told of the simulated traders; null for no one.
+  void firm_events(FirmEvents* events) noexcept;
   /// Whether the reference data has the symbol.
   [[nodiscard]] bool listed(SymbolKey symbol) const noexcept;
   /// Every instrument of the reference data, as last told.

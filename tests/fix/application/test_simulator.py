@@ -5,12 +5,15 @@ leaderboard."""
 import json
 import sqlite3
 import time
+import urllib.error
 import urllib.request
 
 import pytest
 
 from conftest import ORIGIN, Exchange
 from wsclient import WebSocket
+
+BOTS = ["auctions", "contrarian", "maker-1", "maker-2", "maker-3", "momentum", "noise", "pairs", "steady", "taker"]
 
 
 @pytest.fixture(scope="module")
@@ -75,7 +78,7 @@ def test_the_bots_are_accounts_of_their_own_kind(exchange):
     book(exchange, "TESTA")
     with sqlite3.connect(f"file:{exchange.directory / 'data' / 'dse.db'}?mode=ro", uri=True) as database:
         bots = database.execute("SELECT display_name FROM accounts WHERE kind = 'bot' ORDER BY display_name").fetchall()
-    assert [name for (name,) in bots] == ["maker-1", "maker-2", "maker-3", "momentum", "noise", "taker"]
+    assert [name for (name,) in bots] == BOTS
 
 
 def test_a_person_trades_with_them_and_they_are_not_on_the_leaderboard(exchange):
@@ -117,4 +120,52 @@ def test_a_person_trades_with_them_and_they_are_not_on_the_leaderboard(exchange)
         board = get(exchange, "/api/v1/leaderboard?period=all", cookie)
     assert "own" in board, board
     assert all(row["kind"] != "bot" for row in board["rows"])
-    assert all(row["name"] not in ("maker-1", "maker-2", "maker-3", "noise", "taker", "momentum") for row in board["rows"])
+    assert all(row["name"] not in BOTS for row in board["rows"])
+
+
+def test_the_firms_are_told_with_what_they_did_and_a_person_against_them(exchange):
+    book(exchange, "TESTA")
+    deadline = time.monotonic() + 60
+    firms = {"firms": [], "trades": 0}
+    while time.monotonic() < deadline and not (firms["firms"] and firms["trades"]):
+        time.sleep(1)
+        try:
+            firms = get(exchange, "/api/v1/firms")
+        except urllib.error.HTTPError as refused:
+            assert refused.code == 503, refused  # it has yet to be told of them
+    assert len(firms["firms"]) == len(BOTS), firms
+    assert firms["trades"] > 0 and "spread_percent" in firms, firms
+    makers = [firm for firm in firms["firms"] if firm["kind"] == "market_maker"]
+    assert sum(maker["trades"] for maker in makers) > 0 and all(maker["open_orders"] > 0 for maker in makers), makers
+    # What they bought and sold is told when the day is over, and this one goes on.
+    assert all(firm["last_day"] == [] and firm["last_day_largest"] == [] for firm in firms["firms"]), firms
+
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{exchange.http_ports[0]}/api/v1/auth/guest",
+        data=b"{}",
+        headers={"Origin": ORIGIN, "Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=10) as answer:
+        cookie = answer.headers["Set-Cookie"].split(";")[0]
+    assert get(exchange, "/api/v1/firms/results", cookie)["own"] == {"firms": []}
+    web = WebSocket(exchange.http_ports[0], {"Cookie": cookie, "Origin": ORIGIN})
+    order = {"type": "order.new", "v": 1, "id": "o1", "symbol": "TESTA", "side": "buy", "order_type": "market"}
+    web.send({**order, "time_in_force": "ioc", "quantity": 100})
+    assert web.until(lambda message: message["type"] == "exec" and message["exec_type"] == "trade", timeout=10)
+    deadline = time.monotonic() + 40
+    results = get(exchange, "/api/v1/firms/results", cookie)
+    while time.monotonic() < deadline and "standing" not in results["own"]:
+        time.sleep(1)
+        results = get(exchange, "/api/v1/firms/results", cookie)
+    assert sum(firm["trades"] for firm in results["own"]["firms"]) >= 1, results
+    assert results["people"] >= 1, results
+
+    # And the floor, live: a second at a time, each once.
+    web.send({"type": "subscribe", "v": 1, "id": "f", "channels": ["floor", "floor:*"]})
+    snapshot = web.until(lambda message: message["type"] == "floor.snapshot", timeout=10)
+    assert len(snapshot["sides"]) == len(BOTS) + 1, snapshot
+    assert sum(sum(side["trades"]) for side in snapshot["sides"]) > 0, snapshot
+    seconds = [web.until(lambda message: message["type"] == "floor.update", timeout=5)["time"] for _ in range(3)]
+    assert len(set(seconds)) == 3 and seconds == sorted(seconds), seconds
+    web.close()

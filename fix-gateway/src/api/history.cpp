@@ -113,16 +113,6 @@ namespace {
   return "guest";
 }
 
-/// Hundredths of a percent as percent with two decimals.
-[[nodiscard]] std::string percent_text(std::int64_t hundredths) {
-  const std::uint64_t magnitude = hundredths < 0
-                                      ? std::uint64_t{0} - static_cast<std::uint64_t>(hundredths)
-                                      : static_cast<std::uint64_t>(hundredths);
-  const std::uint64_t cents = magnitude % 100;
-  return std::string{hundredths < 0 ? "-" : ""} + std::to_string(magnitude / 100) + "." +
-         (cents < 10 ? "0" : "") + std::to_string(cents);
-}
-
 [[nodiscard]] LeaderRow row_of(const wire::LeaderboardRow& row) {
   return {.rank = row.rank(),
           .name = row.display_name().c_str(),
@@ -337,6 +327,15 @@ Orders orders_of(const wire::OrderStatusPage& page, std::string_view symbol) {
     }
   }
   return body;
+}
+
+std::string percent_text(std::int64_t hundredths) {
+  const std::uint64_t magnitude = hundredths < 0
+                                      ? std::uint64_t{0} - static_cast<std::uint64_t>(hundredths)
+                                      : static_cast<std::uint64_t>(hundredths);
+  const std::uint64_t cents = magnitude % 100;
+  return std::string{hundredths < 0 ? "-" : ""} + std::to_string(magnitude / 100) + "." +
+         (cents < 10 ? "0" : "") + std::to_string(cents);
 }
 
 Leaderboard leaderboard_of(wire::LeaderboardPeriod period, const wire::LeaderboardPage& page) {

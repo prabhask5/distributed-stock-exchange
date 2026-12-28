@@ -7,6 +7,7 @@ import type {
   Candle,
   Error as ApiFault,
   Exec,
+  FloorNews,
   Imbalance,
   Instruments,
   Kick,
@@ -18,7 +19,7 @@ import type {
 } from '@dse/api';
 import { batch, signal } from '@preact/signals';
 import { api } from './http';
-import type { Book, Frame, Link, Request, ToWorker } from './protocol';
+import type { Book, FloorView, Frame, Link, Request, ToWorker } from './protocol';
 
 export type Instrument = Instruments['instruments'][number];
 export type Market = Markets['markets'][number];
@@ -40,6 +41,10 @@ export const imbalances = signal<Readonly<Record<string, Imbalance>>>({});
 export const phases = signal<Readonly<Record<string, Phase>>>({});
 /** The candle being made, by `symbol:interval`. */
 export const candles = signal<Readonly<Record<string, Candle>>>({});
+/** The floor of each symbol that is followed, and of all of them (`*`). */
+export const floors = signal<Readonly<Record<string, FloorView>>>({});
+/** What goes on on the floor. */
+export const floorNews = signal<FloorNews | undefined>(undefined);
 export const balances = signal<Account | undefined>(undefined);
 /** Open orders by the exchange's id, newest last. */
 export const orders = signal<ReadonlyMap<string, OpenOrder>>(new Map());
@@ -206,6 +211,15 @@ function apply(frame: Frame): void {
       ...candles.value,
       ...Object.fromEntries(frame.candles.map((one) => [`${one.symbol}:${one.interval}`, one])),
     };
+  }
+  if (frame.floors !== undefined) {
+    floors.value = {
+      ...floors.value,
+      ...Object.fromEntries(frame.floors.map((one) => [one.of, one])),
+    };
+  }
+  if (frame.floorNews !== undefined) {
+    floorNews.value = frame.floorNews;
   }
   if (frame.account !== undefined) {
     balances.value = frame.account;

@@ -160,6 +160,14 @@ TEST(ApiReference, TheExamplesOfTheContractAreReadAndWrittenBackTheSame) {
       Leaderboard read;
       ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
       EXPECT_EQ(write(read), json);
+    } else if (line.find("\"Firms\":") != std::string::npos) {
+      Firms read;
+      ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
+      EXPECT_EQ(write(read), json);
+    } else if (line.find("\"FirmResults\"") != std::string::npos) {
+      FirmResults read;
+      ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
+      EXPECT_EQ(write(read), json);
     } else if (line.find("\"Orders\"") != std::string::npos) {
       Orders read;
       ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
@@ -188,7 +196,7 @@ TEST(ApiReference, TheExamplesOfTheContractAreReadAndWrittenBackTheSame) {
     }
     ++seen;
   }
-  EXPECT_EQ(seen, 12);
+  EXPECT_EQ(seen, 14);
 }
 
 TEST(ApiReference, BeforeAnythingIsKnownTheListsAreEmpty) {

@@ -11,6 +11,7 @@
 #include "dse/wire/copyPubSubTypes.hpp"
 #include "dse/wire/enginePubSubTypes.hpp"
 #include "dse/wire/execPubSubTypes.hpp"
+#include "dse/wire/firmsPubSubTypes.hpp"
 #include "dse/wire/mdPubSubTypes.hpp"
 #include "dse/wire/nodePubSubTypes.hpp"
 #include "dse/wire/ordersPubSubTypes.hpp"
@@ -66,7 +67,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
   }
   const std::uint8_t* const body = data + 1;
   const std::size_t body_size = size - 1;
-  switch (data[0] % 13) {
+  switch (data[0] % 17) {
     case 0:
       decode_and_encode<OrderRequestPubSubType, OrderRequest>(body, body_size);
       break;
@@ -105,6 +106,15 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
       break;
     case 12:
       decode_and_encode<GatewayTimesPubSubType, GatewayTimes>(body, body_size);
+      break;
+    case 13:
+      decode_and_encode<FirmFiguresPubSubType, FirmFigures>(body, body_size);
+      break;
+    case 14:
+      decode_and_encode<ResultChunkPubSubType, ResultChunk>(body, body_size);
+      break;
+    case 15:
+      decode_and_encode<FloorSecondPubSubType, FloorSecond>(body, body_size);
       break;
     default:
       decode_and_encode<CopyMessagePubSubType, CopyMessage>(body, body_size);

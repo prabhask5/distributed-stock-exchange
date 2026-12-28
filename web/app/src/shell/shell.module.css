@@ -74,6 +74,90 @@
   border-bottom-color: var(--text);
 }
 
+/* --- More ---------------------------------------------------------------------------- */
+
+.moreBox {
+  position: relative;
+  display: none;
+}
+
+.moreButton {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-1);
+  padding: 0;
+  border: 0;
+  border-block: 2px solid transparent;
+  background: none;
+  color: var(--text-dim);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.moreButton::after {
+  content: '';
+  margin-top: 4px;
+  border: 4px solid transparent;
+  border-top-color: currentcolor;
+}
+
+.moreButton:hover,
+.moreButton[aria-expanded='true'] {
+  color: var(--text);
+}
+
+.moreButton[data-here='true'] {
+  color: var(--text);
+  font-weight: var(--weight-strong);
+  border-bottom-color: var(--text);
+}
+
+.drop {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 6;
+  min-width: 12rem;
+  padding: var(--gap-1) 0;
+  border: 1px solid var(--rule-strong);
+  background: var(--panel);
+}
+
+.drop a {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch);
+  padding: 0 var(--gap-4);
+  font-size: var(--size-3);
+  text-decoration: none;
+}
+
+.drop a:hover {
+  background: var(--panel-raised);
+}
+
+.drop a[aria-current='page'] {
+  background: var(--panel-raised);
+  box-shadow: inset 3px 0 var(--text);
+  font-weight: var(--weight-strong);
+}
+
+/* Eight screens, the name and the visitor need a window this wide. */
+@media (width < 1000px) {
+  /* Nothing is cut off at its side any more, so the menu may hang out of it. */
+  .nav {
+    overflow: visible;
+  }
+
+  .nav .behind {
+    display: none;
+  }
+
+  .moreBox {
+    display: flex;
+  }
+}
+
 .right {
   display: flex;
   flex: 0 1 auto;
@@ -221,7 +305,7 @@
     order: 1;
     flex: 1 0 100%;
     justify-content: space-between;
-    /* All six fit a phone 390 wide; on a narrower one the bar scrolls to where the visitor is. */
+    /* All five fit the smallest phone, 320 wide. */
     gap: var(--gap-2);
     min-height: var(--control);
   }

@@ -3,7 +3,9 @@
 // The simulator (§ Simulator): bots that give every symbol a live, two-sided market. A hidden
 // fair value per symbol (geometric Brownian motion from the seed's volatility, a factor its
 // sector shares, rare jumps, and a pull toward the last close while the market is closed),
-// market makers who quote ladders around it; noise traders; momentum traders.
+// market makers who quote ladders around it; noise traders; and traders who go by what the prices
+// do: after a move, against it, at the crosses alone, a little at a time, one symbol against
+// another.
 //
 // It knows nothing of DDS, sessions or the engine. It is told the time, what the market
 // shows (`state`), and what became of its orders (`event`); it says what to send through a
@@ -62,8 +64,22 @@ enum class Stands : std::uint8_t { day, ioc, at_the_open, at_the_close };
 /// `noise` and `taker` are the noise traders: those whose orders wait, and those who trade at once.
 /// With one account for both, the new order that meets a waiting one of the same account is
 /// cancelled (self-trade prevention), and nobody trades for as long as one is the best price.
-enum class Bot : std::uint8_t { maker_1, maker_2, maker_3, noise, taker, momentum };
-inline constexpr std::size_t kBots = 6;
+/// `contrarian` trades against a move, `auctions` at the opening and closing crosses, `steady` a
+/// small piece at a time in a few symbols a day, `pairs` the laggard of a sector against its
+/// leader.
+enum class Bot : std::uint8_t {
+  maker_1,
+  maker_2,
+  maker_3,
+  noise,
+  taker,
+  momentum,
+  contrarian,
+  auctions,
+  steady,
+  pairs,
+};
+inline constexpr std::size_t kBots = 10;
 [[nodiscard]] const char* bot_name(Bot bot) noexcept;
 
 struct Order {

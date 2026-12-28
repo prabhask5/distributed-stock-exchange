@@ -255,6 +255,12 @@ std::expected<AccountChanged, std::string> reset(Database& database, const Accou
       !unmarked) {
     return Error(std::move(unmarked.error()));
   }
+  // And so is how it does against the simulated traders.
+  if (auto begun =
+          run(database, "DELETE FROM firm_results WHERE account_id = ?", {change.account_id});
+      !begun) {
+    return Error(std::move(begun.error()));
+  }
   if (auto told = tell(database, change.account_id, event_kind::kReset, 0); !told) {
     return Error(std::move(told.error()));
   }
@@ -377,6 +383,14 @@ std::expected<AccountChanged, std::string> merge(Database& database, const Accou
     }
     if (auto told = tell(database, github_id, event_kind::kChanged, guest_id); !told) {
       return Error(std::move(told.error()));
+    }
+  }
+  // The guest's trades with the simulated traders are the account's from now on, beside its own or
+  // in their place.
+  if (change.keep == MergeKeep::guest) {
+    if (auto begun = run(database, "DELETE FROM firm_results WHERE account_id = ?", {github_id});
+        !begun) {
+      return Error(std::move(begun.error()));
     }
   }
   // The GitHub account's return over the day is measured from what it has now.

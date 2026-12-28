@@ -82,6 +82,14 @@
   font-weight: var(--weight-text);
 }
 
+.table tr.tall > * {
+  height: 2.25rem;
+}
+
+.table tr.tall svg {
+  margin-right: var(--gap-2);
+}
+
 .table .number {
   text-align: right;
 }
@@ -138,6 +146,14 @@
   width: 12rem;
 }
 
+.which {
+  width: 17rem;
+}
+
+.byPeriod {
+  padding: var(--gap-2) var(--gap-4) 0;
+}
+
 .note {
   padding: var(--gap-3) var(--gap-4);
   color: var(--text-dim);
@@ -148,6 +164,15 @@
 }
 
 @media (width < 700px) {
+  .partHead:has(.which) {
+    flex-wrap: wrap;
+    gap: var(--gap-2);
+  }
+
+  .which {
+    width: 100%;
+  }
+
   .wide {
     display: none;
   }
@@ -166,8 +191,12 @@
   }
 }
 
-/* The smallest phones: what a share is worth is on the trade screen. */
+/* The smallest phones: what a share is worth is on the trade screen, and a name takes two lines. */
 @media (width < 360px) {
+  .table .name {
+    white-space: normal;
+  }
+
   .last {
     display: none;
   }
