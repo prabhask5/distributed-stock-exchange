@@ -81,6 +81,18 @@ TEST(FirmBook, AFirmHasItsNameAndOneThisVersionDoesNotKnowIsLeftOut) {
   EXPECT_EQ(body.firms[1].name, "Twinmarsh Research");
 }
 
+TEST(FirmBook, ThatThereAreNoFirmsIsNotSaidBeforeTheyCouldHaveBeenTold) {
+  constexpr std::int64_t kNow = kThen * 1'000'000'000;
+  FirmBook book;
+  EXPECT_FALSE(book.settled(kNow));
+  EXPECT_FALSE(book.settled(kNow + 14'000'000'000));
+  EXPECT_TRUE(book.settled(kNow + 15'000'000'000)) << "nobody is simulated";
+  FirmBook other;
+  EXPECT_FALSE(other.settled(kNow));
+  other.told(figures(11, "maker-1"));
+  EXPECT_TRUE(other.settled(kNow));
+}
+
 TEST(FirmBook, PeopleAreRankedByTheFirmsTheyAreAheadOfAndThenByWhatTheyMade) {
   FirmBook book;
   book.told(figures(11, "maker-1"));

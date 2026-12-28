@@ -14,6 +14,8 @@ namespace dse::gateway::api {
 namespace {
 
 constexpr std::size_t kBest = 10;
+/// The data service says how the firms are every ten seconds.
+constexpr std::int64_t kToldWithin = 15'000'000'000;
 
 }  // namespace
 
@@ -70,6 +72,13 @@ RankedPerson FirmBook::shown(const Person& person, std::size_t place) {
           .kind = person.kind == wire::AccountKind::GITHUB ? "github" : "guest",
           .ahead = person.ahead,
           .made = price_text(person.made)};
+}
+
+bool FirmBook::settled(std::int64_t now) const noexcept {
+  if (asked_at_ == 0) {
+    asked_at_ = now;
+  }
+  return !figures_.empty() || now - asked_at_ >= kToldWithin;
 }
 
 Firms FirmBook::firms(const std::vector<wire::Instrument>& instruments, const Books& books) const {

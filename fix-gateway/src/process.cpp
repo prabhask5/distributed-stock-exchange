@@ -434,7 +434,8 @@ class Gateway final : public RunningService,
         http_->publish(kInstrumentsPath, std::move(body));
       }
     }
-    if (now_ - firms_at_ >= kFirmsEvery && connection_->knows_what_is_listed(now_)) {
+    if (now_ - firms_at_ >= kFirmsEvery && firms_.settled(now_) &&
+        connection_->knows_what_is_listed(now_)) {
       firms_at_ = now_;
       body = api::write(firms_.firms(instruments, connection_->books()));
       if (body != firms_json_) {

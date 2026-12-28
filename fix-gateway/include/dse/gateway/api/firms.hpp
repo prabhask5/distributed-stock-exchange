@@ -111,6 +111,10 @@ class FirmBook {
   void told(const wire::FirmFigures& figures);
   void told(const wire::ResultChunk& chunk);
 
+  /// Whether there is something to say at `now` (Unix nanoseconds): a gateway that has just started
+  /// waits to be told of the firms before it says that there are none.
+  [[nodiscard]] bool settled(std::int64_t now) const noexcept;
+
   [[nodiscard]] Firms firms(const std::vector<wire::Instrument>& instruments,
                             const Books& books) const;
   /// For `account_id`, 0 for nobody.
@@ -128,6 +132,8 @@ class FirmBook {
   void rank();
   [[nodiscard]] static RankedPerson shown(const Person& person, std::size_t place);
 
+  /// When it was first asked whether it is settled.
+  mutable std::int64_t asked_at_ = 0;
   /// By their order in `sim::kFirms`.
   std::map<std::size_t, wire::FirmFigures> figures_;
   /// The chunks of the working-out that is coming in, by their number.

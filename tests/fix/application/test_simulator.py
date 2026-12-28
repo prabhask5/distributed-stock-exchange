@@ -5,6 +5,7 @@ leaderboard."""
 import json
 import sqlite3
 import time
+import urllib.error
 import urllib.request
 
 import pytest
@@ -125,10 +126,13 @@ def test_a_person_trades_with_them_and_they_are_not_on_the_leaderboard(exchange)
 def test_the_firms_are_told_with_what_they_did_and_a_person_against_them(exchange):
     book(exchange, "TESTA")
     deadline = time.monotonic() + 60
-    firms = get(exchange, "/api/v1/firms")
+    firms = {"firms": [], "trades": 0}
     while time.monotonic() < deadline and not (firms["firms"] and firms["trades"]):
         time.sleep(1)
-        firms = get(exchange, "/api/v1/firms")
+        try:
+            firms = get(exchange, "/api/v1/firms")
+        except urllib.error.HTTPError as refused:
+            assert refused.code == 503, refused  # it has yet to be told of them
     assert len(firms["firms"]) == len(BOTS), firms
     assert firms["trades"] > 0 and "spread_percent" in firms, firms
     makers = [firm for firm in firms["firms"] if firm["kind"] == "market_maker"]

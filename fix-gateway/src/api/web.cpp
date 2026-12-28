@@ -971,6 +971,10 @@ struct WebApi::State {
   }
 
   void firm_results(const ApiRequest& request, const ApiRespond& respond) {
+    if (firms != nullptr && !firms->settled(now)) {
+      respond(error("503 Service Unavailable", "exchange busy"));
+      return;
+    }
     const auto answer = [this, respond](std::uint64_t account_id) {
       respond({.status = "200 OK",
                .body = write(firms != nullptr ? firms->results(account_id) : FirmResults{}),
