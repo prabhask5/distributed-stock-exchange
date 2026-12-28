@@ -133,7 +133,7 @@ export function HowItWorks() {
   const { nodes, failed } = useNodes();
   const [at, setAt] = useState(0);
   useEffect(() => {
-    document.title = 'How the Distributed Stock Exchange works';
+    document.title = 'DSE - How it works';
   }, []);
   return (
     <div class={css.page}>

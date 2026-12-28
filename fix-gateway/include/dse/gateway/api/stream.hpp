@@ -75,6 +75,8 @@ struct WsAccounts {
   std::int64_t patience = 5'000'000'000;
   /// Connections one address may have (§ Security).
   std::size_t connections_per_address = 20;
+  /// Connections in all.
+  std::size_t connections_in_all = 10'000;
   /// Proxies that are believed about where a connection comes from
   /// (`WebOptions::trusted_proxies`): behind one, every client has the
   /// proxy's address, and an address's limit would be everyone's.

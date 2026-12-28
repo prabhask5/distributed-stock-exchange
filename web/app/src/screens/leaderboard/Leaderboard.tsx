@@ -43,7 +43,7 @@ export function Leaderboard() {
   const signedIn = me.value !== null && me.value !== undefined;
 
   useEffect(() => {
-    document.title = 'Leaderboard of the Distributed Stock Exchange';
+    document.title = 'DSE - Leaderboard';
     let gone = false;
     setFailed(false);
     const load = () =>

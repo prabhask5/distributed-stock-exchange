@@ -167,6 +167,8 @@ struct WebOptions {
   /// Guests one address, and its network, may make in an hour (`limit_key`, `network_key`).
   std::uint32_t guests_per_address = 5;
   std::uint32_t guests_per_network = 50;
+  /// Everybody together.
+  std::uint32_t guests_in_all = 1000;
   /// Requests one address may send in a second, and twice as many at once (§ Security).
   std::uint32_t requests_per_second = 20;
   /// A question to the data service that has no answer after this long is

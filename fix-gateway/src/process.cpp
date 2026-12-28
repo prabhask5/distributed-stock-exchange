@@ -112,6 +112,8 @@ class Gateway final : public RunningService,
     SessionsOptions sessions;
     sessions.gateway_id = id;
     sessions.max_orders = config_->gateway_max_orders;
+    sessions.all_guests_rate = {.per_second = config_->guest_orders_per_second,
+                                .burst = std::int64_t{2} * config_->guest_orders_per_second};
     auto connection = Connection::create(*participant_, {.sessions = sessions});
     if (!connection) {
       return std::unexpected(std::move(connection.error()));
@@ -182,6 +184,7 @@ class Gateway final : public RunningService,
                           .trusted_proxies = config_->trusted_proxies,
                           .guests_per_address = config_->guests_per_hour,
                           .guests_per_network = config_->guests_per_hour * 10,
+                          .guests_in_all = config_->guests_per_hour_total,
                           .requests_per_second = config_->api_requests_per_second};
       if (web.session_secret.empty()) {
         web.session_secret = api::new_session_token();
@@ -197,6 +200,7 @@ class Gateway final : public RunningService,
                                   .allowed_origins = web.allowed_origins,
                                   .patience = 5'000'000'000,
                                   .connections_per_address = config_->ws_connections_per_address,
+                                  .connections_in_all = config_->ws_connections_total,
                                   .trusted_proxies = web.trusted_proxies};
       // GitHub and Turnstile are asked from a thread of their own.
       Fetch* github = nullptr;

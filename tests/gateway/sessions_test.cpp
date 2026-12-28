@@ -673,6 +673,40 @@ TEST(Sessions, ASessionBeyondItsRateIsRefusedAndOneThatKeepsAtItIsEnded) {
   EXPECT_EQ(gateway.sessions.accounts(), 0U) << "it was the account's only session";
 }
 
+// § Security: a crowd of guests, each within its own rate, is held to what all may send together;
+// whoever is signed in is not counted with them.
+TEST(Sessions, AllGuestsTogetherAreHeldToARateAndNoneIsLoggedOutForTheOthers) {
+  Gateway gateway;
+  std::array<Client, 60> crowd;
+  std::vector<SessionId> guests;
+  for (std::size_t i = 0; i < crowd.size(); ++i) {
+    guests.push_back(gateway.open(crowd[i], {.account_id = 100 + i, .kind = SessionKind::guest}));
+  }
+  std::uint64_t number = 0;
+  for (const SessionId guest : guests) {
+    for (int i = 0; i < 20; ++i) {
+      gateway.sessions.submit(guest, Gateway::order(++number, wire::Side::BUY, 1, 1), gateway.now);
+    }
+  }
+  EXPECT_EQ(gateway.world.take_orders().size(), 1000U);
+  auto told = crowd.back().take();
+  ASSERT_EQ(told.size(), 20U);
+  EXPECT_EQ(told[0].reject_reason(), RejectReason::RATE_LIMIT_EXCEEDED);
+  for (const Client& client : crowd) {
+    EXPECT_THAT(client.ends, IsEmpty());
+  }
+  Client person;
+  const SessionId signed_in = gateway.open(person, {.account_id = 99, .kind = SessionKind::web});
+  gateway.sessions.submit(signed_in, Gateway::order(1, wire::Side::BUY, 1, 1), gateway.now);
+  EXPECT_EQ(gateway.world.take_orders().size(), 1U);
+  // A tenth of a second later there is room for fifty.
+  gateway.now += 100'000'000;
+  for (const SessionId guest : guests) {
+    gateway.sessions.submit(guest, Gateway::order(++number, wire::Side::BUY, 1, 1), gateway.now);
+  }
+  EXPECT_EQ(gateway.world.take_orders().size(), 50U);
+}
+
 TEST(Sessions, AnAccountThatWasResetIsLoadedAgainWithItsOrdersAsTheyAre) {
   Gateway gateway;
   Client client;

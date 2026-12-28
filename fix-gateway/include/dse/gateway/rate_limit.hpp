@@ -16,6 +16,9 @@ struct RateLimit {
 inline constexpr RateLimit kFixRate{.per_second = 50, .burst = 100};
 inline constexpr RateLimit kWebRate{.per_second = 20, .burst = 40};
 inline constexpr RateLimit kGuestRate{.per_second = 10, .burst = 20};
+/// All guests of a gateway together: a crowd of them can neither fill the disk nor leave the data
+/// service behind.
+inline constexpr RateLimit kAllGuestsRate{.per_second = 500, .burst = 1000};
 /// A bot of the simulator speaks for every symbol at once (§ Simulator: a higher tier).
 inline constexpr RateLimit kBotRate{.per_second = 2000, .burst = 4000};
 

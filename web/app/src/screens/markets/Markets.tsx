@@ -81,7 +81,7 @@ export function Markets() {
   const names = markets.value.map((market) => market.name).join(',');
 
   useEffect(() => {
-    document.title = 'Markets on the Distributed Stock Exchange';
+    document.title = 'DSE - Markets';
     if (symbols === '') {
       return undefined;
     }

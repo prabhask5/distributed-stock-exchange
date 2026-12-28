@@ -9,7 +9,7 @@ const desk = (name: string) => name.startsWith('desk');
 test.describe('the portfolio', () => {
   test('says what the account is worth and how it got there', async ({ page, visit }, info) => {
     await visit('/portfolio');
-    await expect(page).toHaveTitle('Portfolio on the Distributed Stock Exchange');
+    await expect(page).toHaveTitle('DSE - Portfolio');
     await expect(page.getByRole('heading', { name: 'swift-otter-4821' })).toBeVisible();
     await expect(page.getByText('Guest account')).toBeVisible();
     const account = page.getByRole('region', { name: 'Account' });
@@ -94,7 +94,7 @@ test.describe('the leaderboard', () => {
     visit,
   }, info) => {
     await visit('/leaderboard');
-    await expect(page).toHaveTitle('Leaderboard of the Distributed Stock Exchange');
+    await expect(page).toHaveTitle('DSE - Leaderboard');
     const rows = page.getByRole('row');
     await expect(rows.nth(1)).toContainText('octo-fake');
     await expect(rows.nth(1)).toContainText('+31.25%');

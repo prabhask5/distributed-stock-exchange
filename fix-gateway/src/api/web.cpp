@@ -278,7 +278,12 @@ struct WebApi::State {
   /// Counts one more guest for `key` in the hour; false when that is one too many.
   [[nodiscard]] bool may_make(std::map<std::string, std::deque<std::int64_t>, std::less<>>& made,
                               const std::string& key, std::uint32_t most) const {
-    std::deque<std::int64_t>& times = made[key];
+    // One that has made none is not written down: a flood would fill the memory with addresses.
+    const auto found = made.find(key);
+    if (found == made.end()) {
+      return most > 0;
+    }
+    std::deque<std::int64_t>& times = found->second;
     while (!times.empty() && now - times.front() >= kHour) {
       times.pop_front();
     }
@@ -372,6 +377,24 @@ struct WebApi::State {
         });
   }
 
+  /// The refusal of one more guest, if there have been too many of the address, of its network or
+  /// of everybody (§ Security).
+  [[nodiscard]] std::optional<ApiResponse> too_many_guests(const std::string& address,
+                                                           const std::string& network) {
+    std::optional<ApiResponse> refused;
+    if (!may_make(by_address, address, options.guests_per_address) ||
+        !may_make(by_network, network, options.guests_per_network)) {
+      refused = error("429 Too Many Requests", "too many guest accounts from here");
+      refused->headers.emplace_back("Retry-After", "3600");
+    } else if (!may_make(in_all, "", options.guests_in_all)) {
+      refused = error("429 Too Many Requests", "too many new guest accounts, try again later");
+      // When the first of them is an hour old there is room for one.
+      const std::int64_t left = in_all.begin()->second.front() + kHour - now;
+      refused->headers.emplace_back("Retry-After", std::to_string((left / 1'000'000'000) + 1));
+    }
+    return refused;
+  }
+
   void guest(const ApiRequest& request, const ApiRespond& respond) {
     if (auto refused = forged(request)) {
       respond(std::move(*refused));
@@ -380,11 +403,8 @@ struct WebApi::State {
     const std::string visitor = source(request);
     const std::string address = limit_key(visitor);
     const std::string network = network_key(visitor);
-    if (!may_make(by_address, address, options.guests_per_address) ||
-        !may_make(by_network, network, options.guests_per_network)) {
-      ApiResponse refused = error("429 Too Many Requests", "too many guest accounts from here");
-      refused.headers.emplace_back("Retry-After", "3600");
-      respond(std::move(refused));
+    if (auto refused = too_many_guests(address, network)) {
+      respond(std::move(*refused));
       return;
     }
     const bool plain = from_plain_page(request);
@@ -419,12 +439,9 @@ struct WebApi::State {
         respond(error("503 Service Unavailable", "verification unavailable"));
       } else if (!said.success) {
         respond(error("403 Forbidden", "verification failed"));
-      } else if (!may_make(by_address, address, options.guests_per_address) ||
-                 !may_make(by_network, network, options.guests_per_network)) {
-        // Others from the address were let in while Cloudflare was asked.
-        ApiResponse refused = error("429 Too Many Requests", "too many guest accounts from here");
-        refused.headers.emplace_back("Retry-After", "3600");
-        respond(std::move(refused));
+      } else if (auto refused = too_many_guests(address, network)) {
+        // Others were let in while Cloudflare was asked.
+        respond(std::move(*refused));
       } else {
         make_guest(address, network, plain, respond);
       }
@@ -435,6 +452,7 @@ struct WebApi::State {
                   const ApiRespond& respond) {
     by_address[address].push_back(now);
     by_network[network].push_back(now);
+    in_all[""].push_back(now);
 
     wire::AccountChangeRequest create;
     create.action(wire::AccountAction::CREATE_GUEST);
@@ -1302,16 +1320,17 @@ struct WebApi::State {
     return found->second.limiter.message(now) == RateLimiter::Verdict::allowed;
   }
 
-  /// Addresses that have asked nothing for a minute are forgotten, and those that have made no
-  /// guest for an hour.
+  /// Addresses that have asked nothing for five seconds are forgotten (all they may send at once
+  /// has come back to them after two, so nothing is lost, and a flood from many addresses does not
+  /// fill the memory), and those that have made no guest for an hour.
   void forget_idle() {
-    constexpr std::int64_t kMinute = 60'000'000'000;
-    if (now - swept_at < kMinute) {
+    constexpr std::int64_t kAWhile = 5'000'000'000;
+    if (now - swept_at < kAWhile) {
       return;
     }
     swept_at = now;
-    std::erase_if(rates, [&](const auto& entry) { return now - entry.second.seen >= kMinute; });
-    for (auto* made : {&by_address, &by_network}) {
+    std::erase_if(rates, [&](const auto& entry) { return now - entry.second.seen >= kAWhile; });
+    for (auto* made : {&by_address, &by_network, &in_all}) {
       std::erase_if(*made, [&](const auto& entry) {
         return entry.second.empty() || now - entry.second.back() >= kHour;
       });
@@ -1340,6 +1359,8 @@ struct WebApi::State {
   /// When guests were made, by `limit_key` and by `network_key`, within the last hour.
   std::map<std::string, std::deque<std::int64_t>, std::less<>> by_address;
   std::map<std::string, std::deque<std::int64_t>, std::less<>> by_network;
+  /// … and all of them, under one key.
+  std::map<std::string, std::deque<std::int64_t>, std::less<>> in_all;
 };
 
 WebApi::WebApi(WebOptions options, fix::Asker& asker, Fetch* fetch, OrderSweep* sweep)

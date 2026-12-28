@@ -5,7 +5,7 @@ import css from './about.module.css';
 
 export function Rules() {
   useEffect(() => {
-    document.title = 'The rules of the Distributed Stock Exchange';
+    document.title = 'DSE - Rules';
   }, []);
   return (
     <div class={css.page}>
