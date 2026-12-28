@@ -261,6 +261,19 @@ describe('the feed', () => {
     expect(sent).toMatchObject([{ type: 'ping', v: 1 }]);
   });
 
+  it('says which gateway it is connected to, when that is another than before', () => {
+    const { feed } = connected();
+    feed.take();
+    feed.message({ type: 'pong', v: 1, id: 'p1', gateway: 'gateway-2' });
+    expect(feed.take()?.gateway).toBe('gateway-2');
+    feed.message({ type: 'pong', v: 1, id: 'p2', gateway: 'gateway-2' });
+    expect(feed.take()?.gateway).toBeUndefined();
+    feed.closed();
+    feed.opened();
+    feed.message({ type: 'pong', v: 1, id: 'p3', gateway: 'gateway-3' });
+    expect(feed.take()?.gateway).toBe('gateway-3');
+  });
+
   it('passes a kick on', () => {
     const { feed } = connected();
     feed.take();

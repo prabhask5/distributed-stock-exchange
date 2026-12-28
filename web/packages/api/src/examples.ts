@@ -17,7 +17,7 @@ export const clientExamples = [
 export const serverExamples = [
   {"type": "ack", "v": 1, "id": "o1"},
   {"type": "error", "v": 1, "id": "s1", "code": "unknown_channel", "text": "there is no channel book:NOSUCH"},
-  {"type": "pong", "v": 1, "id": "p1"},
+  {"type": "pong", "v": 1, "id": "p1", "gateway": "gateway-1"},
   {"type": "book.snapshot", "v": 1, "symbol": "QUILO", "seq": 41, "bids": [{"price": "48.20", "quantity": 300, "orders": 2}], "asks": [{"price": "48.25", "quantity": 100, "orders": 1}]},
   {"type": "book.update", "v": 1, "symbol": "QUILO", "seq": 42, "bids": [{"price": "48.20", "quantity": 0, "orders": 0}], "asks": []},
   {"type": "trade", "v": 1, "symbol": "QUILO", "trade_id": "9001", "price": "48.25", "quantity": 100, "time": "2026-12-02T14:30:00.123456Z", "aggressor": "buy", "condition": "regular"},

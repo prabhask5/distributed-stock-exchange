@@ -69,4 +69,6 @@ export interface Frame {
   /** `ack` (no `error`) or `error` for each request answered. */
   answers?: { id: string; error?: Error }[];
   kick?: Kick['reason'];
+  /** The gateway the connection is to. */
+  gateway?: string;
 }

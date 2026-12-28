@@ -187,6 +187,8 @@ struct Error {
 struct Pong {
   int v = kVersion;
   std::string id;
+  /// The gateway the connection is to, by its name in `GET /topology`.
+  std::optional<std::string> gateway;
 };
 
 /// One price of a book. In an update a quantity of 0 says the price is gone.

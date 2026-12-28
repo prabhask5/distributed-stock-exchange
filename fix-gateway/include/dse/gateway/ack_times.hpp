@@ -26,7 +26,11 @@ class AckTimes {
     microseconds_.at(next_) = static_cast<std::uint32_t>(nanoseconds / 1000);
     next_ = (next_ + 1) % kKept;
     kept_ = std::min(kept_ + 1, kKept);
+    ++timed_;
   }
+
+  /// All that were ever added.
+  [[nodiscard]] std::uint64_t timed() const noexcept { return timed_; }
 
   /// Those kept, in no order in particular.
   [[nodiscard]] std::span<const std::uint32_t> kept() const noexcept {
@@ -37,6 +41,7 @@ class AckTimes {
   std::array<std::uint32_t, kKept> microseconds_{};
   std::size_t next_ = 0;
   std::size_t kept_ = 0;
+  std::uint64_t timed_ = 0;
 };
 
 /// The least of `times` that `percent` in a hundred of them are not above; 0 of none.

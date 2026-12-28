@@ -55,6 +55,8 @@ function connect(): void {
   made.onopen = () => {
     retry = kFirstRetryMs;
     feed.opened();
+    // Its answer says which of the gateways this is.
+    feed.ping();
     schedule();
   };
   heardAt = Date.now();

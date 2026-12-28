@@ -158,10 +158,11 @@ The answer to `ping`.
 
 | Member | Type | |
 |---|---|---|
+| `gateway` | string | optional |
 | `id` | string |  |
 
 ```json
-{"type": "pong", "v": 1, "id": "p1"}
+{"type": "pong", "v": 1, "id": "p1", "gateway": "gateway-1"}
 ```
 
 ### `book.snapshot`

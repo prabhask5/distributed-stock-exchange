@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../../data/http';
+import { gateway } from '../../data/store';
 import { follow } from '../../router';
 import { Button, Empty } from '../../ui';
 import css from './about.module.css';
@@ -129,8 +130,17 @@ function Walk({ at, onAt }: { at: number; onAt: (at: number) => void }) {
   );
 }
 
+/** The gateway that answers a request is any of them, whichever the load balancer chose this time:
+ * the page's own is the one its connection is to. */
+function withOwn(nodes: readonly Node[], own: string | undefined): Node[] {
+  return nodes.map((node) =>
+    node.kind === 'gateway' ? { ...node, self: node.name === own } : node,
+  );
+}
+
 export function HowItWorks() {
-  const { nodes, failed } = useNodes();
+  const { nodes: running, failed } = useNodes();
+  const nodes = running && withOwn(running, gateway.value);
   const [at, setAt] = useState(0);
   useEffect(() => {
     document.title = 'DSE - How it works';

@@ -201,6 +201,7 @@ class Gateway final : public RunningService,
                                   .patience = 5'000'000'000,
                                   .connections_per_address = config_->ws_connections_per_address,
                                   .connections_in_all = config_->ws_connections_total,
+                                  .gateway = config_->node_name,
                                   .trusted_proxies = web.trusted_proxies};
       // GitHub and Turnstile are asked from a thread of their own.
       Fetch* github = nullptr;
@@ -299,7 +300,9 @@ class Gateway final : public RunningService,
           {.messages = messages_,
            .fix_sessions = static_cast<std::uint32_t>(fix_->logged_on()),
            .web_connections = static_cast<std::uint32_t>(stream_ ? stream_->connections() : 0),
-           .hears = connection_->data_service(now_)});
+           .hears = connection_->data_service(now_),
+           .answers = announcer_->due(now_) ? connection_->answers(now_)
+                                            : std::vector<wire::AnswerTimes>{}});
       if (stream_) {
         // What the books did in this turn goes to the web's subscribers once, at its end.
         stream_->flush();

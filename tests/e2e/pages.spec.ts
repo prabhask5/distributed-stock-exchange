@@ -122,3 +122,34 @@ test('the page has its icons: for a tab, for a phone, and what the manifest name
     expect(answer.headers.get('content-type'), path).toMatch(/^image\/|manifest/);
   }
 });
+
+test('behind a load balancer the page’s own gateway is the one its connection is to, whichever answers', async ({
+  page,
+  visit,
+}) => {
+  let asked = 0;
+  await page.route('**/api/v1/topology', (route) => {
+    asked += 1;
+    const answers = `gateway-${(asked % 3) + 1}`;
+    return route.fulfill({
+      json: {
+        v: 1,
+        nodes: ['gateway-1', 'gateway-2', 'gateway-3'].map((name) => ({
+          kind: 'gateway',
+          name,
+          health: 'ready',
+          messages_per_second: asked,
+          ...(name === answers ? { self: true } : {}),
+        })),
+      },
+    });
+  });
+  await visit('/how-it-works');
+  const running = page.getByRole('region', { name: 'What is running' });
+  for (let round = 1; round <= 3; ++round) {
+    await expect.poll(() => asked).toBeGreaterThanOrEqual(round);
+    await expect(running).toContainText(`${round} messages a second`);
+    await expect(running.locator('[data-self="true"]')).toHaveCount(1);
+    await expect(running.locator('[data-self="true"]')).toContainText('gateway-1');
+  }
+});

@@ -54,6 +54,7 @@ export class Feed {
   private first: string | undefined;
   /** The one that asked for the account's reports. */
   private account: string | undefined;
+  private gateway: string | undefined;
 
   /** `send` puts a message on the connection; it is only called while there is one. */
   constructor(private readonly send: (message: ClientMessage) => void) {}
@@ -166,6 +167,10 @@ export class Feed {
         frame.kick = message.reason;
         break;
       case 'pong':
+        if (message.gateway !== undefined && message.gateway !== this.gateway) {
+          this.gateway = message.gateway;
+          frame.gateway = message.gateway;
+        }
         break;
     }
   }

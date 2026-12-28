@@ -472,6 +472,12 @@ TEST(WireNode, NodeStatus) {
   status.messages(123'456'789);
   status.fix_sessions(3);
   status.web_connections(41);
+  AnswerTimes answers;
+  answers.engine_id(0x1112131415161718ULL);
+  answers.p50_us(4'900);
+  answers.p99_us(15'000);
+  answers.timed(1'000'000);
+  status.answers().push_back(answers);
   check<NodeStatusPubSubType>("node_status", status);
 }
 

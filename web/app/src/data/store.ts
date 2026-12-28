@@ -61,6 +61,9 @@ export const site = signal<SiteConfig | undefined>(undefined);
  */
 export const signIn = signal<'github' | 'merge' | 'failed' | undefined>(undefined);
 
+/** The gateway this page's connection is to, by its name in the topology. */
+export const gateway = signal<string | undefined>(undefined);
+
 /** How often the connection has come back: what was missed meanwhile is asked for anew. */
 export const returns = signal(0);
 
@@ -219,6 +222,9 @@ function apply(frame: Frame): void {
   // no more to its visitor than a connection that was lost for a moment.
   if (frame.kick !== undefined && frame.kick !== 'reconnect') {
     kicked.value = frame.kick;
+  }
+  if (frame.gateway !== undefined) {
+    gateway.value = frame.gateway;
   }
   for (const answer of frame.answers ?? []) {
     waiting.get(answer.id)?.(answer.error);

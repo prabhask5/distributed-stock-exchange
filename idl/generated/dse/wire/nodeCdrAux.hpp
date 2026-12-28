@@ -24,7 +24,13 @@
 
 #include "node.hpp"
 
-constexpr uint32_t dse_wire_NodeStatus_max_cdr_typesize {128UL};
+constexpr uint32_t dse_wire_AnswerTimes_max_cdr_typesize {32UL};
+constexpr uint32_t dse_wire_AnswerTimes_max_key_cdr_typesize {0UL};
+
+
+
+
+constexpr uint32_t dse_wire_NodeStatus_max_cdr_typesize {2184UL};
 constexpr uint32_t dse_wire_NodeStatus_max_key_cdr_typesize {8UL};
 
 
@@ -34,6 +40,10 @@ namespace fastcdr {
 
 class Cdr;
 class CdrSizeCalculator;
+
+eProsima_user_DllExport void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::AnswerTimes& data);
 
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,

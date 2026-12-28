@@ -596,6 +596,7 @@ std::size_t Connection::poll(std::int64_t now) {
          .markets = {},
          .ack_p50_us = 0,
          .ack_p99_us = 0,
+         .answers = {status.answers().begin(), status.answers().end()},
          .fix_sessions = status.fix_sessions(),
          .web_connections = status.web_connections(),
          .leads = status.leads(),
@@ -615,6 +616,7 @@ std::size_t Connection::poll(std::int64_t now) {
                 .markets = {},
                 .ack_p50_us = 0,
                 .ack_p99_us = 0,
+                .answers = {},
                 .fix_sessions = 0,
                 .web_connections = 0,
                 .protocol_version = status.protocol_version()};
@@ -721,22 +723,51 @@ const std::vector<wire::Market>& Connection::market_records() const noexcept {
 }
 std::uint64_t Connection::refused_orders() const noexcept { return state_->refused; }
 
+std::vector<wire::AnswerTimes> Connection::answers(std::int64_t now) const {
+  std::vector<wire::AnswerTimes> answers;
+  for (const auto& [key, entry] : state_->heard) {
+    if (entry.node.kind != Node::Kind::engine || now - entry.at > kHeardWithin) {
+      continue;
+    }
+    std::vector<std::uint32_t> times;
+    std::uint64_t timed = 0;
+    for (const auto& link : state_->links) {
+      if (std::ranges::contains(entry.node.markets, link.market_id)) {
+        times.insert(times.end(), link.acks.kept().begin(), link.acks.kept().end());
+        timed += link.acks.timed();
+      }
+    }
+    constexpr std::size_t kMost = 64;
+    if (timed == 0 || answers.size() == kMost) {
+      continue;
+    }
+    wire::AnswerTimes& of = answers.emplace_back();
+    of.engine_id(entry.node.id);
+    of.p50_us(percentile(times, 50));
+    of.p99_us(percentile(times, 99));
+    of.timed(timed);
+  }
+  return answers;
+}
+
 std::vector<Connection::Node> Connection::nodes(std::int64_t now) const {
   std::vector<Node> nodes;
   for (const auto& [key, entry] : state_->heard) {
     if (now - entry.at <= kHeardWithin) {
       nodes.push_back(entry.node);
-      Node& node = nodes.back();
-      std::vector<std::uint32_t> times;
-      for (const std::uint16_t market_id : node.markets) {
-        for (const auto& link : state_->links) {
-          if (link.market_id == market_id) {
-            times.insert(times.end(), link.acks.kept().begin(), link.acks.kept().end());
-          }
+    }
+  }
+  // This gateway's own times are among them as it said them, for it hears itself.
+  for (Node& engine : nodes) {
+    std::pair<std::uint64_t, std::uint64_t> most{0, 0};
+    for (const Node& gateway : nodes) {
+      for (const wire::AnswerTimes& of : gateway.answers) {
+        if (of.engine_id() == engine.id && std::pair{of.timed(), gateway.id} > most) {
+          most = {of.timed(), gateway.id};
+          engine.ack_p50_us = of.p50_us();
+          engine.ack_p99_us = of.p99_us();
         }
       }
-      node.ack_p50_us = percentile(times, 50);
-      node.ack_p99_us = percentile(times, 99);
     }
   }
   const auto order = [](Node::Kind kind) {

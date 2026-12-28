@@ -766,7 +766,7 @@ export function start(directory, port = 0) {
             return undefined;
           }
           if (message.type === 'ping') {
-            return send({ type: 'pong', v: 1, id: message.id });
+            return send({ type: 'pong', v: 1, id: message.id, gateway: 'gateway-1' });
           }
           if (message.type === 'subscribe' && message.channels.includes('account') && !mine) {
             return send({

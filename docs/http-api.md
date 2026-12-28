@@ -145,7 +145,7 @@ Whose the session cookie or the `Authorization: Bearer dse_…` token is: the ac
 
 ## `GET /api/v1/topology`
 
-The programs of the exchange that are running, as the gateway that answers hears of them: engines (with the markets each owns, and how many microseconds each took to acknowledge the last orders of the gateway that answers: the median, `ack_p50_us`, and what 99 in 100 were within, `ack_p99_us`), then gateways (with their FIX sessions and WebSocket connections; `self` marks the one that answers), then data services, each kind by name. `messages_per_second` is what the program handled between the last two times it said how it is, about a second apart. One that has not been heard for five seconds is not listed. For the terminal's *How it works* page.
+The programs of the exchange that are running, as the gateway that answers hears of them: engines (with the markets each owns, and how many microseconds each took to acknowledge the last orders of the gateway that has sent it the most: the median, `ack_p50_us`, and what 99 in 100 were within, `ack_p99_us`; the same whichever gateway answers), then gateways (with their FIX sessions and WebSocket connections; `self` marks the one that answers, which behind a load balancer is any of them: the one a WebSocket is connected to is named by its `pong`), then data services, each kind by name. `messages_per_second` is what the program handled between the last two times it said how it is, about a second apart. One that has not been heard for five seconds is not listed. For the terminal's *How it works* page.
 
 | Member | Type | |
 |---|---|---|

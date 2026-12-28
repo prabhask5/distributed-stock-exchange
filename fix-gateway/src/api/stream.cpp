@@ -1068,7 +1068,12 @@ struct WebSocketApi::State {
         [&](const auto& body) {
           using Body = std::remove_cvref_t<decltype(body)>;
           if constexpr (std::is_same_v<Body, Ping>) {
-            sender->send(id, write(ServerMessage{Pong{.v = kVersion, .id = body.id}}));
+            sender->send(
+                id, write(ServerMessage{Pong{.v = kVersion,
+                                             .id = body.id,
+                                             .gateway = accounts.gateway.empty()
+                                                            ? std::nullopt
+                                                            : std::optional{accounts.gateway}}}));
           } else if constexpr (std::is_same_v<Body, Subscribe>) {
             subscribe(id, connection, body);
           } else if constexpr (std::is_same_v<Body, Unsubscribe>) {
