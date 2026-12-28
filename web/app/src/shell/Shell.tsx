@@ -32,10 +32,13 @@ function To({
   href,
   current,
   tour,
+  behind = false,
   children,
 }: {
   href: string;
   current: boolean;
+  /** Behind More in a window too narrow for every screen. */
+  behind?: boolean;
   /** What the tour calls it, for a stop that is about it. */
   tour?: string;
   children: ComponentChildren;
@@ -50,7 +53,7 @@ function To({
   return (
     <a
       ref={link}
-      class={css.to}
+      class={behind ? `${css.to} ${css.behind}` : css.to}
       href={href}
       aria-current={current ? 'page' : undefined}
       data-tour={tour}
@@ -58,6 +61,73 @@ function To({
     >
       {children}
     </a>
+  );
+}
+
+/** The screens a narrow window has behind More, in the bar of a wide one. */
+const kMore = [
+  { href: '/traders', screen: 'traders', name: 'Traders' },
+  { href: '/floor', screen: 'floor', name: 'Floor' },
+  { href: '/how-it-works', screen: 'how-it-works', name: 'How it works' },
+  { href: '/rules', screen: 'rules', name: 'Rules' },
+] as const;
+
+/** Where the bar has no room for every screen: the others, a press away. */
+function More({ at }: { at: string }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const here = kMore.some((one) => one.screen === at);
+  useEffect(() => setOpen(false), [at]);
+  useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+    const onPress = (event: PointerEvent) => {
+      if (box.current !== null && !box.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    addEventListener('pointerdown', onPress);
+    return () => removeEventListener('pointerdown', onPress);
+  }, [open]);
+  return (
+    <div
+      class={css.moreBox}
+      ref={box}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && open) {
+          setOpen(false);
+          box.current?.querySelector('button')?.focus();
+        }
+      }}
+    >
+      <button
+        type="button"
+        class={css.moreButton}
+        aria-expanded={open}
+        aria-controls="more-screens"
+        data-here={here}
+        data-tour="how-it-works"
+        onClick={() => setOpen(!open)}
+      >
+        More
+      </button>
+      <div id="more-screens" class={css.drop} hidden={!open}>
+        {kMore.map((one) => (
+          <a
+            key={one.href}
+            href={one.href}
+            aria-current={one.screen === at ? 'page' : undefined}
+            onClick={(event) => {
+              setOpen(false);
+              follow(event, one.href);
+            }}
+          >
+            {one.name}
+          </a>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -260,12 +330,18 @@ export function Shell({ children }: { children: ComponentChildren }) {
           <To href="/leaderboard" tour="leaderboard" current={at === 'leaderboard'}>
             Leaderboard
           </To>
-          <To href="/how-it-works" tour="how-it-works" current={at === 'how-it-works'}>
-            How it works
-          </To>
-          <To href="/rules" current={at === 'rules'}>
-            Rules
-          </To>
+          {kMore.map((one) => (
+            <To
+              key={one.href}
+              href={one.href}
+              behind
+              current={at === one.screen}
+              {...(one.screen === 'how-it-works' ? { tour: one.screen } : {})}
+            >
+              {one.name}
+            </To>
+          ))}
+          <More at={at} />
         </nav>
         <div class={css.right}>
           <span class={css.simulated}>Simulated prices, play money</span>

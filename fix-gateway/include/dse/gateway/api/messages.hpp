@@ -324,6 +324,9 @@ struct FloorSnapshot {
   /// Left out for every symbol together.
   std::optional<std::string> symbol;
   std::string time;
+  /// Of a symbol: its last price in each second, the newest last; fewer than 300 while the gateway
+  /// has not known it that long.
+  std::optional<std::vector<std::string>> prices;
   std::vector<FloorSide> sides;
 };
 
@@ -339,6 +342,7 @@ struct FloorUpdate {
   int v = kVersion;
   std::optional<std::string> symbol;
   std::string time;
+  std::optional<std::string> price;
   std::vector<FloorTrades> sides;
 };
 

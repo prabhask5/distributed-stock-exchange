@@ -34,6 +34,7 @@ export class Exchange {
 
   set(what: {
     guests?: boolean;
+    simulated?: boolean;
     github?: boolean;
     silent?: boolean;
     sessions?: boolean;

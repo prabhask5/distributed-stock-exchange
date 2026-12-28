@@ -1,0 +1,228 @@
+/* The floor: a lane for each firm, all on one scale of time, and beside them what happened. */
+
+.floor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21rem;
+  min-height: 100%;
+}
+
+.none {
+  max-width: 64rem;
+  margin-inline: auto;
+}
+
+.none h1 {
+  padding: var(--gap-4) var(--gap-3) 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-2) var(--gap-4);
+  padding: var(--gap-2) var(--gap-4);
+}
+
+.head h1,
+.none h1 {
+  font-size: var(--size-4);
+  font-weight: var(--weight-strong);
+}
+
+.head p {
+  color: var(--text-dim);
+}
+
+.pick {
+  width: 17rem;
+}
+
+.lanes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lane {
+  display: grid;
+  grid-template-columns: 12.25rem minmax(0, 1fr) 5rem;
+  align-items: center;
+  /* Twelve of them and the axis on a screen 900 high. */
+  height: clamp(3rem, 6.8vh, 5rem);
+  border-top: 1px solid var(--rule);
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
+  min-width: 0;
+  padding-left: var(--gap-4);
+}
+
+.text {
+  display: grid;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.faint {
+  display: block;
+  color: var(--text-faint);
+  font-size: var(--size-1);
+}
+
+.count {
+  display: grid;
+  justify-items: end;
+  white-space: nowrap;
+  padding-right: var(--gap-4);
+}
+
+.drawing {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.middle {
+  stroke: var(--rule);
+}
+
+.moved {
+  stroke: var(--alarm);
+  stroke-dasharray: 5 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.price {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+}
+
+.bought {
+  fill: var(--up);
+}
+
+.sold {
+  fill: var(--down);
+}
+
+.own {
+  fill: var(--own);
+}
+
+.waits {
+  color: var(--text-dim);
+}
+
+.axis {
+  display: grid;
+  grid-template-columns: 12.25rem minmax(0, 1fr) 5rem;
+  border-top: 1px solid var(--rule);
+}
+
+.times {
+  position: relative;
+  height: var(--row);
+  color: var(--text-faint);
+  font-size: var(--size-1);
+  line-height: var(--row);
+}
+
+.times span {
+  position: absolute;
+  white-space: nowrap;
+}
+
+.times .movedBy {
+  color: var(--alarm);
+}
+
+.happened {
+  border-left: 1px solid var(--rule);
+}
+
+.happened h2 {
+  padding: var(--gap-3) var(--gap-4);
+  font-size: var(--size-2);
+  font-weight: var(--weight-strong);
+}
+
+.happened ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.happened li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: var(--gap-2);
+  padding: var(--gap-2) var(--gap-4);
+  border-top: 1px solid var(--rule);
+}
+
+.happened p {
+  color: var(--text-dim);
+}
+
+.happened a {
+  color: var(--text);
+  font-weight: var(--weight-strong);
+  text-decoration: none;
+}
+
+.happened a:hover {
+  text-decoration: underline;
+}
+
+@media (width < 1000px) {
+  .floor {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+
+  .happened {
+    border-top: 1px solid var(--rule);
+    border-left: 0;
+  }
+}
+
+/* On a phone a firm is its mark; its name is in what happened, and on its own page. */
+@media (width < 700px) {
+  .head {
+    flex-wrap: wrap;
+    padding: var(--gap-2) var(--gap-3);
+  }
+
+  .pick {
+    width: 100%;
+  }
+
+  .lane,
+  .axis {
+    grid-template-columns: 2.9rem minmax(0, 1fr);
+    padding-right: var(--gap-2);
+  }
+
+  /* All of them on one screen, as on a wide one. */
+  .lane {
+    height: 2.95rem;
+  }
+
+  .who {
+    padding-left: var(--gap-2);
+  }
+
+  .text,
+  .count {
+    display: none;
+  }
+
+  .waits {
+    font-size: var(--size-1);
+  }
+}

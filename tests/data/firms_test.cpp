@@ -27,11 +27,13 @@ constexpr std::int64_t kDay = 14'400 * kSecond;
 constexpr std::int64_t kMorning = ((1'800'000'000 * kSecond) / kDay * kDay) + (2'000 * kSecond);
 
 struct Floor {
-  Floor() : database(std::move(Database::open(scratch.file()).value())), ledger(made(database)) {
-    maker = bot("maker-1");
-    taker = bot("taker");
-    alice = guest();
-    bob = guest();
+  Floor()
+      : database(std::move(Database::open(scratch.file()).value())),
+        ledger(made(database)),
+        maker(bot("maker-1")),
+        taker(bot("taker")),
+        alice(guest()),
+        bob(guest()) {
     // It counts what comes after it has first looked.
     count();
   }

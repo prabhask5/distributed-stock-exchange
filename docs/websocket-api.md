@@ -345,16 +345,17 @@ The connection is about to be closed, and why.
 
 ### `floor.snapshot`
 
-What each simulated firm, and people together (the side without a `firm`), traded in each of the last 300 seconds, the oldest first: whole dollars bought and sold, and trades. `time` is the newest second. Without a `symbol` it is every symbol together.
+What each simulated firm, and people together (the side without a `firm`), traded in each of the last 300 seconds, the oldest first: whole dollars bought and sold, and trades. `time` is the newest second. Without a `symbol` it is every symbol together; with one, `prices` is its last price in each second, the newest last.
 
 | Member | Type | |
 |---|---|---|
+| `prices` | list of string | optional |
 | `sides` | list of object: `bought` (list of integer), `firm` (string), `sold` (list of integer), `trades` (list of integer) |  |
 | `symbol` | string | optional |
 | `time` | string |  |
 
 ```json
-{"type": "floor.snapshot", "v": 1, "symbol": "QUILO", "time": "2026-12-02T14:30:00.000000Z", "sides": [{"firm": "halden-pryce", "bought": [0, 4820, 0], "sold": [960, 0, 0], "trades": [2, 1, 0]}, {"bought": [0, 0, 0], "sold": [0, 4820, 0], "trades": [0, 1, 0]}]}
+{"type": "floor.snapshot", "v": 1, "symbol": "QUILO", "time": "2026-12-02T14:30:00.000000Z", "prices": ["48.20", "48.20", "48.22"], "sides": [{"firm": "halden-pryce", "bought": [0, 4820, 0], "sold": [960, 0, 0], "trades": [2, 1, 0]}, {"bought": [0, 0, 0], "sold": [0, 4820, 0], "trades": [0, 1, 0]}]}
 ```
 
 ### `floor.update`
@@ -363,12 +364,13 @@ The next second of the floor, about three seconds after it, with the sides that 
 
 | Member | Type | |
 |---|---|---|
+| `price` | string | optional |
 | `sides` | list of object: `bought` (integer), `firm` (string), `sold` (integer), `trades` (integer) |  |
 | `symbol` | string | optional |
 | `time` | string |  |
 
 ```json
-{"type": "floor.update", "v": 1, "symbol": "QUILO", "time": "2026-12-02T14:30:01.000000Z", "sides": [{"firm": "halden-pryce", "bought": 0, "sold": 2410, "trades": 1}]}
+{"type": "floor.update", "v": 1, "symbol": "QUILO", "time": "2026-12-02T14:30:01.000000Z", "price": "48.21", "sides": [{"firm": "halden-pryce", "bought": 0, "sold": 2410, "trades": 1}]}
 ```
 
 ### `floor.news`

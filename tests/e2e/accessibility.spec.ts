@@ -24,6 +24,10 @@ for (const [name, path] of [
   ['the markets', '/markets'],
   ['the portfolio', '/portfolio'],
   ['the leaderboard', '/leaderboard'],
+  ['the results against the firms', '/leaderboard/firms'],
+  ['the traders', '/traders'],
+  ['a trader', '/traders/counterwick-capital'],
+  ['the floor', '/floor'],
   ['how it works', '/how-it-works'],
   ['the rules', '/rules'],
   ['an address that is none', '/nowhere'],
@@ -72,4 +76,11 @@ test('the welcome, the tour, the ticket in full, the search and the menus have n
   await page.getByRole('button', { name: /swift-otter-4821/ }).click();
   await expect(page.getByRole('menu')).toBeVisible();
   expect(await violations(page)).toEqual([]);
+  await page.keyboard.press('Escape');
+
+  if (info.project.name.startsWith('phone')) {
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Traders' })).toBeVisible();
+    expect(await violations(page)).toEqual([]);
+  }
 });

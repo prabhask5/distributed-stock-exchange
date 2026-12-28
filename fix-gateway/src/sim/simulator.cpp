@@ -56,7 +56,7 @@ constexpr std::int64_t kSteadyLots = 3;
 constexpr double kPairsApart = 0.015;
 constexpr std::size_t kPairsWindow = 300;
 constexpr int kPairsRest = 45;
-constexpr double kPairsDollars = 40'000;
+constexpr double kPairsDollars = 20'000;
 constexpr double kPricesPerDollar = 10'000;
 
 /// A market maker's inventory, in round lots, at which its quotes lean as far as they go.

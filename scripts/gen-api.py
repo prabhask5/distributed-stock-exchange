@@ -327,7 +327,8 @@ NOTES = {
     " position's `reserved` is what is held back for open sell orders.",
     "floor.snapshot": "What each simulated firm, and people together (the side without a `firm`),"
     " traded in each of the last 300 seconds, the oldest first: whole dollars bought and sold, and"
-    " trades. `time` is the newest second. Without a `symbol` it is every symbol together.",
+    " trades. `time` is the newest second. Without a `symbol` it is every symbol together;"
+    " with one, `prices` is its last price in each second, the newest last.",
     "floor.update": "The next second of the floor, about three seconds after it, with the sides that"
     " traded in it; it comes when none did, too. A client that sees another second than the next"
     " subscribes again.",

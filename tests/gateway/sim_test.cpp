@@ -341,10 +341,7 @@ TEST(Simulator, TheAuctionTraderSendsOneOrderForEachCrossAndNothingBetweenThem) 
 TEST(Simulator, TheSteadyTraderSendsTheSamePieceTheSameWayEveryHalfMinuteOfADay) {
   Desk desk;
   // Many symbols, of which it takes about one in eight.
-  std::vector<Listing> many;
-  for (int i = 0; i < 80; ++i) {
-    many.push_back(listings()[2]);
-  }
+  const std::vector<Listing> many(80, listings()[2]);
   Simulator simulator(many, {.seed = 23, .rate = 0.0001}, desk);
   std::int64_t now = kStart;
   const std::vector<Price> prices(80, 231'800);
@@ -374,13 +371,13 @@ TEST(Simulator, TheSteadyTraderSendsTheSamePieceTheSameWayEveryHalfMinuteOfADay)
     }
   }
   const auto second = a_day();
-  std::vector<std::size_t> one;
-  std::vector<std::size_t> other;
+  std::set<std::size_t> one;
+  std::set<std::size_t> other;
   for (const auto& [symbol, orders] : first) {
-    one.push_back(symbol);
+    one.insert(symbol);
   }
   for (const auto& [symbol, orders] : second) {
-    other.push_back(symbol);
+    other.insert(symbol);
   }
   EXPECT_NE(one, other) << "another day, other symbols";
 }
@@ -405,9 +402,9 @@ TEST(Simulator, ThePairsTraderBuysTheLaggardOfASectorAndSellsItsLeader) {
   EXPECT_EQ(orders[0].side, Side::sell);
   EXPECT_EQ(orders[1].symbol, 1U);
   EXPECT_EQ(orders[1].side, Side::buy);
-  // About $40,000 of each: 8 lots at $49, 10 at $40.
-  EXPECT_EQ(orders[0].quantity, 800);
-  EXPECT_EQ(orders[1].quantity, 1000);
+  // About $20,000 of each: 4 lots at $49, 5 at $40.
+  EXPECT_EQ(orders[0].quantity, 400);
+  EXPECT_EQ(orders[1].quantity, 500);
 }
 
 TEST(Simulator, AMakerThatHoldsTooMuchLeansItsQuotesAway) {

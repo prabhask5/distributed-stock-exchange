@@ -1,0 +1,248 @@
+/* The simulated firms: a list of them, and a page of each. */
+
+.page {
+  max-width: 64rem;
+  margin-inline: auto;
+  padding-bottom: var(--gap-8);
+}
+
+.page h1 {
+  font-size: var(--size-5);
+  font-weight: var(--weight-strong);
+}
+
+.page > h1 {
+  padding: var(--gap-4) var(--gap-4) var(--gap-1);
+}
+
+.page h2 {
+  padding: var(--gap-4) var(--gap-4) var(--gap-2);
+  font-size: var(--size-3);
+  font-weight: var(--weight-strong);
+}
+
+.note {
+  padding: var(--gap-1) var(--gap-4) var(--gap-3);
+  color: var(--text-dim);
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--gap-3) var(--gap-6);
+  margin: 0;
+  padding: var(--gap-3) var(--gap-4) var(--gap-4);
+  border-block: 1px solid var(--rule);
+}
+
+.figures dt {
+  color: var(--text-faint);
+  font-size: var(--size-1);
+}
+
+.figures dd {
+  margin: 0;
+  font-size: var(--size-4);
+}
+
+.rows,
+.lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) 7.5rem 5.5rem 5rem 6rem;
+  gap: 0 var(--gap-4);
+  align-items: center;
+  padding: var(--gap-2) var(--gap-4);
+  border-bottom: 1px solid var(--rule);
+}
+
+.rows .row:hover {
+  background: var(--panel);
+}
+
+.row.head {
+  padding-block: var(--gap-1);
+  color: var(--text-faint);
+  font-size: var(--size-1);
+}
+
+.row p {
+  color: var(--text-dim);
+}
+
+.firm {
+  font-size: var(--size-3);
+  font-weight: var(--weight-strong);
+  text-decoration: none;
+}
+
+/* The whole row leads to the firm. */
+.firm::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.minutes {
+  display: block;
+  fill: var(--text-faint);
+}
+
+.share {
+  display: block;
+  height: 4px;
+  margin-top: var(--gap-1);
+  background: var(--panel-raised);
+}
+
+.share i {
+  display: block;
+  height: 100%;
+  background: var(--text-dim);
+}
+
+.number {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.up {
+  color: var(--up);
+}
+
+.down {
+  color: var(--down);
+}
+
+.back {
+  display: inline-block;
+  padding: var(--gap-4) var(--gap-4) 0;
+  color: var(--text-dim);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-4);
+  padding: var(--gap-3) var(--gap-4) var(--gap-4);
+}
+
+.title p {
+  margin-top: var(--gap-1);
+  color: var(--text-dim);
+}
+
+.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--rule);
+}
+
+.two > section {
+  min-width: 0;
+}
+
+.two > section + section {
+  border-left: 1px solid var(--rule);
+}
+
+.two ol {
+  display: grid;
+  gap: var(--gap-1);
+  margin: 0;
+  padding: 0 var(--gap-4) var(--gap-4) 2.1rem;
+  color: var(--text-dim);
+}
+
+.lines li {
+  display: grid;
+  gap: var(--gap-3);
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0 var(--gap-4);
+  border-top: 1px solid var(--rule);
+}
+
+.lines li.held {
+  grid-template-columns: 20px 3.5rem minmax(0, 1fr) 4.5rem;
+}
+
+.lines li.trade {
+  grid-template-columns: 20px 3.5rem 2.5rem minmax(0, 1fr) 4rem;
+}
+
+/* What was bought to the right of the middle, what was sold to the left. */
+.axis {
+  position: relative;
+  height: 8px;
+}
+
+.axis::before {
+  content: '';
+  position: absolute;
+  inset: -5px auto -5px 50%;
+  width: 1px;
+  background: var(--rule-strong);
+}
+
+.axis i {
+  position: absolute;
+  inset-block: 0;
+}
+
+.axis i.right {
+  left: 50%;
+  background: var(--up);
+}
+
+.axis i.left {
+  right: 50%;
+  background: var(--down);
+}
+
+@media (width < 700px) {
+  .figures {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .row {
+    grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+    gap: 0 var(--gap-3);
+    padding: var(--gap-3);
+  }
+
+  .row.head,
+  .more {
+    display: none;
+  }
+
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+    border-bottom: 0;
+  }
+
+  .two > section {
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .two > section + section {
+    border-left: 0;
+  }
+}
+
+/* The results against the firms, on the leaderboard. */
+.dim {
+  color: var(--text-dim);
+}
+
+.best h2 {
+  padding: var(--gap-6) var(--gap-4) var(--gap-2);
+  font-size: var(--size-3);
+  font-weight: var(--weight-strong);
+}

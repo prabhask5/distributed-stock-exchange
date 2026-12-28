@@ -45,6 +45,7 @@ On `SIGTERM` it stops answering, leaves DDS, commits what is queued and closes t
 | `candles` | Open, high, low, close, volume and notional per symbol at 1 s, 1 m, 5 m and 1 h, built incrementally from the prints; 1 s candles are kept for 2 trading days |
 | `leases` | Which gateway holds each active account, with expiry, and the gateway that has asked for it meanwhile |
 | `equity_marks`, `leaderboard`, `leaderboard_run` | Each account's equity at the start of the trading day; the board as last worked out, by period and rank; when that was |
+| `firms_counted`, `firm_market`, `firm_shares`, `firm_largest`, `firm_minutes`, `firm_results` | What the simulated traders do and how people do against them, for this trading day and the last one with a trade before it; and how far each market's executions have been counted. See "The firms" below |
 | `day_stats` | Per symbol per trading day: when the day starts, open, high, low, close, volume, notional (the VWAP is the notional over the volume) |
 
 Retention: executions and orders of guest accounts idle for 30 days are deleted with the account, those of the simulated traders after 6 hours, prints after 7 days, candles after a year.
@@ -137,6 +138,17 @@ Limits on wrong attempts per address are the gateway's ([Security](security.md))
 - **Since the account was made** (`PERIOD_ALL`): equity against the starting balance, with those of the guests merged into the account, in hundredths of a percent, rounded towards zero.
 - **Over the day** (`PERIOD_DAY`): equity against the account's mark, which is its equity at the first working-out of the trading day at which it was on the board; an account that starts trading during the day is marked then. The trading day is that of the market with the lowest id, by its schedule. A reset or a merge removes the account's mark, so that its day starts over from what it then has.
 - **Order**: best return first; of equal returns, the older account.
+
+## The firms
+
+`firms.hpp`, `firms_told.hpp`. What the terminal's pages about the simulated traders show ([Simulator](simulator.md), [Website](website.md)) is counted here and **pushed** to the gateways, so that no visitor's page asks the data service anything, however many look.
+
+- **Counted a little at a time.** Every 10 s, with the next batch of writes, the executions recorded since the last time are added up (20,000 at once, a further batch at once when there are more). A trade is counted when both its sides are recorded. The figures therefore cost the same at any hour of the day, and outlast the executions, of which a simulated trader's are kept for six hours. On a database that has never counted, counting begins with what comes from then on.
+- **A firm's day**: its trades, shares, open orders, trades by the minute, and what it made: the cash its trades brought in and what they left it at the last prices. It holds a hundred million shares of everything from the start; those are not in it.
+- **What it bought and sold** of each symbol, and its largest orders, are told of the last trading day that is over and never of the one that goes on: whoever knew what a firm holds now could trade against it. The largest are by what of an order traded; the 64 largest so far are kept, so that an order that trades in many pieces grows into the eight that are told.
+- **A person's result against a firm** is the same reckoning over the person's trades with it today, from the person's side. A reset takes the account's results away, as it does its day on the leaderboard. A merge moves them as it does the money: added up, or the kept one's alone. At most 4,096 people are told.
+- **The floor** is what everyone traded in each second: by symbol, a cell for each firm and one for people together, dollars bought and sold and trades. It is added up from the execution reports as they are recorded and sent once a second. Whose a person's trade is, is never in it. A report older than ten seconds, as after a time away, is history and not of the floor.
+- Only the data service that leads counts and tells; a copy has the tables with every commit, so the next leader goes on where the last one was.
 
 ## Recording the engines' output
 

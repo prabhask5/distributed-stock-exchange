@@ -1120,6 +1120,19 @@
       {
         "type": "object",
         "properties": {
+          "prices": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sides": {
             "type": "array",
             "items": {
@@ -1172,6 +1185,12 @@
       {
         "type": "object",
         "properties": {
+          "price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "sides": {
             "type": "array",
             "items": {

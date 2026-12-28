@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -64,7 +65,7 @@ TEST(FirmBook, AFirmHasItsNameAndOneThisVersionDoesNotKnowIsLeftOut) {
   trade.symbol("QUILO");
   trade.side(wire::Side::SELL);
   trade.quantity(300);
-  trade.notional(300 * 48 * kDollar + 200 * kDollar);
+  trade.notional(14'600 * kDollar);
   maker.last_day_largest().push_back(trade);
   book.told(figures(12, "pairs"));
   book.told(maker);
@@ -91,6 +92,7 @@ TEST(FirmBook, PeopleAreRankedByTheFirmsTheyAreAheadOfAndThenByWhatTheyMade) {
   book.told(chunk(1, 2, 5, {person(3, "none", {{11, -4}})}));
   const FirmResults body = book.results(3);
   std::vector<std::string> names;
+  names.reserve(body.best.size());
   for (const RankedPerson& each : body.best) {
     names.push_back(each.name);
   }
@@ -100,10 +102,11 @@ TEST(FirmBook, PeopleAreRankedByTheFirmsTheyAreAheadOfAndThenByWhatTheyMade) {
   EXPECT_EQ(body.people, 3U);
   EXPECT_EQ(body.firms.at(0).people_ahead_percent, 66U);
   EXPECT_EQ(body.firms.at(1).people_ahead_percent, 50U);
-  ASSERT_TRUE(body.own && body.own->standing);
-  EXPECT_EQ(body.own->standing->rank, 3U);
-  EXPECT_EQ(body.own->firms.size(), 1U);
-  EXPECT_FALSE(book.results(9).own->standing) << "signed in, and has not traded with a firm";
+  const OwnResults own = body.own.value_or(OwnResults{});
+  EXPECT_EQ(own.standing.value_or(RankedPerson{}).rank, 3U);
+  EXPECT_EQ(own.firms.size(), 1U);
+  const std::optional<OwnResults> stranger = book.results(9).own;
+  EXPECT_TRUE(stranger && !stranger->standing) << "signed in, and has not traded with a firm";
   EXPECT_FALSE(book.results(0).own);
 
   // The next working-out has fewer of them; what is left of the one before does not mix with it.
@@ -135,6 +138,7 @@ struct Room {
     second.cells().push_back(cell);
     floor.traded(second);
   }
+  [[nodiscard]] FloorMoving moving() const { return floor.news().moving.value_or(FloorMoving{}); }
   void price(const char* symbol, std::int64_t dollars) { floor.price(symbol, dollars * kDollar); }
   void pass(int seconds) {
     for (int i = 0; i < seconds; ++i) {
@@ -170,8 +174,13 @@ TEST(Floor, ASecondIsTheSumOfWhatIsToldOfItAndLeavesAfterFiveMinutes) {
   ASSERT_EQ(shown.sides.size(), sim::kFirms.size() + 1);
   EXPECT_EQ(shown.sides[5].bought.size(), kFloorSeconds);
   EXPECT_EQ(shown.sides[5].bought.back(), 150);
+  EXPECT_THAT(shown.prices.value_or(std::vector<std::string>{}), ElementsAre("100.00", "100.00"));
+  EXPECT_FALSE(room.floor.snapshot(kEverySymbol).prices);
+  EXPECT_EQ(room.floor.update("ZEPHA").price, "50.00");
   room.pass(299);
   EXPECT_EQ(room.floor.snapshot("QUILO").sides[5].bought.front(), 150);
+  EXPECT_EQ(room.floor.snapshot("QUILO").prices.value_or(std::vector<std::string>{}).size(),
+            kFloorSeconds);
   room.pass(1);
   EXPECT_EQ(room.floor.snapshot("QUILO").sides[5].bought.front(), 0);
 }
@@ -182,17 +191,16 @@ TEST(Floor, TheSymbolThatMovedTheMostIsNamedAndNotAnotherForAFewSecondsOnly) {
   EXPECT_FALSE(room.floor.news().moving) << "nothing has moved";
   room.price("QUILO", 97);
   room.pass(40);
-  ASSERT_TRUE(room.floor.news().moving);
-  EXPECT_EQ(room.floor.news().moving->symbol, "QUILO");
-  EXPECT_EQ(room.floor.news().moving->change_percent, "-3.00");
-  EXPECT_EQ(room.floor.news().moving->moved_percent, "-3.00");
+  EXPECT_EQ(room.moving().symbol, "QUILO");
+  EXPECT_EQ(room.moving().change_percent, "-3.00");
+  EXPECT_EQ(room.moving().moved_percent, "-3.00");
   // 61 seconds in, less the three it is told after.
-  EXPECT_EQ(room.floor.news().moving->moved_at, "2026-12-02T14:30:58.000000Z");
+  EXPECT_EQ(room.moving().moved_at, "2026-12-02T14:30:58.000000Z");
   room.price("ZEPHA", 52);
   room.pass(10);
-  EXPECT_EQ(room.floor.news().moving->symbol, "QUILO") << "it has been the one for ten seconds";
+  EXPECT_EQ(room.moving().symbol, "QUILO") << "it has been the one for ten seconds";
   room.pass(30);
-  EXPECT_EQ(room.floor.news().moving->symbol, "ZEPHA");
+  EXPECT_EQ(room.moving().symbol, "ZEPHA");
 }
 
 TEST(Floor, AFirmThatBeginsWithASymbolIsALineAndWhatItGoesOnDoingIsNot) {
@@ -206,8 +214,9 @@ TEST(Floor, AFirmThatBeginsWithASymbolIsALineAndWhatItGoesOnDoingIsNot) {
   room.trade(15, "QUILO", 0, 10);
   room.pass(20);
   room.trade(12, "QUILO", 10, 0);
+  room.trade(12, "ZEPHA", 10, 0);
   room.pass(1);
-  ASSERT_EQ(room.floor.news().events.size(), 1U);
+  ASSERT_EQ(room.floor.news().events.size(), 1U) << "nor is another symbol within the minute";
   const FloorEvent& event = room.floor.news().events[0];
   EXPECT_EQ(event.kind, FloorEventKind::began);
   EXPECT_EQ(event.firm, "counterwick-capital");

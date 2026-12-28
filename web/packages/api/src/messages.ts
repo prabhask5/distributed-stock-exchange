@@ -241,6 +241,7 @@ export interface Kick {
 export interface FloorSnapshot {
   type: 'floor.snapshot';
   v: number;
+  prices?: string[];
   sides: {
     bought: number[];
     firm?: string;
@@ -254,6 +255,7 @@ export interface FloorSnapshot {
 export interface FloorUpdate {
   type: 'floor.update';
   v: number;
+  price?: string;
   sides: {
     bought: number;
     firm?: string;

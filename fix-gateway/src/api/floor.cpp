@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "dse/gateway/api/history.hpp"
+#include "dse/gateway/api/reference.hpp"
 
 namespace dse::gateway::api {
 namespace {
@@ -15,6 +16,9 @@ constexpr std::int64_t kSecond = 1'000'000'000;
 constexpr std::int64_t kPricesPerDollar = 10'000;
 /// A firm that has left a symbol alone this long begins with it anew.
 constexpr std::int64_t kQuiet = 120;
+/// And one line of a firm's beginnings a minute: when many symbols move, it begins with all of
+/// them.
+constexpr std::int64_t kBetweenBeginnings = 60;
 /// The half minute a move is looked for in, and what counts as one.
 constexpr std::size_t kMoveSeconds = 30;
 constexpr double kMove = 0.01;
@@ -203,7 +207,8 @@ void Floor::look_for_events() {
         }
         continue;
       }
-      if (begins(name.style) && anew) {
+      if (begins(name.style) && anew && last_ - began_at_.at(firm) >= kBetweenBeginnings) {
+        began_at_.at(firm) = last_;
         say({.firm = std::string{name.id},
              .kind = FloorEventKind::began,
              .symbol = symbol,
@@ -306,6 +311,14 @@ void Floor::look_for_moves() {
 
 FloorSnapshot Floor::snapshot(std::string_view symbol) const {
   FloorSnapshot body{.symbol = name_of(symbol), .time = time_text(last_ * kSecond)};
+  if (const auto known = prices_.find(symbol); known != prices_.end()) {
+    // One more is kept than is shown: what the first change is counted from.
+    const std::deque<std::int64_t>& recent = known->second.recent;
+    std::vector<std::string>& prices = body.prices.emplace();
+    for (std::size_t i = recent.size() > kFloorSeconds ? 1 : 0; i < recent.size(); ++i) {
+      prices.push_back(price_text(recent[i]));
+    }
+  }
   const Ring* const kept = ring(symbol);
   for (std::size_t side = 0; side < kSides; ++side) {
     FloorSide shown;
@@ -326,6 +339,10 @@ FloorSnapshot Floor::snapshot(std::string_view symbol) const {
 
 FloorUpdate Floor::update(std::string_view symbol) const {
   FloorUpdate body{.symbol = name_of(symbol), .time = time_text(last_ * kSecond)};
+  if (const auto known = prices_.find(symbol);
+      known != prices_.end() && !known->second.recent.empty()) {
+    body.price = price_text(known->second.recent.back());
+  }
   if (const Ring* const kept = ring(symbol); kept != nullptr) {
     for (std::size_t side = 0; side < kSides; ++side) {
       if (const Cell cell = at(*kept, last_, side); cell.trades > 0) {

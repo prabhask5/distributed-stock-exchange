@@ -72,7 +72,7 @@ class Floor {
     std::int64_t dollars = 0;
   };
 
-  void add(Ring& ring, std::int64_t second, std::size_t side, const wire::FloorCell& cell);
+  static void add(Ring& ring, std::int64_t second, std::size_t side, const wire::FloorCell& cell);
   [[nodiscard]] static Cell at(const Ring& ring, std::int64_t second, std::size_t side);
   [[nodiscard]] const Ring* ring(std::string_view symbol) const;
   void look_for_events();
@@ -85,6 +85,8 @@ class Floor {
   std::int64_t last_ = 0;
   /// When each firm last traded each symbol, and last traded in a cross.
   std::map<std::string, std::array<std::int64_t, kSides>, std::less<>> traded_at_;
+  /// When a line was last made of each firm's beginning with a symbol.
+  std::array<std::int64_t, kSides> began_at_{};
   std::int64_t crossed_at_ = 0;
   std::deque<Biggest> biggest_;
   std::int64_t began_ = 0;

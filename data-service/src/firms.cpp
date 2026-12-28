@@ -159,10 +159,10 @@ struct Counted {
     side(day, other, one);
   }
 
-  void side(std::int64_t day, const Fill& fill, const Fill& other) {
+  void side(std::int64_t day, const Fill& fill, const Fill& against) {
     if (!a_firm(fill.account_id)) {
-      if (a_firm(other.account_id)) {
-        people[{day, fill.account_id, other.account_id, fill.symbol}].add(fill);
+      if (a_firm(against.account_id)) {
+        people[{day, fill.account_id, against.account_id, fill.symbol}].add(fill);
       }
       return;
     }
@@ -466,9 +466,11 @@ std::expected<Firms, std::string> firms(Database& database, std::int64_t now) {
       return Error(std::move(statement->error()));
     }
   }
-  if (const auto row = market->bind(1, *today).step(); !row) {
-    return Error(row.error());
-  } else if (*row) {
+  const auto counted = market->bind(1, *today).step();
+  if (!counted) {
+    return Error(counted.error());
+  }
+  if (*counted) {
     all.trades = market->integer(0);
     all.with_people = market->integer(1);
   }
