@@ -549,6 +549,72 @@ test.describe('the chart', () => {
     expect(wanted).not.toContain('candles:QUILO:86400');
   });
 
+  test('has the candles that fill it, and those before them when somebody looks further back', async ({
+    page,
+    visit,
+  }, info) => {
+    const asked: string[] = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === '/api/v1/candles' && url.searchParams.get('interval') === '60') {
+        asked.push(url.searchParams.get('before') ?? 'newest');
+      }
+    });
+    await visit('/s/QUILO');
+    await settled(page);
+    if (!desk(info.project.name)) {
+      await page
+        .getByRole('navigation', { name: 'Parts of the trade screen' })
+        .getByRole('button', { name: 'Chart' })
+        .click();
+    }
+    await expect(page.getByText('Loading the chart…')).toHaveCount(0);
+    const canvas = page.getByRole('img', { name: 'Candles of QUILO' });
+    const box = await canvas.boundingBox();
+    expect(box).not.toBeNull();
+    const { x, y, width, height } = box ?? { x: 0, y: 0, width: 0, height: 0 };
+    // Eight pixels a candle, 64 candles a page.
+    expect(asked.length).toBeGreaterThanOrEqual(Math.ceil(width / 8 / 64));
+    expect(asked[0]).toBe('newest');
+
+    const before = asked.length;
+    await expect(async () => {
+      await page.mouse.move(x + 20, y + height / 3);
+      await page.mouse.down();
+      await page.mouse.move(x + width * 0.7, y + height / 3, { steps: 8 });
+      await page.mouse.up();
+      expect(asked.length).toBeGreaterThan(before);
+    }).toPass();
+    expect(new Set(asked).size).toBe(asked.length);
+  });
+
+  test('asks for the days again when one begins', async ({ page, visit, exchange }, info) => {
+    test.skip(!desk(info.project.name), 'the same code');
+    let asked = 0;
+    page.on('request', (request) => {
+      asked += request.url().includes('interval=86400') ? 1 : 0;
+    });
+    await visit('/s/QUILO');
+    await settled(page);
+    await page.getByRole('radio', { name: '1D' }).click();
+    await expect.poll(() => asked).toBe(1);
+    const day = {
+      type: 'stats',
+      v: 1,
+      symbol: 'QUILO',
+      last: '48.70',
+      previous_close: '48.20',
+      lower_band: '43.38',
+      upper_band: '53.02',
+    };
+    // More of the day that is there is drawn, and not asked for.
+    await exchange.say({ ...day, open: '48.20', high: '48.90', low: '47.90', volume: 200000 });
+    await page.waitForTimeout(3000);
+    expect(asked).toBe(1);
+    await exchange.say({ ...day, open: '48.71', high: '48.71', low: '48.70', volume: 300 });
+    await expect.poll(() => asked).toBe(2);
+  });
+
   test('moves with the candle that is being made, also on a page that opens before its symbols are there', async ({
     page,
     visit,

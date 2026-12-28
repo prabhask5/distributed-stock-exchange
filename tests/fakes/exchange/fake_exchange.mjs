@@ -116,27 +116,53 @@ function bookOf([symbol, , , , , last]) {
   return { type: 'book.snapshot', v: 1, symbol, seq: 40, bids: side(-1), asks: side(1) };
 }
 
-/** Sixty candles of a minute ending at `kNow`, newest first, that end at the last price. */
-function candlesOf([symbol, , , , close, last], interval) {
-  const end = Date.parse(kNow);
-  const from = Number(close);
-  const to = Number(last);
+/** How many candles of each length there are: an exchange that opened a day ago. */
+const kMade = { 1: 700, 60: 700, 300: 288, 3600: 24, 86400: 6 };
+/** Candles to a page, as the exchange has them. */
+const kPage = 64;
+/** A trading day is four hours, counted from midnight. */
+const kDayMs = 4 * 3_600_000;
+
+/** A number from -1 to 1 that is always the same for `n`. */
+const noise = (n) => (Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1) * 2 - 1;
+
+/** A page of candles before the time `before` (ns), newest first; the newest ends at the last price. */
+function candlesOf(row, interval, before) {
+  const [symbol, , , , , last] = row;
+  const length = interval === 86400 ? kDayMs : interval * 1000;
+  const now = Date.parse(kNow) - 1;
+  const places = last.split('.')[1].length;
+  const step = 0.0004 * Math.sqrt(length / 60_000) ** 0.6;
   const candles = [];
-  for (let i = 0; i < 60; i += 1) {
-    const at = (i) =>
-      from + ((to - from) * i) / 60 + Math.sin(i * 1.3 + symbol.length) * from * 0.002;
-    const open = at(59 - i);
-    const shut = i === 0 ? to : at(60 - i);
+  let close = Number(last);
+  for (let i = 0; i < kMade[interval]; i += 1) {
+    const seed = i * 7 + symbol.length + interval;
+    const open = close * (1 + step * (noise(seed) + 0.5 * Math.sin(i / 17)));
+    const wick = (n) => Math.max(open, close) * step * 0.6 * Math.abs(noise(n));
     candles.push({
-      time: new Date(end - (i + 1) * interval * 1000).toISOString().replace('Z', '000Z'),
-      open: open.toFixed(2),
-      high: (Math.max(open, shut) * 1.001).toFixed(2),
-      low: (Math.min(open, shut) * 0.999).toFixed(2),
-      close: shut.toFixed(2),
-      volume: 400 + ((i * 37) % 900),
+      time: new Date((Math.floor(now / length) - i) * length).toISOString().replace('Z', '000Z'),
+      open: open.toFixed(places),
+      high: (Math.max(open, close) + wick(seed + 1)).toFixed(places),
+      low: (Math.min(open, close) - wick(seed + 2)).toFixed(places),
+      close: close.toFixed(places),
+      volume: 400 + Math.round(900 * Math.abs(noise(seed + 3))),
     });
+    close = open;
   }
-  return { v: 1, symbol, interval, candles };
+  if (interval === 86400) {
+    const { open, high, low, volume } = statsOf(row);
+    Object.assign(candles[0], { open, high, low, volume });
+  }
+  const start = (candle) => BigInt(Date.parse(candle.time)) * 1_000_000n;
+  const older = candles.filter((candle) => before === null || start(candle) < BigInt(before));
+  const page = older.slice(0, kPage);
+  return {
+    v: 1,
+    symbol,
+    interval,
+    candles: page,
+    ...(older.length > kPage ? { next: String(start(page[kPage - 1])) } : {}),
+  };
 }
 
 function tapeOf([, , , , , last]) {
@@ -706,7 +732,15 @@ export function start(directory, port = 0) {
       const row = kListed.find((one) => one[0] === url.searchParams.get('symbol'));
       return row === undefined
         ? json(response, 404, { v: 1, type: 'error', error: 'not found' })
-        : json(response, 200, candlesOf(row, Number(url.searchParams.get('interval') ?? 60)));
+        : json(
+            response,
+            200,
+            candlesOf(
+              row,
+              Number(url.searchParams.get('interval') ?? 60),
+              url.searchParams.get('before'),
+            ),
+          );
     }
     if (path === '/account') {
       return signedIn(request)

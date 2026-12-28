@@ -278,7 +278,9 @@ Candles candles_of(std::string symbol, std::uint32_t interval, const wire::Histo
                .interval = interval,
                .candles = {},
                .next = next_of(page.next_cursor())};
-  if (page.rows()._d() == wire::HistoryKind::CANDLES) {
+  // Both kinds are candles on the wire, a day's too.
+  if (page.rows()._d() == wire::HistoryKind::CANDLES ||
+      page.rows()._d() == wire::HistoryKind::DAY_STATS) {
     for (const wire::Candle& candle : page.rows().candles()) {
       body.candles.push_back({.time = time_text(candle.start_time()),
                               .open = price_text(candle.open()),

@@ -624,6 +624,8 @@ TEST(ApiWeb, ADaysCandlesAreTheDaysFigures) {
     day.volume(166'000);
     wire::HistoryPage page;
     page.rows().candles({day});
+    // As the data service says it: the kind that was asked.
+    page.rows()._d(wire::HistoryKind::DAY_STATS);
     body.history(page);
   });
   EXPECT_EQ(desk.got().status, "200 OK");
