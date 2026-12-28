@@ -467,6 +467,31 @@ TEST(ApiStream, AnAddressMayHaveTwentyConnections) {
   EXPECT_EQ(desk.api.connections(), 21U);
 }
 
+// § Security: many addresses with a connection each are held to what the gateway has room for.
+TEST(ApiStream, TheGatewayTakesSoManyConnectionsInAll) {
+  Desk desk;
+  WebSocketApi three(desk.wire, desk, {.connections_in_all = 3});
+  const auto connect = [&three](WsId id) {
+    WsOpened opened;
+    opened.id = id;
+    opened.address = "198.51.100." + std::to_string(id);
+    three.opened(opened);
+  };
+  for (WsId id = 1; id <= 3; ++id) {
+    connect(id);
+  }
+  EXPECT_THAT(desk.wire.take(), IsEmpty());
+  connect(4);
+  EXPECT_THAT(desk.wire.take(),
+              ElementsAre(R"(close 4 {"type":"error","v":1,"code":"too_many_connections",)"
+                          R"("text":"the exchange has all the connections it takes"})"));
+  three.closed(4);
+  three.closed(2);
+  connect(5);
+  EXPECT_THAT(desk.wire.take(), IsEmpty());
+  EXPECT_EQ(three.connections(), 3U);
+}
+
 TEST(ApiStream, TheLimitOfAnAddressIsWhatTheGatewayIsToldItIs) {
   Desk desk;
   WebSocketApi two(desk.wire, desk, {.connections_per_address = 2});

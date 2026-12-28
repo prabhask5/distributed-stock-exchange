@@ -105,8 +105,14 @@ struct Config {
   std::string address_header;
   /// Guest accounts one address may make in an hour.
   std::uint32_t guests_per_hour = 0;
+  /// … and everybody together, through this gateway.
+  std::uint32_t guests_per_hour_total = 0;
+  /// Orders, changes and cancels a second of all guests together.
+  std::uint32_t guest_orders_per_second = 0;
   /// WebSocket connections one address may have.
   std::uint32_t ws_connections_per_address = 0;
+  /// … and all of them together.
+  std::uint32_t ws_connections_total = 0;
   /// Logons taken from one address in a minute.
   std::uint32_t fix_logons_per_minute = 0;
   /// The simulator (§ Simulator): on in exactly one gateway of a deployment.

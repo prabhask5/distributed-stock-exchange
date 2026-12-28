@@ -531,6 +531,21 @@ Error apply_guests_per_hour(Config& config, std::string_view text) {
                                      "a number of guest accounts");
 }
 
+Error apply_guests_total(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.guests_per_hour_total, text, 1, 10'000'000,
+                                     "a number of guest accounts");
+}
+
+Error apply_guest_orders_per_second(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.guest_orders_per_second, text, 1, 10'000'000,
+                                     "a number of orders");
+}
+
+Error apply_ws_connections_total(Config& config, std::string_view text) {
+  return apply_number<std::uint32_t>(config.ws_connections_total, text, 1, 1'000'000,
+                                     "a number of connections");
+}
+
 Error apply_ws_connections(Config& config, std::string_view text) {
   return apply_number<std::uint32_t>(config.ws_connections_per_address, text, 1, 1'000'000,
                                      "a number of connections");
@@ -593,7 +608,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 55> kOptions{{
+constexpr std::array<Option, 58> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -932,6 +947,23 @@ constexpr std::array<Option, 55> kOptions{{
      .computed_default = {},
      .apply = apply_guests_per_hour,
      .only = Component::fix_gateway},
+    {.variable = "DSE_GUESTS_PER_HOUR_TOTAL",
+     .meaning = "Guest accounts everybody together may make through this gateway in an hour: what "
+                "holds when a flood comes from many addresses",
+     .default_for = [](Component) -> std::string_view { return "1000"; },
+     .computed_default = {},
+     .apply = apply_guests_total,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_GUEST_ORDERS_PER_SECOND",
+     .meaning = "Orders, changes and cancels a second that all guests together may send through "
+                "this gateway, and twice as many at once; one more is refused with `rate limit "
+                "exceeded`. It bounds "
+                "how fast a crowd of guests can fill the disk. People signed in with GitHub, FIX "
+                "sessions and the simulator are not counted",
+     .default_for = [](Component) -> std::string_view { return "500"; },
+     .computed_default = {},
+     .apply = apply_guest_orders_per_second,
+     .only = Component::fix_gateway},
     {.variable = "DSE_WS_CONNECTIONS_PER_ADDRESS",
      .meaning = "WebSocket connections one address may have at a time; one more is told "
                 "`too_many_connections` and closed. Behind a proxy that is not in "
@@ -939,6 +971,14 @@ constexpr std::array<Option, 55> kOptions{{
      .default_for = [](Component) -> std::string_view { return "20"; },
      .computed_default = {},
      .apply = apply_ws_connections,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_WS_CONNECTIONS_TOTAL",
+     .meaning = "WebSocket connections this gateway has at a time, over all addresses; one more is "
+                "told `too_many_connections` and closed. Keep it well under the files the process "
+                "may have open",
+     .default_for = [](Component) -> std::string_view { return "10000"; },
+     .computed_default = {},
+     .apply = apply_ws_connections_total,
      .only = Component::fix_gateway},
     {.variable = "DSE_SIM",
      .meaning = "`on` runs the simulator's bots in this gateway: market makers, noise "

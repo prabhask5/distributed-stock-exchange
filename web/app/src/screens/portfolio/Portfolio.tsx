@@ -267,7 +267,7 @@ export function Portfolio() {
   const held = account?.positions ?? who?.positions ?? [];
   const symbols = held.map((position) => position.symbol).join(',');
   useEffect(() => {
-    document.title = 'Portfolio on the Distributed Stock Exchange';
+    document.title = 'DSE - Portfolio';
     return want([
       ...(symbols === '' ? [] : symbols.split(',').map((symbol) => `stats:${symbol}`)),
       'account',

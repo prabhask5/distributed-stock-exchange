@@ -94,7 +94,7 @@ test.describe('the trade screen', () => {
     // A phone opens on the chart.
     await expect(page.getByRole('img', { name: 'Candles of QUILO' })).toBeVisible();
     await settled(page);
-    await expect(page).toHaveTitle('QUILO on the Distributed Stock Exchange');
+    await expect(page).toHaveTitle('DSE - QUILO');
     await expect(page.getByTestId('last')).toHaveText('48.62');
     await expect(page.getByRole('banner').first()).toContainText('DSE');
     const book = page.getByRole('region', { name: 'Order book' });
@@ -834,7 +834,7 @@ test.describe('the markets', () => {
     visit,
   }, info) => {
     await visit('/markets');
-    await expect(page).toHaveTitle('Markets on the Distributed Stock Exchange');
+    await expect(page).toHaveTitle('DSE - Markets');
     const main = page.getByRole('region', { name: 'main' });
     await expect(main).toContainText('Open');
     await expect(main.getByRole('row')).toHaveCount(5);

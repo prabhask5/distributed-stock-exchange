@@ -293,6 +293,8 @@ struct Sessions::State {
   std::deque<std::uint64_t> given_up;
   std::unordered_map<std::uint64_t, Account> accounts;
   std::unordered_map<SessionId, Session> sessions;
+  /// Of all guests together, from the first message of one.
+  std::optional<RateLimiter> all_guests;
   /// Accounts let go of that the data service has not said it knows of.
   struct Release {
     wire::ServiceRequest request;
@@ -1253,6 +1255,14 @@ struct Sessions::State {
     }
   }
 
+  /// Counts a message of a guest's against what all of them may send together (§ Security).
+  bool guests_have_room(std::int64_t now) {
+    if (!all_guests) {
+      all_guests.emplace(options.all_guests_rate, now);
+    }
+    return all_guests->message(now) == RateLimiter::Verdict::allowed;
+  }
+
   /// A session, if it is there and may trade now; a request of one that may
   /// not is answered here.
   Session* trading(SessionId id, wire::ExecType type, std::uint64_t session_request_id,
@@ -1262,7 +1272,16 @@ struct Sessions::State {
       return nullptr;
     }
     Session& session = found->second;
-    switch (session.counted_there ? RateLimiter::Verdict::allowed : session.limiter.message(now)) {
+    RateLimiter::Verdict verdict = RateLimiter::Verdict::allowed;
+    if (!session.counted_there) {
+      verdict = session.limiter.message(now);
+      // One of a crowd is refused, never logged out for what the others do.
+      if (verdict == RateLimiter::Verdict::allowed && session.options.kind == SessionKind::guest &&
+          !guests_have_room(now)) {
+        verdict = RateLimiter::Verdict::refused;
+      }
+    }
+    switch (verdict) {
       case RateLimiter::Verdict::allowed:
         break;
       case RateLimiter::Verdict::refused:

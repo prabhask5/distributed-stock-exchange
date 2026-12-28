@@ -18,6 +18,7 @@ import {
 import { money } from '../format';
 import { follow, route } from '../router';
 import { Button, Dialog, Notice } from '../ui';
+import { Mark } from './Mark';
 import css from './shell.module.css';
 import { startTour, Tour } from './Tour';
 
@@ -243,6 +244,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
     <div class={css.shell}>
       <header class={css.bar}>
         <a class={css.name} href="/" onClick={(event) => follow(event, '/')}>
+          <Mark />
           DSE
         </a>
         <nav class={css.nav} aria-label="Screens">

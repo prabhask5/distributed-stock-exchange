@@ -124,6 +124,8 @@ struct SessionsOptions {
   RateLimit fix_rate = kFixRate;
   RateLimit web_rate = kWebRate;
   RateLimit guest_rate = kGuestRate;
+  /// … and all guests' sessions together.
+  RateLimit all_guests_rate = kAllGuestsRate;
   RateLimit bot_rate = kBotRate;
   /// Orders open at a time, over all accounts; the memory is taken at start.
   std::size_t max_orders = 65'536;

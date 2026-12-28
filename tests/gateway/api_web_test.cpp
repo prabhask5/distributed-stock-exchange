@@ -414,6 +414,35 @@ TEST(ApiWeb, AnAddressMayMakeFiveGuestsAnHourAndItsNetworkFifty) {
   EXPECT_FALSE(desk.guest().empty());
 }
 
+// § Security: a flood from many addresses, none of which makes more than its share.
+TEST(ApiWeb, EverybodyTogetherMayMakeSoManyGuestsAnHour) {
+  Desk desk(WebOptions{.session_secret = std::string{kSecret},
+                       .allowed_origins = {std::string{kOrigin}},
+                       .guests_in_all = 3});
+  const auto from = [&desk](int network) {
+    ApiRequest request = Desk::request("POST", "/api/v1/auth/guest");
+    request.address = "203." + std::to_string(network) + ".113.9";
+    desk.send(request);
+  };
+  for (int network = 1; network <= 3; ++network) {
+    from(network);
+    ASSERT_FALSE(desk.answer.has_value()) << network;
+    desk.account_made();
+    desk.credential_kept();
+    desk.account_loaded();
+    desk.now += 60 * kSecond;
+  }
+  from(4);
+  ASSERT_TRUE(desk.answer.has_value());
+  EXPECT_EQ(desk.got().status, "429 Too Many Requests");
+  // The first was made three minutes ago: there is room again when it is an hour old.
+  EXPECT_EQ(desk.got().headers.front(),
+            (std::pair<std::string, std::string>{"Retry-After", "3421"}));
+  desk.now += 3421 * kSecond;
+  from(4);
+  EXPECT_FALSE(desk.answer.has_value());
+}
+
 // § Security: the source address is what a trusted proxy says, and only what a trusted proxy says.
 TEST(ApiWeb, TheAddressAProxySaysIsBelievedOnlyOfATrustedProxy) {
   Desk desk;

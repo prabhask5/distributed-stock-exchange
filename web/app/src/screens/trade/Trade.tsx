@@ -31,7 +31,7 @@ export function Trade() {
       return undefined;
     }
     remember(one.symbol);
-    document.title = `${one.symbol} on the Distributed Stock Exchange`;
+    document.title = `DSE - ${one.symbol}`;
     return want([
       `book:${one.symbol}:20`,
       `trades:${one.symbol}`,

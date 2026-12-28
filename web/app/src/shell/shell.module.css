@@ -19,10 +19,26 @@
 }
 
 .name {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
   font-size: var(--size-3);
   font-weight: var(--weight-strong);
   letter-spacing: 0.02em;
   text-decoration: none;
+}
+
+.mark {
+  width: 1.125rem;
+  flex: none;
+}
+
+.bids {
+  fill: var(--own);
+}
+
+.asks {
+  fill: var(--text);
 }
 
 .nav {

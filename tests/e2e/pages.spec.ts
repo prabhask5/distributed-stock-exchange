@@ -9,7 +9,7 @@ test('how it works shows what is running and walks an order through it', async (
   visit,
 }, info) => {
   await visit('/how-it-works');
-  await expect(page).toHaveTitle('How the Distributed Stock Exchange works');
+  await expect(page).toHaveTitle('DSE - How it works');
   const running = page.getByRole('region', { name: 'What is running' });
   await expect(running).toContainText('gateway-1');
   await expect(running).toContainText('3 FIX sessions, 41 web connections');
@@ -101,4 +101,24 @@ test('of several data services it says which one leads and which are live copies
     await path.getByRole('button', { name: 'Next step' }).click();
   }
   await expect(leader).toHaveAttribute('data-lit', 'true');
+});
+
+test('the page has its icons: for a tab, for a phone, and what the manifest names', async ({
+  page,
+  visit,
+  exchange,
+}) => {
+  await visit('/how-it-works');
+  const links = await page
+    .locator('link[rel="icon"], link[rel="apple-touch-icon"], link[rel="manifest"]')
+    .evaluateAll((all) => all.map((one) => one.getAttribute('href') ?? ''));
+  expect(links).toHaveLength(4);
+  const manifest = (await (await fetch(`${exchange.url}/site.webmanifest`)).json()) as {
+    icons: { src: string }[];
+  };
+  // A file that is not there would be answered with the page itself.
+  for (const path of [...links, ...manifest.icons.map((icon) => icon.src)]) {
+    const answer = await fetch(`${exchange.url}${path}`);
+    expect(answer.headers.get('content-type'), path).toMatch(/^image\/|manifest/);
+  }
 });

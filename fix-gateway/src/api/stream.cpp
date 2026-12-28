@@ -1191,6 +1191,11 @@ void WebSocketApi::opened(const WsOpened& connection) {
   }
   const std::string address =
       limit_key(state.proxies.visitor(connection.address, connection.forwarded_for));
+  if (state.connections.size() >= state.accounts.connections_in_all) {
+    state.sender->close(connection.id, error(std::nullopt, code::kTooManyConnections,
+                                             "the exchange has all the connections it takes"));
+    return;
+  }
   std::size_t& from_address = state.by_address[address];
   if (from_address >= state.accounts.connections_per_address) {
     state.sender->close(

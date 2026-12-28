@@ -56,7 +56,7 @@ DSE_DATA_DIR="$work/engine" DSE_HEALTH_ADDR=127.0.0.1:28943 DSE_MAX_ORDERS=10000
 pids+=($!)
 # Every client comes from this host: the limit of an address is lifted for the measurement.
 DSE_HEALTH_ADDR=127.0.0.1:28944 DSE_FIX_ADDR=127.0.0.1:28945 DSE_HTTP_ADDR=127.0.0.1:28946 \
-  DSE_WS_CONNECTIONS_PER_ADDRESS=1000000 DSE_HTTP_THREADS="${DSE_HTTP_THREADS:-4}" \
+  DSE_WS_CONNECTIONS_PER_ADDRESS=1000000 DSE_WS_CONNECTIONS_TOTAL=1000000 DSE_HTTP_THREADS="${DSE_HTTP_THREADS:-4}" \
   "$build/fix-gateway/dse-fix-gateway" >"$work/gateway.log" 2>&1 &
 gateway=$!
 pids+=("$gateway")
