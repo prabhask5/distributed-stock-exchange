@@ -29,7 +29,11 @@ def test_a_ping_is_answered_and_a_message_that_is_none_is_said_to_be(exchange):
     web = WebSocket(exchange.http_ports[0])
     assert web.status == 101
     web.send({"type": "ping", "v": 1, "id": "p1"})
-    assert web.receive() == {"type": "pong", "v": 1, "id": "p1"}
+    # It names the gateway, by the name the topology has for the one that answers.
+    with urllib.request.urlopen(f"http://127.0.0.1:{exchange.http_ports[0]}/api/v1/topology", timeout=10) as answer:
+        nodes = json.loads(answer.read())["nodes"]
+    own = next(node["name"] for node in nodes if node.get("self"))
+    assert web.receive() == {"type": "pong", "v": 1, "id": "p1", "gateway": own}
     web.send("not json")
     refused = web.receive()
     assert (refused["type"], refused["code"]) == ("error", "bad_message")
