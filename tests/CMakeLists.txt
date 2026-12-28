@@ -197,7 +197,7 @@ add_executable(
   dse_gateway_tests
   gateway/ack_times_test.cpp
   gateway/api_firms_test.cpp
-          gateway/api_messages_test.cpp
+  gateway/api_messages_test.cpp
   gateway/api_reference_test.cpp
   gateway/api_stream_test.cpp
   gateway/api_sweep_test.cpp
