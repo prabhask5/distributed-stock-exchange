@@ -141,8 +141,13 @@ namespace {
 }  // namespace
 
 std::optional<std::string> average_cost(std::int64_t quantity, std::int64_t cost) {
-  return quantity > 0 ? std::optional{price_text((cost + (quantity / 2)) / quantity)}
-                      : std::nullopt;
+  if (quantity == 0) {
+    return std::nullopt;
+  }
+  // Of borrowed shares both are below nothing, and what is said is what they were sold at.
+  const std::int64_t shares = quantity < 0 ? -quantity : quantity;
+  const std::int64_t money = quantity < 0 ? -cost : cost;
+  return price_text((money + (shares / 2)) / shares);
 }
 
 Side side_of(wire::Side side) noexcept { return side == wire::Side::BUY ? Side::buy : Side::sell; }

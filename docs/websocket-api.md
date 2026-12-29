@@ -438,7 +438,7 @@ A headline is out. `about` names the companies it is about and whether it is goo
 
 ### `world.trades`
 
-What each simulated trader, and `people`, bought less what they sold of a symbol in a second, in whole dollars, the largest first, at most eighty.
+What each simulated trader, and `people`, bought less what they sold of a symbol in a second, in whole dollars, the largest first: at most ninety of the firms and people, and sixty of small traders.
 
 | Member | Type | |
 |---|---|---|

@@ -7,6 +7,7 @@ import type {
   ClientMessage,
   ServerMessage,
 } from '../../web/packages/api/src';
+import { serverExamples } from '../../web/packages/api/src';
 import { Feed } from '../../web/app/src/data/feed';
 
 function level(price: string, quantity: number, orders = 1) {
@@ -274,48 +275,26 @@ describe('the feed', () => {
     expect(feed.take()?.gateway).toBe('gateway-3');
   });
 
-  it('moves the floor on by a second, and asks for it again when one is missing', () => {
-    const { feed, sent } = connected(['floor:QUILO']);
-    const at = (second: string) => `2026-12-02T14:30:${second}.000000Z`;
-    const minutes = (last: number) => [...Array.from({ length: 299 }, () => 0), last];
-    feed.message({
-      type: 'floor.update',
-      v: 1,
-      symbol: 'QUILO',
-      time: at('00'),
-      sides: [],
-    });
-    feed.message({
-      type: 'floor.snapshot',
-      v: 1,
-      symbol: 'QUILO',
-      time: at('01'),
-      prices: ['48.20'],
-      sides: [
-        { firm: 'halden-pryce', bought: minutes(5), sold: minutes(0), trades: minutes(1) },
-        { bought: minutes(0), sold: minutes(0), trades: minutes(0) },
-      ],
-    });
-    feed.message({
-      type: 'floor.update',
-      v: 1,
-      symbol: 'QUILO',
-      time: at('02'),
-      price: '48.21',
-      sides: [{ bought: 0, sold: 9, trades: 2 }],
-    });
-    const [floor] = feed.take()?.floors ?? [];
-    expect(floor?.time).toBe(at('02'));
-    expect(floor?.prices).toEqual(['48.20', '48.21']);
-    expect(floor?.sides[0]?.bought).toHaveLength(300);
-    expect(floor?.sides[0]?.bought.slice(-2)).toEqual([5, 0]);
-    expect(floor?.sides[1]?.sold.slice(-2)).toEqual([0, 9]);
-    // The same second again changes nothing.
-    feed.message({ type: 'floor.update', v: 1, symbol: 'QUILO', time: at('02'), sides: [] });
-    expect(feed.take()).toBeUndefined();
-    sent.length = 0;
-    feed.message({ type: 'floor.update', v: 1, symbol: 'QUILO', time: at('05'), sides: [] });
-    expect(sent.map((message) => message.type)).toEqual(['unsubscribe', 'subscribe']);
+  it('hands the world on: what came before a snapshot is in it, and moves are all kept', () => {
+    const { feed } = connected(['world', 'world:trades']);
+    feed.take();
+    const headline = {
+      id: '7',
+      time: '2026-12-02T14:30:00.000000Z',
+      kind: 'company',
+      title: 'Something',
+      detail: 'It means something.',
+      about: [],
+    } as const;
+    feed.message({ type: 'world.headline', v: 1, headline: { ...headline, about: [] } });
+    expect(feed.take()?.headlines?.[0]?.id).toBe('7');
+    const example = serverExamples.filter((message) => message.type.startsWith('world.'));
+    for (const message of [...example, ...example]) {
+      feed.message(message);
+    }
+    const frame = feed.take();
+    expect(frame?.world?.type).toBe('world.snapshot');
+    expect(frame?.moves).toHaveLength(2);
   });
 
   it('passes a kick on', () => {
