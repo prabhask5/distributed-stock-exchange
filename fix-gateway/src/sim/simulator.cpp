@@ -78,8 +78,11 @@ constexpr double kPairsDollars = 20'000;
 constexpr double kPricesPerDollar = 10'000;
 
 /// A market maker's inventory, in round lots, at which its quotes lean as far as they go.
-constexpr double kInventoryLots = 60;
+constexpr double kInventoryLots = 240;
 
+/// A quote is for this many round lots, or up to five times as many: enough that the best price is
+/// not gone after every trade.
+constexpr std::int64_t kQuotedLots = 4;
 constexpr std::size_t kMakers = 3;
 /// A maker quotes 3, 4 or 5 levels a side.
 constexpr std::size_t kMostLevels = 5;
@@ -418,8 +421,9 @@ struct Simulator::State {
       symbol.tokens -= 1;
       if (missing) {
         const std::int64_t quantity =
-            listing.round_lot * static_cast<std::int64_t>(1 + ((want.level + want.maker) % 4) +
-                                                          (random.chance(0.5) ? 1 : 0));
+            listing.round_lot * kQuotedLots *
+            static_cast<std::int64_t>(1 + ((want.level + want.maker) % 4) +
+                                      (random.chance(0.5) ? 1 : 0));
         quote = Quote{
             .status = Status::pending, .price = want.price, .quantity = quantity, .sent_at = now};
         quote.tag = send(bot,

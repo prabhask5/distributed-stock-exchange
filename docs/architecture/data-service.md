@@ -50,17 +50,17 @@ On `SIGTERM` it stops answering, leaves DDS, commits what is queued and closes t
 | `companies`, `headlines`, `whole_pauses`, `records` | The world around the companies ([News](news.md)) |
 | `day_stats` | Per symbol per trading day: when the day starts, open, high, low, close, volume, notional (the VWAP is the notional over the volume) |
 
-Retention: executions and orders of guest accounts idle for 30 days are deleted with the account, those of the simulated traders after an hour, prints after 7 days, candles after a year.
+Retention: executions and orders of guest accounts idle for 30 days are deleted with the account, those of the simulated traders after an hour, prints after a day, candles after a year.
 
 How it goes (`retention.hpp`, in the writer's turn): a pass over accounts a minute after the start and then every hour (`prune`), and every ten seconds a little of what comes in all day long (`trim`, at most 5,000 rows of a kind, a second later when there was more), so that recording never waits for a large deletion.
 
 - **A guest is idle** when nothing of it is newer than `DSE_GUEST_IDLE_DAYS` (30): when it was last seen, when any of its credentials was made or last used (a web session is used whenever the gateway asks whose it is), its last execution. It is deleted with its executions, orders, adjustments, credentials, events, balance and positions. One that **still has an order open, or that a gateway holds, is left** until it has not: the order is the engine's to end, and a guest's day orders end with the day. A guest that was **merged into a GitHub account stays for good**: its trades are that account's. At most 200 are deleted in a pass.
 - **A GitHub account is never deleted.** Of a person's account the newest 10,000 execution reports are kept (`DSE_ACCOUNT_HISTORY`), more than anyone trading by hand makes; an older one goes as a simulated trader's does (below), so that a program that sends orders day and night cannot fill the disk. A trim looks at 50 accounts, the next one at the next 50.
 - **Sessions** (API tokens labelled `session`) not used for 90 days are revoked; the credential check refuses them from that moment, pass or no pass.
-- **Simulated traders** (`DSE_BOT_HISTORY_HOURS`, 1): with the seed's companies they make over a thousand executions a second, which nobody asks for again: what they come to is counted within seconds and kept as figures ("The firms", "Over time"). Their executions go, and an order with its last report; an order that is open stays. What the executions came to is added up in `let_go_cash` and `let_go_shares`, which the consistency check and `rebuild` count with the rest.
-- **Prints** (`DSE_PRINT_DAYS`, 7) are the other thing there is much of, 150 MB a day. The candles made of them stay.
+- **Simulated traders** (`DSE_BOT_HISTORY_HOURS`, 1): with the seed's companies they make some 1,900 execution reports a second, 1.4 GB an hour, which nobody asks for again: what they come to is counted within seconds and kept as figures ("The firms", "Over time"). Their executions go, and an order with its last report; an order that is open stays. What the executions came to is added up in `let_go_cash` and `let_go_shares`, which the consistency check and `rebuild` count with the rest.
+- **Prints** (`DSE_PRINT_DAYS`, 1) are the other thing there is much of, 50 million a day and 63 bytes each. The candles made of them stay.
 - **Candles and day statistics** older than `DSE_RETENTION_DAYS` (365) are deleted, and candles of one second after two days. The days are days of 24 hours, not trading days: a compressed schedule has several trading days in one, and the point is how much is kept.
-- **What it comes to** (with the seed and the simulator): about 700 MB of bots' history, 1 GB of prints and 1 GB of candles after a year, and what people trade. A trim takes 11 ms with six hours of bots' history there, and the check at the start 5 s.
+- **What it comes to** (with the seed and the simulator): about 1.4 GB of bots' history, 3 GB of prints and 1 GB of candles after a year, and what people trade. A trim takes 11 ms with six hours of bots' history there, and the check at the start 5 s.
 - What is left always passes the ledger's consistency check (tested).
 
 ## Services

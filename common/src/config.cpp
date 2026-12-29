@@ -789,15 +789,15 @@ constexpr std::array<Option, 59> kOptions{{
      .apply = apply_retention_days,
      .only = Component::data_service},
     {.variable = "DSE_PRINT_DAYS",
-     .meaning = "Days of prints (every single trade) that are kept: about 150 MB a day with "
+     .meaning = "Days of prints (every single trade) that are kept: about 3 GB a day with "
                 "the seed's companies. The candles made of them are kept longer",
-     .default_for = [](Component) -> std::string_view { return "7"; },
+     .default_for = [](Component) -> std::string_view { return "1"; },
      .computed_default = {},
      .apply = apply_print_days,
      .only = Component::data_service},
     {.variable = "DSE_BOT_HISTORY_HOURS",
      .meaning = "Hours of the simulated traders' executions, and of their orders that are "
-                "over, that are kept: about 1.5 GB an hour with the seed's companies. Their "
+                "over, that are kept: about 1.4 GB an hour with the seed's companies. Their "
                 "balances add up all the same",
      .default_for = [](Component) -> std::string_view { return "1"; },
      .computed_default = {},

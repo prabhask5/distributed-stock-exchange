@@ -45,7 +45,7 @@ TEST(Config, TheDataServiceHasOptionsOfItsOwn) {
   EXPECT_EQ(defaults->config.shard, 0U);
   EXPECT_EQ(defaults->config.guest_idle_days, 30U);
   EXPECT_EQ(defaults->config.retention_days, 365U);
-  EXPECT_EQ(defaults->config.print_days, 7U);
+  EXPECT_EQ(defaults->config.print_days, 1U);
   EXPECT_EQ(defaults->config.bot_history_hours, 1U);
   EXPECT_EQ(defaults->config.account_history, 10'000U);
 
