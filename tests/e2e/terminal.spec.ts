@@ -392,7 +392,9 @@ test.describe('the header', () => {
 
     await visit('/markets');
     const row = page.getByRole('row', { name: /QUILO/ });
+    // (Its volume is there once the page follows the symbol; the price is from the list before that.)
     await expect(row).toContainText('%');
+    await expect(row).not.toContainText('–');
     await exchange.say({ ...figures, volume: 0 });
     await expect(row.getByTitle('Last close')).toHaveText('49.10');
     await expect(row).not.toContainText('%');
