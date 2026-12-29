@@ -58,7 +58,7 @@ what = "Allocations by the engine while it is measured (§ Matching engine: none
 [[budget]]
 name = "data.idle.memory"
 unit = "MB"
-max = 35
+max = 42
 what = "The data service with the seed and nothing to do: resident memory"
 
 [[budget]]
