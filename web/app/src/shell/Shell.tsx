@@ -18,7 +18,7 @@ import {
 import { money } from '../format';
 import { follow, route } from '../router';
 import { Button, Dialog, Notice } from '../ui';
-import { Bells, Happens } from './Bells';
+import { Bells, Happens, SoundItem } from './Bells';
 import { Mark } from './Mark';
 import { Owner } from './Owner';
 import css from './shell.module.css';
@@ -136,6 +136,7 @@ function More({ at }: { at: string }) {
             {one.name}
           </a>
         ))}
+        <SoundItem />
       </div>
     </div>
   );

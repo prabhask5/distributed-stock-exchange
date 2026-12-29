@@ -48,7 +48,8 @@ export function tiles<T extends Sized>(
 /** The colour of a change in percent: green or red, the stronger the farther, dark enough for the
  * white words on it. */
 export function heat(percent: number): string {
-  const strength = 0.1 + Math.min(1, Math.abs(percent) / 7) * 0.5;
+  // Most days are small: the first percent makes more of a difference than the sixth.
+  const strength = 0.08 + Math.sqrt(Math.min(1, Math.abs(percent) / 7)) * 0.52;
   const colour = percent >= 0 ? [108, 207, 127] : [255, 107, 94];
   return `rgb(${colour.map((part) => Math.round(24 + (part * 0.86 - 24) * strength)).join(' ')})`;
 }

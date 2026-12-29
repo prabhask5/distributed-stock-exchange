@@ -640,14 +640,31 @@ Beginnings beginnings_of(std::string_view bot_name) noexcept {
     const std::size_t last = static_cast<std::size_t>(bot_name.back() - '0') % kThousands.size();
     return {.cash = kThousands.at(last) * 1'000 * kDollar, .shares = 0};
   }
-  if (bot_name == "fund-short") {
-    return {.cash = 500'000'000 * kDollar, .shares = 0};
-  }
-  if (bot_name == "fund-leveraged") {
-    return {.cash = 60'000'000 * kDollar, .shares = 0};
-  }
-  if (bot_name.starts_with("fund-")) {
-    return {.cash = 5'000'000'000 * kDollar, .shares = 5'000'000};
+  // Millions of dollars, and thousands of shares of every company: no two funds are of a size.
+  struct Fund {
+    std::string_view name;
+    std::int64_t millions = 0;
+    std::int64_t thousands = 0;
+  };
+  constexpr std::array<Fund, 14> kFunds{{
+      {.name = "fund-speed", .millions = 800, .thousands = 600},
+      {.name = "fund-news", .millions = 1'200, .thousands = 400},
+      {.name = "fund-index", .millions = 1'500, .thousands = 9'000},
+      {.name = "fund-short", .millions = 500, .thousands = 0},
+      {.name = "fund-activist", .millions = 1'600, .thousands = 900},
+      {.name = "fund-macro", .millions = 3'000, .thousands = 1'500},
+      {.name = "fund-value", .millions = 2'200, .thousands = 3'500},
+      {.name = "fund-growth", .millions = 1'900, .thousands = 2'800},
+      {.name = "fund-blocks", .millions = 6'000, .thousands = 5'000},
+      {.name = "fund-cautious", .millions = 4'000, .thousands = 3'000},
+      {.name = "fund-takeovers", .millions = 1'800, .thousands = 1'100},
+      {.name = "fund-leveraged", .millions = 60, .thousands = 0},
+      {.name = "fund-machine", .millions = 1'100, .thousands = 1'300},
+      {.name = "fund-giant", .millions = 20'000, .thousands = 14'000},
+  }};
+  if (const auto* const fund = std::ranges::find(kFunds, bot_name, &Fund::name);
+      fund != kFunds.end()) {
+    return {.cash = fund->millions * 1'000'000 * kDollar, .shares = fund->thousands * 1'000};
   }
   return {};
 }

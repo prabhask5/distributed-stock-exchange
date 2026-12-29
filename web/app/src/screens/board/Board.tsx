@@ -62,7 +62,15 @@ function Company({
   const change = changeOf(instrument);
   const phase = phases.value[`${instrument.market}/${symbol}`]?.phase;
   const held = phase === 'paused' || phase === 'halted';
-  const size = Math.min(30, Math.max(10, Math.min(box.width / 4.2, box.height / 3.2)));
+  const size = Math.min(30, Math.max(9, Math.min((box.width - 16) / 3.7, box.height / 3.2)));
+  // What there is room for: the name first, then how it has gone, the price, and the sign.
+  const line = size * 0.62 * 1.2;
+  const left = box.height - 12 - size * 1.15;
+  const room = {
+    change: left >= line,
+    price: left >= line * 2,
+    logo: left >= line * 2 + Math.min(28, size),
+  };
   const to = `/s/${symbol}`;
   return (
     <a
@@ -79,10 +87,10 @@ function Company({
         fontSize: `${size * 0.62}px`,
       }}
     >
-      {box.height > 92 && box.width > 64 && <Logo symbol={symbol} size={Math.min(28, size)} />}
+      {room.logo && <Logo symbol={symbol} size={Math.min(28, size)} />}
       <b style={{ fontSize: `${size}px` }}>{symbol}</b>
-      {box.height > 34 && <span>{ratio(change / 100)}</span>}
-      {box.height > 92 && box.width > 72 && (
+      {room.change && <span>{ratio(change / 100)}</span>}
+      {room.price && (
         <span class={css.price}>{price(lastOf(instrument))}</span>
       )}
       {held && <em>{phase === 'paused' ? 'Paused' : 'Halted'}</em>}

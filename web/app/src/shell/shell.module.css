@@ -140,7 +140,8 @@
   font-weight: var(--weight-strong);
 }
 
-.drop .narrow {
+.drop .narrow,
+.soundItem {
   display: none;
 }
 
@@ -424,6 +425,24 @@
 }
 
 @media (width < 700px) {
+  .bells button {
+    display: none;
+  }
+
+  .soundItem {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-2);
+    width: 100%;
+    min-height: var(--touch);
+    padding: 0 var(--gap-4);
+    border: 0;
+    border-top: 1px solid var(--rule);
+    background: none;
+    font-size: var(--size-3);
+    cursor: pointer;
+  }
+
   /* The name and the visitor on one line, every screen on the next. */
   .bar {
     flex-wrap: wrap;

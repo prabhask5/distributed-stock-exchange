@@ -64,7 +64,7 @@ function Who() {
   const all = [...trades].sort((a, b) => b[1] - a[1]).slice(0, 11);
   const most = Math.max(1, ...all.map(([, count]) => count));
   if (all.length === 0) {
-    return <Empty>Nobody has traded in the last minute.</Empty>;
+    return <Empty>Nobody has traded yet.</Empty>;
   }
   return (
     <ul class={css.who}>
@@ -223,7 +223,9 @@ export function Control() {
   const answer = acks.length === 0 ? undefined : Math.max(...acks);
   const orders = useTrail(topology === undefined ? undefined : handled);
   const answers = useTrail(answer);
-  const moods = useTrail(now?.mood.all);
+  // They are counted from when the page is opened, up to a minute.
+  const seconds = moves.value.length;
+  const seen = seconds >= 60 ? 'last minute' : `last ${seconds} s`;
   useEffect(() => {
     document.title = 'DSE - Control room';
   }, []);
@@ -253,18 +255,20 @@ export function Control() {
             ? '–'
             : `${moodName(now.mood.all)} ${Math.round(50 + now.mood.all / 2)}`}
         </strong>
-        <Spark values={moods} />
+        <i class={css.gauge} aria-hidden="true">
+          <b style={{ left: `${50 + (now?.mood.all ?? 0) / 2}%` }} />
+        </i>
         <p>
           Firms: {moodName(now?.mood.firms ?? 0).toLowerCase()}. Small traders:{' '}
           {moodName(now?.mood.small ?? 0).toLowerCase()}.
         </p>
       </section>
       <section class={css.half}>
-        <h2>Money in and out of each industry, last minute</h2>
+        <h2>Money in and out of each industry, {seen}</h2>
         <Flows />
       </section>
       <section class={css.half}>
-        <h2>Who is trading, last minute</h2>
+        <h2>Who is trading, {seen}</h2>
         <Who />
       </section>
       <section class={css.whole}>

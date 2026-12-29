@@ -429,7 +429,7 @@ export class Hall {
       pen.fillStyle = '#fff';
       pen.textAlign = 'left';
       pen.font = "700 14px 'IBM Plex Sans', sans-serif";
-      pen.fillText(`${one.change >= 0 ? '+' : '−'}${Math.abs(one.change).toFixed(0)}%`, 37, 21);
+      pen.fillText(`${one.change >= 0 ? '+' : '−'}${Math.abs(one.change).toFixed(1)}`, 37, 21);
       pen.restore();
     });
     const [x, y] = this.on(post.x + 1, post.y + 1, 1.9);

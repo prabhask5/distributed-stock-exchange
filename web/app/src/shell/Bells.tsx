@@ -104,6 +104,16 @@ export function Bells() {
   );
 }
 
+/** The same on a phone, whose top bar has no room for it: under More. */
+export function SoundItem() {
+  return (
+    <button type="button" class={css.soundItem} aria-pressed={sound.value} onClick={toggle}>
+      <Bell struck={sound.value} />
+      {sound.value ? 'Bells can be heard' : 'Bells are silent'}
+    </button>
+  );
+}
+
 /** What everybody is to notice, wherever they are: a bell, or a headline. */
 export function Happens() {
   const phase = useMarket()?.phase;
