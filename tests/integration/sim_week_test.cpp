@@ -355,6 +355,7 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
   const std::int64_t end = start + (kDays * kCycle * kSecond);
   std::int64_t continuous_since = -1;
   std::int64_t last_second = start;
+  bool offered = false;
   for (std::int64_t now = start; now < end; now += kSecond / 10) {
     harness.advance(now);
     harness.tell(simulator);
@@ -367,6 +368,13 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
     const bool continuous = harness.view.phase() == Phase::continuous;
     if (continuous && continuous_since < 0) {
       continuous_since = now;
+    }
+    // On the third day somebody offers to buy one of the companies, for a fifth more than it trades
+    // at: that is what takes a price to its band.
+    if (!offered && continuous && now > start + (2 * kCycle * kSecond) &&
+        now > continuous_since + (kDay.continuous_seconds * kSecond / 2)) {
+      offered = true;
+      simulator.news({.effects = {{.symbol = 1, .shift = 0.2}}, .mood = 0.1, .takeover = true});
     }
     if (!continuous && continuous_since >= 0) {
       // The day's continuous trading is over: its range, for each symbol.

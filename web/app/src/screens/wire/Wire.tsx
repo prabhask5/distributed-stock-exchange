@@ -109,7 +109,7 @@ function Story({ headline }: { headline: Headline }) {
     <article class={css.story}>
       <p class={css.dim}>
         {kHeadlineKinds[headline.kind]}, {since(headline.time, now)}
-        {headline.by_owner === true && ', let out by the owner'}
+        {headline.by_owner === true && ', let out by hand'}
       </p>
       <h2>{headline.title}</h2>
       <p>{headline.detail}</p>
