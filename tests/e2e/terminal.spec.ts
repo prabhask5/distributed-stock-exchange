@@ -58,10 +58,13 @@ test('the quick tour shows what is where, part by part, and ends on the trade sc
   const book = page.getByRole('region', { name: 'Order book' });
   await expect(book).toBeVisible();
   if (desk(info.project.name)) {
-    const [about, card] = [await book.boundingBox(), await tour.boundingBox()];
-    const gap = (about?.x ?? 0) - (card?.x ?? 0) - (card?.width ?? 0);
-    expect(gap).toBeGreaterThan(0);
-    expect(gap).toBeLessThan(24);
+    // Beside it, once the screen that was only just gone to has its shape.
+    await expect(async () => {
+      const [about, card] = [await book.boundingBox(), await tour.boundingBox()];
+      const gap = (about?.x ?? 0) - (card?.x ?? 0) - (card?.width ?? 0);
+      expect(gap).toBeGreaterThan(0);
+      expect(gap).toBeLessThan(24);
+    }).toPass({ timeout: 2_000 });
   }
   await expect(page).toHaveScreenshot('tour.png');
   await tour.getByRole('button', { name: 'Back' }).click();
