@@ -162,10 +162,11 @@ TEST(World, WhoMovedASymbolIsNamedWithTheHeadlineBehindIt) {
   ASSERT_THAT(movers.sellers, SizeIs(1));
   EXPECT_EQ(movers.sellers[0].name, "Halden Pryce");
   ASSERT_TRUE(movers.headline.has_value());
-  EXPECT_EQ(movers.headline->id, "7");
-  ASSERT_THAT(movers.headline->about, SizeIs(1));
-  EXPECT_TRUE(movers.headline->about[0].good);
-  EXPECT_EQ(movers.headline->about[0].moved_percent, "2.00");
+  const api::Headline behind = movers.headline.value_or(api::Headline{});
+  EXPECT_EQ(behind.id, "7");
+  ASSERT_THAT(behind.about, SizeIs(1));
+  EXPECT_TRUE(behind.about[0].good);
+  EXPECT_EQ(behind.about[0].moved_percent, "2.00");
   EXPECT_THAT(room.world.movers("MIRRW", 60, (kNow + 3) * kSecond).buyers, SizeIs(1));
 }
 
@@ -186,28 +187,26 @@ TEST(World, WhatATraderHasMadeIsSaidOverADayAWeekAMonthAndAll) {
     fortune.days().push_back(point);
   }
   room.world.told(fortune);
-  const auto page = room.world.trader("small-001");
-  ASSERT_TRUE(page.has_value());
-  EXPECT_TRUE(page->trader.small);
-  EXPECT_EQ(page->trader.kind, TraderKind::dip_buyer);
-  EXPECT_EQ(page->trader.worth, "5100.00");
-  EXPECT_EQ(page->trader.made.day, "7.00");
-  EXPECT_EQ(page->trader.made.week, "-30.00");
-  EXPECT_EQ(page->trader.made.month, "80.00");
-  EXPECT_EQ(page->trader.made.all, "100.00");
-  EXPECT_EQ(page->trader.times_broke, 2U);
-  ASSERT_THAT(page->history, SizeIs(5)) << "each day, and now";
-  EXPECT_EQ(page->history.back().made, "100.00");
+  const TraderPage page = room.world.trader("small-001").value_or(TraderPage{});
+  EXPECT_TRUE(page.trader.small);
+  EXPECT_EQ(page.trader.kind, TraderKind::dip_buyer);
+  EXPECT_EQ(page.trader.worth, "5100.00");
+  EXPECT_EQ(page.trader.made.day, "7.00");
+  EXPECT_EQ(page.trader.made.week, "-30.00");
+  EXPECT_EQ(page.trader.made.month, "80.00");
+  EXPECT_EQ(page.trader.made.all, "100.00");
+  EXPECT_EQ(page.trader.times_broke, 2U);
+  ASSERT_THAT(page.history, SizeIs(5)) << "each day, and now";
+  EXPECT_EQ(page.history.back().made, "100.00");
   EXPECT_FALSE(room.world.trader("nobody"));
   EXPECT_THAT(room.world.traders().traders, SizeIs(3));
-  const auto firm = room.world.trader("halden-pryce");
-  ASSERT_TRUE(firm.has_value());
-  EXPECT_FALSE(firm->trader.worth.has_value());
+  const TraderPage firm = room.world.trader("halden-pryce").value_or(TraderPage{});
+  EXPECT_EQ(firm.trader.id, "halden-pryce");
+  EXPECT_FALSE(firm.trader.worth.has_value());
 
   // A person's own, by the account, and those of a kind added up.
-  const auto own = room.world.account(13);
-  ASSERT_TRUE(own.has_value());
-  EXPECT_EQ(own->made.day, "5.00");
+  const AccountHistory own = room.world.account(13).value_or(AccountHistory{});
+  EXPECT_EQ(own.made.day, "5.00");
   EXPECT_FALSE(room.world.account(12));
   wire::ExchangeDays days;
   days.at(100 * kDay);
@@ -240,9 +239,8 @@ TEST(World, ARemarkIsInTheDiaryOfItsTraderAndOnTheWireOnce) {
   EXPECT_EQ(update.remarks[0].why, Why::fall);
   EXPECT_EQ(update.remarks[0].symbol, "QUILO");
   EXPECT_THAT(room.world.update(kNow + 1, room.books).remarks, IsEmpty());
-  const auto page = room.world.trader("small-001");
-  ASSERT_TRUE(page.has_value());
-  EXPECT_THAT(page->diary, SizeIs(1));
+  const TraderPage page = room.world.trader("small-001").value_or(TraderPage{});
+  EXPECT_THAT(page.diary, SizeIs(1));
   EXPECT_THAT(room.world.snapshot(room.books).remarks, SizeIs(1));
 }
 
@@ -262,11 +260,11 @@ TEST(World, TheCalendarSaysWhatIsExpectedAndOnlyThenWhatWasEarned) {
 TEST(World, TheOwnerLetsAStoryOutOfACompanyOfChoice) {
   Room room;
   EXPECT_FALSE(World::stories().stories.empty());
-  const auto headline = room.world.let_out({.story = "big-order", .symbol = "MIRRW"}, 5);
-  ASSERT_TRUE(headline.has_value());
-  EXPECT_TRUE(headline->by_owner());
-  ASSERT_EQ(headline->effects().size(), 1U);
-  EXPECT_STREQ(headline->effects()[0].symbol().c_str(), "MIRRW");
+  const wire::Headline headline =
+      room.world.let_out({.story = "big-order", .symbol = "MIRRW"}, 5).value_or(wire::Headline{});
+  EXPECT_TRUE(headline.by_owner());
+  ASSERT_EQ(headline.effects().size(), 1U);
+  EXPECT_STREQ(headline.effects()[0].symbol().c_str(), "MIRRW");
   EXPECT_FALSE(room.world.let_out({.story = "nothing", .symbol = std::nullopt}, 5));
 }
 

@@ -168,8 +168,8 @@ struct WorldTold::State {
     if (!going_on) {
       return;
     }
-    if (going_on->has_value()) {
-      const Pause& pause = going_on->value();
+    if (const std::optional<Pause> paused = *going_on; paused) {
+      const Pause& pause = *paused;
       const bool over = window.trading_day != pause.trading_day ||
                         window.phase == trading::Phase::closed ||
                         (pause.until != 0 && now >= pause.until);
@@ -389,10 +389,11 @@ struct WorldTold::State {
   void mind_the_day(std::int64_t now) {
     const auto report =
         store->read([now](Database& database) { return last_day_report(database, now); });
-    if (!report || !report->has_value()) {
+    const std::optional<wire::DayReport> over = report.value_or(std::nullopt);
+    if (!over) {
       return;
     }
-    const wire::DayReport& day = report->value();
+    const wire::DayReport& day = *over;
     if (day.trading_day() == reported_day) {
       return;
     }

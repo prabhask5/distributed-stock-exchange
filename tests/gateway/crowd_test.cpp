@@ -53,18 +53,17 @@ TEST(Stories, EachCanBeToldWithNothingLeftOutOfIt) {
     SCOPED_TRACE(one.id);
     EXPECT_TRUE(ids.insert(one.id).second);
     EXPECT_EQ(story(one.id), &one);
-    const auto headline = tell(one, companies, random);
-    ASSERT_TRUE(headline.has_value());
-    EXPECT_NE(headline->id(), 0U);
-    EXPECT_FALSE(std::string{headline->title().c_str()}.empty());
-    EXPECT_THAT(std::string{headline->title().c_str()} + headline->detail().c_str(),
+    const wire::Headline headline = tell(one, companies, random).value_or(wire::Headline{});
+    EXPECT_NE(headline.id(), 0U);
+    EXPECT_FALSE(std::string{headline.title().c_str()}.empty());
+    EXPECT_THAT(std::string{headline.title().c_str()} + headline.detail().c_str(),
                 Not(HasSubstr("{")));
-    EXPECT_THAT(headline->effects(), Not(IsEmpty()));
-    for (const wire::HeadlineEffect& effect : headline->effects()) {
+    EXPECT_THAT(headline.effects(), Not(IsEmpty()));
+    for (const wire::HeadlineEffect& effect : headline.effects()) {
       EXPECT_STRNE(effect.symbol().c_str(), "WHOLE");
       EXPECT_LE(std::abs(effect.shift_bp()), 5'000);
     }
-    EXPECT_LE(std::abs(headline->mood_bp()), 10'000);
+    EXPECT_LE(std::abs(headline.mood_bp()), 10'000);
   }
   EXPECT_GE(ids.size(), 40U);
 }
@@ -75,10 +74,11 @@ TEST(Stories, AStoryOfACompanyIsOfTheOneThatIsNamedAndOfNoneThatIsNot) {
   const auto of_one = std::ranges::find_if(
       stories(), [](const Story& one) { return one.title.contains("{company}"); });
   ASSERT_NE(of_one, stories().end());
-  const auto headline = tell(*of_one, companies, random, "KORVI");
-  ASSERT_TRUE(headline.has_value());
-  EXPECT_THAT(headline->title().c_str(), HasSubstr("Korvina Pharma"));
-  EXPECT_STREQ(headline->effects().front().symbol().c_str(), "KORVI");
+  const wire::Headline headline =
+      tell(*of_one, companies, random, "KORVI").value_or(wire::Headline{});
+  ASSERT_THAT(headline.effects(), Not(IsEmpty()));
+  EXPECT_THAT(headline.title().c_str(), HasSubstr("Korvina Pharma"));
+  EXPECT_STREQ(headline.effects().front().symbol().c_str(), "KORVI");
   EXPECT_FALSE(tell(*of_one, companies, random, "NOBODY").has_value());
   EXPECT_FALSE(tell(*of_one, companies, random, "WHOLE").has_value());
   EXPECT_FALSE(tell(*of_one, {}, random).has_value());
@@ -112,13 +112,14 @@ TEST(Stories, ADayHasAFewBigOnesAndNoTwoOnTopOfEachOther) {
   NewsDesk desk(7);
   const std::vector<Subject> companies = subjects();
   constexpr int kDays = 20;
-  constexpr double kDay = 22'740;
+  constexpr int kDay = 22'740;
   int told = 0;
   int shocks = 0;
   for (std::int64_t day = 0; day < kDays; ++day) {
-    double last_drawn = -1'000;
-    for (double at = 0; at < kDay; at += 1) {
-      for (const wire::Headline& headline : desk.turn(day, at / kDay, 1, kDay, companies)) {
+    int last_drawn = -1'000;
+    for (int at = 0; at < kDay; ++at) {
+      const double gone = static_cast<double>(at) / kDay;
+      for (const wire::Headline& headline : desk.turn(day, gone, 1, kDay, companies)) {
         ++told;
         if (headline.kind() != wire::HeadlineKind::COMPANY_RESULTS) {
           EXPECT_GE(at - last_drawn, 89);
@@ -164,7 +165,7 @@ struct Market {
     }
     seen[0].gap = left;
     seen[0].busy = 6;
-    for (double at = 0; at < seconds; at += 0.1) {
+    for (int turn = 0; turn < static_cast<int>(seconds * 10); ++turn) {
       now += kSecond / 10;
       minds.act(now, 0.1, seen, [&](const Wish& wish) { wishes.push_back(wish); });
     }

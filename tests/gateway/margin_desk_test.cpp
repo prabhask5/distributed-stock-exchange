@@ -69,8 +69,8 @@ TEST(MarginDesk, NoMoreIsSoldThanItTakesAndThenTheSessionEnds) {
   EXPECT_EQ(orders[0].quantity(), 167);
   EXPECT_THAT(lender.told, ::testing::ElementsAre(std::pair{symbol_key("QUILO"), true}));
 
-  ASSERT_TRUE(lender.last.has_value());
-  wire::ExecutionReport filled = Gateway::from_engine(*lender.last, ExecType::TRADE);
+  wire::ExecutionReport filled =
+      Gateway::from_engine(lender.last.value_or(wire::OrderRequest{}), ExecType::TRADE);
   filled.last_quantity(167);
   filled.last_price(50 * kDollar);
   filled.cumulative_quantity(167);

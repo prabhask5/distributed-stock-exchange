@@ -241,10 +241,11 @@ std::expected<std::optional<wire::DayReport>, std::string> last_day_report(Datab
   if (!today) {
     return Error(today.error());
   }
-  if (!today->has_value()) {
+  const std::optional<TradingDay> found_day = *today;
+  if (!found_day) {
     return std::nullopt;
   }
-  const std::int64_t now_day = today->value().day;
+  const std::int64_t now_day = found_day->day;
   auto market = database.prepare(
       "SELECT day, trades FROM firm_market WHERE day < ? ORDER BY day DESC LIMIT 1");
   if (!market) {
