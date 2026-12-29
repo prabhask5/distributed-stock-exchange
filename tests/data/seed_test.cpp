@@ -55,6 +55,14 @@ volatility = 7000
 tick_table = [{ from = "1", tick = "0.05" }, { from = "0", tick = "0.0025" }]
 )";
 
+/// The seed as a database gives it back: a company came into the index at its first price.
+Seed based(Seed seed) {
+  for (SeedInstrument& instrument : seed.instruments) {
+    instrument.base = instrument.base > 0 ? instrument.base : instrument.reference_price;
+  }
+  return seed;
+}
+
 Database migrated(const Scratch& scratch) {
   Database database = std::move(*Database::open(scratch.file()));
   EXPECT_TRUE(migrate(database, built_in_migrations(), 0).has_value());
@@ -68,11 +76,12 @@ TEST(Seed, ReadsMarketsAndInstrumentsWithTheirDefaults) {
   const SeedMarket& main = seed->markets[0];
   EXPECT_EQ(main.market_id, 1);
   EXPECT_EQ(main.name, "main");
-  // The compressed trading day of four hours.
+  // A trading day of eight hours, with a session as long as a real one.
   EXPECT_EQ(main.schedule_kind, "compressed");
   EXPECT_EQ(main.closed_seconds + main.pre_open_seconds + main.continuous_seconds +
                 main.closing_call_seconds,
-            4 * 3600);
+            8 * 3600);
+  EXPECT_EQ(main.continuous_seconds + main.closing_call_seconds, (6 * 3600) + (30 * 60));
   EXPECT_EQ(main.closing_cutoff_seconds, 120);
   EXPECT_EQ(main.max_gtc_days, 90);
   EXPECT_TRUE(main.holidays.empty());
@@ -211,14 +220,14 @@ TEST(Seed, IsLoadedIntoAnEmptyDatabaseOnceAndReadBackTheSame) {
 
   const auto read = read_reference_data(database);
   ASSERT_TRUE(read.has_value()) << read.error();
-  EXPECT_EQ(*read, seed);
+  EXPECT_EQ(*read, based(seed));
 
   // A database that has reference data keeps it: an operator's changes are not overwritten.
   Seed other = seed;
   other.markets[0].name = "renamed";
   other.instruments.pop_back();
   EXPECT_EQ(load_seed(database, other), false);
-  EXPECT_EQ(*read_reference_data(database), seed);
+  EXPECT_EQ(*read_reference_data(database), based(seed));
 }
 
 TEST(Seed, AFailedLoadLeavesNothingBehind) {
@@ -293,7 +302,7 @@ TEST(Seed, TheRepositorysSeedIsValidAndWhatTheProductPromises) {
   const Scratch scratch;
   Database database = migrated(scratch);
   ASSERT_EQ(load_seed(database, *seed), true);
-  Seed sorted = *seed;
+  Seed sorted = based(*seed);
   std::ranges::sort(sorted.instruments, {}, &SeedInstrument::symbol);
   EXPECT_EQ(*read_reference_data(database), sorted);
 }

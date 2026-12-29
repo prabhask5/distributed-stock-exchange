@@ -136,9 +136,9 @@ TEST(Ledger, ATradeMovesCashAndSharesAndTheOrderFollowsItsReports) {
   const std::int64_t paid = 48'140'000;  // 60 at $48.10 and 40 at $48.20
   EXPECT_EQ(cash_of(books.database, 1), (100'000 * kDollar) - paid);
   EXPECT_EQ(cash_of(books.database, 2), (100'000 * kDollar) + paid);
-  // The shares cost what was paid for them; shares that are owed cost nothing.
+  // The shares cost what was paid for them; those that are owed, less than nothing: what they brought.
   EXPECT_THAT(*positions_of(books.database, 1), ElementsAre(Position{"QUILO", 100, paid}));
-  EXPECT_THAT(*positions_of(books.database, 2), ElementsAre(Position{"QUILO", -100, 0}));
+  EXPECT_THAT(*positions_of(books.database, 2), ElementsAre(Position{"QUILO", -100, -paid}));
 
   auto order = books.database.prepare(
       "SELECT status, cumulative_quantity, leaves_quantity, cumulative_notional, created_time,"
@@ -200,7 +200,7 @@ TEST(Ledger, APositionThatComesToNothingIsGone) {
   EXPECT_EQ(cash_of(books.database, 1), (1'000 * kDollar) + (30 * std::int64_t{10'000}));
   // And through nothing to the other side: sold short.
   ASSERT_EQ(books.ledger.apply(books.fill(1, 12, kSell, 5, 490'000, 65)), true);
-  EXPECT_THAT(*positions_of(books.database, 1), ElementsAre(Position{"QUILO", -5}));
+  EXPECT_THAT(*positions_of(books.database, 1), ElementsAre(Position{"QUILO", -5, -2'450'000}));
   EXPECT_EQ(ledger_is_consistent(books.database), true);
 }
 
@@ -417,8 +417,8 @@ TEST(Ledger, RebuildMakesTheDerivedStateAgainFromAccountsAndExecutions) {
   EXPECT_EQ(cash_of(books.database, 1), cash);
   EXPECT_EQ(cash_of(books.database, 2), (2'000 * kDollar) + std::int64_t{14'400'000});
   EXPECT_EQ(cash_of(books.database, 9), 2'350'000);
-  EXPECT_THAT(*positions_of(books.database, 2), ElementsAre(Position{"QUILO", -30}));
-  EXPECT_THAT(*positions_of(books.database, 9), ElementsAre(Position{"QUILO", -5}));
+  EXPECT_THAT(*positions_of(books.database, 2), ElementsAre(Position{"QUILO", -30, -14'400'000}));
+  EXPECT_THAT(*positions_of(books.database, 9), ElementsAre(Position{"QUILO", -5, -2'350'000}));
 }
 
 // Random trading between a few accounts, with every report offered more than
@@ -447,18 +447,21 @@ TEST(Ledger, RandomTradingWithRepeatsAgreesWithPlainArithmeticAndWithARebuild) {
       e.exec_type = code::kCanceled;  // not a trade: nothing moves
     } else {
       cash[account] += (side == code::kBuy ? -1 : 1) * price * quantity;
-      // What the shares held cost, in plain arithmetic: shares that come cost their price,
-      // shares that go take their part of the cost with them, and a position that is not
-      // above nothing costs nothing.
+      // What the shares held cost, in plain arithmetic: shares that add to a position, on either
+      // side of nothing, cost their price; shares that take from it take their part of the cost;
+      // and those that take it through nothing cost their price for as many as are then left.
       std::int64_t& held = shares[{account, e.symbol}];
       std::int64_t& cost = costs[{account, e.symbol}];
       const std::int64_t after = held + (side == code::kBuy ? quantity : -quantity);
-      if (after <= 0) {
+      const std::int64_t moved = after - held;
+      if (after == 0) {
         cost = 0;
-      } else if (side == code::kBuy) {
-        cost = (held > 0 ? cost : 0) + (std::min(quantity, after) * price);
+      } else if (held == 0 || (held > 0) != (after > 0)) {
+        cost = after * price;
+      } else if ((moved > 0) == (held > 0)) {
+        cost += moved * price;
       } else {
-        cost -= (cost * quantity) / held;
+        cost += (cost / held * moved) + ((cost % held) * moved / held);
       }
       held = after;
     }

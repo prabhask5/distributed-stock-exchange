@@ -46,7 +46,7 @@ TEST(Config, TheDataServiceHasOptionsOfItsOwn) {
   EXPECT_EQ(defaults->config.guest_idle_days, 30U);
   EXPECT_EQ(defaults->config.retention_days, 365U);
   EXPECT_EQ(defaults->config.print_days, 7U);
-  EXPECT_EQ(defaults->config.bot_history_hours, 6U);
+  EXPECT_EQ(defaults->config.bot_history_hours, 1U);
   EXPECT_EQ(defaults->config.account_history, 10'000U);
 
   const auto set =
@@ -136,7 +136,7 @@ TEST(Config, TheSimulatorIsOffUnlessAskedForAndItsSeedAndRateAreNumbers) {
   ASSERT_TRUE(defaults.has_value());
   EXPECT_FALSE(defaults->config.sim);
   EXPECT_EQ(defaults->config.sim_seed, 0U);
-  EXPECT_EQ(defaults->config.sim_rate, 20U);
+  EXPECT_EQ(defaults->config.sim_rate, 100U);
   const auto set = load_config(Component::fix_gateway,
                                {{"DSE_SIM", "on"}, {"DSE_SIM_SEED", "42"}, {"DSE_SIM_RATE", "5"}});
   ASSERT_TRUE(set.has_value());

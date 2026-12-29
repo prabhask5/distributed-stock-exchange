@@ -242,7 +242,7 @@ TEST(Simulator, AMakerSendsOneOrderEachWayForTheOpeningAndTheClosingCross) {
       int buys = 0;
       int sells = 0;
       for (const Order& order : desk.sent) {
-        if (order.stands == stands && order.symbol == symbol && order.bot != Bot::auctions) {
+        if (order.stands == stands && order.symbol == symbol && order.bot <= Bot::maker_3) {
           EXPECT_EQ(order.bot, Bot::maker_1);
           (order.side == Side::buy ? buys : sells) += 1;
         }
@@ -278,13 +278,24 @@ std::vector<Order> sent_by(const Desk& desk, Bot bot) {
 }
 
 TEST(Simulator, EveryBotIsAFirmWithANameOfItsOwn) {
-  std::set<std::string_view> names;
-  ASSERT_EQ(kFirms.size(), kBots);
-  for (std::size_t bot = 0; bot < kBots; ++bot) {
+  std::set<std::string> names;
+  ASSERT_EQ(kFirms.size() + kCrowd, kBots);
+  for (std::size_t bot = 0; bot < kFirms.size(); ++bot) {
     EXPECT_EQ(kFirms.at(bot).bot, bot_name(static_cast<Bot>(bot)));
-    names.insert(kFirms.at(bot).name);
+    EXPECT_FALSE(is_small(static_cast<Bot>(bot)));
+    names.insert(std::string{kFirms.at(bot).name});
+  }
+  // And the small traders have theirs, ten of each kind.
+  std::map<SmallKind, int> kinds;
+  for (std::size_t i = 0; i < kCrowd; ++i) {
+    EXPECT_TRUE(is_small(small_trader(i)));
+    EXPECT_EQ(bot_name(small_trader(i)), small_bot(i));
+    names.insert(small_name(i));
+    ++kinds[small_kind(i)];
   }
   EXPECT_EQ(names.size(), kBots);
+  EXPECT_EQ(kinds.size(), 12U);
+  EXPECT_THAT(kinds, ::testing::Each(::testing::Pair(::testing::_, 10)));
 }
 
 TEST(Simulator, TheContrarianSellsWhatRoseAndThenLeavesItAloneForAWhile) {
@@ -475,9 +486,8 @@ TEST(Simulator, AYearOfDaysMovesAsMuchAsTheVolatilitySays) {
     }
     const double daily = std::sqrt(square / (kDays - 1));
     const double expected = (listings()[symbol].volatility / 10'000.0) / std::sqrt(252.0);
-    // The diffusion, and about a jump of 2 to 8 % a day on top: between the two.
-    EXPECT_GT(daily, expected) << listings()[symbol].symbol;
-    EXPECT_LT(daily, std::sqrt((expected * expected) + (0.06 * 0.06))) << listings()[symbol].symbol;
+    // By itself it has no jumps: those are news (stories.hpp).
+    EXPECT_NEAR(daily / expected, 1.0, 0.15) << listings()[symbol].symbol;
   }
 }
 

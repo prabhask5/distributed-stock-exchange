@@ -623,7 +623,7 @@ std::expected<void, std::string> cost_positions(Database& database) {
     position.quantity += moved;
   }
   for (const auto& [key, position] : held) {
-    if (position.quantity <= 0) {
+    if (position.quantity == 0) {
       continue;
     }
     if (auto written = set->bind(1, key.first).bind(2, key.second).bind(3, position.cost).run();

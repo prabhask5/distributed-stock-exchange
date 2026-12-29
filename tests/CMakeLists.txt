@@ -174,6 +174,7 @@ add_executable(
   data/database_test.cpp
   data/history_test.cpp
   data/firms_test.cpp
+  data/fortunes_test.cpp
   data/leaderboard_test.cpp
   data/leases_test.cpp
   data/ledger_test.cpp
@@ -181,7 +182,8 @@ add_executable(
   data/retention_test.cpp
   data/seed_test.cpp
   data/store_copy_test.cpp
-  data/store_test.cpp)
+  data/store_test.cpp
+  data/world_test.cpp)
 target_compile_definitions(dse_data_tests PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(dse_data_tests PRIVATE dse_data_service dse_warnings GTest::gmock
                                              GTest::gtest_main)
