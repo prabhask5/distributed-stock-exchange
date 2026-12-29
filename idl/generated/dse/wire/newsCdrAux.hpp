@@ -38,6 +38,9 @@ constexpr uint32_t dse_wire_Fortune_max_cdr_typesize {9688UL};
 constexpr uint32_t dse_wire_Fortune_max_key_cdr_typesize {8UL};
 
 
+constexpr uint32_t dse_wire_MarginCall_max_cdr_typesize {40UL};
+constexpr uint32_t dse_wire_MarginCall_max_key_cdr_typesize {0UL};
+
 constexpr uint32_t dse_wire_ExchangeDays_max_cdr_typesize {19224UL};
 constexpr uint32_t dse_wire_ExchangeDays_max_key_cdr_typesize {0UL};
 
@@ -125,6 +128,10 @@ eProsima_user_DllExport void serialize_key(
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,
         const dse::wire::ExchangeDays& data);
+
+eProsima_user_DllExport void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::MarginCall& data);
 
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,

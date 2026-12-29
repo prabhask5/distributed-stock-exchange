@@ -10,6 +10,7 @@
 #include "dse/common/log.hpp"
 #include "dse/common/schedule.hpp"
 #include "dse/data/fortunes.hpp"
+#include "dse/data/margin.hpp"
 #include "dse/data/world.hpp"
 #include "dse/dds/topics.hpp"
 #include "dse/wire/orders.hpp"
@@ -78,6 +79,7 @@ struct WorldTold::State {
   dds::Writer<wire::WholePause> pauses;
   dds::Writer<wire::Fortune> fortunes;
   dds::Writer<wire::ExchangeDays> exchange;
+  dds::Writer<wire::MarginCall> calls;
   /// The markets' engines take the commands of a pause.
   std::map<std::uint16_t, dds::Writer<wire::OrderRequest>> orders;
   std::map<std::uint16_t, std::uint64_t> sent;
@@ -87,6 +89,7 @@ struct WorldTold::State {
   std::int64_t second_due = 0;
   std::int64_t slow_due = 0;
   std::int64_t fortunes_due = 0;
+  std::int64_t margin_due = 0;
   std::map<std::int64_t, Fortune> told_fortunes;
   std::int64_t reported_day = -1;
   std::vector<RecordRow> told;
@@ -319,6 +322,22 @@ struct WorldTold::State {
     told = *known;
   }
 
+  /// Who owes too much, for a gateway to see to.
+  void mind_the_margin(std::int64_t now) {
+    const auto all = store->read([now](Database& database) { return margin_calls(database, now); });
+    if (!all) {
+      return;
+    }
+    for (const MarginCall& call : *all) {
+      wire::MarginCall message;
+      message.account_id(static_cast<std::uint64_t>(call.account_id));
+      message.gateway_id(static_cast<std::uint64_t>(call.gateway_id));
+      message.equity(call.equity);
+      message.needed(call.needed);
+      [[maybe_unused]] const bool written = calls.write(message);
+    }
+  }
+
   /// What everybody has made, over time: kept when a day begins, told when it has changed.
   void mind_the_fortunes(std::int64_t now) {
     store->write([now](Database& database) { return keep_fortunes(database, now); });
@@ -410,6 +429,7 @@ WorldTold::~WorldTold() {
   state.participant->close(state.pauses);
   state.participant->close(state.fortunes);
   state.participant->close(state.exchange);
+  state.participant->close(state.calls);
   for (auto& [market_id, writer] : state.orders) {
     state.participant->close(writer);
   }
@@ -426,11 +446,13 @@ std::expected<std::unique_ptr<WorldTold>, std::string> WorldTold::create(
   auto pauses = participant.writer(dds::kWholePause);
   auto fortunes = participant.writer(dds::kFortunes);
   auto exchange = participant.writer(dds::kExchangeDays);
+  auto calls = participant.writer(dds::kMarginCalls);
   for (const std::string* error :
        {asked ? nullptr : &asked.error(), news ? nullptr : &news.error(),
         companies ? nullptr : &companies.error(), records ? nullptr : &records.error(),
         days ? nullptr : &days.error(), pauses ? nullptr : &pauses.error(),
-        fortunes ? nullptr : &fortunes.error(), exchange ? nullptr : &exchange.error()}) {
+        fortunes ? nullptr : &fortunes.error(), exchange ? nullptr : &exchange.error(),
+        calls ? nullptr : &calls.error()}) {
     if (error != nullptr) {
       return std::unexpected(*error);
     }
@@ -443,6 +465,7 @@ std::expected<std::unique_ptr<WorldTold>, std::string> WorldTold::create(
   state->pauses = *pauses;
   state->fortunes = *fortunes;
   state->exchange = *exchange;
+  state->calls = *calls;
   for (const SeedMarket& market : reference.markets) {
     auto writer = participant.writer(dds::kOrders, dds::market_partition(market.market_id));
     if (!writer) {
@@ -519,6 +542,10 @@ void WorldTold::turn(std::int64_t now) {
     state.slow_due = now + kSlowly;
     state.mind_records(now);
     state.mind_the_day(now);
+  }
+  if (now >= state.margin_due) {
+    state.margin_due = now + kMarginEvery;
+    state.mind_the_margin(now);
   }
   if (now >= state.fortunes_due) {
     state.fortunes_due = now + kFortunesEvery;

@@ -26,6 +26,7 @@ add_library(
   src/leaderboard.cpp
   src/leases.cpp
   src/ledger.cpp
+  src/margin.cpp
   src/migrations.cpp
   src/retention.cpp
   src/seed.cpp

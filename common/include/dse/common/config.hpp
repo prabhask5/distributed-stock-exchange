@@ -90,6 +90,8 @@ struct Config {
   /// The GitHub OAuth app people sign in with (§ Web API); none without a client id.
   std::string github_client_id;
   std::string github_client_secret;
+  /// The GitHub login of whose exchange this is (§ News); empty for nobody's.
+  std::string owner;
   /// Where GitHub's sign-in pages and its API are.
   std::string github_url;
   std::string github_api_url;

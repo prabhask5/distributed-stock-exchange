@@ -344,7 +344,7 @@ struct WebApi::State {
     wire::ServiceRequest request;
     request.body().account_load(load);
     ask(std::move(request),
-        [respond, headers = std::move(headers)](const wire::ServiceReply* reply) mutable {
+        [this, respond, headers = std::move(headers)](const wire::ServiceReply* reply) mutable {
           if (reply == nullptr) {
             respond(error("503 Service Unavailable", "exchange busy"));
             return;
@@ -365,7 +365,8 @@ struct WebApi::State {
                                         : std::nullopt},
               .cash = price_text(page.cash()),
               .positions = {},
-              .self_trade = self_trade_of(page.self_trade_prevention())};
+              .self_trade = self_trade_of(page.self_trade_prevention()),
+              .owner = is_owner(page) ? std::optional{true} : std::nullopt};
           for (const wire::Position& position : page.positions()) {
             view.positions.push_back(
                 {.symbol = position.symbol().c_str(),
@@ -932,12 +933,17 @@ struct WebApi::State {
 
   void leaderboard(const ApiRequest& request, const ApiRespond& respond) {
     const std::string period = query_value(request.query, "period").value_or("day");
-    if (period != "day" && period != "all") {
+    constexpr std::array kPeriods{std::pair{"day", wire::LeaderboardPeriod::PERIOD_DAY},
+                                  std::pair{"week", wire::LeaderboardPeriod::PERIOD_WEEK},
+                                  std::pair{"month", wire::LeaderboardPeriod::PERIOD_MONTH},
+                                  std::pair{"all", wire::LeaderboardPeriod::PERIOD_ALL}};
+    const auto* const named = std::ranges::find_if(
+        kPeriods, [&](const auto& one) { return period == one.first; });
+    if (named == kPeriods.end()) {
       respond(error("400 Bad Request", "bad request"));
       return;
     }
-    const wire::LeaderboardPeriod which =
-        period == "day" ? wire::LeaderboardPeriod::PERIOD_DAY : wire::LeaderboardPeriod::PERIOD_ALL;
+    const wire::LeaderboardPeriod which = named->second;
     const auto board = [this, respond, which](std::uint64_t account_id) {
       wire::LeaderboardRequest leaderboard;
       leaderboard.period(which);
@@ -996,6 +1002,117 @@ struct WebApi::State {
           }
         },
         [answer](std::uint64_t account_id, std::uint64_t /*credential*/) { answer(account_id); });
+  }
+
+  void answer(const ApiRespond& respond, std::string body) const {
+    respond({.status = "200 OK", .body = std::move(body), .headers = {}});
+  }
+
+  void trader(const ApiRequest& request, const ApiRespond& respond) {
+    const auto page =
+        world != nullptr ? world->trader(query_value(request.query, "id").value_or(std::string{}))
+                         : std::nullopt;
+    if (!page) {
+      respond(error("404 Not Found", "no such trader"));
+      return;
+    }
+    answer(respond, write(*page));
+  }
+
+  void movers(const ApiRequest& request, const ApiRespond& respond) {
+    const auto symbol = symbol_of(request, true);
+    const std::string text = query_value(request.query, "seconds").value_or("60");
+    constexpr std::uint32_t kLongest = 300;
+    std::uint32_t seconds = 0;
+    const auto read_as = std::from_chars(text.data(), text.data() + text.size(), seconds);
+    if (!symbol || read_as.ec != std::errc{} || read_as.ptr != text.data() + text.size() ||
+        seconds == 0 || seconds > kLongest) {
+      respond(error("400 Bad Request", "bad request"));
+      return;
+    }
+    answer(respond, write(world != nullptr ? world->movers(*symbol, seconds, now)
+                                           : Movers{.symbol = *symbol, .seconds = seconds}));
+  }
+
+  void account_history(const ApiRequest& request, const ApiRespond& respond) {
+    const auto secret = credential(request);
+    if (!secret) {
+      respond(error("401 Unauthorized", "not signed in"));
+      return;
+    }
+    identify(*secret, respond, [this, respond](std::uint64_t account_id, std::uint64_t /*id*/) {
+      const auto history = world != nullptr ? world->account(account_id) : std::nullopt;
+      // One that has not traded yet has made nothing.
+      answer(respond, write(history.value_or(AccountHistory{
+                          .worth = {},
+                          .made = {.day = "0.00", .week = "0.00", .month = "0.00", .all = "0.00"},
+                          .history = {}})));
+    });
+  }
+
+  /// Whether the account is the owner's (`DSE_OWNER`): the GitHub account of that login.
+  [[nodiscard]] bool is_owner(const wire::AccountPage& page) const {
+    const std::string_view name = page.display_name().c_str();
+    return !options.owner.empty() && page.kind() == wire::AccountKind::GITHUB &&
+           std::ranges::equal(name, options.owner, [](char a, char b) {
+             const auto lower = [](char c) {
+               return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+             };
+             return lower(a) == lower(b);
+           });
+  }
+
+  /// Goes on if the request is the owner's; anybody else is told that there is nothing here.
+  void as_owner(const ApiRequest& request, const ApiRespond& respond, std::function<void()> then) {
+    const auto secret = credential(request);
+    if (!secret || options.owner.empty()) {
+      respond(error("404 Not Found", "not found"));
+      return;
+    }
+    identify(*secret, respond,
+             [this, respond, then = std::move(then)](std::uint64_t account_id,
+                                                     std::uint64_t /*credential*/) {
+               wire::AccountLoadRequest load;
+               load.account_id(account_id);
+               wire::ServiceRequest asked;
+               asked.body().account_load(load);
+               ask(std::move(asked), [this, respond, then](const wire::ServiceReply* reply) {
+                 if (reply == nullptr) {
+                   respond(error("503 Service Unavailable", "exchange busy"));
+                 } else if (reply->status() != wire::RpcStatus::RPC_OK ||
+                            !is_owner(reply->body().account())) {
+                   respond(error("404 Not Found", "not found"));
+                 } else {
+                   then();
+                 }
+               });
+             });
+  }
+
+  void stories(const ApiRequest& request, const ApiRespond& respond) {
+    as_owner(request, respond, [this, respond] { answer(respond, write(World::stories())); });
+  }
+
+  void let_out(const ApiRequest& request, const ApiRespond& respond) {
+    if (auto refused = forged(request)) {
+      respond(std::move(*refused));
+      return;
+    }
+    const auto asked = read_headline_request(request.body);
+    if (!asked) {
+      respond(error("400 Bad Request", "bad request"));
+      return;
+    }
+    as_owner(request, respond, [this, respond, asked = *asked] {
+      const auto headline =
+          world != nullptr ? world->let_out(asked, random_key()) : std::nullopt;
+      if (!headline || !tell_headline) {
+        respond(error("404 Not Found", "no such story"));
+        return;
+      }
+      tell_headline(*headline);
+      respond({.status = "202 Accepted", .body = "{\"v\":1}", .headers = {}});
+    });
   }
 
   void orders(const ApiRequest& request, const ApiRespond& respond) {
@@ -1377,6 +1494,8 @@ struct WebApi::State {
   Fetch* fetch;
   OrderSweep* sweep;
   const FirmBook* firms = nullptr;
+  const World* world = nullptr;
+  std::function<void(const wire::Headline&)> tell_headline;
   std::int64_t now = 0;
   std::unordered_map<std::uint64_t, Question> questions;
   struct Rate {
@@ -1401,6 +1520,11 @@ WebApi::~WebApi() = default;
 
 void WebApi::shows(const FirmBook& firms) noexcept { state_->firms = &firms; }
 
+void WebApi::shows(const World& world, std::function<void(const wire::Headline&)> tell) {
+  state_->world = &world;
+  state_->tell_headline = std::move(tell);
+}
+
 void WebApi::handle(const ApiRequest& request, const ApiRespond& respond, std::int64_t now) {
   State& state = *state_;
   state.now = now;
@@ -1424,6 +1548,11 @@ void WebApi::handle(const ApiRequest& request, const ApiRespond& respond, std::i
       Route{.path = "/trades", .method = "GET", .handler = &State::trades},
       Route{.path = "/leaderboard", .method = "GET", .handler = &State::leaderboard},
       Route{.path = "/firms/results", .method = "GET", .handler = &State::firm_results},
+      Route{.path = "/traders/one", .method = "GET", .handler = &State::trader},
+      Route{.path = "/movers", .method = "GET", .handler = &State::movers},
+      Route{.path = "/stories", .method = "GET", .handler = &State::stories},
+      Route{.path = "/headlines", .method = "POST", .handler = &State::let_out},
+      Route{.path = "/account/history", .method = "GET", .handler = &State::account_history},
       Route{.path = "/orders", .method = "GET", .handler = &State::orders},
       Route{.path = "/executions", .method = "GET", .handler = &State::executions},
       Route{.path = "/account/reset", .method = "POST", .handler = &State::reset},

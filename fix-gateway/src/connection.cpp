@@ -428,6 +428,9 @@ struct Connection::State final : Ports {
   dds::Reader<wire::RecordSet> records;
   dds::Reader<wire::DayReport> days;
   dds::Reader<wire::WholePause> pauses;
+  dds::Reader<wire::Fortune> fortunes;
+  dds::Reader<wire::ExchangeDays> exchange_days;
+  dds::Reader<wire::MarginCall> margin_calls;
   WorldEvents* world_events = nullptr;
   bool met_firms = false;
   FirmEvents* firm_events = nullptr;
@@ -582,6 +585,9 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
   auto records = participant.reader(dds::kRecords);
   auto days = participant.reader(dds::kDays);
   auto pauses = participant.reader(dds::kWholePause);
+  auto fortunes = participant.reader(dds::kFortunes);
+  auto exchange_days = participant.reader(dds::kExchangeDays);
+  auto margin_calls = participant.reader(dds::kMarginCalls);
   auto requests = participant.writer(dds::kRpcRequests, shard.front());
   auto replies = participant.reader(dds::kRpcReplies, shard);
   auto events = participant.reader(dds::kAccountEvents, shard);
@@ -606,7 +612,10 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
                                    companies ? nullptr : &companies.error(),
                                    records ? nullptr : &records.error(),
                                    days ? nullptr : &days.error(),
-                                   pauses ? nullptr : &pauses.error()}) {
+                                   pauses ? nullptr : &pauses.error(),
+                                   fortunes ? nullptr : &fortunes.error(),
+                                   exchange_days ? nullptr : &exchange_days.error(),
+                                   margin_calls ? nullptr : &margin_calls.error()}) {
     if (error != nullptr) {
       return std::unexpected(*error);
     }
@@ -627,6 +636,9 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
   state->records = std::move(*records);
   state->days = std::move(*days);
   state->pauses = std::move(*pauses);
+  state->fortunes = std::move(*fortunes);
+  state->exchange_days = std::move(*exchange_days);
+  state->margin_calls = std::move(*margin_calls);
   state->requests = *requests;
   state->replies = std::move(*replies);
   state->events = std::move(*events);
@@ -738,6 +750,11 @@ std::size_t Connection::poll(std::int64_t now) {
     taken += state.records.take([&](const wire::RecordSet& record) { world->record(record); });
     taken += state.days.take([&](const wire::DayReport& day) { world->day(day); });
     taken += state.pauses.take([&](const wire::WholePause& pause) { world->whole_pause(pause); });
+    taken += state.fortunes.take([&](const wire::Fortune& fortune) { world->fortune(fortune); });
+    taken += state.exchange_days.take(
+        [&](const wire::ExchangeDays& all) { world->exchange_days(all); });
+    taken += state.margin_calls.take(
+        [&](const wire::MarginCall& call) { world->margin_call(call); });
   }
   std::erase_if(state.times, [&](const auto& each) { return now - each.second.at > kHeardWithin; });
   state.say_times(now);
@@ -816,6 +833,8 @@ std::uint64_t Connection::ask(wire::ServiceRequest request) {
 }
 
 void Connection::answers_to(Replies* replies) noexcept { state_->others = replies; }
+
+std::uint64_t Connection::id() const noexcept { return state_->options.sessions.gateway_id; }
 
 Sessions& Connection::sessions() noexcept { return state_->sessions; }
 std::size_t Connection::markets() const noexcept { return state_->links.size(); }

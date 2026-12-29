@@ -259,8 +259,13 @@ inline constexpr Topic<wire::ExchangeDaysPubSubType> kExchangeDays{{
     .history_depth = 1,
 }};
 
+inline constexpr Topic<wire::MarginCallPubSubType> kMarginCalls{{
+    .name = "dse.margin.v1",
+    .history_depth = 256,
+}};
+
 /// Every topic, in the order of the table in § Messaging.
-inline constexpr std::array<const TopicDescription*, 27> kAllTopics{{
+inline constexpr std::array<const TopicDescription*, 28> kAllTopics{{
     &kOrders.description,
     &kExecutionReports.description,
     &kMarketData.description,
@@ -288,6 +293,7 @@ inline constexpr std::array<const TopicDescription*, 27> kAllTopics{{
     &kWholePause.description,
     &kFortunes.description,
     &kExchangeDays.description,
+    &kMarginCalls.description,
 }};
 
 /// The partition of a market's traffic: `m<market_id>`.

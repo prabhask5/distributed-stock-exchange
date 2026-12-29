@@ -342,7 +342,10 @@ std::string percent_text(std::int64_t hundredths) {
 
 Leaderboard leaderboard_of(wire::LeaderboardPeriod period, const wire::LeaderboardPage& page) {
   Leaderboard body{.v = kVersion,
-                   .period = period == wire::LeaderboardPeriod::PERIOD_DAY ? "day" : "all",
+                   .period = period == wire::LeaderboardPeriod::PERIOD_DAY     ? "day"
+                             : period == wire::LeaderboardPeriod::PERIOD_WEEK  ? "week"
+                             : period == wire::LeaderboardPeriod::PERIOD_MONTH ? "month"
+                                                                               : "all",
                    .rows = {},
                    .own = page.own().rank() != 0 ? std::optional{row_of(page.own())} : std::nullopt,
                    .accounts = page.accounts(),

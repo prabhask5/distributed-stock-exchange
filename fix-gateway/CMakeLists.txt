@@ -1,6 +1,6 @@
 # What is behind every way into the gateway (§ Gateway): risk, rate limits, the words of a refusal,
 # the books.
-add_library(dse_gateway STATIC src/books.cpp src/reasons.cpp src/relay.cpp src/risk.cpp
+add_library(dse_gateway STATIC src/books.cpp src/margin_desk.cpp src/reasons.cpp src/relay.cpp src/risk.cpp
                                src/sessions.cpp src/source_address.cpp)
 target_include_directories(dse_gateway PUBLIC include)
 target_link_libraries(
@@ -61,11 +61,12 @@ add_library(
   src/api/stream.cpp
   src/api/sweep.cpp
   src/api/web.cpp
+  src/api/world.cpp
   src/api/schema/schema.cpp)
 target_include_directories(dse_gateway_api PUBLIC include)
 target_link_libraries(
   dse_gateway_api
-  PUBLIC glaze::glaze dse_gateway dse_gateway_io dse_common
+  PUBLIC glaze::glaze dse_gateway dse_gateway_bots dse_gateway_io dse_common dse_schedule
   PRIVATE dse_warnings unofficial-sodium::sodium)
 
 # The public HTTP listener (§ Web API): uWebSockets, which stays inside this library.

@@ -97,6 +97,85 @@ enum class FirmKind : std::uint8_t {
   machine,
   giant,
 };
+/// What a simulated trader is: a kind of firm, or of small trader (§ Simulator).
+enum class TraderKind : std::uint8_t {
+  market_maker,
+  patient,
+  impulsive,
+  momentum,
+  contrarian,
+  auctions,
+  steady,
+  pairs,
+  high_speed,
+  news,
+  index_fund,
+  short_seller,
+  activist,
+  world_events,
+  value,
+  growth,
+  big_blocks,
+  cautious,
+  takeovers,
+  leveraged,
+  machine,
+  giant,
+  dip_buyer,
+  chaser,
+  panicker,
+  holder,
+  day_trader,
+  rumour_follower,
+  superfan,
+  chart_reader,
+  penny_hunter,
+  copycat,
+  gambler,
+  saver,
+};
+/// Why a simulated trader made a trade.
+enum class Why : std::uint8_t {
+  quote,
+  impulse,
+  news,
+  /// The price goes its way, or goes the other.
+  rise,
+  fall,
+  cheap,
+  dear,
+  /// A piece of something larger.
+  plan,
+  auction,
+  pair,
+  habit,
+  rumour,
+  /// It had to.
+  forced,
+};
+enum class HeadlineKind : std::uint8_t {
+  company,
+  industry,
+  economy,
+  world,
+  /// About the simulated traders themselves.
+  trader,
+  /// A company says what it earned, on a day that was known.
+  results,
+  /// Of the exchange itself.
+  exchange,
+};
+/// What there is a record of.
+enum class RecordKind : std::uint8_t {
+  busiest_second,
+  busiest_minute,
+  largest_trade,
+  best_day,
+  worst_day,
+  highest_index,
+  biggest_rise,
+  biggest_fall,
+};
 /// What a firm did that is worth a line (§ Web API, the floor).
 enum class FloorEventKind : std::uint8_t {
   /// It began to trade a symbol it had left alone.
@@ -127,8 +206,8 @@ enum class KickReason : std::uint8_t {
 
 /// Channels: `book:SYM` or `book:SYM:DEPTH` (depth 1 to 50, default 10),
 /// `trades:SYM`, `stats:SYM`, `candles:SYM:INTERVAL` (seconds: 1, 60, 300 or
-/// 3600), `market:NAME`, `account`, `floor`, `floor:*` or `floor:SYM`. At most 64 at a time on a
-/// connection.
+/// 3600), `market:NAME`, `account`, `floor`, `floor:*`, `floor:SYM`, `world` or `world:trades`. At
+/// most 64 at a time on a connection.
 struct Subscribe {
   int v = kVersion;
   std::string id;
@@ -163,6 +242,9 @@ struct OrderNew {
   std::optional<SelfTrade> self_trade;
   /// All or none (§ Market rules): never filled in part. Left out, it is not.
   std::optional<bool> all_or_none;
+  /// It may take cash and shares that the account does not have (§ Gateway, "Borrowing"): buy with
+  /// borrowed money, or sell short. Left out, it may not.
+  std::optional<bool> borrow;
 };
 
 /// Cancels the order named by `order_id` (the exchange's) or `client_id`.
@@ -443,6 +525,16 @@ struct Position {
   std::optional<std::string> average_cost;
 };
 
+/// What an account that borrows owes, and what it must have of its own (§ Gateway, "Borrowing").
+struct Margin {
+  /// Cash it has borrowed, and what the shares it owes cost now.
+  std::string borrowed;
+  std::string owed;
+  /// What it is worth, and the least it must be worth: below that, positions are closed for it.
+  std::string worth;
+  std::string needed;
+};
+
 /// The account, sent when a subscription to `account` starts and whenever
 /// anything in it changes.
 struct Account {
@@ -451,6 +543,133 @@ struct Account {
   /// Cash that is not held back for open buy orders.
   std::string buying_power;
   std::vector<Position> positions;
+  /// What an order that borrows may take on.
+  std::optional<std::string> borrowing_power;
+  /// Left out while it owes nothing.
+  std::optional<Margin> margin;
+};
+
+/// A trade of a simulated trader, and why it made it.
+struct Remark {
+  std::string time;
+  std::string trader;
+  std::string name;
+  bool small = false;
+  Why why = Why::impulse;
+  /// Left out of the remark of a small trader who has lost everything and begins anew.
+  std::optional<std::string> symbol;
+  Side side = Side::buy;
+  std::int64_t quantity = 0;
+  std::string price;
+};
+
+struct TraderShares {
+  std::string symbol;
+  std::int64_t quantity = 0;
+};
+
+struct HeadlineAbout {
+  std::string symbol;
+  /// Whether it is good for the company.
+  bool good = false;
+  /// How far its price is from where it was when the headline came, in percent. Left out by a
+  /// gateway that was not there then.
+  std::optional<std::string> moved_percent;
+};
+
+struct Headline {
+  std::string id;
+  std::string time;
+  HeadlineKind kind = HeadlineKind::company;
+  std::string title;
+  std::string detail;
+  std::vector<HeadlineAbout> about;
+  /// The simulated trader it is about.
+  std::optional<std::string> trader;
+  /// The owner of the exchange let it out.
+  std::optional<bool> by_owner;
+};
+
+struct RecordInfo {
+  RecordKind record = RecordKind::busiest_second;
+  /// Trades, dollars, points or percent, by what it is.
+  std::string value;
+  /// What it was before; left out for the first.
+  std::optional<std::string> before;
+  std::string time;
+  std::optional<std::string> trader;
+  std::optional<std::string> symbol;
+};
+
+/// What all companies are worth, 1,000 when they came to the exchange.
+struct IndexInfo {
+  std::string value;
+  std::string change_percent;
+};
+
+/// From -100, everybody sells, to 100, everybody buys: what the simulated traders and people do,
+/// and how far the prices went.
+struct MoodInfo {
+  std::int32_t all = 0;
+  std::int32_t firms = 0;
+  std::int32_t small = 0;
+};
+
+/// The whole market is paused because the index fell (§ Market rules).
+struct PauseInfo {
+  std::uint32_t level = 1;
+  std::string time;
+  /// Left out when trading does not go on today.
+  std::optional<std::string> until;
+  std::string fell_percent;
+};
+
+/// Sent when a subscription to `world` starts.
+struct WorldSnapshot {
+  int v = kVersion;
+  IndexInfo index;
+  MoodInfo mood;
+  std::optional<PauseInfo> pause;
+  /// Trades in each of the last sixty seconds, the newest last.
+  std::vector<std::uint32_t> trades;
+  /// The newest first.
+  std::vector<Headline> headlines;
+  std::vector<Remark> remarks;
+};
+
+/// The next second, about three seconds after it.
+struct WorldUpdate {
+  int v = kVersion;
+  std::string time;
+  IndexInfo index;
+  MoodInfo mood;
+  std::optional<PauseInfo> pause;
+  std::uint32_t trades = 0;
+  /// Whole dollars.
+  std::int64_t dollars = 0;
+  /// The new ones, the newest first.
+  std::vector<Remark> remarks;
+};
+
+/// A headline, as it comes out: to those who follow `world`.
+struct WorldHeadline {
+  int v = kVersion;
+  Headline headline;
+};
+
+/// What a simulated trader bought less what it sold of a symbol in a second, in whole dollars.
+struct TraderMove {
+  std::string trader;
+  std::string symbol;
+  std::int64_t net = 0;
+  std::uint32_t trades = 0;
+};
+
+/// Who traded what in a second, the largest first and at most eighty: `world:trades`.
+struct WorldTrades {
+  int v = kVersion;
+  std::string time;
+  std::vector<TraderMove> moves;
 };
 
 /// The connection is about to be closed, and why.
@@ -461,7 +680,8 @@ struct Kick {
 
 using ServerMessage =
     std::variant<Ack, Error, Pong, BookSnapshot, BookUpdate, Trade, Stats, Candle, PhaseChange,
-                 Imbalance, Exec, Account, Kick, FloorSnapshot, FloorUpdate, FloorNews>;
+                 Imbalance, Exec, Account, Kick, FloorSnapshot, FloorUpdate, FloorNews,
+                 WorldSnapshot, WorldUpdate, WorldHeadline, WorldTrades>;
 
 /// The codes of an `error` that is not about an order.
 namespace code {
@@ -571,6 +791,88 @@ struct glz::meta<dse::gateway::api::FirmKind> {
       "giant", Kind::giant);
 };
 template <>
+struct glz::meta<dse::gateway::api::TraderKind> {
+  using Named = dse::gateway::api::TraderKind;
+  static constexpr auto value = enumerate(
+      "market_maker", Named::market_maker,
+      "patient", Named::patient,
+      "impulsive", Named::impulsive,
+      "momentum", Named::momentum,
+      "contrarian", Named::contrarian,
+      "auctions", Named::auctions,
+      "steady", Named::steady,
+      "pairs", Named::pairs,
+      "high_speed", Named::high_speed,
+      "news", Named::news,
+      "index_fund", Named::index_fund,
+      "short_seller", Named::short_seller,
+      "activist", Named::activist,
+      "world_events", Named::world_events,
+      "value", Named::value,
+      "growth", Named::growth,
+      "big_blocks", Named::big_blocks,
+      "cautious", Named::cautious,
+      "takeovers", Named::takeovers,
+      "leveraged", Named::leveraged,
+      "machine", Named::machine,
+      "giant", Named::giant,
+      "dip_buyer", Named::dip_buyer,
+      "chaser", Named::chaser,
+      "panicker", Named::panicker,
+      "holder", Named::holder,
+      "day_trader", Named::day_trader,
+      "rumour_follower", Named::rumour_follower,
+      "superfan", Named::superfan,
+      "chart_reader", Named::chart_reader,
+      "penny_hunter", Named::penny_hunter,
+      "copycat", Named::copycat,
+      "gambler", Named::gambler,
+      "saver", Named::saver);
+};
+template <>
+struct glz::meta<dse::gateway::api::Why> {
+  using Named = dse::gateway::api::Why;
+  static constexpr auto value = enumerate(
+      "quote", Named::quote,
+      "impulse", Named::impulse,
+      "news", Named::news,
+      "rise", Named::rise,
+      "fall", Named::fall,
+      "cheap", Named::cheap,
+      "dear", Named::dear,
+      "plan", Named::plan,
+      "auction", Named::auction,
+      "pair", Named::pair,
+      "habit", Named::habit,
+      "rumour", Named::rumour,
+      "forced", Named::forced);
+};
+template <>
+struct glz::meta<dse::gateway::api::HeadlineKind> {
+  using Named = dse::gateway::api::HeadlineKind;
+  static constexpr auto value = enumerate(
+      "company", Named::company,
+      "industry", Named::industry,
+      "economy", Named::economy,
+      "world", Named::world,
+      "trader", Named::trader,
+      "results", Named::results,
+      "exchange", Named::exchange);
+};
+template <>
+struct glz::meta<dse::gateway::api::RecordKind> {
+  using Named = dse::gateway::api::RecordKind;
+  static constexpr auto value = enumerate(
+      "busiest_second", Named::busiest_second,
+      "busiest_minute", Named::busiest_minute,
+      "largest_trade", Named::largest_trade,
+      "best_day", Named::best_day,
+      "worst_day", Named::worst_day,
+      "highest_index", Named::highest_index,
+      "biggest_rise", Named::biggest_rise,
+      "biggest_fall", Named::biggest_fall);
+};
+template <>
 struct glz::meta<dse::gateway::api::FloorEventKind> {
   using enum dse::gateway::api::FloorEventKind;
   static constexpr auto value = enumerate(began, paired, crossed, large);
@@ -594,5 +896,6 @@ struct glz::meta<dse::gateway::api::ServerMessage> {
   static constexpr auto ids = std::array{
       "ack",   "error",          "pong",         "book.snapshot", "book.update", "trade",
       "stats", "candle",         "phase",        "imbalance",     "exec",        "account",
-      "kick",  "floor.snapshot", "floor.update", "floor.news"};
+      "kick",  "floor.snapshot", "floor.update", "floor.news",
+      "world.snapshot", "world.update", "world.headline", "world.trades"};
 };

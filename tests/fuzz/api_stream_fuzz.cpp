@@ -54,6 +54,8 @@ struct Market : api::WsMarket {
   [[nodiscard]] std::string market_name(std::uint16_t /*market_id*/) const override {
     return "main";
   }
+  [[nodiscard]] const gateway::Books& books() const override { return none; }
+  gateway::Books none;
   [[nodiscard]] bool has_market(std::string_view name) const override { return name == "main"; }
   [[nodiscard]] std::int64_t ends(std::uint16_t /*market_id*/,
                                   wire::Phase /*phase*/) const override {

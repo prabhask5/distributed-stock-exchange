@@ -68,6 +68,9 @@ class WorldEvents {
   virtual void record(const wire::RecordSet& record) = 0;
   virtual void day(const wire::DayReport& day) = 0;
   virtual void whole_pause(const wire::WholePause& pause) = 0;
+  virtual void fortune(const wire::Fortune& fortune) = 0;
+  virtual void exchange_days(const wire::ExchangeDays& days) = 0;
+  virtual void margin_call(const wire::MarginCall& call) = 0;
 };
 
 /// One gateway's end of the exchange. Single-threaded: `poll` takes
@@ -106,6 +109,8 @@ class Connection {
   void answers_to(Replies* replies) noexcept;
 
   [[nodiscard]] Sessions& sessions() noexcept;
+  /// This gateway instance, as the others and the data service know it.
+  [[nodiscard]] std::uint64_t id() const noexcept;
   /// How many markets and symbols it knows.
   [[nodiscard]] std::size_t markets() const noexcept;
   /// Whether all that is listed is known: the data service tells it in one go, with nothing that

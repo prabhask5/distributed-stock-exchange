@@ -51,15 +51,16 @@ struct Wire : WsSender {
 };
 
 struct Desk : WsMarket {
-  Desk() : api(wire, *this) { books.listen(&api); }
+  Desk() : api(wire, *this) { all.listen(&api); }
 
   [[nodiscard]] bool listed(std::string_view symbol) const override {
     // And a hundred more, S00 to S99, for the test that needs many.
     return symbol == "QUILO" || symbol == "ZEPHA" || (symbol.size() == 3 && symbol[0] == 'S');
   }
   [[nodiscard]] const Book* book(std::string_view symbol) const override {
-    return books.find(symbol_key(symbol));
+    return all.find(symbol_key(symbol));
   }
+  [[nodiscard]] const Books& books() const override { return all; }
   [[nodiscard]] std::string market_name(std::uint16_t market_id) const override {
     return market_id == kMain ? "main" : "";
   }
@@ -79,7 +80,7 @@ struct Desk : WsMarket {
   /// The engine's snapshot of QUILO: the gateway's book is whole from here.
   void snapshot(const std::vector<BookLevel>& bids, const std::vector<BookLevel>& asks,
                 wire::Phase phase = wire::Phase::CONTINUOUS) {
-    books.resume(kMain, 1);
+    all.resume(kMain, 1);
     wire::BookSnapshot chunk;
     chunk.market_id(kMain);
     chunk.symbol("QUILO");
@@ -105,7 +106,7 @@ struct Desk : WsMarket {
     };
     add(bids, wire::Side::BUY);
     add(asks, wire::Side::SELL);
-    books.snapshot(chunk);
+    all.snapshot(chunk);
   }
 
   /// The next update of the market's stream about QUILO.
@@ -119,7 +120,7 @@ struct Desk : WsMarket {
     // 2026-12-02T14:30:00.123456Z
     update.timestamp(stamp);
     fill(update.body());
-    books.update(update);
+    all.update(update);
     if (!held) {
       // A turn of the gateway's thread ends: what the books did in it goes out.
       api.flush();
@@ -150,7 +151,7 @@ struct Desk : WsMarket {
   }
 
   Wire wire;
-  Books books;
+  Books all;
   WebSocketApi api;
   std::uint64_t next_ = 1;
   std::uint64_t snapshots_ = 0;
@@ -587,7 +588,7 @@ TEST(ApiStream, WhatABookDidInOneTurnIsOneUpdateWithEachPriceAsItIsAtTheEnd) {
   // not sent after it.
   desk.held = true;
   desk.level(wire::Side::BUY, 482'000, 80, 1);
-  desk.api.replaced(*desk.books.find(symbol_key("QUILO")));
+  desk.api.replaced(*desk.all.find(symbol_key("QUILO")));
   desk.api.flush();
   const auto sent = desk.wire.take();
   ASSERT_EQ(sent.size(), 2U);
@@ -720,6 +721,8 @@ struct House : WsMarket {
     return symbol == "QUILO" || symbol == "NIGHT";
   }
   [[nodiscard]] const Book* book(std::string_view /*symbol*/) const override { return nullptr; }
+  [[nodiscard]] const Books& books() const override { return none; }
+  Books none;
   [[nodiscard]] std::string market_name(std::uint16_t /*market_id*/) const override { return {}; }
   [[nodiscard]] bool has_market(std::string_view /*name*/) const override { return false; }
   [[nodiscard]] std::int64_t ends(std::uint16_t /*market_id*/,

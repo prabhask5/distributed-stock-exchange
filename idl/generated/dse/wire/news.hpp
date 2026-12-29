@@ -3938,6 +3938,240 @@ private:
 
 };
 /*!
+ * @brief This class represents the structure MarginCall defined by the user in the IDL file.
+ * @ingroup news
+ */
+class MarginCall
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport MarginCall()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~MarginCall()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object MarginCall that will be copied.
+     */
+    eProsima_user_DllExport MarginCall(
+            const MarginCall& x)
+    {
+                    m_account_id = x.m_account_id;
+
+                    m_gateway_id = x.m_gateway_id;
+
+                    m_equity = x.m_equity;
+
+                    m_needed = x.m_needed;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object MarginCall that will be copied.
+     */
+    eProsima_user_DllExport MarginCall(
+            MarginCall&& x) noexcept
+    {
+        m_account_id = x.m_account_id;
+        m_gateway_id = x.m_gateway_id;
+        m_equity = x.m_equity;
+        m_needed = x.m_needed;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object MarginCall that will be copied.
+     */
+    eProsima_user_DllExport MarginCall& operator =(
+            const MarginCall& x)
+    {
+
+                    m_account_id = x.m_account_id;
+
+                    m_gateway_id = x.m_gateway_id;
+
+                    m_equity = x.m_equity;
+
+                    m_needed = x.m_needed;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object MarginCall that will be copied.
+     */
+    eProsima_user_DllExport MarginCall& operator =(
+            MarginCall&& x) noexcept
+    {
+
+        m_account_id = x.m_account_id;
+        m_gateway_id = x.m_gateway_id;
+        m_equity = x.m_equity;
+        m_needed = x.m_needed;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x MarginCall object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const MarginCall& x) const
+    {
+        return (m_account_id == x.m_account_id &&
+           m_gateway_id == x.m_gateway_id &&
+           m_equity == x.m_equity &&
+           m_needed == x.m_needed);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x MarginCall object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const MarginCall& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function sets a value in member account_id
+     * @param _account_id New value for member account_id
+     */
+    eProsima_user_DllExport void account_id(
+            uint64_t _account_id)
+    {
+        m_account_id = _account_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member account_id
+     * @return Value of member account_id
+     */
+    eProsima_user_DllExport uint64_t account_id() const
+    {
+        return m_account_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member account_id
+     * @return Reference to member account_id
+     */
+    eProsima_user_DllExport uint64_t& account_id()
+    {
+        return m_account_id;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member gateway_id
+     * @param _gateway_id New value for member gateway_id
+     */
+    eProsima_user_DllExport void gateway_id(
+            uint64_t _gateway_id)
+    {
+        m_gateway_id = _gateway_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member gateway_id
+     * @return Value of member gateway_id
+     */
+    eProsima_user_DllExport uint64_t gateway_id() const
+    {
+        return m_gateway_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member gateway_id
+     * @return Reference to member gateway_id
+     */
+    eProsima_user_DllExport uint64_t& gateway_id()
+    {
+        return m_gateway_id;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member equity
+     * @param _equity New value for member equity
+     */
+    eProsima_user_DllExport void equity(
+            int64_t _equity)
+    {
+        m_equity = _equity;
+    }
+
+    /*!
+     * @brief This function returns the value of member equity
+     * @return Value of member equity
+     */
+    eProsima_user_DllExport int64_t equity() const
+    {
+        return m_equity;
+    }
+
+    /*!
+     * @brief This function returns a reference to member equity
+     * @return Reference to member equity
+     */
+    eProsima_user_DllExport int64_t& equity()
+    {
+        return m_equity;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member needed
+     * @param _needed New value for member needed
+     */
+    eProsima_user_DllExport void needed(
+            int64_t _needed)
+    {
+        m_needed = _needed;
+    }
+
+    /*!
+     * @brief This function returns the value of member needed
+     * @return Value of member needed
+     */
+    eProsima_user_DllExport int64_t needed() const
+    {
+        return m_needed;
+    }
+
+    /*!
+     * @brief This function returns a reference to member needed
+     * @return Reference to member needed
+     */
+    eProsima_user_DllExport int64_t& needed()
+    {
+        return m_needed;
+    }
+
+
+
+private:
+
+    uint64_t m_account_id{0};
+    uint64_t m_gateway_id{0};
+    int64_t m_equity{0};
+    int64_t m_needed{0};
+
+};
+/*!
  * @brief This class represents the structure WholePause defined by the user in the IDL file.
  * @ingroup news
  */

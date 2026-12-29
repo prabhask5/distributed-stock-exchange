@@ -435,6 +435,19 @@ Error apply_github_client_id(Config& config, std::string_view text) {
   return std::nullopt;
 }
 
+Error apply_owner(Config& config, std::string_view text) {
+  constexpr std::size_t kLongest = 39;
+  if (text.size() > kLongest ||
+      !std::ranges::all_of(text, [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+               c == '-';
+      })) {
+    return std::format("'{}' is not a GitHub login", text);
+  }
+  config.owner = text;
+  return std::nullopt;
+}
+
 Error apply_github_client_secret(Config& config, std::string_view text) {
   config.github_client_secret = text;
   return std::nullopt;
@@ -608,7 +621,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 58> kOptions{{
+constexpr std::array<Option, 59> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -879,6 +892,13 @@ constexpr std::array<Option, 58> kOptions{{
      .default_for = [](Component) -> std::string_view { return ""; },
      .computed_default = "none",
      .apply = apply_github_client_secret,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_OWNER",
+     .meaning = "The GitHub login of whose exchange it is: signed in with it, the terminal has a "
+                "button that lets a headline of one's choice out",
+     .default_for = [](Component) -> std::string_view { return ""; },
+     .computed_default = "nobody",
+     .apply = apply_owner,
      .only = Component::fix_gateway},
     {.variable = "DSE_GITHUB_URL",
      .meaning = "Where GitHub's sign-in pages are; another only for a test",

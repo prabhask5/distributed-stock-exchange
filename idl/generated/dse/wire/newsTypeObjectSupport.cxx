@@ -3010,6 +3010,160 @@ void register_ExchangeDays_type_identifier(
         }
     }
 }// TypeIdentifier is returned by reference: dependent structures/unions are registered in this same method
+void register_MarginCall_type_identifier(
+        TypeIdentifierPair& type_ids_MarginCall)
+{
+
+    ReturnCode_t return_code_MarginCall {eprosima::fastdds::dds::RETCODE_OK};
+    return_code_MarginCall =
+        eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+        "dse::wire::MarginCall", type_ids_MarginCall);
+    if (eprosima::fastdds::dds::RETCODE_OK != return_code_MarginCall)
+    {
+        StructTypeFlag struct_flags_MarginCall = TypeObjectUtils::build_struct_type_flag(eprosima::fastdds::dds::xtypes::ExtensibilityKind::APPENDABLE,
+                false, false);
+        QualifiedTypeName type_name_MarginCall = "dse::wire::MarginCall";
+        eprosima::fastcdr::optional<AppliedBuiltinTypeAnnotations> type_ann_builtin_MarginCall;
+        eprosima::fastcdr::optional<AppliedAnnotationSeq> ann_custom_MarginCall;
+        AppliedAnnotationSeq tmp_ann_custom_MarginCall;
+        if (!tmp_ann_custom_MarginCall.empty())
+        {
+            ann_custom_MarginCall = tmp_ann_custom_MarginCall;
+        }
+
+        CompleteTypeDetail detail_MarginCall = TypeObjectUtils::build_complete_type_detail(type_ann_builtin_MarginCall, ann_custom_MarginCall, type_name_MarginCall.to_string());
+        CompleteStructHeader header_MarginCall;
+        header_MarginCall = TypeObjectUtils::build_complete_struct_header(TypeIdentifier(), detail_MarginCall);
+        CompleteStructMemberSeq member_seq_MarginCall;
+        {
+            TypeIdentifierPair type_ids_account_id;
+            ReturnCode_t return_code_account_id {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_account_id =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint64_t", type_ids_account_id);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_account_id)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "account_id Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_account_id = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_account_id = 0x00000000;
+            bool common_account_id_ec {false};
+            CommonStructMember common_account_id {TypeObjectUtils::build_common_struct_member(member_id_account_id, member_flags_account_id, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_account_id, common_account_id_ec))};
+            if (!common_account_id_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure account_id member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_account_id = "account_id";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_account_id;
+            ann_custom_MarginCall.reset();
+            CompleteMemberDetail detail_account_id = TypeObjectUtils::build_complete_member_detail(name_account_id, member_ann_builtin_account_id, ann_custom_MarginCall);
+            CompleteStructMember member_account_id = TypeObjectUtils::build_complete_struct_member(common_account_id, detail_account_id);
+            TypeObjectUtils::add_complete_struct_member(member_seq_MarginCall, member_account_id);
+        }
+        {
+            TypeIdentifierPair type_ids_gateway_id;
+            ReturnCode_t return_code_gateway_id {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_gateway_id =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint64_t", type_ids_gateway_id);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_gateway_id)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "gateway_id Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_gateway_id = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_gateway_id = 0x00000001;
+            bool common_gateway_id_ec {false};
+            CommonStructMember common_gateway_id {TypeObjectUtils::build_common_struct_member(member_id_gateway_id, member_flags_gateway_id, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_gateway_id, common_gateway_id_ec))};
+            if (!common_gateway_id_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure gateway_id member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_gateway_id = "gateway_id";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_gateway_id;
+            ann_custom_MarginCall.reset();
+            CompleteMemberDetail detail_gateway_id = TypeObjectUtils::build_complete_member_detail(name_gateway_id, member_ann_builtin_gateway_id, ann_custom_MarginCall);
+            CompleteStructMember member_gateway_id = TypeObjectUtils::build_complete_struct_member(common_gateway_id, detail_gateway_id);
+            TypeObjectUtils::add_complete_struct_member(member_seq_MarginCall, member_gateway_id);
+        }
+        {
+            TypeIdentifierPair type_ids_equity;
+            ReturnCode_t return_code_equity {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_equity =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_int64_t", type_ids_equity);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_equity)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "equity Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_equity = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_equity = 0x00000002;
+            bool common_equity_ec {false};
+            CommonStructMember common_equity {TypeObjectUtils::build_common_struct_member(member_id_equity, member_flags_equity, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_equity, common_equity_ec))};
+            if (!common_equity_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure equity member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_equity = "equity";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_equity;
+            ann_custom_MarginCall.reset();
+            CompleteMemberDetail detail_equity = TypeObjectUtils::build_complete_member_detail(name_equity, member_ann_builtin_equity, ann_custom_MarginCall);
+            CompleteStructMember member_equity = TypeObjectUtils::build_complete_struct_member(common_equity, detail_equity);
+            TypeObjectUtils::add_complete_struct_member(member_seq_MarginCall, member_equity);
+        }
+        {
+            TypeIdentifierPair type_ids_needed;
+            ReturnCode_t return_code_needed {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_needed =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_int64_t", type_ids_needed);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_needed)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "needed Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_needed = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_needed = 0x00000003;
+            bool common_needed_ec {false};
+            CommonStructMember common_needed {TypeObjectUtils::build_common_struct_member(member_id_needed, member_flags_needed, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_needed, common_needed_ec))};
+            if (!common_needed_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure needed member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_needed = "needed";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_needed;
+            ann_custom_MarginCall.reset();
+            CompleteMemberDetail detail_needed = TypeObjectUtils::build_complete_member_detail(name_needed, member_ann_builtin_needed, ann_custom_MarginCall);
+            CompleteStructMember member_needed = TypeObjectUtils::build_complete_struct_member(common_needed, detail_needed);
+            TypeObjectUtils::add_complete_struct_member(member_seq_MarginCall, member_needed);
+        }
+        CompleteStructType struct_type_MarginCall = TypeObjectUtils::build_complete_struct_type(struct_flags_MarginCall, header_MarginCall, member_seq_MarginCall);
+        if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                TypeObjectUtils::build_and_register_struct_type_object(struct_type_MarginCall, type_name_MarginCall.to_string(), type_ids_MarginCall))
+        {
+            EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                    "dse::wire::MarginCall already registered in TypeObjectRegistry for a different type.");
+        }
+    }
+}// TypeIdentifier is returned by reference: dependent structures/unions are registered in this same method
 void register_WholePause_type_identifier(
         TypeIdentifierPair& type_ids_WholePause)
 {

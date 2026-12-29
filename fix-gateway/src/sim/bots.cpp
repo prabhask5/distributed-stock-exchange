@@ -358,8 +358,7 @@ struct Bots::State : Desk {
   }
 
   /// What is to happen in the world now (§ News): asked for, and heard of when it is out.
-  void mind_the_news(std::int64_t now, const Books& books,
-                     const std::vector<wire::Instrument>& instruments,
+  void mind_the_news(std::int64_t now, const std::vector<wire::Instrument>& instruments,
                      const std::vector<wire::Market>& markets) {
     if (!voice.headline || markets.empty()) {
       return;
@@ -375,12 +374,12 @@ struct Bots::State : Desk {
     subjects.reserve(instruments.size());
     for (const wire::Instrument& instrument : instruments) {
       const auto company = companies.find(symbol_key(instrument.symbol().c_str()));
-      const Book* const book = books.find(symbol_key(instrument.symbol().c_str()));
-      const std::int64_t close = book != nullptr ? book->statistics.previous_close() : 0;
+      // What a share is expected to earn is told days before (§ News): it is worked out from what
+      // does not change.
       subjects.push_back({.symbol = instrument.symbol().c_str(),
                           .name = instrument.display_name().c_str(),
                           .sector = instrument.sector().c_str(),
-                          .price = close > 0 ? close : instrument.reference_price(),
+                          .price = instrument.reference_price(),
                           .fund = company != companies.end() && company->second.fund()});
     }
     std::ranges::sort(subjects, {}, &Subject::symbol);
@@ -494,7 +493,7 @@ struct Bots::State : Desk {
       small_talk = std::min(2 * kSaidBySmall, small_talk + (kSaidBySmall * seconds));
       firm_talk = std::min(2 * kSaidByFirms, firm_talk + (kSaidByFirms * seconds));
       thought_at = now;
-      mind_the_news(now, books, instruments, markets);
+      mind_the_news(now, instruments, markets);
       mind_the_broke(now, books);
       simulator->tick(now);
     }

@@ -117,7 +117,9 @@ Instruments instruments(std::span<const wire::Market> markets,
                         .lower_band = std::nullopt,
                         .upper_band = std::nullopt,
                         .previous_close = std::nullopt,
-                        .last = std::nullopt};
+                        .last = std::nullopt,
+                        .shares = std::nullopt,
+                        .fund = std::nullopt};
     for (const wire::TickRule& rule : instrument.tick_table()) {
       info.ticks.push_back(
           {.from = price_text(rule.from_price()), .tick = price_text(rule.tick())});
