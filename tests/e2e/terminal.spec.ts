@@ -392,6 +392,53 @@ test.describe('the header', () => {
     await expect(page).toHaveURL(/\/s\/WYNDL$/);
   });
 
+  test('the list of symbols says where each trades now, also when the page came before their prices', async ({
+    page,
+    visit,
+    exchange,
+  }) => {
+    // Between two trading days the list of instruments has no prices.
+    await page.route('**/api/v1/instruments', async (route) => {
+      const answer = await route.fetch();
+      const body = (await answer.json()) as { instruments: Record<string, unknown>[] };
+      body.instruments.forEach((one) => delete one.last);
+      await route.fulfill({ response: answer, json: body });
+    });
+    await visit('/s/QUILO');
+    await settled(page);
+    await page.getByRole('button', { name: 'Symbol: QUILO. Change symbol' }).click();
+    const found = page.getByRole('listbox', { name: 'Symbols' });
+    await expect(
+      found.getByRole('option', { name: /MIRRW Mirrowfield Bank 111\.85/ }),
+    ).toContainText('0.49%');
+    await expect(found.getByRole('option', { name: /–/ })).toHaveCount(0);
+    await exchange.say({
+      type: 'stats',
+      v: 1,
+      symbol: 'MIRRW',
+      open: '112.40',
+      high: '114.70',
+      low: '111.20',
+      last: '114.65',
+      previous_close: '112.40',
+      lower_band: '101.16',
+      upper_band: '123.64',
+      volume: 151000,
+    });
+    await expect(
+      found.getByRole('option', { name: /MIRRW Mirrowfield Bank 114\.65/ }),
+    ).toContainText('2.00%');
+    // Nobody looks at the others any more: only the symbol on the screen is followed.
+    await page.getByRole('combobox', { name: 'Search symbols' }).press('Escape');
+    await expect
+      .poll(async () =>
+        (await exchange.heard())
+          .filter((message) => message.type === 'unsubscribe')
+          .flatMap((message) => message.channels as string[]),
+      )
+      .toContain('stats:MIRRW');
+  });
+
   test('says what phase the market is in and when the next begins', async ({
     page,
     visit,
@@ -587,6 +634,49 @@ test.describe('the chart', () => {
     }).toPass();
     expect(new Set(asked).size).toBe(asked.length);
   });
+
+  for (const timezoneId of ['America/New_York', 'Asia/Kolkata', 'Pacific/Auckland', 'UTC']) {
+    test.describe(`to a reader in ${timezoneId}`, () => {
+      test.use({ timezoneId });
+      test('is drawn in every length of candle', async ({ page, visit }, info) => {
+        await visit('/s/QUILO');
+        await settled(page);
+        if (!desk(info.project.name)) {
+          await page
+            .getByRole('navigation', { name: 'Parts of the trade screen' })
+            .getByRole('button', { name: 'Chart' })
+            .click();
+        }
+        const chart = page.getByRole('img', { name: 'Candles of QUILO' });
+        // How much of the chart's width has something of a candle's or a volume's colour in it: the
+        // library draws nothing at all, and says nothing, when the candles are not in order.
+        const filled = () =>
+          chart.locator('canvas').evaluateAll((all) => {
+            const [widest] = [...(all as HTMLCanvasElement[])].sort(
+              (a, b) => b.width * b.height - a.width * a.height,
+            );
+            const { width, height } = widest ?? { width: 0, height: 0 };
+            const dots = widest?.getContext('2d')?.getImageData(0, 0, width, height).data;
+            let columns = 0;
+            for (let x = 0; dots !== undefined && x < width; x += 1) {
+              for (let y = 0; y < height; y += 1) {
+                const at = (y * width + x) * 4;
+                if (Math.abs((dots[at] ?? 0) - (dots[at + 1] ?? 0)) > 40) {
+                  columns += 1;
+                  break;
+                }
+              }
+            }
+            return columns / width;
+          });
+        for (const name of ['1s', '1m', '5m', '1h', '1D']) {
+          await page.getByRole('radio', { name }).click();
+          await expect(page.getByText('Loading the chart…')).toHaveCount(0);
+          await expect.poll(filled, { message: name }).toBeGreaterThan(0.6);
+        }
+      });
+    });
+  }
 
   test('asks for the days again when one begins', async ({ page, visit, exchange }, info) => {
     test.skip(!desk(info.project.name), 'the same code');
