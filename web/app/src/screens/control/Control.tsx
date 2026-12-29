@@ -25,12 +25,15 @@ const kGroups: readonly (readonly [Group, string])[] = [
   ['small', 'Small traders'],
 ];
 
+/** How many values of a figure are shown. */
+const kTrail = 60;
+
 /** The last values of a figure that is asked for again and again. */
 function useTrail(of: number | undefined): readonly number[] {
   const [trail, setTrail] = useState<readonly number[]>([]);
   useEffect(() => {
     if (of !== undefined) {
-      setTrail((before) => [...before, of].slice(-60));
+      setTrail((before) => [...before, of].slice(-kTrail));
     }
   }, [of]);
   return trail;
@@ -38,11 +41,13 @@ function useTrail(of: number | undefined): readonly number[] {
 
 function Bars({ values }: { values: readonly number[] }) {
   const most = Math.max(1, ...values);
-  const wide = 100 / Math.max(1, values.length);
+  // A minute's worth across, the newest at the right.
+  const wide = 100 / kTrail;
+  const from = 100 - values.length * wide;
   const path = values
     .map((value, i) => {
       const height = (value / most) * 46;
-      return `M${(i * wide).toFixed(2)} ${(48 - height).toFixed(1)}h${(wide * 0.75).toFixed(2)}v${height.toFixed(1)}h${(-wide * 0.75).toFixed(2)}z`;
+      return `M${(from + i * wide).toFixed(2)} ${(48 - height).toFixed(1)}h${(wide * 0.75).toFixed(2)}v${height.toFixed(1)}h${(-wide * 0.75).toFixed(2)}z`;
     })
     .join('');
   return (
@@ -108,38 +113,41 @@ function Flows() {
       }
     }
   }
+  // Each against the largest of its own kind: what is much for small traders is little for a firm.
+  const most = Object.fromEntries(
+    kGroups.map(([group]) => [
+      group,
+      Math.max(1, ...sectors.map((sector) => Math.abs(flow.get(`${group}/${sector}`) ?? 0))),
+    ]),
+  );
   return (
-    <div class={css.scroll}>
-      <table class={css.flows}>
-        <thead>
-          <tr>
-            <td />
-            {sectors.map((sector) => (
-              <th key={sector} scope="col">
-                {kShort[sector] ?? sector}
-              </th>
-            ))}
+    <table class={css.flows}>
+      <thead>
+        <tr>
+          <td />
+          {kGroups.map(([group, name]) => (
+            <th key={group} scope="col">
+              {name}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {sectors.map((sector) => (
+          <tr key={sector}>
+            <th scope="row">{kShort[sector] ?? sector}</th>
+            {kGroups.map(([group]) => {
+              const value = flow.get(`${group}/${sector}`) ?? 0;
+              return (
+                <td key={group} style={{ background: heat((value / (most[group] ?? 1)) * 7) }}>
+                  {signedMoney(value)}
+                </td>
+              );
+            })}
           </tr>
-        </thead>
-        <tbody>
-          {kGroups.map(([group, name]) => {
-            // Against the largest of its own row: what is much for small traders is little for a firm.
-            const row = sectors.map((sector) => flow.get(`${group}/${sector}`) ?? 0);
-            const most = Math.max(1, ...row.map(Math.abs));
-            return (
-              <tr key={group}>
-                <th scope="row">{name}</th>
-                {row.map((value, i) => (
-                  <td key={sectors[i]} style={{ background: heat((value / most) * 7) }}>
-                    {signedMoney(value)}
-                  </td>
-                ))}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

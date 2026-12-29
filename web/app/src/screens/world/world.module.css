@@ -47,6 +47,10 @@
   color: var(--text);
 }
 
+.loud .when {
+  color: var(--text-dim);
+}
+
 .quote {
   display: block;
   color: var(--text);
@@ -116,6 +120,8 @@
 .scale {
   position: absolute;
   left: 0;
+  padding-right: var(--gap-1);
+  background: color-mix(in srgb, var(--ground) 75%, transparent);
   color: var(--text-faint);
   font-size: var(--size-1);
   pointer-events: none;

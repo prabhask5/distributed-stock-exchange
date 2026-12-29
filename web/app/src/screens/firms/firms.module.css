@@ -202,7 +202,7 @@
 }
 
 .fortune {
-  padding: 0 var(--gap-4) var(--gap-4);
+  padding: var(--gap-3) var(--gap-4) var(--gap-4);
   border-bottom: 1px solid var(--rule);
 }
 
@@ -213,8 +213,9 @@
   gap: var(--gap-4);
 }
 
-.page .fortune h2 {
-  padding-inline: 0;
+.fortune h2 {
+  padding: 0;
+  font-size: var(--size-3);
 }
 
 .fortune header > :last-child {

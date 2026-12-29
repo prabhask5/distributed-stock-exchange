@@ -102,7 +102,7 @@ export function recordValue(record: Kept, value = record.value): string {
     case 'worst_day':
       return money(value).slice(0, -3);
     case 'highest_index':
-      return value;
+      return money(value).slice(1);
     case 'biggest_rise':
     case 'biggest_fall':
       return `${Number(value) > 0 ? '+' : '−'}${Math.abs(Number(value)).toFixed(2)}%`;

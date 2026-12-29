@@ -87,7 +87,8 @@ export function Bells() {
         {phaseName(phase.phase)}
         {phase.until !== undefined && next !== undefined && (
           <small>
-            {next} {countdown(phase.until, now)}
+            <i>{next} </i>
+            {countdown(phase.until, now)}
           </small>
         )}
       </span>
@@ -129,7 +130,7 @@ export function Happens() {
     const rung =
       was === 'pre_open' && phase === 'continuous'
         ? 'open'
-        : was === 'closing_call' && phase === 'closed'
+        : was !== undefined && was !== 'closed' && phase === 'closed'
           ? 'closed'
           : undefined;
     if (rung === undefined) {

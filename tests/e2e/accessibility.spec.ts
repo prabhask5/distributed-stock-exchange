@@ -20,6 +20,7 @@ async function violations(page: Page): Promise<string[]> {
 }
 
 for (const [name, path] of [
+  ['the big board', '/'],
   ['the trade screen', '/s/QUILO'],
   ['the markets', '/markets'],
   ['the portfolio', '/portfolio'],
@@ -27,7 +28,10 @@ for (const [name, path] of [
   ['the results against the firms', '/leaderboard/firms'],
   ['the traders', '/traders'],
   ['a trader', '/traders/counterwick-capital'],
+  ['a small trader', '/traders/small-001'],
   ['the floor', '/floor'],
+  ['the wire', '/wire'],
+  ['the control room', '/control'],
   ['how it works', '/how-it-works'],
   ['the rules', '/rules'],
   ['an address that is none', '/nowhere'],

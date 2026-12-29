@@ -61,7 +61,7 @@ const kMarks: Readonly<Record<string, string>> = {
   // Towers.
   'tidewall-state-fund': 'M4 24h24v3H4zM6 16h5v7H6zM13.500 10h5v13h-5zM21 5h5v18h-5z',
 };
-const kPeople = 'M10 9h5v14h-5zM17 9h5v14h-5z';
+const kPeople = 'M16 7a4.500 4.500 0 1 0 .1 0zM8 25c0-5 3.500-7.500 8-7.500s8 2.500 8 7.500z';
 
 /** The path of a firm's mark, in a box of 32 by 32, for who draws it on a canvas. */
 export function markOf(id: string): string {

@@ -82,7 +82,7 @@ test('the quick tour shows what is where, part by part, and ends on the trade sc
   await page.goto('/markets');
   await page.getByRole('button', { name: /swift-otter-4821/ }).click();
   await page.getByRole('menuitem', { name: 'Take the tour' }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/trade$/);
   await expect(tour).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(tour).toHaveCount(0);
@@ -341,7 +341,7 @@ test.describe('the trade screen', () => {
     await page.getByRole('option', { name: /NIMBQ/ }).click();
     await expect(page).toHaveURL(/\/s\/NIMBQ$/);
     await expect(page.getByTestId('last')).toHaveText('24.02');
-    await page.goto('/');
+    await page.goto('/trade');
     await expect(page.getByTestId('last')).toHaveText('24.02');
     await page.goBack();
     await page.goBack();
@@ -942,8 +942,8 @@ test('an address that is no screen says so and leads back', async ({ page, visit
   await expect(
     page.getByRole('heading', { name: 'There is no page at this address.' }),
   ).toBeVisible();
-  await page.getByRole('link', { name: 'Go to the trade screen' }).click();
-  await expect(page.getByTestId('last')).toBeVisible();
+  await page.getByRole('link', { name: 'Go to the big board' }).click();
+  await expect(page.locator('[data-symbol="QUILO"]')).toBeVisible();
 });
 
 test('every answer of the terminal carries the content security policy, and the page breaks none of it', async ({

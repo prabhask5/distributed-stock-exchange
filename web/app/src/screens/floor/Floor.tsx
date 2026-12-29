@@ -143,7 +143,13 @@ function Picture({
     return () => cancelAnimationFrame(frame);
   }, []);
   return (
-    <div class={css.picture} ref={box}>
+    <div
+      class={css.picture}
+      ref={box}
+      role="group"
+      aria-label="The hall, which can be moved sideways where it is wider than the screen"
+      tabIndex={0}
+    >
       <canvas
         ref={canvas}
         role="img"

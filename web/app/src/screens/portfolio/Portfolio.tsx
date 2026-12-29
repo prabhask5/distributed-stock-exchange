@@ -3,7 +3,7 @@
 // gained; every execution, a page at a time, to read or to take away as CSV; the reset, and
 // what an order does by default when it meets the account's own.
 
-import type { Account, AccountView, Executions } from '@dse/api';
+import type { Account, AccountHistory, AccountView, Executions } from '@dse/api';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../../data/http';
 import { usePolled } from '../../data/polled';
@@ -223,8 +223,7 @@ function History() {
 }
 
 /** What the account has made, day by day, as the traders' pages have it of a trader. */
-function OverTime() {
-  const { value } = usePolled(api.accountHistory, undefined, 60_000);
+function OverTime({ value }: { value: AccountHistory | undefined }) {
   // An account that has not traded has no line yet.
   return value === undefined || value.history.length === 0 ? null : (
     <Fortune made={value.made} history={value.history} who="you" />
@@ -299,6 +298,12 @@ export function Portfolio() {
     ]);
   }, [symbols]);
 
+  const { value: past } = usePolled(
+    () => (me.value ? api.accountHistory() : Promise.resolve(undefined)),
+    who?.account.name,
+    60_000,
+  );
+
   if (who === undefined) {
     return <Empty>Loading your account…</Empty>;
   }
@@ -308,7 +313,6 @@ export function Portfolio() {
   const cash = Number(account?.cash ?? who.cash);
   let value = 0;
   let cost = 0;
-  let day = 0;
   let known = true;
   for (const position of held) {
     const figures = stats.value[position.symbol];
@@ -319,12 +323,12 @@ export function Portfolio() {
     }
     value += Number(last) * position.quantity;
     cost += Number(position.average_cost ?? last) * position.quantity;
-    if (figures?.previous_close !== undefined) {
-      day += (Number(last) - Number(figures.previous_close)) * position.quantity;
-    }
   }
   const equity = cash + value;
   const total = equity - kStart;
+  // What it had made when the day began does not change until the next one does.
+  const day = total - (Number(past?.made.all ?? 0) - Number(past?.made.day ?? 0));
+  const dayKnown = known && past !== undefined;
   return (
     <div class={css.portfolio}>
       <section class={css.summary} aria-label="Account">
@@ -338,8 +342,8 @@ export function Portfolio() {
           <Figure label="Buying power" value={money(account?.buying_power ?? cash)} />
           <Figure
             label="Today"
-            value={known ? signed(day) : '–'}
-            direction={direction(known ? day : undefined)}
+            value={dayKnown ? signed(day) : '–'}
+            direction={direction(dayKnown ? day : undefined)}
           />
           <Figure
             label="Since the start"
@@ -417,7 +421,7 @@ export function Portfolio() {
         )}
       </section>
 
-      <OverTime />
+      <OverTime value={past} />
 
       <History />
 

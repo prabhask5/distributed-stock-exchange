@@ -204,3 +204,9 @@
     border-left: 0;
   }
 }
+
+@media (width < 380px) {
+  .figures strong small {
+    display: block;
+  }
+}

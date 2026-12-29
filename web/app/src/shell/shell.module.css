@@ -291,6 +291,10 @@
   font-size: var(--size-1);
 }
 
+.bells i {
+  font-style: normal;
+}
+
 .bells button {
   display: grid;
   place-items: center;
@@ -465,6 +469,18 @@
 }
 
 /* The bar's own words make room for the clock and the visitor. */
+@media (width < 900px) {
+  .bells i {
+    display: none;
+  }
+}
+
+@media (width < 400px) {
+  .power {
+    display: none;
+  }
+}
+
 @media (width < 1400px) {
   .simulated {
     display: none;

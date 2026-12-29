@@ -13,6 +13,7 @@ const kWindows = [
   { what: 'a small laptop', width: 1366, height: 768 },
 ];
 const kScreens = [
+  '/',
   '/s/QUILO',
   '/markets',
   '/portfolio',
@@ -20,7 +21,10 @@ const kScreens = [
   '/leaderboard/firms',
   '/traders',
   '/traders/counterwick-capital',
+  '/traders/small-001',
   '/floor',
+  '/wire',
+  '/control',
   '/how-it-works',
   '/rules',
 ];
@@ -38,9 +42,10 @@ for (const { what, width, height } of kWindows) {
         await settled(page);
       }
       // The screen's name in the bar, or More where that is behind it.
-      const here = page.locator(
-        'nav[aria-label="Screens"] :is(a[aria-current="page"], button[data-here="true"]):visible',
-      );
+      const link = page.locator('nav[aria-label="Screens"] a[aria-current="page"]:visible');
+      const more = page.getByRole('button', { name: 'More', exact: true });
+      await expect(link.or(more).first()).toBeVisible();
+      const here = (await link.count()) > 0 ? link : more;
       await expect(here).toBeInViewport({ ratio: 0.99 });
       await expect(page.getByRole('button', { name: /swift-otter/ })).toBeInViewport({
         ratio: 0.99,

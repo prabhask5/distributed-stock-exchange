@@ -90,9 +90,7 @@ function Company({
       {room.logo && <Logo symbol={symbol} size={Math.min(28, size)} />}
       <b style={{ fontSize: `${size}px` }}>{symbol}</b>
       {room.change && <span>{ratio(change / 100)}</span>}
-      {room.price && (
-        <span class={css.price}>{price(lastOf(instrument))}</span>
-      )}
+      {room.price && <span class={css.price}>{price(lastOf(instrument))}</span>}
       {held && <em>{phase === 'paused' ? 'Paused' : 'Halted'}</em>}
     </a>
   );
