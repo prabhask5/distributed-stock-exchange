@@ -7,9 +7,9 @@
 #include <vector>
 
 #include "dse/gateway/api/floor.hpp"
-#include "dse/gateway/api/world.hpp"
 #include "dse/gateway/api/history.hpp"
 #include "dse/gateway/api/messages.hpp"
+#include "dse/gateway/api/world.hpp"
 #include "dse/gateway/books.hpp"
 #include "dse/gateway/fix_server.hpp"
 #include "dse/gateway/http.hpp"

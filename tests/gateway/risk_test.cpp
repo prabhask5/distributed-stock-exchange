@@ -472,8 +472,7 @@ TEST(Risk, AnOrderThatSaysSoMayBuyForTwiceWhatTheAccountIsWorth) {
   EXPECT_EQ(stands.needed(), 5'000 * kDollar);
   EXPECT_FALSE(stands.too_low());
   // The shares are its own to sell, and nothing more may be bought.
-  EXPECT_EQ(risk.place(on_margin(buy(2, 1, 50)), &prices),
-            RejectReason::INSUFFICIENT_BUYING_POWER);
+  EXPECT_EQ(risk.place(on_margin(buy(2, 1, 50)), &prices), RejectReason::INSUFFICIENT_BUYING_POWER);
   EXPECT_EQ(risk.place(sell(2, 400, 50), &prices), RejectReason::NONE);
 }
 

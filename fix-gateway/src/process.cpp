@@ -1,5 +1,5 @@
-#include "dse/gateway/margin_desk.hpp"
 #include "dse/gateway/process.hpp"
+#include "dse/gateway/margin_desk.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -138,11 +138,9 @@ class Gateway final : public RunningService,
       return std::unexpected(std::move(announcer.error()));
     }
     announcer_ = std::make_unique<dds::NodeAnnouncer>(std::move(*announcer));
-    desk_ = std::make_unique<MarginDesk>(
-        connection_->sessions(), marks_,
-        [this](std::uint64_t account_id, SymbolKey symbol, bool sold) {
-          closing(account_id, symbol, sold);
-        });
+    desk_ = std::make_unique<MarginDesk>(connection_->sessions(), marks_,
+                                         [this](std::uint64_t account_id, SymbolKey symbol,
+                                                bool sold) { closing(account_id, symbol, sold); });
     if (config_->sim) {
       // § Simulator: the bots, in this gateway. A seed from the clock unless one was given.
       const std::uint64_t seed =
@@ -255,8 +253,8 @@ class Gateway final : public RunningService,
            .web_dir = config_->web_dir,
            .documents = {std::string{kMarketsPath}, std::string{kInstrumentsPath},
                          std::string{kConfigPath}, std::string{kTopologyPath},
-                         std::string{kFirmsPath}, std::string{kTradersPath},
-                         std::string{kNewsPath}, std::string{kHistoryPath}},
+                         std::string{kFirmsPath}, std::string{kTradersPath}, std::string{kNewsPath},
+                         std::string{kHistoryPath}},
            .turnstile = !config_->turnstile_site_key.empty(),
            .address_header = config_->address_header,
            // On a thread of the listener: the request waits for the gateway's own thread,
@@ -518,9 +516,9 @@ class Gateway final : public RunningService,
     headline.title(std::format("{} has to {}", named->name,
                                sold ? "sell to pay back its loans" : "buy back what it bet against")
                        .c_str());
-    headline.detail(std::format("Its lenders want their money, starting with {}.",
-                                symbol_text(symbol))
-                        .c_str());
+    headline.detail(
+        std::format("Its lenders want their money, starting with {}.", symbol_text(symbol))
+            .c_str());
     wire::HeadlineEffect effect;
     effect.symbol(symbol_text(symbol));
     headline.effects().push_back(effect);
@@ -829,7 +827,7 @@ class Gateway final : public RunningService,
     explicit BookMarks(const Gateway& owner) : gateway(&owner) {}
     [[nodiscard]] std::int64_t mark(SymbolKey symbol) const override {
       const Book* const book = gateway->connection_->books().find(symbol);
-      return book == nullptr                   ? 0
+      return book == nullptr               ? 0
              : book->statistics.last() > 0 ? book->statistics.last()
                                            : book->statistics.previous_close();
     }

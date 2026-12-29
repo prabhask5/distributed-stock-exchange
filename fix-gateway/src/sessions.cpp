@@ -2321,14 +2321,13 @@ std::optional<AccountStanding> Sessions::standing_of(std::uint64_t account_id) c
                            .borrowing_power = account.risk->borrowing_power(marks)};
   }
   if (account.host_told) {
-    return AccountStanding{.cash = account.host_cash,
-                           .reserved_cash = account.host_reserved_cash,
-                           .positions = account.host_positions,
-                           .standing = AccountRisk::standing(account.host_cash,
-                                                             account.host_positions, marks),
-                           .borrowing_power = AccountRisk::borrowing_power(
-                               account.host_cash, account.host_reserved_cash,
-                               account.host_positions, marks)};
+    return AccountStanding{
+        .cash = account.host_cash,
+        .reserved_cash = account.host_reserved_cash,
+        .positions = account.host_positions,
+        .standing = AccountRisk::standing(account.host_cash, account.host_positions, marks),
+        .borrowing_power = AccountRisk::borrowing_power(
+            account.host_cash, account.host_reserved_cash, account.host_positions, marks)};
   }
   return std::nullopt;
 }

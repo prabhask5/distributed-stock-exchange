@@ -71,8 +71,8 @@ struct Room {
     books.resume(1, 2);
     books.snapshot(chunk);
   }
-  void trade(std::int64_t second, std::uint64_t account_id, const char* symbol,
-             std::int64_t bought, std::int64_t sold) {
+  void trade(std::int64_t second, std::uint64_t account_id, const char* symbol, std::int64_t bought,
+             std::int64_t sold) {
     wire::FloorSecond said;
     said.second(second);
     wire::FloorCell cell;

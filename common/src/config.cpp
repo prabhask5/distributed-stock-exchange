@@ -437,8 +437,7 @@ Error apply_github_client_id(Config& config, std::string_view text) {
 
 Error apply_owner(Config& config, std::string_view text) {
   constexpr std::size_t kLongest = 39;
-  if (text.size() > kLongest ||
-      !std::ranges::all_of(text, [](char c) {
+  if (text.size() > kLongest || !std::ranges::all_of(text, [](char c) {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
                c == '-';
       })) {

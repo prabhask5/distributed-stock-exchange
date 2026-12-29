@@ -53,8 +53,7 @@ struct Exchange {
     return change({.action = AccountAction::create_bot, .bot_name = name}).account_id;
   }
 
-  void trade(std::int64_t account, std::int64_t side, std::int64_t quantity,
-             std::int64_t dollars) {
+  void trade(std::int64_t account, std::int64_t side, std::int64_t quantity, std::int64_t dollars) {
     Execution e;
     e.market_id = 1;
     e.report_seq = ++report_seq;
@@ -155,7 +154,7 @@ TEST(Fortunes, AYearFitsWithEveryDayOfTheLastTwoWeeks) {
   const std::int64_t person = exchange.guest();
   exchange.trade(person, code::kBuy, 1, 50);
   ASSERT_TRUE(exchange.database.transaction([&]() -> std::expected<void, std::string> {
-    for (std::int64_t day = 0; day < 3 * 365; ++day) {
+    for (std::int64_t day = 0; day < std::int64_t{3} * 365; ++day) {
       if (auto kept = keep_fortunes(exchange.database, kStart + (day * kTradingDay)); !kept) {
         return kept;
       }

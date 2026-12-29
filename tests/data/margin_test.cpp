@@ -32,9 +32,10 @@ TEST(Margin, WhoOwesAndHasTooLittleIsNamedWithTheGatewayThatHasThem) {
       "INSERT INTO leases (account_id, gateway_id, expires_at) VALUES (1, 77, 100), (2, 78, 5)"));
   EXPECT_THAT(margin_calls(database, 50).value(), IsEmpty());
   const auto price = [&](std::int64_t dollars) {
-    ASSERT_TRUE(database.execute("INSERT OR REPLACE INTO last_prices (symbol, last,"
-                                 " previous_close, updated_time) VALUES ('QUILO', " +
-                                 std::to_string(dollars * 10'000) + ", 500000, 1)"));
+    ASSERT_TRUE(
+        database.execute("INSERT OR REPLACE INTO last_prices (symbol, last,"
+                         " previous_close, updated_time) VALUES ('QUILO', " +
+                         std::to_string(dollars * 10'000) + ", 500000, 1)"));
   };
   price(33);
   EXPECT_THAT(margin_calls(database, 50).value(),

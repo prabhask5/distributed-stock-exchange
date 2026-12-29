@@ -146,7 +146,7 @@ void Minds::filled(Bot bot, std::size_t symbol, Side side, std::int64_t quantity
   purse.shares.at(symbol) += way * quantity;
 }
 
-double Minds::shift_of(const News& news, std::size_t symbol) const {
+double Minds::shift_of(const News& news, std::size_t symbol) {
   const auto effect = std::ranges::find(news.effects, symbol, &News::Effect::symbol);
   return effect == news.effects.end() ? 0 : effect->shift;
 }
@@ -399,7 +399,7 @@ void Minds::at_the_close(std::span<const Seen> seen, const Ask& wish) {
 
 void Minds::small(std::int64_t now, double seconds, std::span<const Seen> seen, const Ask& wish) {
   double shaken = 0;
-  double youngest = static_cast<double>(kTradedOn);
+  auto youngest = static_cast<double>(kTradedOn);
   for (const Told& told : told_) {
     youngest = std::min(youngest, static_cast<double>(now - told.at) / kSecond);
     for (const News::Effect& effect : told.news.effects) {
@@ -442,7 +442,10 @@ void Minds::small_one(std::size_t index, std::int64_t now, std::span<const Seen>
   if (!open(symbol) || symbol.shown.last <= 0) {
     return;
   }
-  const Told* const told = habit.way != 0 ? about(at, now) : nullptr;
+  const Told* told = habit.way != 0 ? about(at, now) : nullptr;
+  if (told != nullptr && static_cast<double>(now - told->at) / kSecond < habit.from) {
+    told = nullptr;  // it has not read it yet
+  }
   double way = random_.chance(0.55 + (0.2 * mood_)) ? 1 : -1;
   Why why = Why::impulse;
   const double moved =

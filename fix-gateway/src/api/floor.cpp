@@ -381,10 +381,8 @@ FloorUpdate Floor::update(std::string_view symbol) const {
   if (const Ring* const kept = ring(symbol); kept != nullptr) {
     for (std::size_t side = 0; side < kSides; ++side) {
       if (const Cell cell = at(*kept, last_, side); cell.trades > 0) {
-        body.sides.push_back({.firm = id_of(side),
-                              .bought = cell.bought,
-                              .sold = cell.sold,
-                              .trades = cell.trades});
+        body.sides.push_back(
+            {.firm = id_of(side), .bought = cell.bought, .sold = cell.sold, .trades = cell.trades});
       }
     }
   }

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <ranges>
 #include <utility>
 
 #include "dse/gateway/api/floor.hpp"
@@ -35,10 +36,10 @@ static_assert(static_cast<std::size_t>(TraderKind::saver) ==
 }
 /// The kinds of firm are those of `sim::Style`, and those of small trader come after them.
 [[nodiscard]] TraderKind kind_at(std::size_t place) {
-  const std::size_t number =
-      small(place) ? static_cast<std::size_t>(sim::Style::giant) + 1 +
-                         static_cast<std::size_t>(sim::small_kind(place - kFirms))
-                   : static_cast<std::size_t>(sim::kFirms.at(place).style);
+  const std::size_t number = small(place)
+                                 ? static_cast<std::size_t>(sim::Style::giant) + 1 +
+                                       static_cast<std::size_t>(sim::small_kind(place - kFirms))
+                                 : static_cast<std::size_t>(sim::kFirms.at(place).style);
   return static_cast<TraderKind>(number);
 }
 /// Those whose trades are the market's own and say nothing of how anybody feels.
@@ -102,8 +103,8 @@ std::optional<std::size_t> World::place_of(std::string_view bot) {
 
 void World::told(const wire::FirmFigures& figures) {
   const auto known = places_.find(figures.account_id());
-  const auto place = known != places_.end() ? std::optional{known->second}
-                                            : place_of(figures.name().c_str());
+  const auto place =
+      known != places_.end() ? std::optional{known->second} : place_of(figures.name().c_str());
   // One of a later version's simulator is passed over: this one has no name for it.
   if (place) {
     places_[figures.account_id()] = *place;
@@ -132,9 +133,8 @@ void World::told(const wire::DayReport& day) {
 }
 
 bool World::told(const wire::Headline& headline, const Books& books) {
-  if (std::ranges::any_of(headlines_, [&](const wire::Headline& known) {
-        return known.id() == headline.id();
-      })) {
+  if (std::ranges::any_of(
+          headlines_, [&](const wire::Headline& known) { return known.id() == headline.id(); })) {
     return false;
   }
   const bool is_newest = headlines_.empty() || headlines_.back().at() <= headline.at();
@@ -269,8 +269,8 @@ void World::feel(std::int64_t second, const Books& books) {
   const double small_now = (0.7 * little.lean()) + (0.3 * breadth);
   const Flow everybody{.bought = firms.bought + little.bought + people.bought,
                        .sold = firms.sold + little.sold + people.sold};
-  const double all_now = (0.35 * firms.lean()) + (0.2 * little.lean()) +
-                         (0.1 * everybody.lean()) + (0.35 * breadth);
+  const double all_now =
+      (0.35 * firms.lean()) + (0.2 * little.lean()) + (0.1 * everybody.lean()) + (0.35 * breadth);
   // It changes within half a minute and does not jump about.
   constexpr double kPart = 1.0 / 15;
   mood_firms_ += (firms_now - mood_firms_) * kPart;
@@ -320,11 +320,11 @@ namespace {
   if (pause.level() == 0) {
     return std::nullopt;
   }
-  return PauseInfo{.level = pause.level(),
-                   .time = time_text(pause.at()),
-                   .until = pause.until() > 0 ? std::optional{time_text(pause.until())}
-                                              : std::nullopt,
-                   .fell_percent = percent_text(pause.fell_bp())};
+  return PauseInfo{
+      .level = pause.level(),
+      .time = time_text(pause.at()),
+      .until = pause.until() > 0 ? std::optional{time_text(pause.until())} : std::nullopt,
+      .fell_percent = percent_text(pause.fell_bp())};
 }
 
 }  // namespace
@@ -395,8 +395,8 @@ WorldSnapshot World::snapshot(const Books& books) const {
 
 WorldTrades World::trades(std::int64_t second) const {
   WorldTrades body{.time = time_text(second * kSecond), .moves = {}};
-  const Second& kept = seconds_.at(static_cast<std::size_t>(std::max<std::int64_t>(second, 0)) %
-                                   kSeconds);
+  const Second& kept =
+      seconds_.at(static_cast<std::size_t>(std::max<std::int64_t>(second, 0)) % kSeconds);
   if (kept.second != second) {
     return body;
   }
@@ -463,9 +463,8 @@ TraderInfo World::info(std::size_t place) const {
           .kind = kind_at(place),
           .trades = known.figures.trades(),
           .open_orders = known.figures.open_orders(),
-          .worth = has != nullptr && place >= kStocked
-                       ? std::optional{price_text(has->equity())}
-                       : std::nullopt,
+          .worth = has != nullptr && place >= kStocked ? std::optional{price_text(has->equity())}
+                                                       : std::nullopt,
           .made = made_over(has, known.figures.made()),
           .times_broke = has != nullptr && has->times_broke() > 0
                              ? std::optional{has->times_broke()}
@@ -509,10 +508,10 @@ std::optional<AccountHistory> World::account(std::uint64_t account_id) const {
     return std::nullopt;
   }
   const wire::Fortune& has = fortune->second;
-  const std::int64_t today = has.days().empty() ? has.made() : has.made() - has.days().back().made();
-  return AccountHistory{.worth = price_text(has.equity()),
-                        .made = made_over(&has, today),
-                        .history = points(has)};
+  const std::int64_t today =
+      has.days().empty() ? has.made() : has.made() - has.days().back().made();
+  return AccountHistory{
+      .worth = price_text(has.equity()), .made = made_over(&has, today), .history = points(has)};
 }
 
 ExchangeHistory World::history() const {
@@ -558,8 +557,7 @@ ExchangeHistory World::history() const {
 std::vector<sim::Subject> World::subjects(const Books* books) const {
   std::vector<sim::Subject> all;
   for (const wire::Instrument& instrument : instruments_) {
-    const std::int64_t last =
-        books != nullptr ? last_of(*books, instrument.symbol().c_str()) : 0;
+    const std::int64_t last = books != nullptr ? last_of(*books, instrument.symbol().c_str()) : 0;
     all.push_back({.symbol = instrument.symbol().c_str(),
                    .name = instrument.display_name().c_str(),
                    .sector = instrument.sector().c_str(),
@@ -572,8 +570,8 @@ std::vector<sim::Subject> World::subjects(const Books* books) const {
 
 News World::news(std::int64_t now, const Books& /*books*/) const {
   News body;
-  for (auto headline = headlines_.rbegin(); headline != headlines_.rend(); ++headline) {
-    body.headlines.push_back(shown(*headline));
+  for (const auto& headline : std::views::reverse(headlines_)) {
+    body.headlines.push_back(shown(headline));
   }
   if (schedule_ && !instruments_.empty()) {
     constexpr int kDaysAhead = 3;
@@ -588,9 +586,9 @@ News World::news(std::int64_t now, const Books& /*books*/) const {
         day = window.trading_day;
         ++days;
         for (const sim::Results& results : sim::results_of(day, all)) {
-          const auto due = window.begin + static_cast<std::int64_t>(
-                                              results.at *
-                                              static_cast<double>(window.end - window.begin));
+          const auto due =
+              window.begin + static_cast<std::int64_t>(
+                                 results.at * static_cast<double>(window.end - window.begin));
           body.calendar.push_back(
               {.symbol = results.symbol,
                .time = time_text(due),
@@ -615,6 +613,7 @@ News World::news(std::int64_t now, const Books& /*books*/) const {
   };
   const auto moves_of = [](const auto& rows) {
     std::vector<DayMove> shown_rows;
+    shown_rows.reserve(rows.size());
     for (const wire::DayMove& row : rows) {
       shown_rows.push_back({.symbol = row.symbol().c_str(),
                             .close = price_text(row.close()),
@@ -622,8 +621,7 @@ News World::news(std::int64_t now, const Books& /*books*/) const {
     }
     return shown_rows;
   };
-  for (auto each = reports_.rbegin(); each != reports_.rend(); ++each) {
-    const wire::DayReport& day = each->second;
+  for (const auto& [number, day] : std::views::reverse(reports_)) {
     DayReport report{.time = time_text(day.at()),
                      .trades = day.trades(),
                      .dollars = dollars(day.notional()),
@@ -674,9 +672,8 @@ News World::news(std::int64_t now, const Books& /*books*/) const {
          .before = record.before() != 0 ? std::optional{text(record.before())} : std::nullopt,
          .time = time_text(record.at()),
          .trader = place ? std::optional{name_at(*place)} : std::nullopt,
-         .symbol = record.symbol().size() > 0
-                       ? std::optional{std::string{record.symbol().c_str()}}
-                       : std::nullopt});
+         .symbol = record.symbol().size() > 0 ? std::optional{std::string{record.symbol().c_str()}}
+                                              : std::nullopt});
   }
   return body;
 }
@@ -724,27 +721,27 @@ Movers World::movers(std::string_view symbol, std::uint32_t seconds, std::int64_
       body.buyers.push_back(mover);
     }
   }
-  for (auto mover = all.rbegin(); mover != all.rend(); ++mover) {
-    if (net(*mover) < 0 && body.sellers.size() < kMost) {
-      body.sellers.push_back(*mover);
+  for (const Mover& mover : std::views::reverse(all)) {
+    if (net(mover) < 0 && body.sellers.size() < kMost) {
+      body.sellers.push_back(mover);
     }
   }
   if (const auto kept = prices_.find(symbol); kept != prices_.end() && !kept->second.empty()) {
-    const auto first = std::ranges::find_if(
-        kept->second, [&](const auto& price) { return price.first >= from; });
+    const auto first =
+        std::ranges::find_if(kept->second, [&](const auto& price) { return price.first >= from; });
     if (first != kept->second.end()) {
       body.change_percent = percent_between(first->second, kept->second.back().second);
     }
   }
   constexpr std::int64_t kBefore = 900;
-  for (auto headline = headlines_.rbegin(); headline != headlines_.rend(); ++headline) {
-    if (headline->at() / kSecond < from - kBefore) {
+  for (const auto& headline : std::views::reverse(headlines_)) {
+    if (headline.at() / kSecond < from - kBefore) {
       break;
     }
-    if (std::ranges::any_of(headline->effects(), [&](const wire::HeadlineEffect& effect) {
+    if (std::ranges::any_of(headline.effects(), [&](const wire::HeadlineEffect& effect) {
           return symbol == effect.symbol().c_str();
         })) {
-      body.headline = shown(*headline);
+      body.headline = shown(headline);
       break;
     }
   }
@@ -754,12 +751,12 @@ Movers World::movers(std::string_view symbol, std::uint32_t seconds, std::int64_
 Stories World::stories() {
   Stories body;
   for (const sim::Story& story : sim::stories()) {
-    body.stories.push_back({.id = std::string{story.id},
-                            .kind = kind_of(story.kind),
-                            .title = std::string{story.title},
-                            .detail = std::string{story.detail},
-                            .of_company = story.title.contains("{company}") ||
-                                          story.detail.contains("{company}")});
+    body.stories.push_back(
+        {.id = std::string{story.id},
+         .kind = kind_of(story.kind),
+         .title = std::string{story.title},
+         .detail = std::string{story.detail},
+         .of_company = story.title.contains("{company}") || story.detail.contains("{company}")});
   }
   return body;
 }

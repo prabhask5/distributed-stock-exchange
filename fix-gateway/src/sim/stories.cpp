@@ -510,7 +510,7 @@ std::vector<Results> results_of(std::int64_t trading_day, std::span<const Subjec
     if ((trading_day + turn) % kEvery != 0) {
       continue;
     }
-    std::uint64_t seed = static_cast<std::uint64_t>(trading_day);
+    auto seed = static_cast<std::uint64_t>(trading_day);
     for (const char letter : subject.symbol) {
       seed = mixed(seed ^ static_cast<unsigned char>(letter));
     }

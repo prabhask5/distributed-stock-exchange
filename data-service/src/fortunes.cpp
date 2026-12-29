@@ -20,8 +20,8 @@ constexpr std::int64_t kDayLength = 86'400'000'000'000;
 
 /// Every account that is shown, with its equity and what it was given. A person's is itself and
 /// the guests that were merged into it, once one of them has traded; what a simulated trader was
-/// given is its cash and its credits of shares at what they are worth now, since it last began: what
-/// it makes is made by trading, and not by a stake that rises.
+/// given is its cash and its credits of shares at what they are worth now, since it last began:
+/// what it makes is made by trading, and not by a stake that rises.
 ///
 /// Added up in one pass over each table, like the leaderboard's.
 constexpr std::string_view kWorth =
@@ -114,8 +114,7 @@ std::vector<MadeBy> thinned(const std::vector<MadeBy>& all, std::int64_t now) {
     }
   }
   if (recent.size() > kMostPoints / 2) {
-    recent.erase(recent.begin(),
-                 recent.end() - static_cast<std::ptrdiff_t>(kMostPoints / 2));
+    recent.erase(recent.begin(), recent.end() - static_cast<std::ptrdiff_t>(kMostPoints / 2));
   }
   const std::size_t room = kMostPoints - recent.size();
   const std::size_t every = (old.size() + room - 1) / room;
@@ -239,8 +238,7 @@ std::expected<void, std::string> forget_fortunes(Database& database, std::int64_
                    " WHERE at < ?)",
                    {until});
       })
-      .and_then(
-          [&] { return run(database, "DELETE FROM exchange_days WHERE at < ?", {until}); });
+      .and_then([&] { return run(database, "DELETE FROM exchange_days WHERE at < ?", {until}); });
 }
 
 }  // namespace dse::data

@@ -149,7 +149,7 @@ struct WorldTold::State {
     [[maybe_unused]] const bool written = pauses.write(body);
   }
 
-  void announce(std::string title, std::string detail, std::int64_t now) {
+  void announce(const std::string& title, const std::string& detail, std::int64_t now) {
     wire::Headline headline;
     headline.id(any_id());
     headline.kind(wire::HeadlineKind::EXCHANGE_NEWS);
@@ -168,8 +168,8 @@ struct WorldTold::State {
     if (!going_on) {
       return;
     }
-    if (*going_on) {
-      const Pause& pause = **going_on;
+    if (going_on->has_value()) {
+      const Pause& pause = going_on->value();
       const bool over = window.trading_day != pause.trading_day ||
                         window.phase == trading::Phase::closed ||
                         (pause.until != 0 && now >= pause.until);
@@ -341,8 +341,8 @@ struct WorldTold::State {
   /// What everybody has made, over time: kept when a day begins, told when it has changed.
   void mind_the_fortunes(std::int64_t now) {
     store->write([now](Database& database) { return keep_fortunes(database, now); });
-    const auto all =
-        store->read([now](Database& database) { return data::fortunes(database, now, kPeopleTold); });
+    const auto all = store->read(
+        [now](Database& database) { return data::fortunes(database, now, kPeopleTold); });
     const auto kept =
         store->read([](Database& database) { return exchange_days(database, kMostPoints); });
     if (!all || !kept) {
@@ -389,15 +389,18 @@ struct WorldTold::State {
   void mind_the_day(std::int64_t now) {
     const auto report =
         store->read([now](Database& database) { return last_day_report(database, now); });
-    if (!report || !*report || (*report)->trading_day() == reported_day) {
+    if (!report || !report->has_value()) {
       return;
     }
-    reported_day = (*report)->trading_day();
-    [[maybe_unused]] const bool written = days.write(**report);
+    const wire::DayReport& day = report->value();
+    if (day.trading_day() == reported_day) {
+      return;
+    }
+    reported_day = day.trading_day();
+    [[maybe_unused]] const bool written = days.write(day);
     // What the best and the worst of the day made, for the records.
     std::vector<RecordRow> rows;
-    for (const auto* traders : {&(*report)->best(), &(*report)->small_best(), &(*report)->worst(),
-                                &(*report)->small_worst()}) {
+    for (const auto* traders : {&day.best(), &day.small_best(), &day.worst(), &day.small_worst()}) {
       if (!traders->empty()) {
         const wire::DayTrader& first = traders->front();
         rows.push_back({.record = first.made() > 0 ? Record::best_day : Record::worst_day,

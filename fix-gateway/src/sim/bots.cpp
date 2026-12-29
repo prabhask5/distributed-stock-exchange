@@ -328,7 +328,7 @@ struct Bots::State : Desk {
       if (!is_small(seat.bot) || risk == nullptr || risk->open_orders() != 0) {
         continue;
       }
-      double worth = static_cast<double>(risk->cash());
+      auto worth = static_cast<double>(risk->cash());
       for (const AccountRisk::Position& position : risk->positions()) {
         const Book* const book = books.find(position.symbol);
         const std::int64_t last = book != nullptr ? book->statistics.last() : 0;

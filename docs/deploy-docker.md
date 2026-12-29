@@ -175,6 +175,8 @@ Optional; without it the exchange has guest accounts only.
 2. On the gateway, as secrets: `DSE_GITHUB_CLIENT_ID` and `DSE_GITHUB_CLIENT_SECRET` from that app; `DSE_SESSION_SECRET` (the same on every gateway); `DSE_ALLOWED_ORIGINS=https://exchange.example.com` (the first origin is where GitHub sends people back to). The gateway does not start with a client id and without the other three.
 3. The gateway must be able to reach `github.com` and `api.github.com` on port 443.
 
+4. To let headlines out yourself, set `DSE_OWNER` on the gateway to your GitHub login: signed in, you have a *Drop news* button that nobody else sees.
+
 A GitHub OAuth app has one callback address, so previews offer guest accounts only: leave these unset in the preview environment.
 
 **Not run against GitHub itself yet.** The tests use a stand-in that checks what GitHub's documentation says GitHub checks (the client's secret, the code once, the redirect address, the PKCE verifier). The first sign-in on a real deployment is the check: if it ends at `/?auth=failed`, the gateway's log says which step did.

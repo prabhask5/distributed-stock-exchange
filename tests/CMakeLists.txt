@@ -216,6 +216,7 @@ add_executable(
   gateway/margin_desk_test.cpp
   gateway/rate_limit_test.cpp
   gateway/source_address_test.cpp
+  gateway/crowd_test.cpp
   gateway/sim_test.cpp
   gateway/relay_test.cpp
   gateway/risk_test.cpp

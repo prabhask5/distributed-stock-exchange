@@ -221,7 +221,7 @@ struct Connection::State final : Ports {
     // The band as the market data last told it; none yet is 0, and an order
     // that needs one is refused until there is.
     const Book* const book = books.find(key);
-    const std::int64_t last = book == nullptr                   ? 0
+    const std::int64_t last = book == nullptr               ? 0
                               : book->statistics.last() > 0 ? book->statistics.last()
                                                             : book->statistics.previous_close();
     return SymbolInfo{.market_id = found->second,
@@ -751,10 +751,10 @@ std::size_t Connection::poll(std::int64_t now) {
     taken += state.days.take([&](const wire::DayReport& day) { world->day(day); });
     taken += state.pauses.take([&](const wire::WholePause& pause) { world->whole_pause(pause); });
     taken += state.fortunes.take([&](const wire::Fortune& fortune) { world->fortune(fortune); });
-    taken += state.exchange_days.take(
-        [&](const wire::ExchangeDays& all) { world->exchange_days(all); });
-    taken += state.margin_calls.take(
-        [&](const wire::MarginCall& call) { world->margin_call(call); });
+    taken +=
+        state.exchange_days.take([&](const wire::ExchangeDays& all) { world->exchange_days(all); });
+    taken +=
+        state.margin_calls.take([&](const wire::MarginCall& call) { world->margin_call(call); });
   }
   std::erase_if(state.times, [&](const auto& each) { return now - each.second.at > kHeardWithin; });
   state.say_times(now);

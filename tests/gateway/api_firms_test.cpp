@@ -183,7 +183,8 @@ TEST(Floor, ASecondIsTheSumOfWhatIsToldOfItAndLeavesAfterFiveMinutes) {
   EXPECT_EQ(room.floor.update("ZEPHA").sides.size(), 1U);
 
   FloorSnapshot shown = room.floor.snapshot("QUILO");
-  ASSERT_EQ(shown.sides.size(), sim::kFirms.size() + 2) << "the firms, the small traders and people";
+  ASSERT_EQ(shown.sides.size(), sim::kFirms.size() + 2)
+      << "the firms, the small traders and people";
   EXPECT_EQ(shown.sides[5].bought.size(), kFloorSeconds);
   EXPECT_EQ(shown.sides[5].bought.back(), 150);
   EXPECT_THAT(shown.prices.value_or(std::vector<std::string>{}), ElementsAre("100.00", "100.00"));

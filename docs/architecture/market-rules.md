@@ -45,14 +45,14 @@ The rule tests are tables (`tests/engine/rules/*.toml`, TOML because the project
 
 ## The trading day
 
-Each market has a schedule. The **compressed schedule** (default for the public instance) runs a whole trading day in a cycle (default 4 hours) so a visitor sees every phase; the **real schedule** uses US Eastern time and the NYSE holiday calendar in seed data. Session time maps 09:30–16:00 onto the continuous phase so the UI can show a familiar clock.
+Each market has a schedule. The **compressed schedule** (default for the public instance) runs a whole trading day in a cycle (default 8 hours, three to a day of the calendar, so that a visitor sees every phase and trading goes on for as long as in New York); the **real schedule** uses US Eastern time and the NYSE holiday calendar in seed data. Session time maps 09:30–16:00 onto the continuous phase so the UI can show a familiar clock.
 
 | Phase | Default length (compressed) | Accepts | Matching |
 |---|---|---|---|
-| Closed | 20 min | cancels only | none; Day and expired GTD orders are cancelled at its start |
-| Pre-open | 10 min | all order types and TIFs | none; the indicative opening price and imbalance are published every second |
+| Closed | 1 h | cancels only | none; Day and expired GTD orders are cancelled at its start |
+| Pre-open | 30 min | all order types and TIFs | none; the indicative opening price and imbalance are published every second |
 | Opening cross | instant, at a random moment in the last 15 s of pre-open | — | single-price auction |
-| Continuous | 3 h 20 min | all except at-the-open | continuous matching |
+| Continuous | 6 h 20 min | all except at-the-open | continuous matching |
 | Closing call | 10 min | all; at-the-close until the cutoff 2 min before the end; cancels of at-the-close orders until the cutoff | none; indicative close and imbalance published every second |
 | Closing cross | instant | — | single-price auction including all resting orders |
 
@@ -80,7 +80,7 @@ How the day runs, in full:
 
 In full:
 
-- **Session time.** A trading day's continuous trading and closing call together are 6 h 30 min of session time, whatever they take on the clock: under a compressed schedule a session-minute is that much shorter (with the default compressed day, 15 session-seconds are a little over 8 seconds).
+- **Session time.** A trading day's continuous trading and closing call together are 6 h 30 min of session time, whatever they take on the clock: under a schedule with a shorter day a session-minute is that much shorter. With the default day it is a minute of the clock.
 - **The reference price** is the previous close until the symbol trades. After each input that traded, and everything that input set off, the mean is taken of the prices of the symbol's trades of the day in the last five session-minutes (each trade counts once, whatever its size; the time is kept in steps of ten session-seconds, the current step and the 29 before it); if that mean is 1 % of the reference price or more away from it, it is the new reference price. So one order, however large, trades inside the bands as they were when it came. At the close the reference price is the previous close again.
 - **The bands** are the lowest valid price at or above the reference price less the width, and the highest valid price at or below the reference price plus the width. The width is doubled outside continuous trading, until 15 session-minutes after the scheduled start of continuous trading, and from 25 session-minutes before its end; the change comes with a timer of the market. An operator can give a symbol its own percentage, from 0.01 % to 50 % ([Matching engine](matching-engine.md)); it is doubled like the rule's.
 - **A limit beyond the band** on the side it trades towards (a buy above the upper band, a sell below the lower) is brought to the band when the order is accepted, when a replace puts it at the back, and when a stop-limit order is triggered, in every phase: the order is reported `restated` with its new limit, which it keeps. Orders priced far away on their own side (a buy far below, a sell far above) rest where they are.
@@ -93,6 +93,20 @@ In full:
 - **An administrative halt** is a pause without an end, in any phase. When the operator resumes the symbol during continuous trading it reopens with a cross as after a pause; otherwise it is simply in its market's phase again. While halted a symbol has no opening or closing cross, and the orders that were only for that cross are cancelled when it would have been. A halt lasts across trading days. Halting or resuming the market is halting each symbol, or resuming each halted one.
 - **The other operator commands** ([Matching engine](matching-engine.md)). *Cancel an account's orders:* every open order of the account, oldest first, also an at-the-close order after the cutoff; each is reported cancelled to the gateway it came through. *End the trading day:* in any phase but closed, the closing crosses run at once, the market is closed until the next scheduled pre-open, and the day ends as at any close.
 - **At the end of the day** every symbol's statistics are published, with the new previous close and the new day's reference price and bands.
+
+## The whole market
+
+The market-wide circuit breakers of the US exchanges, with the index of all companies ([News](news.md)) in the place of the S&P 500.
+
+| Level | The index is below its last close by | Trading pauses for |
+|---|---|---|
+| 1 | 7 % | 15 session-minutes |
+| 2 | 13 % | 15 session-minutes |
+| 3 | 20 % | the rest of the trading day |
+
+- Levels 1 and 2 pause trading once each in a trading day, and not in the last 35 session-minutes of continuous trading; level 3 does at any time. A fall straight past a level counts for the highest it reached.
+- The data service, which has every company's last price, watches the index each second and halts every symbol of every market by the operator's command ([Matching engine](matching-engine.md)), and resumes them when the time is over, the trading day ends or the market closes. To an engine it is an administrative halt; the pause is in the database, so a data service that takes the lead ends one that another began.
+- The pause is on the website, on the `world` channel, and a headline when it begins and ends.
 
 ## Market data
 

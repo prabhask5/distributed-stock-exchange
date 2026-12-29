@@ -937,8 +937,8 @@ struct WebApi::State {
                                   std::pair{"week", wire::LeaderboardPeriod::PERIOD_WEEK},
                                   std::pair{"month", wire::LeaderboardPeriod::PERIOD_MONTH},
                                   std::pair{"all", wire::LeaderboardPeriod::PERIOD_ALL}};
-    const auto* const named = std::ranges::find_if(
-        kPeriods, [&](const auto& one) { return period == one.first; });
+    const auto* const named =
+        std::ranges::find_if(kPeriods, [&](const auto& one) { return period == one.first; });
     if (named == kPeriods.end()) {
       respond(error("400 Bad Request", "bad request"));
       return;
@@ -1004,14 +1004,16 @@ struct WebApi::State {
         [answer](std::uint64_t account_id, std::uint64_t /*credential*/) { answer(account_id); });
   }
 
-  void answer(const ApiRespond& respond, std::string body) const {
+  static void answer(const ApiRespond& respond, std::string body) {
     respond({.status = "200 OK", .body = std::move(body), .headers = {}});
   }
 
+  // A route's handler is a member like the others, whatever it does.
+  // NOLINTNEXTLINE(readability-make-member-function-const)
   void trader(const ApiRequest& request, const ApiRespond& respond) {
-    const auto page =
-        world != nullptr ? world->trader(query_value(request.query, "id").value_or(std::string{}))
-                         : std::nullopt;
+    const auto page = world != nullptr
+                          ? world->trader(query_value(request.query, "id").value_or(std::string{}))
+                          : std::nullopt;
     if (!page) {
       respond(error("404 Not Found", "no such trader"));
       return;
@@ -1019,6 +1021,8 @@ struct WebApi::State {
     answer(respond, write(*page));
   }
 
+  // A route's handler is a member like the others, whatever it does.
+  // NOLINTNEXTLINE(readability-make-member-function-const)
   void movers(const ApiRequest& request, const ApiRespond& respond) {
     const auto symbol = symbol_of(request, true);
     const std::string text = query_value(request.query, "seconds").value_or("60");
@@ -1090,7 +1094,7 @@ struct WebApi::State {
   }
 
   void stories(const ApiRequest& request, const ApiRespond& respond) {
-    as_owner(request, respond, [this, respond] { answer(respond, write(World::stories())); });
+    as_owner(request, respond, [respond] { answer(respond, write(World::stories())); });
   }
 
   void let_out(const ApiRequest& request, const ApiRespond& respond) {
@@ -1104,8 +1108,7 @@ struct WebApi::State {
       return;
     }
     as_owner(request, respond, [this, respond, asked = *asked] {
-      const auto headline =
-          world != nullptr ? world->let_out(asked, random_key()) : std::nullopt;
+      const auto headline = world != nullptr ? world->let_out(asked, random_key()) : std::nullopt;
       if (!headline || !tell_headline) {
         respond(error("404 Not Found", "no such story"));
         return;

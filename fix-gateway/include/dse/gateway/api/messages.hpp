@@ -665,8 +665,8 @@ struct TraderMove {
   std::uint32_t trades = 0;
 };
 
-/// Who traded what in a second, the largest first: at most ninety moves of the firms and people, and
-/// sixty of small traders. `world:trades`.
+/// Who traded what in a second, the largest first: at most ninety moves of the firms and people,
+/// and sixty of small traders. `world:trades`.
 struct WorldTrades {
   int v = kVersion;
   std::string time;
@@ -767,111 +767,58 @@ template <>
 struct glz::meta<dse::gateway::api::FirmKind> {
   // Named one by one: one of them is `value`.
   using Kind = dse::gateway::api::FirmKind;
-  static constexpr auto value = enumerate(
-      "market_maker", Kind::market_maker,
-      "patient", Kind::patient,
-      "impulsive", Kind::impulsive,
-      "momentum", Kind::momentum,
-      "contrarian", Kind::contrarian,
-      "auctions", Kind::auctions,
-      "steady", Kind::steady,
-      "pairs", Kind::pairs,
-      "high_speed", Kind::high_speed,
-      "news", Kind::news,
-      "index_fund", Kind::index_fund,
-      "short_seller", Kind::short_seller,
-      "activist", Kind::activist,
-      "world_events", Kind::world_events,
-      "value", Kind::value,
-      "growth", Kind::growth,
-      "big_blocks", Kind::big_blocks,
-      "cautious", Kind::cautious,
-      "takeovers", Kind::takeovers,
-      "leveraged", Kind::leveraged,
-      "machine", Kind::machine,
-      "giant", Kind::giant);
+  static constexpr auto value =
+      enumerate("market_maker", Kind::market_maker, "patient", Kind::patient, "impulsive",
+                Kind::impulsive, "momentum", Kind::momentum, "contrarian", Kind::contrarian,
+                "auctions", Kind::auctions, "steady", Kind::steady, "pairs", Kind::pairs,
+                "high_speed", Kind::high_speed, "news", Kind::news, "index_fund", Kind::index_fund,
+                "short_seller", Kind::short_seller, "activist", Kind::activist, "world_events",
+                Kind::world_events, "value", Kind::value, "growth", Kind::growth, "big_blocks",
+                Kind::big_blocks, "cautious", Kind::cautious, "takeovers", Kind::takeovers,
+                "leveraged", Kind::leveraged, "machine", Kind::machine, "giant", Kind::giant);
 };
 template <>
 struct glz::meta<dse::gateway::api::TraderKind> {
   using Named = dse::gateway::api::TraderKind;
   static constexpr auto value = enumerate(
-      "market_maker", Named::market_maker,
-      "patient", Named::patient,
-      "impulsive", Named::impulsive,
-      "momentum", Named::momentum,
-      "contrarian", Named::contrarian,
-      "auctions", Named::auctions,
-      "steady", Named::steady,
-      "pairs", Named::pairs,
-      "high_speed", Named::high_speed,
-      "news", Named::news,
-      "index_fund", Named::index_fund,
-      "short_seller", Named::short_seller,
-      "activist", Named::activist,
-      "world_events", Named::world_events,
-      "value", Named::value,
-      "growth", Named::growth,
-      "big_blocks", Named::big_blocks,
-      "cautious", Named::cautious,
-      "takeovers", Named::takeovers,
-      "leveraged", Named::leveraged,
-      "machine", Named::machine,
-      "giant", Named::giant,
-      "dip_buyer", Named::dip_buyer,
-      "chaser", Named::chaser,
-      "panicker", Named::panicker,
-      "holder", Named::holder,
-      "day_trader", Named::day_trader,
-      "rumour_follower", Named::rumour_follower,
-      "superfan", Named::superfan,
-      "chart_reader", Named::chart_reader,
-      "penny_hunter", Named::penny_hunter,
-      "copycat", Named::copycat,
-      "gambler", Named::gambler,
+      "market_maker", Named::market_maker, "patient", Named::patient, "impulsive", Named::impulsive,
+      "momentum", Named::momentum, "contrarian", Named::contrarian, "auctions", Named::auctions,
+      "steady", Named::steady, "pairs", Named::pairs, "high_speed", Named::high_speed, "news",
+      Named::news, "index_fund", Named::index_fund, "short_seller", Named::short_seller, "activist",
+      Named::activist, "world_events", Named::world_events, "value", Named::value, "growth",
+      Named::growth, "big_blocks", Named::big_blocks, "cautious", Named::cautious, "takeovers",
+      Named::takeovers, "leveraged", Named::leveraged, "machine", Named::machine, "giant",
+      Named::giant, "dip_buyer", Named::dip_buyer, "chaser", Named::chaser, "panicker",
+      Named::panicker, "holder", Named::holder, "day_trader", Named::day_trader, "rumour_follower",
+      Named::rumour_follower, "superfan", Named::superfan, "chart_reader", Named::chart_reader,
+      "penny_hunter", Named::penny_hunter, "copycat", Named::copycat, "gambler", Named::gambler,
       "saver", Named::saver);
 };
 template <>
 struct glz::meta<dse::gateway::api::Why> {
   using Named = dse::gateway::api::Why;
-  static constexpr auto value = enumerate(
-      "quote", Named::quote,
-      "impulse", Named::impulse,
-      "news", Named::news,
-      "rise", Named::rise,
-      "fall", Named::fall,
-      "cheap", Named::cheap,
-      "dear", Named::dear,
-      "plan", Named::plan,
-      "auction", Named::auction,
-      "pair", Named::pair,
-      "habit", Named::habit,
-      "rumour", Named::rumour,
-      "forced", Named::forced);
+  static constexpr auto value =
+      enumerate("quote", Named::quote, "impulse", Named::impulse, "news", Named::news, "rise",
+                Named::rise, "fall", Named::fall, "cheap", Named::cheap, "dear", Named::dear,
+                "plan", Named::plan, "auction", Named::auction, "pair", Named::pair, "habit",
+                Named::habit, "rumour", Named::rumour, "forced", Named::forced);
 };
 template <>
 struct glz::meta<dse::gateway::api::HeadlineKind> {
   using Named = dse::gateway::api::HeadlineKind;
-  static constexpr auto value = enumerate(
-      "company", Named::company,
-      "industry", Named::industry,
-      "economy", Named::economy,
-      "world", Named::world,
-      "trader", Named::trader,
-      "results", Named::results,
-      "exchange", Named::exchange);
+  static constexpr auto value =
+      enumerate("company", Named::company, "industry", Named::industry, "economy", Named::economy,
+                "world", Named::world, "trader", Named::trader, "results", Named::results,
+                "exchange", Named::exchange);
 };
 template <>
 struct glz::meta<dse::gateway::api::RecordKind> {
   using Named = dse::gateway::api::RecordKind;
-  static constexpr auto value = enumerate(
-      "busiest_second", Named::busiest_second,
-      "busiest_minute", Named::busiest_minute,
-      "largest_trade", Named::largest_trade,
-      "best_day", Named::best_day,
-      "worst_day", Named::worst_day,
-      "highest_index", Named::highest_index,
-      "biggest_rise", Named::biggest_rise,
-      "biggest_fall", Named::biggest_fall);
+  static constexpr auto value =
+      enumerate("busiest_second", Named::busiest_second, "busiest_minute", Named::busiest_minute,
+                "largest_trade", Named::largest_trade, "best_day", Named::best_day, "worst_day",
+                Named::worst_day, "highest_index", Named::highest_index, "biggest_rise",
+                Named::biggest_rise, "biggest_fall", Named::biggest_fall);
 };
 template <>
 struct glz::meta<dse::gateway::api::FloorEventKind> {
@@ -894,9 +841,9 @@ struct glz::meta<dse::gateway::api::ClientMessage> {
 template <>
 struct glz::meta<dse::gateway::api::ServerMessage> {
   static constexpr std::string_view tag = "type";
-  static constexpr auto ids = std::array{
-      "ack",   "error",          "pong",         "book.snapshot", "book.update", "trade",
-      "stats", "candle",         "phase",        "imbalance",     "exec",        "account",
-      "kick",  "floor.snapshot", "floor.update", "floor.news",
-      "world.snapshot", "world.update", "world.headline", "world.trades"};
+  static constexpr auto ids =
+      std::array{"ack",        "error",          "pong",         "book.snapshot",  "book.update",
+                 "trade",      "stats",          "candle",       "phase",          "imbalance",
+                 "exec",       "account",        "kick",         "floor.snapshot", "floor.update",
+                 "floor.news", "world.snapshot", "world.update", "world.headline", "world.trades"};
 };

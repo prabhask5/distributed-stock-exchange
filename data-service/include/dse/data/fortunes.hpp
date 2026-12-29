@@ -66,8 +66,8 @@ struct ExchangeDay {
   friend bool operator==(const ExchangeDay&, const ExchangeDay&) = default;
 };
 /// The days that are kept, the oldest first, at most `most` of them; the last one goes on.
-[[nodiscard]] std::expected<std::vector<ExchangeDay>, std::string> exchange_days(
-    Database& database, std::int64_t most);
+[[nodiscard]] std::expected<std::vector<ExchangeDay>, std::string> exchange_days(Database& database,
+                                                                                 std::int64_t most);
 
 /// Lets go of what is from before `until`.
 [[nodiscard]] std::expected<void, std::string> forget_fortunes(Database& database,

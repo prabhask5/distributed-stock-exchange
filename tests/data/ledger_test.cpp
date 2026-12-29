@@ -136,7 +136,8 @@ TEST(Ledger, ATradeMovesCashAndSharesAndTheOrderFollowsItsReports) {
   const std::int64_t paid = 48'140'000;  // 60 at $48.10 and 40 at $48.20
   EXPECT_EQ(cash_of(books.database, 1), (100'000 * kDollar) - paid);
   EXPECT_EQ(cash_of(books.database, 2), (100'000 * kDollar) + paid);
-  // The shares cost what was paid for them; those that are owed, less than nothing: what they brought.
+  // The shares cost what was paid for them; those that are owed, less than nothing: what they
+  // brought.
   EXPECT_THAT(*positions_of(books.database, 1), ElementsAre(Position{"QUILO", 100, paid}));
   EXPECT_THAT(*positions_of(books.database, 2), ElementsAre(Position{"QUILO", -100, -paid}));
 

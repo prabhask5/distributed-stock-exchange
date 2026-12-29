@@ -93,7 +93,7 @@ class Minds {
   void small_one(std::size_t index, std::int64_t now, std::span<const Seen> seen, const Ask& wish);
   /// The headline that moves `symbol` most of those of the last two minutes, and its age.
   [[nodiscard]] const Told* about(std::size_t symbol, std::int64_t now) const;
-  [[nodiscard]] double shift_of(const News& news, std::size_t symbol) const;
+  [[nodiscard]] static double shift_of(const News& news, std::size_t symbol);
   [[nodiscard]] std::size_t any_symbol(std::span<const Seen> seen);
 
   Random random_;

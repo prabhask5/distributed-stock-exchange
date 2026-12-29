@@ -36,10 +36,10 @@ struct World {
         " ('MIRRW', 2500, 200000, 0), ('WHOLE', 1, 1000000, 1)"));
   }
   void price(const std::string& symbol, std::int64_t last, std::int64_t close) {
-    ASSERT_TRUE(database.execute("INSERT OR REPLACE INTO last_prices (symbol, last,"
-                                 " previous_close, updated_time) VALUES ('" +
-                                 symbol + "', " + std::to_string(last) + ", " +
-                                 std::to_string(close) + ", 1)"));
+    ASSERT_TRUE(database.execute(
+        "INSERT OR REPLACE INTO last_prices (symbol, last,"
+        " previous_close, updated_time) VALUES ('" +
+        symbol + "', " + std::to_string(last) + ", " + std::to_string(close) + ", 1)"));
   }
   Scratch scratch;
   Database database;
@@ -114,7 +114,8 @@ TEST(World, ARecordIsBeatenOnlyByMoreAndAFallByAFartherOne) {
   EXPECT_EQ(beat(world.database, busiest), true);
   busiest.before = 900;
   EXPECT_THAT(records(world.database).value(), ElementsAre(busiest));
-  const RecordRow fall{.record = Record::biggest_fall, .value = -500, .at = kNow, .symbol = "QUILO"};
+  const RecordRow fall{
+      .record = Record::biggest_fall, .value = -500, .at = kNow, .symbol = "QUILO"};
   EXPECT_EQ(beat(world.database, fall), true);
   RecordRow less = fall;
   less.value = -300;
