@@ -2,12 +2,17 @@
 
 A stock exchange you can play. It is a real FIX 4.4 exchange with an order book, auctions, price bands and halts, built as three C++ services that talk over Fast DDS, and a website where anyone gets $100,000 of play money and trades invented companies against other visitors and simulated traders.
 
-![The trade screen: the order form, the chart, the book and the tape](docs/images/trade.png)
+![The big board: every company, as large as it is worth, and what is happening beside it](docs/images/board.png)
+
+<p>
+  <img src="docs/images/floor.png" width="49%" alt="The floor: firms at their desks, small traders on foot, and a line for each trade" />
+  <img src="docs/images/trade.png" width="49%" alt="The trade screen: the order form, the chart, the book and the tape" />
+</p>
 
 <p>
   <img src="docs/images/phone-chart.png" width="32%" alt="On a phone: the chart" />
-  <img src="docs/images/phone-tour.png" width="32%" alt="On a phone: the quick tour, at the order book" />
-  <img src="docs/images/phone-markets.png" width="32%" alt="On a phone: the markets" />
+  <img src="docs/images/phone-floor.png" width="32%" alt="On a phone: the floor" />
+  <img src="docs/images/phone-board.png" width="32%" alt="On a phone: the big board" />
 </p>
 
 ## What it does
