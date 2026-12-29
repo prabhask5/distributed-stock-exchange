@@ -1,0 +1,151 @@
+// What happens in the world of the exchange, and what is said of it (§ News). Pushed to every
+// gateway, no partition: no visitor's page asks for any of it.
+// dse.news.ask.v1: gateway → data service, a headline that is to be out. dse.news.v1: data service
+// → all, transient-local, the last hundred or so. dse.said.v1: the gateway that runs the simulated
+// traders → gateways, transient-local, the last few minutes. dse.company.v1, dse.record.v1:
+// data service → gateways, transient-local, the last one of each. dse.day.v1: data service →
+// gateways, transient-local, the last days. dse.pause.v1: data service → gateways,
+// transient-local, the last one.
+
+#ifndef DSE_IDL_NEWS_IDL
+#define DSE_IDL_NEWS_IDL
+
+#include "common.idl"
+
+module dse {
+module wire {
+
+const uint32 HEADLINE_EFFECTS = 64;
+const uint32 DAY_ROWS = 3;
+
+enum HeadlineKind {
+  COMPANY_NEWS,
+  INDUSTRY_NEWS,
+  ECONOMY_NEWS,
+  WORLD_NEWS,
+  /// About the simulated traders themselves.
+  TRADER_NEWS,
+  /// A company says what it earned, on a day that was known.
+  COMPANY_RESULTS,
+  /// Of the exchange: the whole market is paused, or goes on.
+  EXCHANGE_NEWS
+};
+
+@appendable
+struct HeadlineEffect {
+  Symbol symbol;
+  /// What it makes of the company's worth, in hundredths of a percent.
+  int32 shift_bp;
+};
+
+@appendable
+struct Headline {
+  /// Chosen at random by whoever asks for it: the same id again is the same headline.
+  uint64 id;
+  /// Unix nanoseconds, when it is out: the data service's word.
+  int64 at;
+  HeadlineKind kind;
+  string<160> title;
+  string<240> detail;
+  sequence<HeadlineEffect, HEADLINE_EFFECTS> effects;
+  /// What it does to how everybody feels, in hundredths of a percent from -10000 to 10000.
+  int32 mood_bp;
+  /// The simulated trader it is about, by its bot's name; empty for none.
+  string<32> trader;
+  /// That trader has to sell what the headline names.
+  boolean forced;
+  /// A company offers to buy another.
+  boolean takeover;
+  /// The owner of the exchange let it out.
+  boolean by_owner;
+};
+
+/// A trade of a simulated trader, and why it made it (`sim::Why`, by its number).
+@appendable
+struct Said {
+  uint64 account_id;
+  string<32> name;
+  Symbol symbol;
+  Side side;
+  int64 quantity;
+  int64 price;
+  int64 at;
+  uint8 why;
+};
+
+/// What is to be known of a company beside its listing (`ref.idl`).
+@appendable
+struct Company {
+  @key Symbol symbol;
+  /// Shares there are of it: with the price, what the whole company is worth.
+  int64 shares;
+  /// It is the fund that holds all the others.
+  boolean fund;
+};
+
+/// The most there has ever been of something, by its number (§ News, records).
+@appendable
+struct RecordSet {
+  @key uint32 record;
+  int64 value;
+  int64 at;
+  /// What it was before; 0 for the first.
+  int64 before;
+  string<32> trader;
+  Symbol symbol;
+};
+
+@appendable
+struct DayTrader {
+  string<32> name;
+  int64 made;
+  uint64 trades;
+};
+
+@appendable
+struct DayMove {
+  Symbol symbol;
+  int64 close;
+  int32 change_bp;
+};
+
+/// A trading day that is over.
+@appendable
+struct DayReport {
+  int64 trading_day;
+  int64 at;
+  uint64 trades;
+  /// Sum of price × quantity.
+  int64 notional;
+  sequence<DayTrader, DAY_ROWS> best;
+  sequence<DayTrader, DAY_ROWS> worst;
+  sequence<DayMove, DAY_ROWS> up;
+  sequence<DayMove, DAY_ROWS> down;
+  /// The largest order by what of it traded.
+  string<32> largest_trader;
+  Symbol largest_symbol;
+  Side largest_side;
+  int64 largest_quantity;
+  int64 largest_notional;
+  /// The headline that moved the most; 0 for none.
+  uint64 headline;
+  string<160> headline_title;
+};
+
+/// The whole market is paused because the index fell (§ Market rules).
+@appendable
+struct WholePause {
+  /// 1, 2 or 3; 0 when trading goes on.
+  uint32 level;
+  int64 trading_day;
+  int64 at;
+  /// When it is to go on; 0 when that is not today.
+  int64 until;
+  /// How far the index was down, in hundredths of a percent.
+  int32 fell_bp;
+};
+
+};
+};
+
+#endif

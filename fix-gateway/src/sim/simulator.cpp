@@ -6,8 +6,10 @@
 #include <deque>
 #include <map>
 #include <numbers>
-#include <random>
 #include <utility>
+
+#include "dse/gateway/sim/minds.hpp"
+#include "dse/gateway/sim/random.hpp"
 
 namespace dse::gateway::sim {
 
@@ -17,10 +19,26 @@ namespace {
 constexpr double kTradingDays = 252;
 /// How much of a symbol's moves its sector shares (a correlation of 0.4 within a sector).
 constexpr double kSectorShare = 0.4;
-/// News: about once a symbol a trading day, a move of 2 to 8 %.
-constexpr double kJumpsADay = 1;
-constexpr double kSmallestJump = 0.02;
-constexpr double kLargestJump = 0.08;
+/// How the price comes to follow a headline. The makers do not read the news: each round lot that
+/// is taken from them moves what they take the value to be by this much, and what is left of it
+/// they see by and by, half of it in this many seconds, sooner while nothing trades.
+constexpr double kLearntFromALot = 0.0005;
+constexpr double kNewsHalfLife = 30;
+constexpr double kNewsHalfLifePaused = 8;
+
+/// The day goes in waves: how much more goes on just after the open and just before the close than
+/// in the middle of the day, and after a headline.
+constexpr double kQuietMiddle = 0.6;
+constexpr double kOpeningRush = 2.4;
+constexpr double kClosingRush = 1.6;
+constexpr double kNewsRush = 7;
+constexpr double kRushHalfLife = 24;
+/// What the makers spend of the rate on requoting at most: past this a quote is as fresh as anyone
+/// can see.
+constexpr double kMostRequotes = 40;
+/// The orders `noise` has waiting at most: an account may have 500 open.
+constexpr std::size_t kMostWaiting = 450;
+
 /// While the market is closed the fair value goes back toward the last close, half the way
 /// in this many seconds, so that days connect.
 constexpr double kCloseHalfLife = 120;
@@ -69,46 +87,6 @@ constexpr std::size_t kMostLevels = 5;
 /// A pending order that has heard nothing for this long is taken to be over: a report that
 /// never came must not keep a quote from being made again.
 constexpr std::int64_t kForgottenAfter = 30 * kNanosecondsPerSecond;
-
-/// Splits a 64-bit stream into numbers that are the same on every platform: the standard
-/// library's distributions are not specified bit for bit, and this must be.
-class Random {
- public:
-  explicit Random(std::uint64_t seed) : engine_(seed) {}
-
-  /// Uniform in [0, 1).
-  double uniform() {
-    constexpr int kBits = 53;
-    return static_cast<double>(engine_() >> (64 - kBits)) * std::ldexp(1.0, -kBits);
-  }
-  /// Standard normal, by Box and Muller.
-  double normal() {
-    if (spare_) {
-      spare_ = false;
-      return saved_;
-    }
-    const double u = std::max(uniform(), 1e-300);
-    const double v = uniform();
-    const double radius = std::sqrt(-2 * std::log(u));
-    saved_ = radius * std::sin(2 * std::numbers::pi * v);
-    spare_ = true;
-    return radius * std::cos(2 * std::numbers::pi * v);
-  }
-  /// True with probability `p`.
-  bool chance(double p) { return uniform() < p; }
-  /// Uniform in [low, high).
-  double between(double low, double high) { return low + ((high - low) * uniform()); }
-  /// Round lots from a heavy-tailed (Pareto, 1.5) distribution, 1 to `most`.
-  std::int64_t lots(std::int64_t most) {
-    const double u = std::max(uniform(), 1e-9);
-    return std::clamp<std::int64_t>(static_cast<std::int64_t>(std::pow(u, -1 / 1.5)), 1, most);
-  }
-
- private:
-  std::mt19937_64 engine_;
-  double saved_ = 0;
-  bool spare_ = false;
-};
 
 enum class Status : std::uint8_t { none, pending, live, cancelling };
 
@@ -175,7 +153,21 @@ struct Symbol {
             static_cast<double>(recent[recent.size() - 1 - seconds])) -
            1;
   }
+  /// What the news has made of the value that the makers have yet to see (a logarithm), and what
+  /// the last headline has stirred up.
+  double gap = 0;
+  double stirred = 0;
+  /// Seconds of continuous trading so far today.
+  double traded_for = 0;
   double tokens = 0;
+
+  /// How much more goes on now than on an average moment.
+  [[nodiscard]] double wave() const {
+    const double day = static_cast<double>(std::max<std::int64_t>(listing.day_seconds, 1));
+    const double gone = std::clamp(traded_for / day, 0.0, 1.0);
+    return kQuietMiddle + (kOpeningRush * std::exp(-gone * 22)) +
+           (kClosingRush * std::exp(-(1 - gone) * 15)) + (kNewsRush * stirred);
+  }
   /// Seconds to the noise traders' next order in it.
   double noise_due = 0;
 };
@@ -188,30 +180,9 @@ struct Symbol {
 
 }  // namespace
 
-const char* bot_name(Bot bot) noexcept {
-  switch (bot) {
-    case Bot::maker_1:
-      return "maker-1";
-    case Bot::maker_2:
-      return "maker-2";
-    case Bot::maker_3:
-      return "maker-3";
-    case Bot::noise:
-      return "noise";
-    case Bot::taker:
-      return "taker";
-    case Bot::momentum:
-      return "momentum";
-    case Bot::contrarian:
-      return "contrarian";
-    case Bot::auctions:
-      return "auctions";
-    case Bot::steady:
-      return "steady";
-    case Bot::pairs:
-      return "pairs";
-  }
-  return "noise";
+std::string bot_name(Bot bot) {
+  const auto index = static_cast<std::size_t>(bot);
+  return is_small(bot) ? small_bot(index - kFirms.size()) : std::string{kFirms.at(index).bot};
 }
 
 Price tick_at(const Listing& listing, Price price) {
@@ -233,7 +204,7 @@ Price on_grid(const Listing& listing, Price price, Side side) {
 
 struct Simulator::State {
   State(std::vector<Listing> listings, Options chosen, Desk& to)
-      : options(chosen), desk(&to), random(chosen.seed) {
+      : options(chosen), desk(&to), random(chosen.seed), minds(0, chosen.seed, chosen.rate) {
     std::vector<std::string> sectors;
     for (Listing& listing : listings) {
       Symbol symbol;
@@ -248,13 +219,18 @@ struct Simulator::State {
       book.push_back(std::move(symbol));
     }
     sector_shocks.resize(sectors.size());
+    minds = Minds(book.size(), chosen.seed, chosen.rate);
+    seen.resize(book.size());
   }
 
   Options options;
   Desk* desk;
   Random random;
+  Minds minds;
+  std::vector<Seen> seen;
   std::vector<Symbol> book;
   std::vector<double> sector_shocks;
+  std::size_t waiting = 0;
   std::int64_t last = 0;
   std::int64_t last_second = 0;
   std::array<std::uint64_t, kBots> tags{};
@@ -271,7 +247,15 @@ struct Simulator::State {
 
   void move(Symbol& symbol, double seconds) {
     const Listing& listing = symbol.listing;
+    symbol.stirred *= std::exp2(-seconds / kRushHalfLife);
+    const double half_life =
+        symbol.shown.phase == Phase::continuous ? kNewsHalfLife : kNewsHalfLifePaused;
+    learn(symbol, std::abs(symbol.gap) * (1 - std::exp2(-seconds / half_life)));
+    if (symbol.shown.phase == Phase::continuous) {
+      symbol.traded_for += seconds;
+    }
     if (symbol.shown.phase == Phase::closed) {
+      symbol.traded_for = 0;
       const double kept = std::exp(-seconds * std::numbers::ln2 / kCloseHalfLife);
       symbol.log_fair = symbol.log_close + ((symbol.log_fair - symbol.log_close) * kept);
       return;
@@ -281,10 +265,14 @@ struct Simulator::State {
     const double shock = (std::sqrt(kSectorShare) * sector_shocks[symbol.sector]) +
                          (std::sqrt(1 - kSectorShare) * random.normal());
     symbol.log_fair += (sigma * shock) - (0.5 * sigma * sigma);
-    if (random.chance(kJumpsADay * seconds / day)) {
-      const double size = random.between(kSmallestJump, kLargestJump);
-      symbol.log_fair += std::log(random.chance(0.5) ? 1 + size : 1 - size);
-    }
+  }
+
+  /// The makers see `much` more of what the news has made of the value.
+  static void learn(Symbol& symbol, double much) {
+    const double seen_now = std::copysign(std::min(much, std::abs(symbol.gap)), symbol.gap);
+    symbol.gap -= seen_now;
+    symbol.log_fair += seen_now;
+    symbol.log_close += symbol.shown.phase == Phase::closed ? seen_now : 0;
   }
 
   // --- what the bots send ---------------------------------------------------------------
@@ -450,23 +438,30 @@ struct Simulator::State {
 
   // --- noise traders ------------------------------------------------------------------------
 
-  void noise(std::size_t index, double seconds, std::int64_t now) {
-    Symbol& symbol = book[index];
-    const Listing& listing = symbol.listing;
-    const Shown& shown = symbol.shown;
-    // Passive orders that have rested long enough go.
+  /// Passive orders that have rested long enough go.
+  void let_go(std::int64_t now) {
+    waiting = 0;
     for (auto& [key, ref] : open) {
-      if (key.first == Bot::noise && ref.symbol == index && ref.until != 0 && !ref.cancelling &&
-          now >= ref.until) {
+      if (key.first != Bot::noise) {
+        continue;
+      }
+      ++waiting;
+      if (ref.until != 0 && !ref.cancelling && now >= ref.until) {
         ref.cancelling = true;
         desk->cancel(Bot::noise, key.second);
       }
     }
+  }
+
+  void noise(std::size_t index, double seconds, std::int64_t now) {
+    Symbol& symbol = book[index];
+    const Listing& listing = symbol.listing;
+    const Shown& shown = symbol.shown;
     if (shown.phase != Phase::continuous && shown.phase != Phase::pre_open) {
       return;
     }
     // Poisson arrivals: the time to the next is exponential, at `kNoiseShare` of the rate.
-    const double arrivals = kNoiseShare * options.rate;
+    const double arrivals = kNoiseShare * options.rate * symbol.wave();
     symbol.noise_due -= seconds;
     while (symbol.noise_due <= 0) {
       symbol.noise_due += -std::log(std::max(random.uniform(), 1e-12)) / arrivals;
@@ -496,9 +491,13 @@ struct Simulator::State {
               .kind = Kind::limit,
               .stands = Stands::ioc,
               .price = price,
-              .quantity = quantity},
+              .quantity = quantity,
+              .why = Why::impulse},
              {.symbol = index, .side = side});
+      } else if (waiting >= kMostWaiting) {
+        continue;
       } else if (kind < 0.95 || shown.phase != Phase::continuous) {
+        ++waiting;
         // Passive: behind the best by a few ticks, or near the value when there is none.
         const Price best = side == Side::buy ? shown.best_bid : shown.best_ask;
         const double from = best > 0 ? static_cast<double>(best) : fair_value;
@@ -511,12 +510,14 @@ struct Simulator::State {
              .kind = Kind::limit,
              .stands = Stands::day,
              .price = price,
-             .quantity = quantity},
+             .quantity = quantity,
+             .why = Why::impulse},
             {.symbol = index,
              .side = side,
              .until = now + static_cast<std::int64_t>(random.between(kShortestRest, kLongestRest) *
                                                       static_cast<double>(kNanosecondsPerSecond))});
       } else if (shown.last > 0) {
+        ++waiting;
         // Now and then a stop, a percent away from the last price.
         const double away = 0.01 * static_cast<double>(shown.last);
         const Price stop = fit(symbol,
@@ -530,7 +531,8 @@ struct Simulator::State {
              .kind = Kind::stop,
              .stands = Stands::day,
              .stop = stop,
-             .quantity = quantity},
+             .quantity = quantity,
+             .why = Why::impulse},
             {.symbol = index,
              .side = side,
              .until = now + static_cast<std::int64_t>(random.between(kShortestRest, kLongestRest) *
@@ -552,7 +554,10 @@ struct Simulator::State {
   }
 
   /// An order that trades at once or not at all, a few ticks through the best price.
-  void take(Bot bot, std::size_t index, Side side, std::int64_t lots) {
+  void take(Bot bot, std::size_t index, Side side, std::int64_t lots, Why why) {
+    take_shares(bot, index, side, book[index].listing.round_lot * lots, why);
+  }
+  void take_shares(Bot bot, std::size_t index, Side side, std::int64_t quantity, Why why) {
     const Symbol& symbol = book[index];
     const Price touch = side == Side::buy ? symbol.shown.best_ask : symbol.shown.best_bid;
     if (touch == 0) {
@@ -567,7 +572,8 @@ struct Simulator::State {
           .price =
               fit(symbol,
                   static_cast<double>(side == Side::buy ? touch + through : touch - through), side),
-          .quantity = symbol.listing.round_lot * lots},
+          .quantity = quantity,
+          .why = why},
          {.symbol = index, .side = side});
   }
 
@@ -599,7 +605,8 @@ struct Simulator::State {
           .kind = Kind::limit,
           .stands = Stands::ioc,
           .price = price,
-          .quantity = symbol.listing.round_lot * random.lots(20) * 2},
+          .quantity = symbol.listing.round_lot * random.lots(20) * 2,
+          .why = moved > 0 ? Why::rise : Why::fall},
          {.symbol = index, .side = side});
   }
 
@@ -615,7 +622,8 @@ struct Simulator::State {
     const double moved = symbol.moved(kContrarianWindow);
     if (symbol.shown.phase == Phase::continuous && std::abs(moved) > kContrarianMove) {
       symbol.contrarian_rests = kContrarianRest;
-      take(Bot::contrarian, index, moved > 0 ? Side::sell : Side::buy, 2 * random.lots(20));
+      take(Bot::contrarian, index, moved > 0 ? Side::sell : Side::buy, 2 * random.lots(20),
+           moved > 0 ? Why::dear : Why::cheap);
     }
   }
 
@@ -639,7 +647,8 @@ struct Simulator::State {
           .kind = Kind::limit,
           .stands = shown.phase == Phase::pre_open ? Stands::at_the_open : Stands::at_the_close,
           .price = fit(symbol, static_cast<double>(shown.last) * reach, side),
-          .quantity = symbol.listing.round_lot * (4 + random.lots(30))},
+          .quantity = symbol.listing.round_lot * (4 + random.lots(30)),
+          .why = Why::auction},
          {.symbol = index, .side = side});
   }
 
@@ -664,7 +673,8 @@ struct Simulator::State {
       return;
     }
     symbol.steady_due = kSteadyEvery;
-    take(Bot::steady, index, symbol.steady == Steady::buys ? Side::buy : Side::sell, kSteadyLots);
+    take(Bot::steady, index, symbol.steady == Steady::buys ? Side::buy : Side::sell, kSteadyLots,
+         Why::plan);
   }
 
   /// In each sector: the symbol that did best over the window is sold and the one that did worst
@@ -709,9 +719,45 @@ struct Simulator::State {
         const double lot = static_cast<double>(symbol.shown.last) / kPricesPerDollar *
                            static_cast<double>(symbol.listing.round_lot);
         take(Bot::pairs, index, index == ends.best ? Side::sell : Side::buy,
-             std::clamp<std::int64_t>(static_cast<std::int64_t>(kPairsDollars / lot), 1, 50));
+             std::clamp<std::int64_t>(static_cast<std::int64_t>(kPairsDollars / lot), 1, 50),
+             Why::pair);
       }
     }
+  }
+
+  // --- everybody else: `Minds` says what they want ------------------------------------------
+
+  void others(std::int64_t now, double seconds) {
+    for (std::size_t index = 0; index < book.size(); ++index) {
+      const Symbol& symbol = book[index];
+      const double close = std::exp(symbol.log_close);
+      seen[index] = {
+          .shown = symbol.shown,
+          .sector = symbol.sector,
+          .round_lot = symbol.listing.round_lot,
+          .lately = symbol.moved(kMomentumWindow),
+          .moved = symbol.moved(kContrarianWindow),
+          .today = symbol.shown.last > 0 ? (static_cast<double>(symbol.shown.last) / close) - 1 : 0,
+          .gap = symbol.gap,
+          .busy = symbol.wave()};
+    }
+    minds.act(now, seconds, seen, [this](const Wish& wish) {
+      if (wish.stands == Stands::ioc) {
+        take_shares(wish.bot, wish.symbol, wish.side, wish.quantity, wish.why);
+        return;
+      }
+      const Symbol& symbol = book[wish.symbol];
+      const double reach = wish.side == Side::buy ? 1 + kAuctionReach : 1 - kAuctionReach;
+      send(wish.bot,
+           {.symbol = wish.symbol,
+            .side = wish.side,
+            .kind = Kind::limit,
+            .stands = wish.stands,
+            .price = fit(symbol, static_cast<double>(symbol.shown.last) * reach, wish.side),
+            .quantity = wish.quantity,
+            .why = wish.why},
+           {.symbol = wish.symbol, .side = wish.side});
+    });
   }
 };
 
@@ -741,10 +787,12 @@ void Simulator::tick(std::int64_t now) {
   if (second) {
     s.last_second = now;
   }
+  s.let_go(now);
   for (std::size_t index = 0; index < s.book.size(); ++index) {
     Symbol& symbol = s.book[index];
     s.move(symbol, seconds);
-    symbol.tokens = std::min(symbol.tokens + (s.options.rate * seconds), 2 * s.options.rate);
+    const double requotes = std::min(s.options.rate, kMostRequotes);
+    symbol.tokens = std::min(symbol.tokens + (requotes * seconds), 2 * requotes);
     s.make(index, now);
     s.noise(index, seconds, now);
     if (second) {
@@ -758,6 +806,7 @@ void Simulator::tick(std::int64_t now) {
   if (second) {
     s.pairs();
   }
+  s.others(now, seconds);
 }
 
 void Simulator::state(std::size_t index, const Shown& shown) {
@@ -797,8 +846,15 @@ void Simulator::event(const Event& event) {
       }
       break;
     case Event::What::fill:
+      s.minds.filled(event.bot, ref.symbol, ref.side, event.quantity, event.price);
       if (maker != nullptr) {
         maker->inventory += ref.side == Side::buy ? event.quantity : -event.quantity;
+        // Taken from on the side the news is on: the maker sees that somebody knows something.
+        Symbol& symbol = s.book.at(ref.symbol);
+        if ((ref.side == Side::sell) == (symbol.gap > 0)) {
+          State::learn(symbol, kLearntFromALot * static_cast<double>(event.quantity) /
+                                   static_cast<double>(symbol.listing.round_lot));
+        }
       }
       if (quote != nullptr) {
         quote->quantity = std::max<std::int64_t>(0, quote->quantity - event.quantity);
@@ -812,6 +868,26 @@ void Simulator::event(const Event& event) {
       break;
   }
 }
+
+void Simulator::news(const News& news) {
+  State& s = *state_;
+  News heard = news;
+  std::erase_if(heard.effects,
+                [&](const News::Effect& effect) { return effect.symbol >= s.book.size(); });
+  for (const News::Effect& effect : heard.effects) {
+    Symbol& symbol = s.book[effect.symbol];
+    symbol.gap += std::log1p(std::max(effect.shift, -0.9));
+    // A small thing stirs a little: 5 % and more, all there is.
+    symbol.stirred = std::min(1.0, symbol.stirred + (std::abs(effect.shift) * 20));
+  }
+  s.minds.news(heard, s.last);
+}
+
+void Simulator::has(Bot bot, double cash, std::span<const std::int64_t> shares) {
+  state_->minds.has(bot, cash, shares);
+}
+
+double Simulator::mood() const noexcept { return state_->minds.mood(); }
 
 std::size_t Simulator::symbols() const noexcept { return state_->book.size(); }
 

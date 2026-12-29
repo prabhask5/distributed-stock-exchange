@@ -11,6 +11,7 @@
 #include "dse/wire/execPubSubTypes.hpp"
 #include "dse/wire/firmsPubSubTypes.hpp"
 #include "dse/wire/mdPubSubTypes.hpp"
+#include "dse/wire/newsPubSubTypes.hpp"
 #include "dse/wire/nodePubSubTypes.hpp"
 #include "dse/wire/ordersPubSubTypes.hpp"
 #include "dse/wire/refPubSubTypes.hpp"
@@ -196,11 +197,57 @@ inline constexpr Topic<wire::ResultChunkPubSubType> kResults{{
 inline constexpr Topic<wire::FloorSecondPubSubType> kFloor{{
     .name = "dse.floor.v1",
     .durability = Durability::transient_local,
-    .history_depth = 1024,
+    .history_depth = 2048,
+}};
+
+/// What happens in the world of the exchange (§ News): a gateway asks for a headline, the data
+/// service keeps it and lets it out, and everybody hears of it at the same moment.
+inline constexpr Topic<wire::HeadlinePubSubType> kNewsAsked{{
+    .name = "dse.news.ask.v1",
+    .history_depth = 64,
+}};
+
+inline constexpr Topic<wire::HeadlinePubSubType> kNews{{
+    .name = "dse.news.v1",
+    .durability = Durability::transient_local,
+    .history_depth = 128,
+}};
+
+/// What the simulated traders say of their trades.
+inline constexpr Topic<wire::SaidPubSubType> kSaid{{
+    .name = "dse.said.v1",
+    .durability = Durability::transient_local,
+    .history_depth = 512,
+}};
+
+inline constexpr Topic<wire::CompanyPubSubType> kCompanies{{
+    .name = "dse.company.v1",
+    .durability = Durability::transient_local,
+    .history_depth = 1,
+    .keyed = true,
+}};
+
+inline constexpr Topic<wire::RecordSetPubSubType> kRecords{{
+    .name = "dse.record.v1",
+    .durability = Durability::transient_local,
+    .history_depth = 1,
+    .keyed = true,
+}};
+
+inline constexpr Topic<wire::DayReportPubSubType> kDays{{
+    .name = "dse.day.v1",
+    .durability = Durability::transient_local,
+    .history_depth = 8,
+}};
+
+inline constexpr Topic<wire::WholePausePubSubType> kWholePause{{
+    .name = "dse.pause.v1",
+    .durability = Durability::transient_local,
+    .history_depth = 1,
 }};
 
 /// Every topic, in the order of the table in § Messaging.
-inline constexpr std::array<const TopicDescription*, 18> kAllTopics{{
+inline constexpr std::array<const TopicDescription*, 25> kAllTopics{{
     &kOrders.description,
     &kExecutionReports.description,
     &kMarketData.description,
@@ -219,6 +266,13 @@ inline constexpr std::array<const TopicDescription*, 18> kAllTopics{{
     &kFirms.description,
     &kResults.description,
     &kFloor.description,
+    &kNewsAsked.description,
+    &kNews.description,
+    &kSaid.description,
+    &kCompanies.description,
+    &kRecords.description,
+    &kDays.description,
+    &kWholePause.description,
 }};
 
 /// The partition of a market's traffic: `m<market_id>`.

@@ -14,9 +14,12 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
+
+#include "dse/gateway/sim/firms.hpp"
 
 namespace dse::gateway::sim {
 
@@ -60,7 +63,8 @@ enum class Side : std::uint8_t { buy, sell };
 enum class Kind : std::uint8_t { limit, market, stop, stop_limit };
 enum class Stands : std::uint8_t { day, ioc, at_the_open, at_the_close };
 
-/// The bots, each an account of its own (`bot_name`).
+/// The bots, each an account of its own (`bot_name`): the firms in the order of `kFirms`, and after
+/// them the small traders (`small_trader`).
 /// `noise` and `taker` are the noise traders: those whose orders wait, and those who trade at once.
 /// With one account for both, the new order that meets a waiting one of the same account is
 /// cancelled (self-trade prevention), and nobody trades for as long as one is the best price.
@@ -78,9 +82,67 @@ enum class Bot : std::uint8_t {
   auctions,
   steady,
   pairs,
+  high_speed,
+  news,
+  index_fund,
+  short_seller,
+  activist,
+  world_events,
+  value,
+  growth,
+  big_blocks,
+  cautious,
+  takeovers,
+  leveraged,
+  machine,
+  giant,
 };
-inline constexpr std::size_t kBots = 10;
-[[nodiscard]] const char* bot_name(Bot bot) noexcept;
+inline constexpr std::size_t kBots = kFirms.size() + kCrowd;
+[[nodiscard]] constexpr Bot small_trader(std::size_t index) noexcept {
+  return static_cast<Bot>(kFirms.size() + index);
+}
+[[nodiscard]] constexpr bool is_small(Bot bot) noexcept {
+  return static_cast<std::size_t>(bot) >= kFirms.size();
+}
+[[nodiscard]] std::string bot_name(Bot bot);
+
+/// Why a trader trades: what it says of the trade to whoever watches (§ Web API, the wire).
+enum class Why : std::uint8_t {
+  /// A quote, which has no reason but the spread.
+  quote,
+  impulse,
+  /// What the news says.
+  news,
+  /// The price goes its way, or has gone too far.
+  rise,
+  fall,
+  cheap,
+  dear,
+  /// A piece of something larger.
+  plan,
+  auction,
+  pair,
+  habit,
+  rumour,
+  /// It has to: its lenders want their money back.
+  forced,
+};
+
+/// A headline, as the traders hear it.
+struct News {
+  struct Effect {
+    std::size_t symbol = 0;
+    /// What it makes of the company's worth: -0.1 is a tenth less.
+    double shift = 0;
+  };
+  std::vector<Effect> effects;
+  /// What it does to how everybody feels, from -1 to 1.
+  double mood = 0;
+  /// It is about a simulated trader, who has to sell what the headline names.
+  bool forced = false;
+  /// One company offers to buy another.
+  bool takeover = false;
+};
 
 struct Order {
   Bot bot = Bot::noise;
@@ -93,6 +155,7 @@ struct Order {
   Price price = 0;
   Price stop = 0;
   std::int64_t quantity = 0;
+  Why why = Why::quote;
 
   friend bool operator==(const Order&, const Order&) = default;
 };
@@ -135,8 +198,9 @@ struct Event {
 struct Options {
   /// `DSE_SIM_SEED`: the same seed and the same calls give the same orders.
   std::uint64_t seed = 1;
-  /// `DSE_SIM_RATE`: order messages a second a symbol, on average, all bots together.
-  double rate = 20;
+  /// `DSE_SIM_RATE`: how much goes on. Order messages a second a symbol at most, on average over a
+  /// day, by the market makers and those who trade on impulse; the others scale with it.
+  double rate = 100;
 };
 
 class Simulator {
@@ -155,7 +219,14 @@ class Simulator {
   void state(std::size_t index, const Shown& shown);
   /// What became of a bot's order.
   void event(const Event& event);
+  /// A headline is out.
+  void news(const News& news);
+  /// What a small trader or one of the funds has now: its cash, in dollars, and its shares by
+  /// symbol. Told once, before it trades; its fills are counted from there.
+  void has(Bot bot, double cash, std::span<const std::int64_t> shares);
 
+  /// How the traders feel, from -1 (panic) to 1 (frenzy).
+  [[nodiscard]] double mood() const noexcept;
   [[nodiscard]] std::size_t symbols() const noexcept;
   [[nodiscard]] const Listing& listing(std::size_t index) const;
   /// The hidden fair value: for tests, never for an API.
