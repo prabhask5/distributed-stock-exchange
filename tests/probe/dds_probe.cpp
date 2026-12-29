@@ -106,6 +106,16 @@ int run_publish(dds::Participant& participant) {
   auto firms = participant.writer(dds::kFirms).value();
   auto results = participant.writer(dds::kResults).value();
   auto floor = participant.writer(dds::kFloor).value();
+  auto news_asked = participant.writer(dds::kNewsAsked).value();
+  auto news = participant.writer(dds::kNews).value();
+  auto said = participant.writer(dds::kSaid).value();
+  auto companies = participant.writer(dds::kCompanies).value();
+  auto records = participant.writer(dds::kRecords).value();
+  auto days = participant.writer(dds::kDays).value();
+  auto pauses = participant.writer(dds::kWholePause).value();
+  auto fortunes = participant.writer(dds::kFortunes).value();
+  auto exchange_days = participant.writer(dds::kExchangeDays).value();
+  auto margin_calls = participant.writer(dds::kMarginCalls).value();
   say("publishing");
 
   for (std::uint64_t count = 1; g_stop == 0; ++count) {
@@ -226,6 +236,40 @@ int run_publish(dds::Participant& participant) {
     wire::FloorSecond second;
     second.cells().resize(wire::FLOOR_CELLS);
     written = floor.write(second) && written;
+    // The longest of each: a reader that takes less would drop it.
+    wire::Headline headline;
+    headline.id(count);
+    headline.effects().resize(wire::HEADLINE_EFFECTS);
+    written = news_asked.write(headline) && written;
+    written = news.write(headline) && written;
+    wire::Said remark;
+    remark.account_id(count);
+    written = said.write(remark) && written;
+    wire::Company company;
+    company.symbol("QUILO");
+    company.shares(871'000'000);
+    written = companies.write(company) && written;
+    wire::RecordSet most;
+    most.record(1);
+    most.value(1204);
+    written = records.write(most) && written;
+    wire::DayReport day;
+    day.best().resize(wire::DAY_ROWS);
+    day.down().resize(wire::DAY_ROWS);
+    written = days.write(day) && written;
+    wire::WholePause pause;
+    pause.level(1);
+    written = pauses.write(pause) && written;
+    wire::Fortune fortune;
+    fortune.account_id(7);
+    fortune.days().resize(wire::FORTUNE_POINTS);
+    written = fortunes.write(fortune) && written;
+    wire::ExchangeDays all_days;
+    all_days.days().resize(wire::FORTUNE_POINTS);
+    written = exchange_days.write(all_days) && written;
+    wire::MarginCall call;
+    call.account_id(7);
+    written = margin_calls.write(call) && written;
 
     if (!written && orders.matched() > 0) {
       say("a write was refused");
@@ -298,6 +342,16 @@ int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout,
   auto firms = participant.reader(dds::kFirms).value();
   auto results = participant.reader(dds::kResults).value();
   auto floor = participant.reader(dds::kFloor).value();
+  auto news_asked = participant.reader(dds::kNewsAsked).value();
+  auto news = participant.reader(dds::kNews).value();
+  auto said = participant.reader(dds::kSaid).value();
+  auto companies = participant.reader(dds::kCompanies).value();
+  auto records = participant.reader(dds::kRecords).value();
+  auto days = participant.reader(dds::kDays).value();
+  auto pauses = participant.reader(dds::kWholePause).value();
+  auto fortunes = participant.reader(dds::kFortunes).value();
+  auto exchange_days = participant.reader(dds::kExchangeDays).value();
+  auto margin_calls = participant.reader(dds::kMarginCalls).value();
 
   std::vector<Expectation> expectations;
   expectations.reserve(dds::kAllTopics.size());
@@ -382,6 +436,30 @@ int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout,
     });
     floor.take([&](const wire::FloorSecond& s) {
       check(17, s.cells().size() == wire::FLOOR_CELLS, "an incomplete second of the floor");
+    });
+    news_asked.take([&](const wire::Headline& s) {
+      check(18, s.effects().size() == wire::HEADLINE_EFFECTS, "an incomplete headline");
+    });
+    news.take([&](const wire::Headline& s) {
+      check(19, s.effects().size() == wire::HEADLINE_EFFECTS, "an incomplete headline");
+    });
+    said.take([&](const wire::Said& s) { check(20, s.account_id() != 0, "a remark of nobody"); });
+    companies.take([&](const wire::Company& s) {
+      check(21, s.shares() == 871'000'000, "a company without its shares");
+    });
+    records.take([&](const wire::RecordSet& s) { check(22, s.value() == 1204, "another record"); });
+    days.take([&](const wire::DayReport& s) {
+      check(23, s.down().size() == wire::DAY_ROWS, "an incomplete report of a day");
+    });
+    pauses.take([&](const wire::WholePause& s) { check(24, s.level() == 1, "another pause"); });
+    fortunes.take([&](const wire::Fortune& s) {
+      check(25, s.days().size() == wire::FORTUNE_POINTS, "an incomplete line over time");
+    });
+    exchange_days.take([&](const wire::ExchangeDays& s) {
+      check(26, s.days().size() == wire::FORTUNE_POINTS, "an incomplete list of days");
+    });
+    margin_calls.take([&](const wire::MarginCall& s) {
+      check(27, s.account_id() == 7, "a margin call of another account");
     });
 
     bool done = true;

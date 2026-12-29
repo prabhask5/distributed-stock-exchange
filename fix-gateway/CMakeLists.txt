@@ -1,7 +1,14 @@
 # What is behind every way into the gateway (§ Gateway): risk, rate limits, the words of a refusal,
 # the books.
-add_library(dse_gateway STATIC src/books.cpp src/margin_desk.cpp src/reasons.cpp src/relay.cpp src/risk.cpp
-                               src/sessions.cpp src/source_address.cpp)
+add_library(
+  dse_gateway STATIC
+  src/books.cpp
+  src/margin_desk.cpp
+  src/reasons.cpp
+  src/relay.cpp
+  src/risk.cpp
+  src/sessions.cpp
+  src/source_address.cpp)
 target_include_directories(dse_gateway PUBLIC include)
 target_link_libraries(
   dse_gateway

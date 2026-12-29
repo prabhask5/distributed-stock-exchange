@@ -355,6 +355,7 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
   const std::int64_t end = start + (kDays * kCycle * kSecond);
   std::int64_t continuous_since = -1;
   std::int64_t last_second = start;
+  constexpr std::size_t kOffered = 1;
   bool offered = false;
   for (std::int64_t now = start; now < end; now += kSecond / 10) {
     harness.advance(now);
@@ -369,12 +370,13 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
     if (continuous && continuous_since < 0) {
       continuous_since = now;
     }
-    // On the third day somebody offers to buy one of the companies, for a fifth more than it trades
+    // On the third day somebody offers to buy one of the companies, for a third more than it trades
     // at: that is what takes a price to its band.
     if (!offered && continuous && now > start + (2 * kCycle * kSecond) &&
         now > continuous_since + (kDay.continuous_seconds * kSecond / 2)) {
       offered = true;
-      simulator.news({.effects = {{.symbol = 1, .shift = 0.2}}, .mood = 0.1, .takeover = true});
+      simulator.news(
+          {.effects = {{.symbol = kOffered, .shift = 0.33}}, .mood = 0.1, .takeover = true});
     }
     if (!continuous && continuous_since >= 0) {
       // The day's continuous trading is over: its range, for each symbol.
@@ -451,7 +453,8 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
     // A day's range between 0.2 % and 25 %: the market moves, and not without bound.
     for (const double range : tally.ranges) {
       EXPECT_GT(range, 0.002);
-      EXPECT_LT(range, 0.25);
+      // But for the company that somebody offered a third more for.
+      EXPECT_LT(range, index == kOffered ? 0.5 : 0.25);
     }
     RecordProperty(
         std::string(kSymbols.at(index).symbol) + ".two_sided",
