@@ -13,7 +13,7 @@ A trading terminal that feels fast and professional on a laptop and works on a p
 ## Screens
 
 **Trade** (desktop: chart centre, depth ladder and tape right, ticket left, blotter bottom; phone: tabs, opening on the chart)
-- Header: symbol switcher with search, last price and change, session phase badge and session clock, bands, limit-state or halt banner with countdown, indicative price and imbalance during calls.
+- Header: symbol switcher with search (while it is open, where every symbol trades now), last price and change, session phase badge and session clock, bands, limit-state or halt banner with countdown, indicative price and imbalance during calls.
 - Chart: intervals 1 s / 1 m / 5 m / 1 h / 1 D, volume, live candle (on a page that was open before its symbols were there too), filled from edge to edge: it asks for as many candles as fit at 8 pixels each and draws them wider where there are fewer, until somebody moves it, and for those before them when somebody looks further back, auction prints marked; times by the reader's own clock, as on the tape, and a day by its date.
 - Depth ladder: price, size, order count, cumulative size bars, own orders marked at their levels; click a price to fill the ticket; spread and mid.
 - Trade tape: time, price, size, aggressor colour, condition. It has the day's trades from before the visitor came, from `GET /trades`: those that make up the day's volume, and what the page missed while its connection was away. The record is asked at once, so that something is there, and again when the page follows the symbol and 1.5 s after, when the data service has written what was printed until then: nothing between the record and the stream is missing. The account's orders are asked for in the same way.

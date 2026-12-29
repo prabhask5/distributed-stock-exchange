@@ -2,7 +2,7 @@
 // search by ticker or by company. `/` opens it from anywhere that is not a field.
 
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
-import { instruments, stats, type Instrument } from '../../data/store';
+import { instruments, stats, want, type Instrument } from '../../data/store';
 import { change, price } from '../../format';
 import { go } from '../../router';
 import { Moved } from '../../ui';
@@ -63,6 +63,16 @@ export function Switcher({ current }: { current: Instrument }) {
       field.current?.focus();
     }
   }, [open]);
+  // Where each of them trades now, for as long as somebody looks: what came with the list of
+  // instruments is from when the page was opened, and between two trading days it has no prices.
+  const symbols = instruments.value.map((one) => one.symbol).join(',');
+  useEffect(
+    () =>
+      open && symbols !== ''
+        ? want(symbols.split(',').map((symbol) => `stats:${symbol}`))
+        : undefined,
+    [open, symbols],
+  );
 
   const onKey = (event: KeyboardEvent) => {
     if (event.key === 'Escape') {
