@@ -164,8 +164,8 @@ HTTP_NOTES = {
     " after. Anyone may ask. `400` for a query that cannot be read.",
     "Trades": "`GET /api/v1/trades?symbol=QUILO`: the symbol's prints, newest first, 64 to a page,"
     " with `next` and `before` as for candles. Anyone may ask.",
-    "Leaderboard": "`GET /api/v1/leaderboard?period=day` or `period=all`: the 64 accounts of people"
-    " (not the simulated traders) with the best return over the trading day or since they were"
+    "Leaderboard": "`GET /api/v1/leaderboard?period=day` `week`, `month` or `all`: the 64 accounts of people"
+    " (not the simulated traders) with the best return over the trading day, the last 7 or 30 days, or since they were"
     " made, worked out every ten seconds. `own` is the asker's own row, when the request shows a"
     " session or a token and the account is on the board.",
     "Firms": "`GET /api/v1/firms`: the firms that the simulated traders are (none where nobody is"
@@ -218,7 +218,36 @@ HTTP_NOTES = {
     " have: from each `from` upward a price is a multiple of `tick`. `reference_price` is what the"
     " bands are around, and `lower_band` and `upper_band` are the prices trading is held between;"
     " they and `previous_close` are left out until the gateway has been told of them, a moment after"
-    " it starts. `last` is the day's last trade, when there has been one.",
+    " it starts. `last` is the day's last trade, when there has been one. `shares` is how"
+    " many there are of the company, and `fund` marks the one that holds all the others.",
+    "Traders": "`GET /api/v1/traders`: every simulated trader, the firms first and then the small"
+    " ones: what it is, its trades today, what it is worth (left out for those who have a stock of"
+    " every company to sell from), and what its trading has `made` over the trading day, the last 7 and"
+    " 30 days, and since it began, across every time it lost everything and began anew"
+    " (`times_broke`). Worked out about once a minute.",
+    "TraderPage": "`GET /api/v1/traders/one?id=small-001`: one of them. `history` is what it had made"
+    " in all when each trading day began, for as long as days are kept (every day of the last two"
+    " weeks, about one a calendar day before that), and now. `diary` is its last trades and why it"
+    " made them, the newest first; `last_day` is what it bought less what it sold over the last"
+    " trading day that is over. `404` for a trader there is not.",
+    "News": "`GET /api/v1/news`: the last hundred or so headlines, the newest first, with how far each"
+    " price has moved since; the `calendar` of companies that say what they earned, for this trading"
+    " day and the next two; a report of each of the last trading days; and the `records` of the"
+    " exchange.",
+    "Movers": "`GET /api/v1/movers?symbol=QUILO&seconds=60`: who bought and who sold a symbol over the"
+    " last seconds (300 at most), by the difference, the largest first, in whole dollars; and the"
+    " last headline about it. People are one, without a `trader`. `400` for a query that cannot be"
+    " read.",
+    "ExchangeHistory": "`GET /api/v1/exchange/history`: the exchange by the trading day, the oldest"
+    " first, for as long as days are kept: its trades, those with a person on a side, the dollars"
+    " in them, and the index when the day began. The last day goes on. `kinds` is what all traders"
+    " of a kind together had made by then.",
+    "AccountHistory": "`GET /api/v1/account/history`: what the asker's own account is worth and has"
+    " made, as `/traders/one` has it of a trader. A reset of the account begins it anew. `401`"
+    " without a session or a token.",
+    "Stories": "`GET /api/v1/stories`: what the owner of the exchange (`DSE_OWNER`) may let happen."
+    " `POST /api/v1/headlines` with `{\"story\": \"big-order\", \"symbol\": \"QUILO\"}` lets it"
+    " out; without a `symbol`, of a company it draws. `404` for anybody else.",
 }
 
 
@@ -275,17 +304,19 @@ def describe(node, definitions):
 NOTES = {
     "subscribe": "Asks for channels: `book:SYM` or `book:SYM:DEPTH` (depth 1 to 50, default 10),"
     " `trades:SYM`, `stats:SYM`, `candles:SYM:INTERVAL` (seconds: 1, 60, 300 or 3600), `market:NAME`,"
-    " `account`, `floor`, `floor:*` or `floor:SYM`. At most 64 at a time on a connection; a request is taken whole or not at all."
+    " `account`, `floor`, `floor:*`, `floor:SYM`, `world` or `world:trades`. At most 64 at a time on a connection; a request is taken whole or not at all."
     " `book` brings `book.snapshot` and `book.update`; `trades` brings `trade`; `stats` brings"
     " `stats` (at once, and when a figure changes) and `imbalance`; `market` brings `phase`;"
     " `floor:SYM`, or `floor:*` for every symbol together, brings `floor.snapshot` and then a"
-    " `floor.update` a second; `floor` brings `floor.news`."
+    " `floor.update` a second; `floor` brings `floor.news`; `world` brings `world.snapshot`, then a"
+    " `world.update` a second and each `world.headline`; `world:trades` brings `world.trades`."
     " The depth is that of the first snapshot: updates carry every level that changed.",
     "unsubscribe": "Stops channels that were subscribed to.",
     "order.new": "A new order. `client_id` is the client's own name for it, unique among its open"
     " orders, at most 32 characters; the request's `id` when left out. `price` is for `limit` and"
     " `stop_limit`, `stop_price` for `stop` and `stop_limit`, `expire_time` for `gtd`. `self_trade`"
-    " is the account's own setting when left out.",
+    " is the account's own setting when left out. With `borrow` it may buy with borrowed money, or"
+    " sell shares that the account does not have.",
     "order.cancel": "Cancels the order named by `order_id` (the exchange's) or by `client_id`.",
     "order.replace": "Replaces the order named by `order_id` or `client_id` with one of this quantity"
     " and these prices. `new_client_id` is its name from now on; the request's `id` when left out.",
@@ -324,7 +355,21 @@ NOTES = {
     " mass cancel.",
     "account": "The account, sent when a subscription to `account` starts and whenever anything in"
     " it changes. `buying_power` is the cash that is not held back for open buy orders; a"
-    " position's `reserved` is what is held back for open sell orders.",
+    " position's `reserved` is what is held back for open sell orders. A position below 0 is of shares"
+    " that were borrowed and sold. `borrowing_power` is what an order with `borrow` may take on;"
+    " `margin` is there while the account owes something: positions are closed for it when `worth`"
+    " falls below `needed`.",
+    "world.snapshot": "The world of the exchange as it is now: the index (1,000 when the exchange"
+    " began), the mood from -100 to 100, the trades in each of the last sixty seconds, the last"
+    " headlines and what the simulated traders last said of their trades, the newest first. `pause`"
+    " is there while the whole market is paused.",
+    "world.update": "The next second of it, about three seconds after it, with the remarks that are"
+    " new. A remark without a `symbol` is of a small trader who has lost everything and begins anew.",
+    "world.headline": "A headline is out. `about` names the companies it is about and whether it is"
+    " good for them.",
+    "world.trades": "What each simulated trader, and `people`, bought less what they sold of a symbol"
+    " in a second, in whole dollars, the largest first: at most ninety of the firms and people, and sixty of small"
+    " traders.",
     "floor.snapshot": "What each simulated firm, and people together (the side without a `firm`),"
     " traded in each of the last 300 seconds, the oldest first: whole dollars bought and sold, and"
     " trades. `time` is the newest second. Without a `symbol` it is every symbol together;"
@@ -414,7 +459,9 @@ INTERVAL = {
     "description": "Seconds; 86400 is a trading day.",
     "schema": {"type": "integer", "enum": [1, 60, 300, 3600, 86400], "default": 60},
 }
-PERIOD = {"name": "period", "in": "query", "schema": {"type": "string", "enum": ["day", "all"], "default": "day"}}
+PERIOD = {"name": "period", "in": "query", "schema": {"type": "string", "enum": ["day", "week", "month", "all"], "default": "day"}}
+TRADER = {"name": "id", "in": "query", "required": True, "schema": {"type": "string"}}
+SECONDS = {"name": "seconds", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 300, "default": 60}}
 STATUS = {"name": "status", "in": "query", "schema": {"type": "string", "enum": ["open", "all"], "default": "open"}}
 
 
@@ -467,6 +514,20 @@ ENDPOINTS = (
     ("get", "/executions", "getExecutions", "The account's execution reports, newest first", (BEFORE,), None,
      "Executions", (400, *MINE)),
     ("get", "/credentials/fix", "getFixCredentials", "The account's FIX credentials", (), None, "Credentials", MINE),
+    ("get", "/traders", "getTraders", "Every simulated trader and what it has made", (), None, "Traders", (503,)),
+    ("get", "/traders/one", "getTrader", "One simulated trader, its history and its diary", (TRADER,), None,
+     "TraderPage", (404, 429)),
+    ("get", "/news", "getNews", "Headlines, the calendar of results, the last days and the records", (), None,
+     "News", (503,)),
+    ("get", "/movers", "getMovers", "Who bought and sold a symbol over the last seconds", (needed(SYMBOL), SECONDS), None,
+     "Movers", (400, 429)),
+    ("get", "/exchange/history", "getExchangeHistory", "The exchange by the trading day, as long as days are kept", (),
+     None, "ExchangeHistory", (503,)),
+    ("get", "/account/history", "getAccountHistory", "What the account has made over time", (), None, "AccountHistory",
+     MINE),
+    ("get", "/stories", "getStories", "What the owner may let happen", (), None, "Stories", (404, *READ)),
+    ("post", "/headlines", "letHeadlineOut", "Let a headline out, for the owner", (), "HeadlineRequest", "Done",
+     (400, 403, 404, 413, 415, *READ)),
     ("post", "/credentials/fix", "makeFixCredential", "Make a FIX credential; its secret is in this answer only", (),
      "CredentialRequest?", "NewCredential", (400, 409, *CHANGE)),
     ("delete", "/credentials/fix", "revokeFixCredential", "Revoke a FIX credential", (ID,), None, "Done",

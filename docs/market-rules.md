@@ -7,7 +7,17 @@ How this exchange trades, for whoever trades on it. It is modelled on the US sto
 - A price is a multiple of **one cent**, or of a hundredth of a cent below $1.00. Any other price is refused.
 - Orders are for whole shares, any number from 1. The round lot is 100, but smaller orders trade the same way.
 - One order can be for at most 1,000,000 shares and $10,000,000, and an account can have 500 orders open.
-- You can only sell shares you own, and only buy what your cash covers. An open order sets its cash or shares aside until it trades or ends.
+- Unless an order says that it may borrow, you can only sell shares you own, and only buy what your cash covers. An open order sets its cash or shares aside until it trades or ends.
+
+## Borrowing
+
+An order can be allowed to borrow: money, to buy more than your cash covers, or shares, to **sell short** what you do not have and buy it back later. It is said on each order; without it nobody owes anything.
+
+- **To take on more**, your own money must be at least half of all you have a stake in. With $100,000 you can hold $200,000 of shares, or sell $200,000 short.
+- **To keep it**, your own money must stay above a quarter of the shares you hold and three tenths of those you owe. Below that the exchange closes positions for you, the largest first, until there is room again.
+- Buying back what you owe is always allowed. Borrowing costs nothing here.
+
+A short sale loses when the price rises, and there is no limit to how far that can go.
 
 ## Orders
 
@@ -40,14 +50,14 @@ Changing an order keeps its place only if you lower its quantity and leave its p
 
 ## The trading day
 
-A whole day passes in four hours, so that every part of it can be seen:
+A whole day passes in eight hours, three to a day of the calendar. Trading goes on for as long as it does in New York:
 
 | Part | Lasts | What happens |
 |---|---|---|
-| Closed | 20 min | Orders can be cancelled, not placed. |
-| Pre-open | 10 min | Orders are collected. Nothing trades. |
+| Closed | 1 h | Orders can be cancelled, not placed. |
+| Pre-open | 30 min | Orders are collected. Nothing trades. |
 | Opening auction | an instant | Everything that can trade does, at one price. It comes at a random moment in the last 15 seconds of the pre-open. |
-| Open | 3 h 20 min | Orders trade as they meet. |
+| Open | 6 h 20 min | Orders trade as they meet. |
 | Closing call | 10 min | Orders are collected again. |
 | Closing auction | an instant | One price again: the day's close. |
 
@@ -63,7 +73,17 @@ Each symbol trades inside a band around its average price of the last five minut
 - If the best price stays at the edge for 15 seconds, trading in the symbol **pauses for five minutes** and starts again with an auction.
 - The exchange can also **halt** a symbol, with no set end.
 
-These minutes are minutes of the trading day, which here pass faster than the clock's.
+## The whole market
+
+If all companies together fall far in one day, all of them pause. How far is measured by the index, against its last close:
+
+| It has fallen | Trading pauses |
+|---|---|
+| 7 % | 15 minutes; not in the last 35 minutes of the day |
+| 13 % | 15 minutes; the same |
+| 20 % | for the rest of the day |
+
+Each level counts once a day. Trading goes on with an auction.
 
 ## When an order is refused
 

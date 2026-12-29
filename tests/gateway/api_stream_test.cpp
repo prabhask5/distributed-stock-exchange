@@ -51,15 +51,16 @@ struct Wire : WsSender {
 };
 
 struct Desk : WsMarket {
-  Desk() : api(wire, *this) { books.listen(&api); }
+  Desk() : api(wire, *this) { all.listen(&api); }
 
   [[nodiscard]] bool listed(std::string_view symbol) const override {
     // And a hundred more, S00 to S99, for the test that needs many.
     return symbol == "QUILO" || symbol == "ZEPHA" || (symbol.size() == 3 && symbol[0] == 'S');
   }
   [[nodiscard]] const Book* book(std::string_view symbol) const override {
-    return books.find(symbol_key(symbol));
+    return all.find(symbol_key(symbol));
   }
+  [[nodiscard]] const Books& books() const override { return all; }
   [[nodiscard]] std::string market_name(std::uint16_t market_id) const override {
     return market_id == kMain ? "main" : "";
   }
@@ -79,7 +80,7 @@ struct Desk : WsMarket {
   /// The engine's snapshot of QUILO: the gateway's book is whole from here.
   void snapshot(const std::vector<BookLevel>& bids, const std::vector<BookLevel>& asks,
                 wire::Phase phase = wire::Phase::CONTINUOUS) {
-    books.resume(kMain, 1);
+    all.resume(kMain, 1);
     wire::BookSnapshot chunk;
     chunk.market_id(kMain);
     chunk.symbol("QUILO");
@@ -105,7 +106,7 @@ struct Desk : WsMarket {
     };
     add(bids, wire::Side::BUY);
     add(asks, wire::Side::SELL);
-    books.snapshot(chunk);
+    all.snapshot(chunk);
   }
 
   /// The next update of the market's stream about QUILO.
@@ -119,7 +120,7 @@ struct Desk : WsMarket {
     // 2026-12-02T14:30:00.123456Z
     update.timestamp(stamp);
     fill(update.body());
-    books.update(update);
+    all.update(update);
     if (!held) {
       // A turn of the gateway's thread ends: what the books did in it goes out.
       api.flush();
@@ -150,7 +151,7 @@ struct Desk : WsMarket {
   }
 
   Wire wire;
-  Books books;
+  Books all;
   WebSocketApi api;
   std::uint64_t next_ = 1;
   std::uint64_t snapshots_ = 0;
@@ -587,7 +588,7 @@ TEST(ApiStream, WhatABookDidInOneTurnIsOneUpdateWithEachPriceAsItIsAtTheEnd) {
   // not sent after it.
   desk.held = true;
   desk.level(wire::Side::BUY, 482'000, 80, 1);
-  desk.api.replaced(*desk.books.find(symbol_key("QUILO")));
+  desk.api.replaced(*desk.all.find(symbol_key("QUILO")));
   desk.api.flush();
   const auto sent = desk.wire.take();
   ASSERT_EQ(sent.size(), 2U);
@@ -720,6 +721,8 @@ struct House : WsMarket {
     return symbol == "QUILO" || symbol == "NIGHT";
   }
   [[nodiscard]] const Book* book(std::string_view /*symbol*/) const override { return nullptr; }
+  [[nodiscard]] const Books& books() const override { return none; }
+  Books none;
   [[nodiscard]] std::string market_name(std::uint16_t /*market_id*/) const override { return {}; }
   [[nodiscard]] bool has_market(std::string_view /*name*/) const override { return false; }
   [[nodiscard]] std::int64_t ends(std::uint16_t /*market_id*/,
@@ -817,7 +820,8 @@ struct House : WsMarket {
 constexpr const char* kNotSignedIn = R"("code":"not_signed_in","text":"not signed in"})";
 constexpr const char* kAccountAtStart =
     R"({"type":"account","v":1,"cash":"100000.00","buying_power":"100000.00",)"
-    R"("positions":[{"symbol":"QUILO","quantity":500,"reserved":0,"average_cost":"40.00"}]})";
+    R"("positions":[{"symbol":"QUILO","quantity":500,"reserved":0,"average_cost":"40.00"}],)"
+    R"("borrowing_power":"225000.00"})";
 
 TEST(ApiStream, AConnectionThatShowsATokenIsASessionOfItsAccountAndWhatItAskedMeanwhileWaits) {
   House house;
@@ -941,7 +945,7 @@ TEST(ApiStream, AnOrderGoesToTheEngineAndWhatBecomesOfItIsToldAsExec) {
                   R"(send 11 {"type":"account","v":1,"cash":"100000.00",)"
                   R"("buying_power":"94975.00",)"
                   R"("positions":[{"symbol":"QUILO","quantity":500,"reserved":0,)"
-                  R"("average_cost":"40.00"}]})"));
+                  R"("average_cost":"40.00"}],"borrowing_power":"219975.00"})"));
 
   // 40 of them at $50.
   wire::ExecutionReport fill = house.report(sent, ExecType::TRADE, 6);
@@ -964,7 +968,7 @@ TEST(ApiStream, AnOrderGoesToTheEngineAndWhatBecomesOfItIsToldAsExec) {
                   R"(send 11 {"type":"account","v":1,"cash":"98000.00",)"
                   R"("buying_power":"94985.00",)"
                   R"("positions":[{"symbol":"QUILO","quantity":540,"reserved":0,)"
-                  R"("average_cost":"40.7407"}]})"));
+                  R"("average_cost":"40.7407"}],"borrowing_power":"219985.00"})"));
 }
 
 TEST(ApiStream, WhatIsWrongWithAnOrderIsAnsweredWithItsReasonAndNothingGoesToTheEngine) {
@@ -1185,7 +1189,36 @@ TEST(ApiStream, EveryConnectionOfTheAccountIsToldOfItsOrdersAndATokenThatOnlyRea
                           R"(send 12 {"type":"account","v":1,"cash":"100000.00",)"
                           R"("buying_power":"100000.00",)"
                           R"("positions":[{"symbol":"QUILO","quantity":500,"reserved":100,)"
-                          R"("average_cost":"40.00"}]})"));
+                          R"("average_cost":"40.00"}],"borrowing_power":"225000.00"})"));
+}
+
+// § Gateway, "Borrowing".
+TEST(ApiStream, AnOrderThatMayBorrowSellsWhatIsNotThereAndTheAccountSaysWhatItOwes) {
+  House house;
+  house.sign_in(kOne);
+  house.api.message(kOne, R"({"type":"subscribe","v":1,"id":"s1","channels":["account"]})");
+  house.wire.take();
+  const std::string sell =
+      R"("symbol":"QUILO","side":"sell","order_type":"market","time_in_force":"ioc",)";
+  house.api.message(kOne, R"({"type":"order.new","v":1,"id":"o1",)" + sell + R"("quantity":600})");
+  EXPECT_THAT(house.wire.take(),
+              Contains(::testing::HasSubstr(R"("reason":"insufficient_shares")")));
+  house.api.message(
+      kOne, R"({"type":"order.new","v":1,"id":"o2",)" + sell + R"("quantity":600,"borrow":true})");
+  const auto sent = house.gateway.world.take_orders();
+  ASSERT_EQ(sent.size(), 1U);
+  wire::ExecutionReport fill = house.report(sent[0], ExecType::TRADE, 6);
+  fill.last_quantity(600);
+  fill.last_price(50 * kDollar);
+  fill.cumulative_quantity(600);
+  fill.leaves_quantity(0);
+  fill.order_status(wire::OrderStatus::FILLED);
+  house.gateway.sessions.on_report(fill);
+  EXPECT_THAT(house.wire.take(),
+              Contains(::testing::HasSubstr(
+                  R"("quantity":-100,"reserved":0,"average_cost":"50.00"}],)"
+                  R"("borrowing_power":"245000.00","margin":{"borrowed":"0.00",)"
+                  R"("owed":"5000.00","worth":"125000.00","needed":"1500.00"})")));
 }
 
 // § Security: 5 WebSocket connections an account.
@@ -1274,9 +1307,10 @@ TEST(ApiStream, AnAccountChangedFromOutsideIsToldToWhoeverFollowsIt) {
   wire::ServiceReply reply = Gateway::reply_to(asked[0]);
   reply.body().account(page);
   house.gateway.sessions.on_reply(reply, house.gateway.now);
-  EXPECT_THAT(house.wire.take(),
-              ElementsAre(R"(send 11 {"type":"account","v":1,"cash":"250000.00",)"
-                          R"("buying_power":"250000.00","positions":[]})"));
+  EXPECT_THAT(
+      house.wire.take(),
+      ElementsAre(R"(send 11 {"type":"account","v":1,"cash":"250000.00",)"
+                  R"("buying_power":"250000.00","positions":[],"borrowing_power":"500000.00"})"));
   // Unsubscribed, it is not told.
   house.api.message(kOne, R"({"type":"unsubscribe","v":1,"id":"u1","channels":["account"]})");
   EXPECT_THAT(house.wire.take(), ElementsAre(R"(send 11 {"type":"ack","v":1,"id":"u1"})"));

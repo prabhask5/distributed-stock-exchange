@@ -435,6 +435,18 @@ Error apply_github_client_id(Config& config, std::string_view text) {
   return std::nullopt;
 }
 
+Error apply_owner(Config& config, std::string_view text) {
+  constexpr std::size_t kLongest = 39;
+  if (text.size() > kLongest || !std::ranges::all_of(text, [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+               c == '-';
+      })) {
+    return std::format("'{}' is not a GitHub login", text);
+  }
+  config.owner = text;
+  return std::nullopt;
+}
+
 Error apply_github_client_secret(Config& config, std::string_view text) {
   config.github_client_secret = text;
   return std::nullopt;
@@ -608,7 +620,7 @@ std::string hostname() {
   return name.empty() ? "localhost" : name;
 }
 
-constexpr std::array<Option, 58> kOptions{{
+constexpr std::array<Option, 59> kOptions{{
     {.variable = "DSE_DOMAIN_ID",
      .meaning = "DDS domain",
      .default_for = [](Component) -> std::string_view { return "0"; },
@@ -777,17 +789,17 @@ constexpr std::array<Option, 58> kOptions{{
      .apply = apply_retention_days,
      .only = Component::data_service},
     {.variable = "DSE_PRINT_DAYS",
-     .meaning = "Days of prints (every single trade) that are kept: about 150 MB a day with "
+     .meaning = "Days of prints (every single trade) that are kept: about 3 GB a day with "
                 "the seed's companies. The candles made of them are kept longer",
-     .default_for = [](Component) -> std::string_view { return "7"; },
+     .default_for = [](Component) -> std::string_view { return "1"; },
      .computed_default = {},
      .apply = apply_print_days,
      .only = Component::data_service},
     {.variable = "DSE_BOT_HISTORY_HOURS",
      .meaning = "Hours of the simulated traders' executions, and of their orders that are "
-                "over, that are kept: about 100 MB an hour with the seed's companies. Their "
+                "over, that are kept: about 1.4 GB an hour with the seed's companies. Their "
                 "balances add up all the same",
-     .default_for = [](Component) -> std::string_view { return "6"; },
+     .default_for = [](Component) -> std::string_view { return "1"; },
      .computed_default = {},
      .apply = apply_bot_history_hours,
      .only = Component::data_service},
@@ -879,6 +891,13 @@ constexpr std::array<Option, 58> kOptions{{
      .default_for = [](Component) -> std::string_view { return ""; },
      .computed_default = "none",
      .apply = apply_github_client_secret,
+     .only = Component::fix_gateway},
+    {.variable = "DSE_OWNER",
+     .meaning = "The GitHub login of whose exchange it is: signed in with it, the terminal has a "
+                "button that lets a headline of one's choice out",
+     .default_for = [](Component) -> std::string_view { return ""; },
+     .computed_default = "nobody",
+     .apply = apply_owner,
      .only = Component::fix_gateway},
     {.variable = "DSE_GITHUB_URL",
      .meaning = "Where GitHub's sign-in pages are; another only for a test",
@@ -997,9 +1016,9 @@ constexpr std::array<Option, 58> kOptions{{
      .apply = apply_sim_seed,
      .only = Component::fix_gateway},
     {.variable = "DSE_SIM_RATE",
-     .meaning = "Order messages a second a symbol the bots send at most, on average over a "
-                "second; about half of it is spent in a quiet market",
-     .default_for = [](Component) -> std::string_view { return "20"; },
+     .meaning = "How much the simulated traders do: about five trades a second for each unit "
+                "of it, with the seed's companies, on average over a trading day",
+     .default_for = [](Component) -> std::string_view { return "100"; },
      .computed_default = {},
      .apply = apply_sim_rate,
      .only = Component::fix_gateway},

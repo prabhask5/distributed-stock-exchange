@@ -528,7 +528,7 @@ struct Server::State : FIX::Application, BookEvents {
                                                  .price = read.order.price(),
                                                  .stop_price = read.order.stop_price()});
     read.order.client_order_id(number);
-    sessions->submit(link.session, read.order, now);
+    sessions->submit(link.session, read.order, now, read.borrow);
   }
 
   /// The order a cancel or a replacement is about, by the `ClOrdID` it has now.

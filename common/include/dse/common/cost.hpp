@@ -10,9 +10,10 @@ namespace dse {
 /// shares (rounded toward nothing), and a position of no shares costs
 /// nothing. The average cost of a share is the cost over the quantity.
 ///
-/// The exchange lets nobody sell what they do not have, but the ledger does
-/// not depend on that: a position below nothing costs nothing, and shares
-/// that bring it above cost their price for as many as it is then above.
+/// A position below nothing, of shares that were borrowed and sold, costs less than nothing: what
+/// its shares were sold for. Selling more of them adds to that, buying some back takes their part
+/// of it away, and shares that take a position through nothing cost their price for as many as
+/// there are then on the other side.
 ///
 /// The data service keeps it with each position and the gateway works it out
 /// from the same reports (§ Data service and § Gateway): both use this, so that they agree
@@ -20,11 +21,14 @@ namespace dse {
 [[nodiscard]] constexpr std::int64_t cost_after(std::int64_t quantity, std::int64_t cost,
                                                 std::int64_t moved, std::int64_t price) noexcept {
   const std::int64_t after = quantity + moved;
-  if (after <= 0) {
+  if (after == 0) {
     return 0;
   }
-  if (moved > 0) {
-    return (quantity > 0 ? cost : 0) + ((moved < after ? moved : after) * price);
+  if (quantity == 0 || (quantity > 0) != (after > 0)) {
+    return after * price;
+  }
+  if ((moved > 0) == (quantity > 0)) {
+    return cost + (moved * price);
   }
   // `cost * moved / quantity`, whose product a simulated trader's holdings would overflow.
   return cost + ((cost / quantity) * moved) + (((cost % quantity) * moved) / quantity);

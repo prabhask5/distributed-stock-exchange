@@ -599,7 +599,7 @@ TEST(ApiWeb, AQueryThatCannotBeReadIsABadRequestAndTheDataServiceIsNotAsked) {
   }
   desk.send(get("/api/v1/trades", "before=5"));
   EXPECT_EQ(desk.got().status, "400 Bad Request");
-  desk.send(get("/api/v1/leaderboard", "period=week"));
+  desk.send(get("/api/v1/leaderboard", "period=year"));
   EXPECT_EQ(desk.got().status, "400 Bad Request");
   EXPECT_THAT(desk.asked, IsEmpty());
   // What the data service itself calls invalid is the request's fault too.

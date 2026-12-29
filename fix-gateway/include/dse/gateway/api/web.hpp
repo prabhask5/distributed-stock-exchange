@@ -10,6 +10,7 @@
 
 #include "dse/gateway/api/firms.hpp"
 #include "dse/gateway/api/messages.hpp"
+#include "dse/gateway/api/world.hpp"
 #include "dse/gateway/fetch.hpp"
 #include "dse/gateway/fix_server.hpp"
 #include "dse/gateway/http.hpp"
@@ -78,6 +79,8 @@ struct AccountView {
   /// What an order of the account does about meeting the account's own
   /// when it does not say (§ Market rules): never `account`.
   SelfTrade self_trade = SelfTrade::cancel_newest;
+  /// The exchange is this account's: it may let a headline out (§ News).
+  std::optional<bool> owner;
 };
 
 /// The body of `PATCH /api/v1/account/settings`.
@@ -163,6 +166,8 @@ struct WebOptions {
   /// a visitor whose token Turnstile says is good. Needs a `Fetch`.
   std::string turnstile_secret;
   std::string turnstile_url = "https://challenges.cloudflare.com";
+  /// The GitHub login of whose exchange it is; empty for nobody's.
+  std::string owner;
   /// Proxies that are believed about where a request comes from (`SourceAddress`).
   std::vector<std::string> trusted_proxies;
   /// Guests one address, and its network, may make in an hour (`limit_key`, `network_key`).
@@ -196,6 +201,8 @@ class WebApi {
   /// Where `/firms/results` is answered from; it must outlive this. Without one nobody has traded
   /// with a firm.
   void shows(const FirmBook& firms) noexcept;
+  /// And of the world; `tell` lets a headline of the owner's out.
+  void shows(const World& world, std::function<void(const wire::Headline&)> tell);
 
   /// A request to the API. It is answered through `respond`, now or when the
   /// data service has answered.

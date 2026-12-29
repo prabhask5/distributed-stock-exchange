@@ -1,0 +1,228 @@
+/* The control room: panels on one grid, divided by lines. */
+
+.control {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.control > section,
+.control > p {
+  padding: var(--gap-3) var(--gap-4) var(--gap-4);
+  background: var(--ground);
+}
+
+.control > p,
+.control section > p {
+  color: var(--text-dim);
+}
+
+.control h2 {
+  color: var(--text-dim);
+  font-size: var(--size-2);
+  font-weight: var(--weight-text);
+}
+
+.control strong {
+  display: block;
+  font-size: var(--size-5);
+  line-height: 1.3;
+}
+
+.half {
+  grid-column: span 2;
+}
+
+.whole {
+  grid-column: 1 / -1;
+}
+
+.bars {
+  display: block;
+  width: 100%;
+  height: 48px;
+}
+
+.bars path {
+  fill: var(--text-faint);
+}
+
+.flows {
+  width: 100%;
+  margin-top: var(--gap-2);
+  table-layout: fixed;
+  border-spacing: 2px;
+  font-size: var(--size-1);
+  text-align: center;
+}
+
+.flows th {
+  color: var(--text-dim);
+  font-weight: var(--weight-text);
+}
+
+.flows th[scope='row'] {
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.flows tbody td {
+  height: 1.6rem;
+  color: #fff;
+}
+
+.who,
+.kinds {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: var(--gap-2) 0 0;
+  list-style: none;
+}
+
+.who li {
+  display: grid;
+  grid-template-columns: 18px 9.5rem minmax(0, 1fr) 4rem;
+  gap: var(--gap-2);
+  align-items: center;
+  min-height: 1.25rem;
+}
+
+.who span,
+.kinds span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who i b {
+  display: block;
+  height: 8px;
+  background: var(--text-faint);
+}
+
+.who em,
+.kinds em {
+  font-style: normal;
+  text-align: right;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--gap-2) var(--gap-4);
+  padding: var(--gap-2) 0 var(--gap-4);
+}
+
+.controls > * {
+  flex: 0 1 26rem;
+}
+
+.whole h2 + ul {
+  padding-top: var(--gap-2);
+}
+
+.kinds + *,
+.whole figure + h2 {
+  margin-top: var(--gap-6);
+}
+
+.kinds {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px var(--gap-8);
+}
+
+.kinds li {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr) 4.5rem;
+  gap: var(--gap-2);
+  align-items: center;
+  min-height: var(--row);
+}
+
+.kinds small {
+  color: var(--text-faint);
+}
+
+.kinds i {
+  position: relative;
+  height: 8px;
+}
+
+.kinds i::before {
+  content: '';
+  position: absolute;
+  inset: -6px auto -6px 50%;
+  width: 1px;
+  background: var(--rule-strong);
+}
+
+.kinds i b {
+  position: absolute;
+  inset-block: 0;
+}
+
+.kinds .right {
+  left: 50%;
+  background: var(--up);
+}
+
+.kinds .left {
+  right: 50%;
+  background: var(--down);
+}
+
+.up {
+  color: var(--up);
+}
+
+.down {
+  color: var(--down);
+}
+
+@media (width < 1000px) {
+  .control {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .half {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (width < 700px) {
+  .control > section,
+  .control > p {
+    padding: var(--gap-3);
+  }
+
+  .kinds {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .controls > * {
+    flex: 1 0 100%;
+  }
+}
+
+/* From fear to greed: where it stands between them. */
+.gauge {
+  position: relative;
+  display: block;
+  height: 6px;
+  margin: 20px 0;
+  background: linear-gradient(90deg, var(--down), var(--rule-strong) 50%, var(--up));
+}
+
+.gauge b {
+  position: absolute;
+  top: -5px;
+  width: 4px;
+  height: 16px;
+  margin-left: -2px;
+  background: var(--text);
+}

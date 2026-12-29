@@ -1,5 +1,5 @@
-// § Website: the simulated firms' pages, against the fake exchange: who they are, what they do on
-// the floor, and how a visitor stands against them.
+// § Website: the simulated traders' pages, against the fake exchange: who they are, what they have
+// made, and how a visitor stands against them.
 
 import { expect, test } from './exchange';
 
@@ -13,8 +13,7 @@ test('the traders are the firms, each with what it does, and a page of its own',
   await visit('/traders');
   await expect(page).toHaveTitle('DSE - Traders');
   const rows = page.getByRole('main').getByRole('listitem');
-  await expect(rows).toHaveCount(10);
-  await expect(page.getByText('812,400')).toBeVisible();
+  await expect(rows).toHaveCount(24);
   const row = rows.filter({ hasText: 'Counterwick Capital' });
   await expect(row).toContainText('Contrarian');
   await expect(row).toContainText('+$5,230');
@@ -34,115 +33,36 @@ test('the traders are the firms, each with what it does, and a page of its own',
     await expect(page).toHaveScreenshot('trader.png');
   }
   await page.getByRole('link', { name: 'All traders' }).click();
-  await expect(rows).toHaveCount(10);
+  await expect(rows).toHaveCount(24);
 });
 
-test('the floor opens on the company that moves the most and goes on by the second', async ({
+test('the small traders are ranked by what they made, today or for as long as it is kept', async ({
   page,
   visit,
-  exchange,
 }, info) => {
-  await visit('/floor');
-  await expect(page).toHaveTitle('DSE - Floor');
-  const lanes = page.getByRole('main').locator('ul').first().getByRole('listitem');
-  // Its price, ten firms and people.
-  await expect(lanes).toHaveCount(12);
-  await expect(page.getByText('KORVI falls 3.4%')).toBeVisible();
-  await expect(page.getByText('Waits for the closing bell, in 6 h 30 min')).toBeVisible();
-  const happened = page.getByRole('complementary', { name: 'What just happened' });
-  await expect(happened).toContainText(
-    'Counterwick Capital buys KORVI, betting that it comes back.',
-  );
-  await expect(happened).toContainText('sold $168,420 of ZEPHA at once');
-  await expect(happened).toContainText('traded in the auction of 8 companies.');
-  await expect(happened).toContainText('9 s ago');
+  await visit('/traders');
+  await page.getByRole('radio', { name: 'Small traders' }).click();
+  const rows = page.getByRole('main').getByRole('listitem');
+  await expect(rows).toHaveCount(120);
+  const first = await rows.first().innerText();
+  await page.getByRole('radio', { name: 'All time' }).click();
+  await expect(rows.first()).not.toHaveText(first);
+  await page.getByLabel('In order of').selectOption('name');
+  await expect(rows.first()).toContainText('allin_ali');
   if (looked(info.project.name)) {
-    await expect(page).toHaveScreenshot('floor.png');
+    await expect(page).toHaveScreenshot('small-traders.png');
   }
-
-  const trend = page.getByRole('img', { name: /^Trendrow Partners: 33 trades/ });
-  await expect(trend).toBeVisible();
-  await exchange.say({
-    type: 'floor.update',
-    v: 1,
-    symbol: 'KORVI',
-    time: '2026-12-02T14:30:01.000000Z',
-    price: '64.20',
-    sides: [{ firm: 'trendrow-partners', bought: 0, sold: 25000, trades: 2 }],
-  });
-  await expect(page.getByRole('img', { name: /^Trendrow Partners: 35 trades/ })).toBeVisible();
-  if (!phone(info.project.name)) {
-    await expect(lanes.first()).toContainText('64.20');
+  await rows.first().click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('allin_ali');
+  await expect(page.getByText(/It has lost everything/)).toBeVisible();
+  const over = page.getByRole('region', { name: /made over time/ });
+  await expect(over.locator('svg')).toBeVisible();
+  const all = await over.innerText();
+  await over.getByRole('radio', { name: 'Week' }).click();
+  await expect(over).not.toHaveText(all);
+  if (looked(info.project.name)) {
+    await expect(page).toHaveScreenshot('small-trader.png');
   }
-
-  const company = page.getByLabel('Company');
-  await company.selectOption('*');
-  // No price of all of them.
-  await expect(lanes).toHaveCount(11);
-  await company.selectOption('QUILO');
-  await expect(lanes).toHaveCount(12);
-  await expect
-    .poll(async () =>
-      (await exchange.heard()).filter(
-        (message) =>
-          message.type === 'unsubscribe' &&
-          (message.channels as string[] | undefined)?.includes('floor:KORVI'),
-      ),
-    )
-    .toHaveLength(1);
-});
-
-test('a second that is missing on the floor has it asked for anew', async ({
-  page,
-  visit,
-  exchange,
-}) => {
-  await visit('/floor');
-  await expect(page.getByText('KORVI falls 3.4%')).toBeVisible();
-  await exchange.say({
-    type: 'floor.update',
-    v: 1,
-    symbol: 'KORVI',
-    time: '2026-12-02T14:30:05.000000Z',
-    sides: [],
-  });
-  await expect
-    .poll(async () =>
-      (await exchange.heard()).filter(
-        (message) =>
-          message.type === 'subscribe' &&
-          (message.channels as string[] | undefined)?.includes('floor:KORVI'),
-      ),
-    )
-    .toHaveLength(2);
-  await expect(page.getByText('KORVI falls 3.4%')).toBeVisible();
-});
-
-test('a trade of the visitor is on the floor in amber', async ({ page, visit, exchange }) => {
-  await visit('/floor');
-  const people = page.getByRole('img', { name: /^People/ });
-  // Its middle, what was bought, what was sold, and the mark of the move.
-  await expect(people.locator('path')).toHaveCount(4);
-  await exchange.say({
-    type: 'exec',
-    v: 1,
-    exec_type: 'trade',
-    exec_id: 'E1-8001',
-    order_id: '8001',
-    symbol: 'KORVI',
-    side: 'buy',
-    order_type: 'market',
-    time_in_force: 'ioc',
-    quantity: 100,
-    last_price: '64.05',
-    last_quantity: 100,
-    leaves: 0,
-    filled: 100,
-    status: 'filled',
-    trade_id: '990',
-    time: '2026-12-02T14:29:40.000000Z',
-  });
-  await expect(people.locator('path')).toHaveCount(5);
 });
 
 test('the leaderboard says how the visitor stands against each firm', async ({
@@ -152,7 +72,7 @@ test('the leaderboard says how the visitor stands against each firm', async ({
   await visit('/leaderboard');
   await page.getByRole('radio', { name: 'Against the firms' }).click();
   await expect(page).toHaveURL(/\/leaderboard\/firms$/);
-  await expect(page.getByText('7 of 10').first()).toBeVisible();
+  await expect(page.getByText('16 of 24').first()).toBeVisible();
   const row = page.getByRole('row', { name: /Trendrow Partners/ });
   await expect(row).toContainText('−$137.50');
   const own = page.locator('tr[aria-current="true"]');
@@ -174,16 +94,20 @@ test('where the bar has no room for every screen, the others are behind More', a
   const more = page.getByRole('button', { name: 'More', exact: true });
   const bar = page.getByRole('navigation', { name: 'Screens' });
   if (!phone(info.project.name)) {
-    await expect(more).toBeHidden();
+    // At a desk only what is seldom asked for is.
     await bar.getByRole('link', { name: 'Floor' }).click();
     await expect(page).toHaveURL(/\/floor$/);
+    await more.click();
+    await bar.getByRole('link', { name: 'Control room' }).click();
+    await expect(page).toHaveURL(/\/control$/);
+    await expect(more).toHaveAttribute('data-here', 'always');
     return;
   }
   const traders = bar.getByRole('link', { name: 'Traders' });
   await expect(traders).toBeHidden();
   await more.click();
   await expect(more).toHaveAttribute('aria-expanded', 'true');
-  for (const name of ['Traders', 'Floor', 'How it works', 'Rules']) {
+  for (const name of ['Traders', 'Floor', 'Wire', 'Control room', 'Rules']) {
     await expect(bar.getByRole('link', { name })).toBeInViewport({ ratio: 0.99 });
   }
   if (looked(info.project.name)) {
@@ -201,15 +125,13 @@ test('where the bar has no room for every screen, the others are behind More', a
   await traders.click();
   await expect(page).toHaveURL(/\/traders$/);
   await expect(traders).toBeHidden();
-  await expect(more).toHaveAttribute('data-here', 'true');
+  await expect(more).toHaveAttribute('data-here', 'narrow');
 });
 
 test('where nobody is simulated the pages say so', async ({ page, visit, exchange }) => {
   await exchange.set({ simulated: false });
   await visit('/traders');
   await expect(page.getByText('everyone you trade with is a person')).toBeVisible();
-  await visit('/floor');
-  await expect(page.getByText('there are no firms to watch')).toBeVisible();
   await visit('/leaderboard/firms');
   await expect(page.getByText('there are no firms to beat')).toBeVisible();
 });

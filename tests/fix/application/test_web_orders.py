@@ -68,7 +68,14 @@ def exec_of(web, kind):
 def test_a_guest_buys_from_a_fix_trader_and_is_told_of_it(exchange):
     cookie, _ = guest(exchange)
     web, account = signed_in(exchange, cookie)
-    assert account == {"type": "account", "v": 1, "cash": "100000.00", "buying_power": "100000.00", "positions": []}
+    assert account == {
+        "type": "account",
+        "v": 1,
+        "cash": "100000.00",
+        "buying_power": "100000.00",
+        "borrowing_power": "200000.00",
+        "positions": [],
+    }
 
     seller = exchange.session(exchange.trader(shares={"TESTB": 100}))
     seller.send("D", [(11, "s1"), (55, "TESTB"), (54, 2), (38, 10), (40, 2), (44, "20.00"), (59, 0)])
@@ -93,6 +100,8 @@ def test_a_guest_buys_from_a_fix_trader_and_is_told_of_it(exchange):
         "v": 1,
         "cash": "99800.00",
         "buying_power": "99800.00",
+        # Twice the $100,000 it is worth, less the $200 it has in shares.
+        "borrowing_power": "199800.00",
         "positions": [{"symbol": "TESTB", "quantity": 10, "reserved": 0, "average_cost": "20.00"}],
     }
     seller.close()

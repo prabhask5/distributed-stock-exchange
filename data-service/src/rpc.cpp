@@ -127,6 +127,12 @@ wire::RpcStatus leaderboard_page(Store& store, const wire::LeaderboardRequest& r
     case wire::LeaderboardPeriod::PERIOD_ALL:
       period = Period::all;
       break;
+    case wire::LeaderboardPeriod::PERIOD_WEEK:
+      period = Period::week;
+      break;
+    case wire::LeaderboardPeriod::PERIOD_MONTH:
+      period = Period::month;
+      break;
     default:
       return wire::RpcStatus::RPC_INVALID;
   }

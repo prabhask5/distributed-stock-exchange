@@ -57,6 +57,8 @@ struct Fault {
 struct NewOrder {
   std::string client_id;
   wire::OrderNew order;
+  /// `Side` is 5 (sell short) or `CashMargin` 2 (margin): it may borrow (§ Gateway, "Borrowing").
+  bool borrow = false;
   Fault fault;
 };
 struct Cancel {

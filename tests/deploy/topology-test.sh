@@ -20,7 +20,7 @@ context=$(mktemp -d)
 compose=(docker compose -p "$project" -f deploy/compose.topology.yml -f "$context/open-day.yml")
 
 # The same companies, on markets that are open for as long as the test runs: the seed of the
-# images has the compressed day, which is closed for twenty minutes of every four hours.
+# images has the compressed day, which is closed for an hour of every eight.
 mkdir "$context/seed"
 awk -v open="$(tests/fakes/open-day.sh)" '
   { print }

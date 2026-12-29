@@ -1,9 +1,11 @@
 #include "dse/gateway/process.hpp"
+#include "dse/gateway/margin_desk.hpp"
 
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <format>
+#include <map>
 #include <memory>
 #include <random>
 #include <string>
@@ -53,6 +55,9 @@ constexpr std::string_view kInstrumentsPath = "/api/v1/instruments";
 constexpr std::string_view kConfigPath = "/api/v1/config";
 constexpr std::string_view kTopologyPath = "/api/v1/topology";
 constexpr std::string_view kFirmsPath = "/api/v1/firms";
+constexpr std::string_view kTradersPath = "/api/v1/traders";
+constexpr std::string_view kNewsPath = "/api/v1/news";
+constexpr std::string_view kHistoryPath = "/api/v1/exchange/history";
 
 class Gateway final : public RunningService,
                       private TcpEvents,
@@ -62,6 +67,7 @@ class Gateway final : public RunningService,
                       private api::WsMarket,
                       private dds::Waker,
                       private FirmEvents,
+                      private WorldEvents,
                       private Replies {
  public:
   explicit Gateway(const ServiceContext& context)
@@ -88,12 +94,14 @@ class Gateway final : public RunningService,
     web_.reset();
     sweep_.reset();
     // The bots' sessions too: their orders are cancelled (they asked for that).
+    desk_.reset();
     bots_.reset();
     // The FIX sessions end as if their clients had gone, while there is still somewhere to send
     // the cancels of those that asked for them.
     if (connection_) {
       connection_->book_events(nullptr);
       connection_->firm_events(nullptr);
+      connection_->world_events(nullptr);
     }
     fix_.reset();
     // Fast DDS wakes this gateway's sockets from a thread of its own for as long as there is
@@ -123,12 +131,16 @@ class Gateway final : public RunningService,
     }
     connection_ = std::move(*connection);
     connection_->answers_to(this);
+    connection_->world_events(this);
     auto announcer = dds::NodeAnnouncer::create(*participant_, wire::NodeKind::NODE_GATEWAY,
                                                 config_->node_name, id);
     if (!announcer) {
       return std::unexpected(std::move(announcer.error()));
     }
     announcer_ = std::make_unique<dds::NodeAnnouncer>(std::move(*announcer));
+    desk_ = std::make_unique<MarginDesk>(connection_->sessions(), marks_,
+                                         [this](std::uint64_t account_id, SymbolKey symbol,
+                                                bool sold) { closing(account_id, symbol, sold); });
     if (config_->sim) {
       // § Simulator: the bots, in this gateway. A seed from the clock unless one was given.
       const std::uint64_t seed =
@@ -136,7 +148,10 @@ class Gateway final : public RunningService,
       bots_ = std::make_unique<sim::Bots>(
           connection_->sessions(),
           [this](wire::ServiceRequest request) { return connection_->ask(std::move(request)); },
-          sim::Options{.seed = seed, .rate = static_cast<double>(config_->sim_rate)});
+          sim::Options{.seed = seed, .rate = static_cast<double>(config_->sim_rate)},
+          sim::Voice{.headline =
+                         [this](const wire::Headline& headline) { connection_->ask_for(headline); },
+                     .said = [this](const wire::Said& said) { connection_->tell(said); }});
       LOG_INFO(log::logger(), "simulator on: seed {}, {} messages a second a symbol at most", seed,
                config_->sim_rate);
     }
@@ -184,6 +199,7 @@ class Gateway final : public RunningService,
                           .github_api_url = config_->github_api_url,
                           .turnstile_secret = config_->turnstile_secret,
                           .turnstile_url = config_->turnstile_url,
+                          .owner = config_->owner,
                           .trusted_proxies = config_->trusted_proxies,
                           .guests_per_address = config_->guests_per_hour,
                           .guests_per_network = config_->guests_per_hour * 10,
@@ -228,6 +244,8 @@ class Gateway final : public RunningService,
       stream_ = std::make_unique<api::WebSocketApi>(ws_out_, ws_market, std::move(ws_accounts));
       book_fanout_.listeners.push_back(stream_.get());
       web_->shows(firms_);
+      web_->shows(stream_->world(),
+                  [this](const wire::Headline& headline) { connection_->ask_for(headline); });
       connection_->firm_events(this);
       auto http = HttpServer::start(
           {.address = *config_->http_addr,
@@ -235,7 +253,8 @@ class Gateway final : public RunningService,
            .web_dir = config_->web_dir,
            .documents = {std::string{kMarketsPath}, std::string{kInstrumentsPath},
                          std::string{kConfigPath}, std::string{kTopologyPath},
-                         std::string{kFirmsPath}},
+                         std::string{kFirmsPath}, std::string{kTradersPath}, std::string{kNewsPath},
+                         std::string{kHistoryPath}},
            .turnstile = !config_->turnstile_site_key.empty(),
            .address_header = config_->address_header,
            // On a thread of the listener: the request waits for the gateway's own thread,
@@ -300,6 +319,7 @@ class Gateway final : public RunningService,
         bots_->tick(now_, connection_->books(), connection_->instruments(),
                     connection_->market_records());
       }
+      desk_->tick(now_);
       messages_ += happened;
       announcer_->tick(
           now_, health_->phase(),
@@ -428,7 +448,17 @@ class Gateway final : public RunningService,
         markets_json_ = body;
         http_->publish(kMarketsPath, std::move(body));
       }
-      body = api::write(api::instruments(markets, instruments, connection_->books()));
+      api::Instruments listed = api::instruments(markets, instruments, connection_->books());
+      for (api::InstrumentInfo& info : listed.instruments) {
+        const api::World& world = stream_->world();
+        if (const std::int64_t shares = world.shares(info.symbol); shares > 0) {
+          info.shares = shares;
+        }
+        if (world.is_fund(info.symbol)) {
+          info.fund = true;
+        }
+      }
+      body = api::write(listed);
       if (body != instruments_json_) {
         instruments_json_ = body;
         http_->publish(kInstrumentsPath, std::move(body));
@@ -443,11 +473,58 @@ class Gateway final : public RunningService,
         http_->publish(kFirmsPath, std::move(body));
       }
     }
+    if (now_ - world_at_ >= kFirmsEvery && firms_.settled(now_) && !markets.empty() &&
+        connection_->knows_what_is_listed(now_)) {
+      world_at_ = now_;
+      api::World& world = stream_->world();
+      world.listed(instruments, dds::schedule_of(markets.front().schedule()));
+      publish(kTradersPath, api::write(world.traders()), traders_json_);
+      publish(kNewsPath, api::write(world.news(now_, connection_->books())), news_json_);
+      publish(kHistoryPath, api::write(world.history()), history_json_);
+    }
     body = api::write(topology());
     if (body != topology_json_) {
       topology_json_ = body;
       http_->publish(kTopologyPath, std::move(body));
     }
+  }
+
+  /// A document, when it is not what was published last.
+  void publish(std::string_view path, std::string body, std::string& last) {
+    if (body != last) {
+      last = body;
+      http_->publish(path, std::move(body));
+    }
+  }
+
+  /// Positions of an account are being closed for it: of a simulated firm, that is news.
+  void closing(std::uint64_t account_id, SymbolKey symbol, bool sold) {
+    LOG_INFO(log::logger(), "account {} owes more than it may: {} {}", account_id,
+             sold ? "selling its" : "buying back", symbol_text(symbol));
+    const auto firm = firm_names_.find(account_id);
+    if (firm == firm_names_.end()) {
+      return;
+    }
+    const auto* const named =
+        std::ranges::find(sim::kFirms, std::string_view{firm->second}, &sim::FirmName::bot);
+    if (named == sim::kFirms.end()) {
+      return;
+    }
+    wire::Headline headline;
+    headline.id(random_id());
+    headline.kind(wire::HeadlineKind::TRADER_NEWS);
+    headline.title(std::format("{} has to {}", named->name,
+                               sold ? "sell to pay back its loans" : "buy back what it bet against")
+                       .c_str());
+    headline.detail(
+        std::format("Its lenders want their money, starting with {}.", symbol_text(symbol))
+            .c_str());
+    wire::HeadlineEffect effect;
+    effect.symbol(symbol_text(symbol));
+    headline.effects().push_back(effect);
+    headline.mood_bp(-300);
+    headline.trader(firm->second.c_str());
+    connection_->ask_for(headline);
   }
 
   /// The programs of the exchange that this gateway hears of now (§ Web API).
@@ -509,6 +586,7 @@ class Gateway final : public RunningService,
     health_->set_degraded("draining");
     tcp_->stop_listening();
     // The bots leave first, as clients do: their orders are cancelled and their leases go.
+    desk_.reset();
     bots_.reset();
     now_ = unix_now();
     connection_->sessions().leave(now_);
@@ -566,6 +644,7 @@ class Gateway final : public RunningService,
   [[nodiscard]] const Book* book(std::string_view symbol) const override {
     return connection_->books().find(symbol_key(symbol));
   }
+  [[nodiscard]] const Books& books() const override { return connection_->books(); }
   // api::WsMarket (`listed` and `book` are the same question as the FIX server's)
   [[nodiscard]] std::string market_name(std::uint16_t market_id) const override {
     for (const wire::Market& market : connection_->market_records()) {
@@ -606,10 +685,54 @@ class Gateway final : public RunningService,
   // FirmEvents
   void figures(const wire::FirmFigures& figures) override {
     firms_.told(figures);
+    if (!stream_) {
+      return;
+    }
     stream_->floor().meet(figures.account_id(), figures.name().c_str());
+    stream_->world().told(figures);
+    firm_names_[figures.account_id()] = figures.name().c_str();
   }
   void results(const wire::ResultChunk& chunk) override { firms_.told(chunk); }
-  void traded(const wire::FloorSecond& second) override { stream_->floor().traded(second); }
+  void traded(const wire::FloorSecond& second) override {
+    if (stream_) {
+      stream_->floor().traded(second);
+      stream_->world().traded(second);
+    }
+  }
+
+  // WorldEvents
+  void headline(const wire::Headline& headline) override {
+    if (bots_) {
+      bots_->heard(headline);
+    }
+    if (stream_) {
+      stream_->headline(headline);
+    }
+  }
+  void said(const wire::Said& said) override { tell_world(said); }
+  void company(const wire::Company& company) override {
+    if (bots_) {
+      bots_->told(company);
+    }
+    tell_world(company);
+  }
+  void record(const wire::RecordSet& record) override { tell_world(record); }
+  void day(const wire::DayReport& day) override { tell_world(day); }
+  void whole_pause(const wire::WholePause& pause) override { tell_world(pause); }
+  void fortune(const wire::Fortune& fortune) override { tell_world(fortune); }
+  void exchange_days(const wire::ExchangeDays& days) override { tell_world(days); }
+  void margin_call(const wire::MarginCall& call) override {
+    // Whoever has the account sees to it, and for one that nobody has, who runs the bots.
+    if (call.gateway_id() == connection_->id() || (call.gateway_id() == 0 && bots_)) {
+      desk_->call(call.account_id(), now_);
+    }
+  }
+  template <class Said>
+  void tell_world(const Said& said) {
+    if (stream_) {
+      stream_->world().told(said);
+    }
+  }
 
   // dds::Waker
   void wake() noexcept override { tcp_->wake(); }
@@ -699,6 +822,22 @@ class Gateway final : public RunningService,
   std::unique_ptr<api::SessionSweep> sweep_;
   /// The simulator's bots, when this gateway runs them (`DSE_SIM`).
   std::unique_ptr<sim::Bots> bots_;
+  /// What a share is worth now, by the books.
+  struct BookMarks final : Marks {
+    explicit BookMarks(const Gateway& owner) : gateway(&owner) {}
+    [[nodiscard]] std::int64_t mark(SymbolKey symbol) const override {
+      const Book* const book = gateway->connection_->books().find(symbol);
+      return book == nullptr               ? 0
+             : book->statistics.last() > 0 ? book->statistics.last()
+                                           : book->statistics.previous_close();
+    }
+    const Gateway* gateway;
+  };
+  BookMarks marks_{*this};
+  /// Closes positions of who owes too much (§ Gateway, "Borrowing").
+  std::unique_ptr<MarginDesk> desk_;
+  /// The simulated traders' accounts, by the simulator's names for them.
+  std::map<std::uint64_t, std::string> firm_names_;
   /// What the data service last said of the simulated traders; outlives `web_`, which shows it.
   api::FirmBook firms_;
   std::unique_ptr<api::WebApi> web_;
@@ -712,6 +851,10 @@ class Gateway final : public RunningService,
   std::string topology_json_;
   std::string firms_json_;
   std::int64_t firms_at_ = 0;
+  std::string traders_json_;
+  std::string news_json_;
+  std::string history_json_;
+  std::int64_t world_at_ = 0;
   /// This gateway's own place among the nodes, and how much it has done.
   std::unique_ptr<dds::NodeAnnouncer> announcer_;
   std::uint64_t messages_ = 0;

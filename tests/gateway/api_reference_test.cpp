@@ -2,6 +2,7 @@
 
 #include "dse/gateway/api/history.hpp"
 #include "dse/gateway/api/web.hpp"
+#include "dse/gateway/api/world.hpp"
 
 #include <gtest/gtest.h>
 
@@ -188,6 +189,34 @@ TEST(ApiReference, TheExamplesOfTheContractAreReadAndWrittenBackTheSame) {
       NewCredential read;
       ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
       EXPECT_EQ(write(read), json);
+    } else if (line.find("\"Traders\":") != std::string::npos) {
+      Traders read;
+      ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
+      EXPECT_EQ(write(read), json);
+    } else if (line.find("\"TraderPage\":") != std::string::npos) {
+      TraderPage read;
+      ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
+      EXPECT_EQ(write(read), json);
+    } else if (line.find("\"News\":") != std::string::npos) {
+      News read;
+      ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
+      EXPECT_EQ(write(read), json);
+    } else if (line.find("\"Movers\":") != std::string::npos) {
+      Movers read;
+      ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
+      EXPECT_EQ(write(read), json);
+    } else if (line.find("\"ExchangeHistory\":") != std::string::npos) {
+      ExchangeHistory read;
+      ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
+      EXPECT_EQ(write(read), json);
+    } else if (line.find("\"AccountHistory\":") != std::string::npos) {
+      AccountHistory read;
+      ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
+      EXPECT_EQ(write(read), json);
+    } else if (line.find("\"Stories\":") != std::string::npos) {
+      Stories read;
+      ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
+      EXPECT_EQ(write(read), json);
     } else {
       ASSERT_NE(line.find("\"Executions\""), std::string::npos) << line;
       Executions read;
@@ -196,7 +225,7 @@ TEST(ApiReference, TheExamplesOfTheContractAreReadAndWrittenBackTheSame) {
     }
     ++seen;
   }
-  EXPECT_EQ(seen, 14);
+  EXPECT_EQ(seen, 21);
 }
 
 TEST(ApiReference, BeforeAnythingIsKnownTheListsAreEmpty) {

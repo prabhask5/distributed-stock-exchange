@@ -34,6 +34,10 @@ class Publisher {
   /// `poll`, between which the markets' new outputs are published: a
   /// consumer that is behind does not hold up the ones that are not.
   static constexpr std::size_t kAnswerSlice = 64;
+  /// The outputs of one matching thread that one `poll` publishes at most. On a machine too slow
+  /// for what the markets put out there is always one more: whoever asks for something again is
+  /// answered all the same, and the books are published.
+  static constexpr std::size_t kMostAtOnce = 512;
   /// The requests a market answers at a time; one beyond them is not taken,
   /// and its sender asks again.
   static constexpr std::size_t kMaxAnswering = 16;

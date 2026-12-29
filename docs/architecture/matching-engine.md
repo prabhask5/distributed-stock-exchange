@@ -42,6 +42,8 @@ The listener reads the orders topic in the partitions of the owned markets and f
 - **A journal that is not the newest is refused.** An engine that has a journal hears from the data service how far its markets are recorded. If the journal ends before that, it is an old copy (a backup put back after the exchange went on): the engine stops with status 2 and says so, for it would give numbers again that are taken. A data service that does not answer within 4 s does not hold up the start.
 - **Replay is exact.** Replaying a journal produces the outputs of the original run, one for one, and leaves the markets in a state that saves to the same bytes (`tests/engine/replay`).
 
+- **When a market changes.** A journal is of the markets it was written for: replayed by other hours or into other instruments it would come to another end. The engine keeps what they were in the file `markets` beside it (each market's schedule, each symbol, its tier and its ticks). One that starts and finds them different, or that hears of a change while it runs (it then lets what it has put out be recorded for three seconds, and ends for its supervisor to start it), puts the journal and the snapshots in `before/` and starts as one without a journal does, from what the data service has recorded. So the hours of an exchange can be changed, or a company be listed, by the seed alone; open orders are cancelled once, as they are when an engine loses its volume, and nothing recorded is lost.
+
 ## Book data structures
 
 The matching core is the library `dse_engine` (`matching-engine/include/dse/engine/`): `types.hpp` (inputs and outputs), `bitmap.hpp`, `book.hpp` (pool, indexes, ladder) and `market.hpp` (the rules). It knows nothing of messaging or of the clock. Per symbol:

@@ -52,7 +52,7 @@ const kStops: readonly Stop[] = [
   {
     at: 'leaderboard',
     title: 'The game',
-    text: 'Grow your $100,000. The leaderboard ranks everyone by return, today and of all time; the simulated traders are not on it.',
+    text: 'Grow your $100,000. The leaderboard ranks everyone by return, today, over a week or a month, and of all time; the simulated traders are not on it.',
   },
 ];
 
@@ -61,7 +61,7 @@ const at = signal<number | undefined>(undefined);
 /** From the first stop, on the trade screen. */
 export function startTour(): void {
   if (route.value.screen !== 'trade') {
-    go('/');
+    go('/trade');
   }
   at.value = 0;
 }
@@ -71,13 +71,18 @@ function px<T extends object>(lengths: T): Record<string, string> {
   return Object.fromEntries(Object.entries(lengths).map(([name, at]) => [name, `${at}px`]));
 }
 
+/** `after`, or `before` when it says the same: then nothing is drawn anew. */
+function same<T>(before: T, after: T): T {
+  return JSON.stringify(before) === JSON.stringify(after) ? before : after;
+}
+
 /** How far around a thing its ring is. */
 const kRing = 4;
 
 /** Where the element's ring is, if it can be seen. */
 function boxOf(name: string): Box | undefined {
   // What is in the bar of a wide window is behind More in a narrow one: the one that is in sight.
-  const box = [...document.querySelectorAll(`[data-tour="${name}"]`)]
+  const box = [...document.querySelectorAll(`[data-tour~="${name}"]`)]
     .map((element) => element.getBoundingClientRect())
     .find((one) => one.width > 0);
   return box === undefined || box.left >= innerWidth || box.right <= 0
@@ -110,16 +115,20 @@ export function Tour() {
     const place = () => {
       const box = boxOf(stop.at);
       const size = card.current?.getBoundingClientRect() ?? { width: 0, height: 0 };
-      setSpot(box);
-      setCorner(placeBeside(box, size, { width: innerWidth, height: innerHeight }));
+      const corner = placeBeside(box, size, { width: innerWidth, height: innerHeight });
+      setSpot((before) => same(before, box));
+      setCorner((before) => same(before, corner));
     };
     place();
-    // A phone's pane is there a frame after it is asked for.
+    // A phone's pane is there a frame after it is asked for, and a screen that was only just gone
+    // to finds its shape by and by.
     const soon = requestAnimationFrame(() => requestAnimationFrame(place));
+    const again = setInterval(place, 200);
     card.current?.querySelector<HTMLElement>('[data-next]')?.focus();
     addEventListener('resize', place);
     return () => {
       cancelAnimationFrame(soon);
+      clearInterval(again);
       removeEventListener('resize', place);
     };
   }, [stop]);

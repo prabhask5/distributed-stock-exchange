@@ -119,9 +119,10 @@ class Store {
   /// database is as it was before.
   [[nodiscard]] std::expected<void, std::string> make(const Commit& commit);
 
-  /// The commits after `seq`, oldest first, up to about `bytes` of them. None when there are none
-  /// or the first of them is no longer kept: `keeps_after` says which.
-  [[nodiscard]] std::vector<Commit> commits_after(std::int64_t seq, std::size_t bytes) const;
+  /// The commits after `seq`, oldest first, up to about `bytes` of them and `most` in number. None
+  /// when there are none or the first of them is no longer kept: `keeps_after` says which.
+  [[nodiscard]] std::vector<Commit> commits_after(std::int64_t seq, std::size_t bytes,
+                                                  std::size_t most) const;
   [[nodiscard]] bool keeps_after(std::int64_t seq) const;
 
   /// Called after each `write_now` and `write_for_good` that changed something, by whoever called

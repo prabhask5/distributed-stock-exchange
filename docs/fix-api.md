@@ -45,7 +45,8 @@ A credential has one session at a time. The account's other credentials, and the
 | Field | Values |
 |---|---|
 | `ClOrdID` (11) | Yours, at most 32 characters, not one that an open order has |
-| `Side` (54) | `1` buy, `2` sell. There is no short selling. |
+| `Side` (54) | `1` buy, `2` sell, `5` sell short: shares you do not have, and have to buy back. Reports say `2` |
+| `CashMargin` (544) | `2` to buy with borrowed money; `1`, or nothing, to spend only what you have |
 | `OrderQty` (38) | Whole shares |
 | `OrdType` (40) | `1` market, `2` limit, `3` stop, `4` stop limit |
 | `Price` (44), `StopPx` (99) | At most four decimals; needed where the type needs them |

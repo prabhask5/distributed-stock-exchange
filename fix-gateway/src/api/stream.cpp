@@ -29,7 +29,18 @@ constexpr std::array<std::uint32_t, 4> kCandleIntervals{1, 60, 300, 3600};
 
 /// A channel a client names, taken apart.
 struct Channel {
-  enum class Kind : std::uint8_t { book, trades, stats, market, account, candles, news, floor };
+  enum class Kind : std::uint8_t {
+    book,
+    trades,
+    stats,
+    market,
+    account,
+    candles,
+    news,
+    floor,
+    world,
+    world_trades
+  };
   Kind kind = Kind::book;
   /// The symbol, or the market's name.
   std::string name;
@@ -54,6 +65,11 @@ struct Channel {
   if (kind == "floor" && colon == std::string_view::npos) {
     channel.kind = Channel::Kind::news;
     channel.topic = "floor";
+    return channel;
+  }
+  if (text == "world" || text == "world:trades") {
+    channel.kind = text == "world" ? Channel::Kind::world : Channel::Kind::world_trades;
+    channel.topic = text;
     return channel;
   }
   if (rest.empty()) {
@@ -248,7 +264,8 @@ struct Channel {
 /// What is written only while somebody follows it.
 [[nodiscard]] bool counts_followers(Channel::Kind kind) {
   return kind == Channel::Kind::candles || kind == Channel::Kind::news ||
-         kind == Channel::Kind::floor;
+         kind == Channel::Kind::floor || kind == Channel::Kind::world ||
+         kind == Channel::Kind::world_trades;
 }
 
 /// Whether the message can only be answered once it is known whose the connection is.
@@ -675,7 +692,15 @@ struct WebSocketApi::State {
     Account account{.v = kVersion,
                     .cash = price_text(has->cash),
                     .buying_power = price_text(has->buying_power()),
-                    .positions = {}};
+                    .positions = {},
+                    .borrowing_power = price_text(has->borrowing_power),
+                    .margin = std::nullopt};
+    if (const gateway::Standing& stands = has->standing; stands.borrowed > 0 || stands.owed > 0) {
+      account.margin = Margin{.borrowed = price_text(stands.borrowed),
+                              .owed = price_text(stands.owed),
+                              .worth = price_text(stands.equity),
+                              .needed = price_text(stands.needed())};
+    }
     for (const AccountRisk::Position& position : has->positions) {
       if (position.quantity != 0 || position.reserved != 0) {
         account.positions.push_back(
@@ -729,6 +754,13 @@ struct WebSocketApi::State {
     if (channel.kind == Channel::Kind::news) {
       sender->send(id, write(ServerMessage{floor.news()}));
       return;
+    }
+    if (channel.kind == Channel::Kind::world) {
+      sender->send(id, write(ServerMessage{world.snapshot(market->books())}));
+      return;
+    }
+    if (channel.kind == Channel::Kind::world_trades) {
+      return;  // from the next second on
     }
     if (channel.kind == Channel::Kind::floor) {
       if (floor.last() != 0) {
@@ -820,6 +852,8 @@ struct WebSocketApi::State {
             known = connection.who == Who::ready;
             break;
           case Channel::Kind::news:
+          case Channel::Kind::world:
+          case Channel::Kind::world_trades:
             known = true;
             break;
           case Channel::Kind::floor:
@@ -1018,7 +1052,7 @@ struct WebSocketApi::State {
                                                .stop_price = stop_price}));
     // Taken: what becomes of it, the gateway's own refusal too, is told as `exec`.
     ack(id, asked.id);
-    accounts.sessions->submit(connection.session, body, now);
+    accounts.sessions->submit(connection.session, body, now, asked.borrow.value_or(false));
   }
 
   void order(WsId id, Connection& connection, const OrderCancel& asked) const {
@@ -1159,6 +1193,7 @@ struct WebSocketApi::State {
   };
   std::map<std::string, std::array<Making, kCandleIntervals.size()>, std::less<>> candles;
   Floor floor;
+  World world;
   /// The news of the floor as last sent.
   std::string news_sent;
   /// How many connections follow each candles channel, and each of the floor: one nobody follows is
@@ -1215,6 +1250,14 @@ struct WebSocketApi::State {
           news_sent = text;
           sender->broadcast("floor", std::move(text));
         }
+      }
+      // It is worked out every second all the same: the mood and the prices go on.
+      const WorldUpdate update = world.update(floor.last(), market->books());
+      if (followers.contains("world")) {
+        sender->broadcast("world", write(ServerMessage{update}));
+      }
+      if (followers.contains("world:trades")) {
+        sender->broadcast("world:trades", write(ServerMessage{world.trades(floor.last())}));
       }
     }
   }
@@ -1380,6 +1423,16 @@ void WebSocketApi::tick(std::int64_t now) {
 }
 
 Floor& WebSocketApi::floor() noexcept { return state_->floor; }
+
+World& WebSocketApi::world() noexcept { return state_->world; }
+
+void WebSocketApi::headline(const wire::Headline& headline) {
+  State& state = *state_;
+  if (state.world.told(headline, state.market->books()) && state.followers.contains("world")) {
+    state.sender->broadcast(
+        "world", write(ServerMessage{WorldHeadline{.headline = state.world.shown(headline)}}));
+  }
+}
 
 void WebSocketApi::drain() {
   State& state = *state_;

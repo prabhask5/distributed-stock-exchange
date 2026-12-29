@@ -1,7 +1,14 @@
 # What is behind every way into the gateway (§ Gateway): risk, rate limits, the words of a refusal,
 # the books.
-add_library(dse_gateway STATIC src/books.cpp src/reasons.cpp src/relay.cpp src/risk.cpp
-                               src/sessions.cpp src/source_address.cpp)
+add_library(
+  dse_gateway STATIC
+  src/books.cpp
+  src/margin_desk.cpp
+  src/reasons.cpp
+  src/relay.cpp
+  src/risk.cpp
+  src/sessions.cpp
+  src/source_address.cpp)
 target_include_directories(dse_gateway PUBLIC include)
 target_link_libraries(
   dse_gateway
@@ -10,17 +17,17 @@ target_link_libraries(
 
 # The simulator (§ Simulator): the fair values and the bots, which know nothing of DDS or sessions:
 # the gateway gives them its sessions, and a test the engine itself.
-add_library(dse_gateway_sim STATIC src/sim/simulator.cpp)
+add_library(dse_gateway_sim STATIC src/sim/firms.cpp src/sim/minds.cpp src/sim/simulator.cpp)
 target_include_directories(dse_gateway_sim PUBLIC include)
 target_link_libraries(dse_gateway_sim PRIVATE dse_warnings)
 
 # The simulator in a gateway: the bots' accounts and sessions, and the books they see.
-add_library(dse_gateway_bots STATIC src/sim/bots.cpp)
+add_library(dse_gateway_bots STATIC src/sim/bots.cpp src/sim/stories.cpp)
 target_include_directories(dse_gateway_bots PUBLIC include)
 target_link_libraries(
   dse_gateway_bots
   PUBLIC dse_gateway dse_gateway_sim dse_idl
-  PRIVATE dse_warnings)
+  PRIVATE dse_schedule dse_warnings)
 
 # The sessions on DDS (orders out, reports and the data service's answers in), the clients' TCP
 # connections, with TLS (OpenSSL) when the gateway is given a certificate, and the gateway's own
@@ -61,11 +68,12 @@ add_library(
   src/api/stream.cpp
   src/api/sweep.cpp
   src/api/web.cpp
+  src/api/world.cpp
   src/api/schema/schema.cpp)
 target_include_directories(dse_gateway_api PUBLIC include)
 target_link_libraries(
   dse_gateway_api
-  PUBLIC glaze::glaze dse_gateway dse_gateway_io dse_common
+  PUBLIC glaze::glaze dse_gateway dse_gateway_bots dse_gateway_io dse_common dse_schedule
   PRIVATE dse_warnings unofficial-sodium::sodium)
 
 # The public HTTP listener (§ Web API): uWebSockets, which stays inside this library.

@@ -78,7 +78,7 @@ fi
 docker network create --driver overlay --attachable "$network" >/dev/null
 
 # One market that is open for as long as the test runs: the seed of the images has the
-# compressed day, which is closed for twenty minutes of every four hours.
+# compressed day, which is closed for an hour of every eight.
 cat >"$context/exchange.toml" <<SEED
 [[market]]
 id = 1

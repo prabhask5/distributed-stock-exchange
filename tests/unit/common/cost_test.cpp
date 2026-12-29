@@ -44,15 +44,15 @@ TEST(Cost, HoldingsWhoseCostTimesSharesIsBeyondAnIntegerAreWorkedOutToTheLastUni
             (kShares / 2 * kPrice) + 4);
 }
 
-TEST(Cost, APositionThatIsNotAboveNothingCostsNothing) {
-  // Sold without having: the exchange does not let anyone, the ledger does not depend on it.
-  EXPECT_EQ(cost_after(0, 0, -5, 49 * kDollar), 0);
-  EXPECT_EQ(cost_after(-5, 0, -5, 49 * kDollar), 0);
-  EXPECT_EQ(cost_after(-5, 0, 5, 49 * kDollar), 0);
-  // Bought back and beyond: what is above nothing costs its price.
-  EXPECT_EQ(cost_after(-5, 0, 8, 50 * kDollar), 150 * kDollar);
-  // And sold through nothing from above.
-  EXPECT_EQ(cost_after(3, 150 * kDollar, -8, 50 * kDollar), 0);
+TEST(Cost, SharesThatWereBorrowedAndSoldCostLessThanNothing) {
+  // 5 sold at $49 and 5 more at $51: $500 for 10, and buying 4 back leaves six tenths of it.
+  EXPECT_EQ(cost_after(0, 0, -5, 49 * kDollar), -245 * kDollar);
+  EXPECT_EQ(cost_after(-5, -245 * kDollar, -5, 51 * kDollar), -500 * kDollar);
+  EXPECT_EQ(cost_after(-10, -500 * kDollar, 4, 70 * kDollar), -300 * kDollar);
+  EXPECT_EQ(cost_after(-6, -300 * kDollar, 6, 70 * kDollar), 0);
+  // Bought back and beyond, and sold through nothing from above: what is then on the other side.
+  EXPECT_EQ(cost_after(-5, -245 * kDollar, 8, 50 * kDollar), 150 * kDollar);
+  EXPECT_EQ(cost_after(3, 150 * kDollar, -8, 50 * kDollar), -250 * kDollar);
 }
 
 }  // namespace

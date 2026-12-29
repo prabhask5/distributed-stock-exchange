@@ -76,6 +76,34 @@ FirmKind kind_of(sim::Style style) noexcept {
       return FirmKind::steady;
     case sim::Style::pairs:
       return FirmKind::pairs;
+    case sim::Style::high_speed:
+      return FirmKind::high_speed;
+    case sim::Style::news:
+      return FirmKind::news;
+    case sim::Style::index_fund:
+      return FirmKind::index_fund;
+    case sim::Style::short_seller:
+      return FirmKind::short_seller;
+    case sim::Style::activist:
+      return FirmKind::activist;
+    case sim::Style::world_events:
+      return FirmKind::world_events;
+    case sim::Style::value:
+      return FirmKind::value;
+    case sim::Style::growth:
+      return FirmKind::growth;
+    case sim::Style::big_blocks:
+      return FirmKind::big_blocks;
+    case sim::Style::cautious:
+      return FirmKind::cautious;
+    case sim::Style::takeovers:
+      return FirmKind::takeovers;
+    case sim::Style::leveraged:
+      return FirmKind::leveraged;
+    case sim::Style::machine:
+      return FirmKind::machine;
+    case sim::Style::giant:
+      return FirmKind::giant;
   }
   return FirmKind::market_maker;
 }
@@ -84,6 +112,8 @@ void Floor::meet(std::uint64_t account_id, std::string_view bot) {
   const auto* const firm = std::ranges::find(sim::kFirms, bot, &sim::FirmName::bot);
   if (firm != sim::kFirms.end()) {
     firms_[account_id] = static_cast<std::size_t>(firm - sim::kFirms.begin());
+  } else if (bot.starts_with("small-")) {
+    firms_[account_id] = kSmall;
   }
 }
 
@@ -128,6 +158,13 @@ void Floor::price(std::string_view symbol, std::int64_t last) {
 Floor::Cell Floor::at(const Ring& ring, std::int64_t second, std::size_t side) {
   const Second& kept = ring.at(static_cast<std::size_t>(second) % kRing);
   return kept.second == second ? kept.sides.at(side) : Cell{};
+}
+
+std::optional<std::string> Floor::id_of(std::size_t side) {
+  if (side == kPeople) {
+    return std::nullopt;
+  }
+  return std::string{side == kSmall ? kSmallTraders : sim::kFirms.at(side).id};
 }
 
 const Floor::Ring* Floor::ring(std::string_view symbol) const {
@@ -185,7 +222,7 @@ void Floor::look_for_events() {
       continue;
     }
     auto& traded_at = traded_at_[symbol];
-    for (std::size_t firm = 0; firm < kPeople; ++firm) {
+    for (std::size_t firm = 0; firm < kSmall; ++firm) {
       const Cell cell = at(ring, last_, firm);
       if (cell.trades == 0) {
         continue;
@@ -322,9 +359,7 @@ FloorSnapshot Floor::snapshot(std::string_view symbol) const {
   const Ring* const kept = ring(symbol);
   for (std::size_t side = 0; side < kSides; ++side) {
     FloorSide shown;
-    if (side != kPeople) {
-      shown.firm = sim::kFirms.at(side).id;
-    }
+    shown.firm = id_of(side);
     for (std::size_t i = 0; i < kFloorSeconds; ++i) {
       const std::int64_t second = last_ - static_cast<std::int64_t>(kFloorSeconds - 1 - i);
       const Cell cell = kept != nullptr && second > 0 ? at(*kept, second, side) : Cell{};
@@ -346,12 +381,8 @@ FloorUpdate Floor::update(std::string_view symbol) const {
   if (const Ring* const kept = ring(symbol); kept != nullptr) {
     for (std::size_t side = 0; side < kSides; ++side) {
       if (const Cell cell = at(*kept, last_, side); cell.trades > 0) {
-        body.sides.push_back({.firm = side == kPeople
-                                          ? std::nullopt
-                                          : std::optional{std::string{sim::kFirms.at(side).id}},
-                              .bought = cell.bought,
-                              .sold = cell.sold,
-                              .trades = cell.trades});
+        body.sides.push_back(
+            {.firm = id_of(side), .bought = cell.bought, .sold = cell.sold, .trades = cell.trades});
       }
     }
   }

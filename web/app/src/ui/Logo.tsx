@@ -64,6 +64,8 @@ const kMarks: Readonly<Record<string, Mark>> = {
     tint: '#c4b5a5',
     path: 'M6 6h8v8H6zM18 6h8v8h-8zM12 12h8v8h-8zM6 18h8v8H6zM18 18h8v8h-8z',
   },
+  // The fund: all of them.
+  WHOLE: { tint: '#c8c8c8', path: 'M16 4a12 12 0 1 0 .1 0zM16 8v8h8a8 8 0 0 1-8-8z' },
   WYNDL: { tint: '#a0b4d6', path: 'M12 7 4 16l8 9h4l-8-9 8-9zM20 7h-4l8 9-8 9h4l8-9z' },
   YARRO: {
     tint: '#cba0dd',
@@ -71,6 +73,11 @@ const kMarks: Readonly<Record<string, Mark>> = {
   },
   ZEPHA: { tint: '#93b9f2', path: 'M16 4 28 27 16 20.5 4 27z' },
 };
+
+/** A company's tile, for who draws it on a canvas. */
+export function tileOf(symbol: string): Mark {
+  return kMarks[symbol] ?? { tint: '#8c8c8c', path: 'M8 14h16v4H8z' };
+}
 
 /** A company's mark. Its name stands beside it, so a screen reader is not told of it. */
 export function Logo({ symbol, size = 20 }: { symbol: string; size?: number }) {

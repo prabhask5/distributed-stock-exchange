@@ -5,7 +5,10 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <random>
@@ -30,6 +33,9 @@ namespace {
 
 constexpr std::string_view kJournalDirectory = "journal";
 constexpr std::string_view kSnapshotDirectory = "snapshots";
+/// What the journal is of, and where one of markets that have changed since is put.
+constexpr std::string_view kMarketsFile = "markets";
+constexpr std::string_view kAsideDirectory = "before";
 constexpr std::size_t kRingSize = 1 << 16;
 constexpr std::size_t kTimerRingSize = 1 << 12;
 constexpr std::size_t kTimers = 1 << 16;
@@ -41,6 +47,8 @@ constexpr std::chrono::milliseconds kOwnershipWatch{1000};
 constexpr std::chrono::milliseconds kMarketsSettle{500};
 constexpr std::chrono::milliseconds kRpcTimeout{2000};
 constexpr std::chrono::milliseconds kStatusInterval{1000};
+/// How long an engine whose markets have changed lets what it has put out be recorded.
+constexpr std::chrono::milliseconds kChangeSettles{3000};
 /// How often the listener looks for requests before it sleeps until one arrives, and how long
 /// it sleeps at most.
 constexpr std::uint32_t kListenerLooks = 200;
@@ -313,6 +321,9 @@ class Engine final : public RunningService {
 
     const std::filesystem::path journal_directory = config_.data_dir / kJournalDirectory;
     const std::filesystem::path snapshot_directory = config_.data_dir / kSnapshotDirectory;
+    if (auto fits = keep_what_fits(journal_directory, snapshot_directory); !fits) {
+      return fits;
+    }
     std::error_code failed;
     std::filesystem::create_directories(snapshot_directory, failed);
     if (failed) {
@@ -494,12 +505,15 @@ class Engine final : public RunningService {
   /// Waits for the reference records of the markets to own: each with as
   /// many instruments as it says it has.
   [[nodiscard]] std::expected<void, ServiceFailure> read_reference_data() {
-    auto reader = participant_->reader(dds::kReference);
-    if (!reader) {
-      return Failure(std::move(reader.error()));
+    auto opened = participant_->reader(dds::kReference);
+    if (!opened) {
+      return Failure(std::move(opened.error()));
     }
-    std::map<std::uint16_t, wire::Market> markets;
-    std::map<std::uint16_t, std::map<std::string, wire::Instrument>> instruments;
+    // Kept open: a market that changes while the engine runs is heard of by it.
+    reference_ = std::move(*opened);
+    auto* const reader = &reference_;
+    auto& markets = reference_markets_;
+    auto& instruments = reference_instruments_;
     // When a market or an instrument was last heard of for the first time.
     auto last_new = std::chrono::steady_clock::now();
     while (!stopping_) {
@@ -509,6 +523,7 @@ class Engine final : public RunningService {
           const wire::Market& market = record.body().market();
           is_new = !markets.contains(market.market_id());
           markets[market.market_id()] = market;
+          revised_ = revised_ || record.revision() > 1;
         } else {
           const wire::Instrument& instrument = record.body().instrument();
           auto& of_market = instruments[instrument.market_id()];
@@ -556,6 +571,114 @@ class Engine final : public RunningService {
       return {};
     }
     return {};
+  }
+
+  /// The engine's markets as their journal depends on them: replayed by other hours or into other
+  /// instruments, it would come to another end. The reference prices are the snapshots'.
+  [[nodiscard]] std::string described() const {
+    std::string text;
+    for (const MarketSetup& setup : setups_) {
+      const wire::Market& market = reference_markets_.at(setup.config.market_id);
+      const wire::Schedule& day = market.schedule();
+      text +=
+          std::format("market {} {} {} {} {} {} {} {}", market.market_id(),
+                      static_cast<std::uint32_t>(day.kind()), day.closed_seconds(),
+                      day.pre_open_seconds(), day.continuous_seconds(), day.closing_call_seconds(),
+                      day.closing_cutoff_seconds(), market.max_gtc_days());
+      for (const std::uint32_t holiday : day.holidays()) {
+        text += std::format(" {}", holiday);
+      }
+      text += '\n';
+      for (const auto& [symbol, instrument] : reference_instruments_.at(market.market_id())) {
+        text += std::format("{} {}", symbol, instrument.tier());
+        for (const wire::TickRule& rule : instrument.tick_table()) {
+          text += std::format(" {}:{}", rule.from_price(), rule.tick());
+        }
+        text += '\n';
+      }
+    }
+    return text;
+  }
+
+  /// A journal is of the markets it was written for (§ Matching engine, "When a market changes").
+  /// One of markets that have changed since is put aside, and the engine starts as one without a
+  /// journal does: from what the data service has recorded.
+  [[nodiscard]] std::expected<void, ServiceFailure> keep_what_fits(
+      const std::filesystem::path& journal, const std::filesystem::path& snapshots) {
+    const std::filesystem::path said = config_.data_dir / kMarketsFile;
+    std::string before;
+    if (std::ifstream file(said); file) {
+      before.assign(std::istreambuf_iterator<char>(file), {});
+    }
+    described_ = described();
+    // A directory that does not say is one of an engine that did not: its markets are as they
+    // were seeded, unless the data service has changed one.
+    const bool changed = before.empty() ? revised_ : before != described_;
+    std::error_code failed;
+    if (changed && std::filesystem::exists(journal)) {
+      const std::filesystem::path aside = config_.data_dir / kAsideDirectory;
+      std::filesystem::remove_all(aside, failed);
+      std::filesystem::create_directories(aside, failed);
+      std::filesystem::rename(journal, aside / kJournalDirectory, failed);
+      if (!failed && std::filesystem::exists(snapshots)) {
+        std::filesystem::rename(snapshots, aside / kSnapshotDirectory, failed);
+      }
+      if (failed) {
+        return Failure(std::format("cannot put the journal of the markets as they were aside: {}",
+                                   failed.message()));
+      }
+      LOG_WARNING(log::logger(),
+                  "a market's hours or instruments have changed: the journal of before is in {}, "
+                  "and the markets go on from what the data service has recorded",
+                  aside.string());
+    }
+    if (before != described_) {
+      std::filesystem::create_directories(config_.data_dir, failed);
+      const std::filesystem::path fresh = said.string() + ".new";
+      std::ofstream file(fresh, std::ios::trunc);
+      file << described_;
+      file.close();
+      std::filesystem::rename(fresh, said, failed);
+      if (!file || failed) {
+        return Failure(std::format("cannot write {}", said.string()));
+      }
+    }
+    return {};
+  }
+
+  /// Hears of the engine's own markets changing while it runs. It takes no more orders then, gives
+  /// what it has put out the time to be recorded, and stops, to be started again with the markets
+  /// as they are now. From the publisher's thread.
+  void mind_changes(std::int64_t now) {
+    if (changed_at_ != 0) {
+      if (now - changed_at_ >= std::chrono::nanoseconds(kChangeSettles).count()) {
+        stop_->fail(
+            ServiceFailure("a market's hours or instruments have changed: started again, "
+                           "the engine takes them up"));
+      }
+      return;
+    }
+    const std::size_t told = reference_.take([&](const wire::ReferenceRecord& record) {
+      if (record.kind() == wire::ReferenceKind::MARKET_RECORD) {
+        const wire::Market& market = record.body().market();
+        reference_markets_[market.market_id()] = market;
+      } else {
+        const wire::Instrument& instrument = record.body().instrument();
+        reference_instruments_[instrument.market_id()][instrument.symbol().c_str()] = instrument;
+      }
+    });
+    reference_new_ = told != 0 || reference_new_;
+    // A record at a time: what is told of a market is whole when nothing more comes.
+    if (told != 0 || !reference_new_) {
+      return;
+    }
+    reference_new_ = false;
+    if (described() != described_) {
+      LOG_WARNING(log::logger(), "a market's hours or instruments have changed");
+      health_->set_degraded("starting again for a market that has changed");
+      leaving_ = true;
+      changed_at_ = now;
+    }
   }
 
   /// A market has one engine (§ Topology). This one says which markets it means
@@ -839,7 +962,7 @@ class Engine final : public RunningService {
           gaps.increment(seen.last_missing - seen.first_missing + 1);
           stream->tracker.resume_at(request.gateway_seq() + 1);
         }
-        if (!from_listener_.try_push(routed)) {
+        if (leaving_ || !from_listener_.try_push(routed)) {
           busy.increment();
           refuse_as_busy(routed);
         }
@@ -1032,6 +1155,7 @@ class Engine final : public RunningService {
       if (now >= status_due) {
         status_due = now + std::chrono::nanoseconds(kStatusInterval).count();
         publish_status();
+        mind_changes(now);
       }
       if (work != 0) {
         publisher_idler_.worked();
@@ -1088,6 +1212,18 @@ class Engine final : public RunningService {
 
   std::unique_ptr<dds::Participant> participant_;
   std::vector<MarketSetup> setups_;
+  /// What the data service has said of the markets, all of them; the publisher's thread's once the
+  /// engine runs.
+  dds::Reader<wire::ReferenceRecord> reference_;
+  std::map<std::uint16_t, wire::Market> reference_markets_;
+  std::map<std::uint16_t, std::map<std::string, wire::Instrument>> reference_instruments_;
+  /// A market's record has been changed since it was seeded.
+  bool revised_ = false;
+  bool reference_new_ = false;
+  std::string described_;
+  std::int64_t changed_at_ = 0;
+  /// No more orders are taken.
+  std::atomic<bool> leaving_{false};
   std::vector<std::unique_ptr<MatchingThread>> matching_;
   std::vector<std::unique_ptr<OwnedMarket>> markets_;
   std::vector<OwnedMarket*> owned_;

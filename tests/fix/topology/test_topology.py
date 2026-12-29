@@ -222,7 +222,7 @@ def test_the_market_makers_run_on_one_gateway_and_move_to_another_when_it_is_gon
                 "SELECT gateway_id, count(*) FROM leases JOIN accounts USING (account_id)"
                 " WHERE kind = 'bot' GROUP BY gateway_id"
             ).fetchall()
-        assert [count for _, count in holders] == [10], holders
+        assert [count for _, count in holders] == [144], holders
         # Whichever has them is killed: the other makes the market from then on.
         for number in (0, 1):
             process = exchange.started[f"gateway-{number}"][0]

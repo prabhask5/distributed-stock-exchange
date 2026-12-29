@@ -159,7 +159,9 @@ TEST(DataServiceRecovery, KilledAgainAndAgainUnderLoadItKeepsEveryExecutionExact
   EXPECT_EQ(*positions_of(database, 1),
             (std::vector<Position>{{"QUILO", kTrades * 10, kTrades * 10 * 480'000}}))
       << "and what the shares cost is what was paid, once";
-  EXPECT_EQ(*positions_of(database, 2), (std::vector<Position>{{"QUILO", -kTrades * 10}}));
+  EXPECT_EQ(*positions_of(database, 2),
+            (std::vector<Position>{{"QUILO", -kTrades * 10, -kTrades * 10 * 480'000}}))
+      << "and what it owes, what it was sold for";
   EXPECT_EQ(ledger_is_consistent(database), true);
 
   // And the service's own check says the same.

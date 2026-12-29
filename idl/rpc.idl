@@ -317,7 +317,10 @@ enum LeaderboardPeriod {
   /// Since the start of the current trading day.
   PERIOD_DAY,
   /// Since the account was made.
-  PERIOD_ALL
+  PERIOD_ALL,
+  /// The last 7 and the last 30 days.
+  PERIOD_WEEK,
+  PERIOD_MONTH
 };
 
 @appendable

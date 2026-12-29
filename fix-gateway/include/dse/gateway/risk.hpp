@@ -53,6 +53,40 @@ struct OrderTerms {
   bool buy = true;
   std::int64_t quantity = 0;
   std::int64_t reserve_price = 0;
+  /// Whoever gave the order agrees to borrow for it: money for what the cash does not pay, shares
+  /// for what the account does not have.
+  bool borrow = false;
+};
+
+/// What a share of a symbol is worth now, to tell what an account that borrows is worth: its last
+/// price, or 0 when none is known.
+class Marks {
+ public:
+  Marks() = default;
+  Marks(const Marks&) = delete;
+  Marks& operator=(const Marks&) = delete;
+  Marks(Marks&&) = delete;
+  Marks& operator=(Marks&&) = delete;
+  virtual ~Marks() = default;
+  [[nodiscard]] virtual std::int64_t mark(SymbolKey symbol) const = 0;
+};
+
+/// § Gateway, "Borrowing": what an account has of its own must be half of all it has a stake in,
+/// the shares it owes and its open orders with it, when it takes on more; and a quarter of what it
+/// has and three tenths of what it owes at any time, or the exchange closes positions for it.
+struct Standing {
+  /// What the account is worth: its cash, its shares, less the shares it owes.
+  Money equity = 0;
+  /// What it has in shares and what it owes in shares, both above nothing.
+  Money held = 0;
+  Money owed = 0;
+  /// What it borrows in money: how far its cash is below nothing.
+  Money borrowed = 0;
+
+  [[nodiscard]] Money needed() const noexcept { return (held / 4) + (owed / 10 * 3); }
+  [[nodiscard]] bool too_low() const noexcept {
+    return (borrowed > 0 || owed > 0) && equity < needed();
+  }
 };
 
 struct Holding {
@@ -71,7 +105,9 @@ struct Holding {
 /// the shares. A fill moves cash and shares and frees what was set aside for
 /// the part filled; a buy that fills below its reserve price frees the
 /// difference. Shares bought can be sold at once, and the cash of a sale
-/// spent at once. There is no selling of shares the account does not have.
+/// spent at once. Shares that the account does not have are sold, and cash that it does not have is
+/// spent, only by an order that says so (`OrderTerms::borrow`), and only as far as § Gateway,
+/// "Borrowing" allows. What takes a stake back is always allowed.
 ///
 /// Nothing allocates after construction except the first holding of a new symbol.
 class AccountRisk {
@@ -82,7 +118,9 @@ class AccountRisk {
   /// why not: `ORDER_TOO_LARGE`, `TOO_MANY_OPEN_ORDERS`,
   /// `DUPLICATE_CLIENT_ORDER_ID` (of an order that is open),
   /// `INSUFFICIENT_BUYING_POWER`, `INSUFFICIENT_SHARES`, `INVALID_QUANTITY`.
-  [[nodiscard]] wire::RejectReason place(const OrderTerms& terms);
+  /// `marks` is asked only when the order borrows or the account has borrowed; without it nobody
+  /// borrows.
+  [[nodiscard]] wire::RejectReason place(const OrderTerms& terms, const Marks* marks = nullptr);
 
   /// A replacement of open order `original` by `replacement` (its new id,
   /// total quantity and price; symbol and side are the original's). Until
@@ -91,7 +129,8 @@ class AccountRisk {
   /// replaced for what the new quantity adds. One
   /// replacement at a time: `REQUEST_PENDING` while another is on its way;
   /// `UNKNOWN_ORDER` for an order that is not open.
-  [[nodiscard]] wire::RejectReason replace(std::uint64_t original, const OrderTerms& replacement);
+  [[nodiscard]] wire::RejectReason replace(std::uint64_t original, const OrderTerms& replacement,
+                                           const Marks* marks = nullptr);
   /// The engine made the replacement: the order goes on under its new id and terms.
   void replaced(std::uint64_t original);
   /// The order is another than it was taken for: under this id, on these terms. For a replacement
@@ -128,6 +167,15 @@ class AccountRisk {
   [[nodiscard]] Money buying_power() const noexcept { return cash_ - reserved_cash_; }
   [[nodiscard]] std::int64_t position(SymbolKey symbol) const noexcept;
   [[nodiscard]] std::int64_t reserved_shares(SymbolKey symbol) const noexcept;
+  /// Whether it owes cash or shares.
+  [[nodiscard]] bool owes() const noexcept { return cash_ < 0 || short_positions_ > 0; }
+  [[nodiscard]] Standing standing(const Marks& marks) const {
+    return standing(cash_, positions_, marks);
+  }
+  /// What an order that borrows may still take on, in price × quantity.
+  [[nodiscard]] Money borrowing_power(const Marks& marks) const {
+    return borrowing_power(cash_, reserved_cash_, positions_, marks);
+  }
   [[nodiscard]] std::size_t open_orders() const noexcept { return orders_.size(); }
   [[nodiscard]] bool is_open(std::uint64_t client_order_id) const noexcept;
 
@@ -138,11 +186,18 @@ class AccountRisk {
   /// A symbol's shares, and how many of them open sell orders have set aside.
   struct Position {
     SymbolKey symbol = 0;
+    /// Below nothing for shares that it owes.
     std::int64_t quantity = 0;
     std::int64_t reserved = 0;
     /// What the shares cost: kept through every fill as the data service keeps it.
     Money cost = 0;
   };
+  /// The two of an account that another gateway has, by what that one says of it.
+  [[nodiscard]] static Standing standing(Money cash, std::span<const Position> positions,
+                                         const Marks& marks);
+  [[nodiscard]] static Money borrowing_power(Money cash, Money reserved_cash,
+                                             std::span<const Position> positions,
+                                             const Marks& marks);
   /// Every symbol the account has had shares of or orders in, in no order.
   [[nodiscard]] std::span<const Position> positions() const noexcept { return positions_; }
 
@@ -168,12 +223,19 @@ class AccountRisk {
   [[nodiscard]] static std::int64_t set_aside(const Order& order) noexcept;
   /// Takes what the order sets aside off the totals, or puts it on.
   void account_for(const Order& order, std::int64_t sign) noexcept;
+  /// Cash that is not the proceeds of shares it owes.
+  [[nodiscard]] Money own_cash(const Marks* marks) const;
+  /// Whether a buy or a sell that sets `more` aside beyond now is allowed.
+  [[nodiscard]] wire::RejectReason room_for(const OrderTerms& terms, std::int64_t more,
+                                            const Marks* marks) const;
+  void recount_short(std::int64_t before, std::int64_t after) noexcept;
 
   RiskLimits limits_;
   Money cash_ = 0;
   Money reserved_cash_ = 0;
   IdTable<Order> orders_;
   std::vector<Position> positions_;
+  std::size_t short_positions_ = 0;
 };
 
 }  // namespace dse::gateway

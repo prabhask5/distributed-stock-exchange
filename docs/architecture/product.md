@@ -19,18 +19,21 @@ Who the exchange is for, and what a visitor can do on it.
 - See open orders live; **cancel**, **cancel/replace** (price or quantity, with the priority consequence explained), **mass cancel** (all, by symbol, by side).
 - See fills and execution reports as they happen, order history (FIX OrderMassStatus), positions, cash, buying power, realized and unrealized P&L.
 - **Reset** the account to the starting balance.
-- A **leaderboard** of human accounts by return over the current trading day and all time (bots excluded; display names are GitHub logins or generated guest names).
+- A **leaderboard** of human accounts by return over the current trading day, a week, a month and all time (bots excluded; display names are GitHub logins or generated guest names).
 - **How it works page**: the live topology (gateways, engines with the markets they own, data services, their health and message rates), the path of an order through the system, and links to the code.
 
-Accounts are cash accounts: buying power is cash minus open buy orders' reserved notional; sells are limited to held shares minus shares reserved by open sells. There is no short selling and no margin. Fees are zero.
+- **Watch the exchange live**: a big board of every company, the trading floor, the wire with every headline and who moved which price, and a control room with how it runs and how it went over time. 24 firms and 120 small traders can each be followed: how it decides, its diary, what it has made since it began ([News](news.md), [Simulator](simulator.md)).
+- **Borrow**: buy with borrowed money or sell short, up to twice what the account is worth, with positions closed by the exchange when it owes too much ([Gateway](gateway.md), "Borrowing").
+
+Unless an order says that it borrows, buying power is cash minus open buy orders' reserved notional, and sells are limited to held shares minus shares reserved by open sells. Fees and interest are zero.
 
 ## Instruments
 
-Fictional companies only (names, tickers and logos invented for the project), so nothing implies a real security. The seed data has at least 24 symbols across 3 markets with varied price levels (from about $2 to about $900) so tick-size rules and bands are visible. Self-hosters provide their own seed file ([Data service](data-service.md)).
+Fictional companies only (names, tickers and logos invented for the project), so nothing implies a real security. The seed data has at least 24 symbols and a fund that holds them all, across 3 markets with varied price levels (from about $2 to about $900) so tick-size rules and bands are visible. Self-hosters provide their own seed file ([Data service](data-service.md)).
 
 ## What the tests hold
 
 - A first-time visitor reaches a funded guest account and the trade screen with one click, and a placed order within 2 s of the first byte. `tests/e2e/real.spec.ts`, against the real three services.
 - Every feature listed above has an end-to-end test ([Testing](testing.md)). `tests/e2e/*.spec.ts` for what the terminal does, `tests/fix` for FIX and the API.
 - Guest-to-GitHub upgrade and merge keep positions, cash, open orders and history exactly; tested with a fake OAuth provider. `tests/fix/session/test_github.py::test_a_merge_keeps_the_guests_positions_cash_open_orders_and_history_exactly` (a guest's fill and resting bid, merged into an account that existed; the bid later fills for the person), `test_a_guest_that_signs_in_keeps_its_account_as_theirs`; `Accounts.Merging*` (3) at the data service.
-- Seed instruments are fictional: every ticker and company name in `deploy/seed/` was checked against the directories of US-listed securities and by web search (`deploy/seed/exchange.toml` says how), and the UI labels prices as simulated. 24 symbols in 3 markets, from $2.10 to $872.50: `Seed.TheRepositorysSeedIsValidAndWhatTheProductPromises`. The label is in the terminal's bar on every screen ("Simulated prices, play money") and in the welcome.
+- Seed instruments are fictional: every ticker and company name in `deploy/seed/` was checked against the directories of US-listed securities and by web search (`deploy/seed/exchange.toml` says how), and the UI labels prices as simulated. 24 companies and the fund in 3 markets, from $2.10 to $872.50: `Seed.TheRepositorysSeedIsValidAndWhatTheProductPromises`. The label is in the terminal's bar on every screen ("Simulated prices, play money") and in the welcome.

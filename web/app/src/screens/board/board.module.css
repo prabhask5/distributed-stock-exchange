@@ -1,0 +1,211 @@
+/* The big board: figures across the top, the wall of companies, and what is happening beside it. */
+
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21rem;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  height: 100%;
+}
+
+.tape {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  border-bottom: 1px solid var(--rule);
+  background: var(--ground);
+}
+
+.tape > div {
+  display: flex;
+  width: max-content;
+  animation: pass 90s linear infinite;
+}
+
+.tape:hover > div {
+  animation-play-state: paused;
+}
+
+.tape ul {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tape button {
+  height: 1.75rem;
+  padding: 0 var(--gap-4);
+  border: 0;
+  background: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@keyframes pass {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tape > div {
+    animation: none;
+  }
+}
+
+.figures {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) repeat(3, auto);
+  align-items: center;
+  gap: 0 var(--gap-8);
+  padding: var(--gap-2) var(--gap-4);
+  border-bottom: 1px solid var(--rule);
+}
+
+.label {
+  display: block;
+  color: var(--text-faint);
+}
+
+.figures strong {
+  display: block;
+  font-size: var(--size-6);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.figures strong small {
+  font-size: var(--size-4);
+}
+
+.figures strong.small {
+  min-width: 5.5rem;
+  font-size: var(--size-4);
+}
+
+.spark {
+  display: block;
+  width: 100%;
+}
+
+.spark polyline {
+  fill: none;
+  stroke: var(--text-dim);
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+}
+
+.wall {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wall h2 {
+  position: absolute;
+  overflow: hidden;
+  padding: 0 var(--gap-1);
+  color: var(--text-dim);
+  font-size: var(--size-1);
+  font-weight: var(--weight-text);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.tile {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow: hidden;
+  padding: 5px 7px;
+  border: 1px solid var(--ground);
+  color: #fff;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.tile b {
+  line-height: 1.15;
+}
+
+.tile:hover {
+  border-color: var(--text);
+}
+
+.tile:focus-visible {
+  z-index: 1;
+  outline: 2px solid var(--own);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+.tile em {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 0 7px;
+  background: var(--alarm);
+  color: var(--own-ink);
+  font-size: var(--size-1);
+  font-style: normal;
+  font-weight: var(--weight-strong);
+}
+
+.price {
+  opacity: 0.85;
+}
+
+.feed {
+  overflow: hidden;
+  border-left: 1px solid var(--rule);
+}
+
+.up {
+  color: var(--up);
+}
+
+.down {
+  color: var(--down);
+}
+
+@media (width < 1000px) {
+  .board {
+    display: block;
+    height: auto;
+  }
+
+  .figures {
+    grid-template-columns: 1fr auto auto;
+    gap: 0 var(--gap-4);
+  }
+
+  .figures > svg,
+  .wide {
+    display: none;
+  }
+
+  .figures strong {
+    font-size: var(--size-5);
+  }
+
+  .figures strong small,
+  .figures strong.small {
+    min-width: 0;
+    font-size: var(--size-3);
+  }
+
+  .wall {
+    height: max(27rem, 62vh);
+  }
+
+  .feed {
+    border-top: 1px solid var(--rule);
+    border-left: 0;
+  }
+}
+
+@media (width < 380px) {
+  .figures strong small {
+    display: block;
+  }
+}
