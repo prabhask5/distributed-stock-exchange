@@ -187,6 +187,11 @@
   gap: var(--gap-3);
 }
 
+/* What the price is, before today has one. */
+.closing {
+  color: var(--text-dim);
+}
+
 /* The price is the point of the screen: the largest thing on it. */
 .price {
   font-size: var(--size-6);

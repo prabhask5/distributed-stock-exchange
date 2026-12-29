@@ -3,7 +3,7 @@
 
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useId, useRef } from 'preact/hooks';
-import type { Change } from '../format';
+import { type Change, price, type Stand } from '../format';
 import css from './ui.module.css';
 
 function classes(...names: (string | false | undefined)[]): string {
@@ -232,6 +232,17 @@ export function Badge({
   children: ComponentChildren;
 }) {
   return <span class={classes(css.badge, tone !== 'plain' && css[tone])}>{children}</span>;
+}
+
+/** What a symbol trades at; quieter where it is yesterday's close, because today has no trade yet. */
+export function Last({ at }: { at: Stand }) {
+  return at.closed ? (
+    <span class={css.flat} title="Last close">
+      {price(at.price)}
+    </span>
+  ) : (
+    <>{price(at.price)}</>
+  );
 }
 
 /** A change with its arrow: the direction is never said by colour alone. */
