@@ -36,6 +36,13 @@ constexpr double kRushHalfLife = 24;
 /// What the makers spend of the rate on requoting at most: past this a quote is as fresh as anyone
 /// can see.
 constexpr double kMostRequotes = 40;
+/// An exchange that takes longer than this to answer a quote has more than it can do: the traders
+/// of that symbol slow down by half each second, to this at least, until it answers sooner than
+/// the lesser time, and come back by so much a second.
+constexpr std::int64_t kTooSlow = kNanosecondsPerSecond;
+constexpr std::int64_t kQuickAgain = kNanosecondsPerSecond / 2;
+constexpr double kSlowestPace = 0.05;
+constexpr double kPaceBack = 0.03;
 /// The orders `noise` has waiting at most: an account may have 500 open.
 constexpr std::size_t kMostWaiting = 450;
 
@@ -163,13 +170,26 @@ struct Symbol {
   /// Seconds of continuous trading so far today.
   double traded_for = 0;
   double tokens = 0;
+  /// How much of what they would do the traders do, for the exchange to keep up; and the longest
+  /// that a quote has waited for its answer since that was last looked at.
+  double pace = 1;
+  std::int64_t longest_wait = 0;
+
+  void keep_pace() {
+    if (longest_wait > kTooSlow) {
+      pace = std::max(kSlowestPace, pace / 2);
+    } else if (longest_wait < kQuickAgain) {
+      pace = std::min(1.0, pace + kPaceBack);
+    }
+    longest_wait = 0;
+  }
 
   /// How much more goes on now than on an average moment.
   [[nodiscard]] double wave() const {
     const double day = static_cast<double>(std::max<std::int64_t>(listing.day_seconds, 1));
     const double gone = std::clamp(traded_for / day, 0.0, 1.0);
-    return kQuietMiddle + (kOpeningRush * std::exp(-gone * 22)) +
-           (kClosingRush * std::exp(-(1 - gone) * 15)) + (kNewsRush * stirred);
+    return pace * (kQuietMiddle + (kOpeningRush * std::exp(-gone * 22)) +
+                   (kClosingRush * std::exp(-(1 - gone) * 15)) + (kNewsRush * stirred));
   }
   /// Seconds to the noise traders' next order in it.
   double noise_due = 0;
@@ -373,10 +393,12 @@ struct Simulator::State {
       for (const Side side : {Side::buy, Side::sell}) {
         for (std::size_t level = 0; level < kMostLevels; ++level) {
           Quote& quote = maker.quotes.at(side_index(side)).at(level);
-          if ((quote.status == Status::pending || quote.status == Status::cancelling) &&
-              now - quote.sent_at > kForgottenAfter) {
-            open.erase({bot, quote.tag});
-            quote = Quote{};
+          if (quote.status == Status::pending || quote.status == Status::cancelling) {
+            symbol.longest_wait = std::max(symbol.longest_wait, now - quote.sent_at);
+            if (now - quote.sent_at > kForgottenAfter) {
+              open.erase({bot, quote.tag});
+              quote = Quote{};
+            }
           }
           if (!quoting || level >= levels) {
             // Pulled at once, whatever the budget: a quote must not stand where it should not.
@@ -826,11 +848,12 @@ void Simulator::tick(std::int64_t now) {
   for (std::size_t index = 0; index < s.book.size(); ++index) {
     Symbol& symbol = s.book[index];
     s.move(symbol, seconds);
-    const double requotes = std::min(s.options.rate, kMostRequotes);
-    symbol.tokens = std::min(symbol.tokens + (requotes * seconds), 2 * requotes);
+    const double requotes = std::min(s.options.rate, kMostRequotes) * symbol.pace;
+    symbol.tokens = std::min(symbol.tokens + (requotes * seconds), std::max(2 * requotes, 1.0));
     s.make(index, now);
     s.noise(index, seconds, now);
     if (second) {
+      symbol.keep_pace();
       State::remember(symbol);
       s.momentum(index);
       s.contrarian(index);

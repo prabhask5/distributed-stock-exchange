@@ -21,6 +21,8 @@ constexpr std::int64_t kThinkEvery = kNanosecondsPerSecond / 10;
 /// A data service that has not answered is asked again after this long; a bot whose session
 /// ended is started again after it.
 constexpr std::int64_t kAgainAfter = 5 * kNanosecondsPerSecond;
+/// The bots whose accounts and sessions are being got at a time.
+constexpr std::size_t kOpenedAtOnce = 16;
 /// A trading day under the real schedule: 9:30 to 16:00.
 constexpr std::int64_t kRealDaySeconds = 23'400;
 
@@ -423,34 +425,30 @@ struct Bots::State : Desk {
     if (now < started_again_at || instruments.empty()) {
       return;
     }
-    // First: the bots' accounts.
-    bool accounts = true;
+    // First: an account and a session for each. The first bot's account decides which of several
+    // gateways runs them all: it is on one gateway at a time, and the others wait for it here, for
+    // as long as it takes, and ask for nothing else. Whoever has it opens the rest, a few at a
+    // time: people whose gateway has gone are waiting for their accounts just then.
+    bool ready = true;
+    std::size_t under_way = 0;
     for (Seat& seat : seats) {
-      if (seat.account_id != 0) {
+      if (seat.ready_) {
         continue;
       }
-      accounts = false;
-      // Not at once after an answer that is none: that would be asked without a pause.
-      if (now - seat.asked_at >= kAgainAfter) {
-        wire::AccountChangeRequest change;
-        change.action(wire::AccountAction::CREATE_BOT);
-        change.request_key(keys());
-        change.bot_name(bot_name(seat.bot));
-        wire::ServiceRequest request;
-        request.body().account_change(change);
-        seat.asked = ask(std::move(request));
-        seat.asked_at = now;
-      }
-    }
-    if (!accounts) {
-      return;
-    }
-    // Then their sessions. The first bot's account decides which of several gateways runs them
-    // all: it is on one gateway at a time, and the others wait for it here, for as long as it
-    // takes. Whoever has it opens the rest.
-    bool ready = true;
-    for (Seat& seat : seats) {
-      if (!seat.open) {
+      ready = false;
+      if (seat.account_id == 0) {
+        // Not at once after an answer that is none: that would be asked without a pause.
+        if (now - seat.asked_at >= kAgainAfter) {
+          wire::AccountChangeRequest change;
+          change.action(wire::AccountAction::CREATE_BOT);
+          change.request_key(keys());
+          change.bot_name(bot_name(seat.bot));
+          wire::ServiceRequest request;
+          request.body().account_change(change);
+          seat.asked = ask(std::move(request));
+          seat.asked_at = now;
+        }
+      } else if (!seat.open) {
         seat.open = true;
         seat.session = sessions->open({.account_id = seat.account_id,
                                        .kind = SessionKind::bot,
@@ -458,8 +456,7 @@ struct Bots::State : Desk {
                                        .only_here = true},
                                       seat, now);
       }
-      ready = ready && seat.ready_;
-      if (!ready && &seat == &seats.front()) {
+      if (++under_way == kOpenedAtOnce || &seat == &seats.front()) {
         break;
       }
     }

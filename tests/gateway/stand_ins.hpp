@@ -173,6 +173,29 @@ struct Gateway {
     sessions.on_reply(reply, now);
   }
 
+  /// The data service's answers to every session that waits for its account, each with nothing in
+  /// it.
+  void load_all() {
+    for (auto asked = world.take_asked(); !asked.empty(); asked = world.take_asked()) {
+      for (const wire::ServiceRequest& request : asked) {
+        if (request.body()._d() == wire::RpcKind::LEASE) {
+          grant(request);
+          continue;
+        }
+        wire::ServiceReply reply = reply_to(request);
+        if (request.body()._d() == wire::RpcKind::ACCOUNT_LOAD) {
+          wire::AccountPage page;
+          page.account_id(request.body().account_load().account_id());
+          page.last_page(true);
+          reply.body().account(page);
+        } else {
+          reply.body().order_status(wire::OrderStatusPage{});
+        }
+        sessions.on_reply(reply, now);
+      }
+    }
+  }
+
   static wire::OrderNew order(std::uint64_t id, wire::Side side, std::int64_t quantity,
                               std::int64_t dollars, const char* symbol = "QUILO") {
     wire::OrderNew order;

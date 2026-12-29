@@ -37,6 +37,9 @@ struct CopiesOptions {
   std::int64_t ack_within = 1'000'000'000;
   /// Bytes of commits, or of a file, on their way to a copy at a time.
   std::size_t window = std::size_t{4} << 20U;
+  /// And how many commits: each is a message at least, and one that has more on its way than the
+  /// topic keeps loses what it was sent first.
+  std::size_t commits_at_a_time = 256;
   std::size_t file_window = std::size_t{512} << 10U;
 };
 

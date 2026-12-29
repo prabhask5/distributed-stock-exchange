@@ -69,6 +69,34 @@ TEST(Bots, WhoCannotHaveAnAccountAsksAgainAfterAWhileAndNotAtOnce) {
   EXPECT_EQ(playground.asked_after(5 * kSecond).size(), first.size());
 }
 
+// People whose gateway has gone are waiting for their accounts when another begins to run the bots.
+TEST(Bots, AGatewayAsksForOneAccountUntilItRunsTheBotsAndThenForAFewAtATime) {
+  Playground playground;
+  auto asked = playground.asked_after(0);
+  ASSERT_EQ(asked.size(), 1U) << "whose bots they are is not known yet";
+  std::uint64_t id = kAccount;
+  playground.answer(asked[0], id);
+  EXPECT_THAT(playground.asked_after(1), IsEmpty());
+  EXPECT_THAT(playground.asked_after(60 * kSecond), IsEmpty()) << "another gateway has them";
+
+  playground.gateway.load(id);
+  std::size_t accounts = 1;
+  while (accounts < kBots) {
+    asked = playground.asked_after(1);
+    ASSERT_FALSE(asked.empty());
+    ASSERT_LE(asked.size(), 16U);
+    for (const wire::ServiceRequest& request : asked) {
+      playground.answer(request, ++id);
+      ++accounts;
+    }
+    // Their sessions, before anybody else's account.
+    ASSERT_THAT(playground.asked_after(1), IsEmpty());
+    playground.gateway.load_all();
+  }
+  EXPECT_THAT(playground.asked_after(1), IsEmpty());
+  EXPECT_THAT(playground.bots.accounts(), Each(::testing::Ne(0U)));
+}
+
 TEST(Bots, WhoseAccountIsGoneIsGivenAnother) {
   Playground playground;
   std::uint64_t id = kAccount;

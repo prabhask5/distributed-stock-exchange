@@ -570,6 +570,36 @@ TEST(Simulator, TheBotsSendAboutTheRateAndNoMore) {
   EXPECT_LT(per_second, 2 * 20.0);
 }
 
+// A machine that is too small for the usual pace, or an engine that is coming back.
+TEST(Simulator, TheTradersSlowDownWhileTheExchangeTakesLongToAnswerAndComeBackAfter) {
+  Desk desk;
+  Simulator simulator(listings(), {.seed = 11, .rate = 100}, desk);
+  std::int64_t now = kStart;
+  const auto messages = [&](std::int64_t seconds, std::int64_t answered_every) {
+    const std::size_t before = desk.log.size();
+    for (std::int64_t step = 0; step < seconds * 10; ++step) {
+      for (std::size_t symbol = 0; symbol < simulator.symbols(); ++symbol) {
+        simulator.state(symbol, shown_by(desk, symbol, desk.sent, Phase::continuous,
+                                         simulator.listing(symbol).start));
+      }
+      now += kSecond / 10;
+      simulator.tick(now);
+      if (step % answered_every == answered_every - 1) {
+        desk.answer(simulator);
+      }
+    }
+    return static_cast<double>(desk.log.size() - before) / static_cast<double>(seconds);
+  };
+  messages(60, 1);
+  const double usual = messages(30, 1);
+  messages(10, 40);
+  const double behind = messages(30, 40);
+  EXPECT_LT(behind, usual / 4) << "an answer takes up to four seconds";
+  EXPECT_GT(behind, 0);
+  messages(40, 1);
+  EXPECT_GT(messages(30, 1), usual / 2);
+}
+
 TEST(Simulator, AGridIsATicksAndAPriceIsPutOnItTowardCaution) {
   const Listing listing = listings()[0];
   EXPECT_EQ(tick_at(listing, 5'000), 1);
