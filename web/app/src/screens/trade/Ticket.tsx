@@ -5,8 +5,8 @@
 import type { OrderNew } from '@dse/api';
 import { useSignalEffect } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { balances, books, me, refusal, request } from '../../data/store';
-import { money, quantity as shares, stepPrice } from '../../format';
+import { balances, books, me, refusal, request, stats } from '../../data/store';
+import { money, quantity as shares, stand, stepPrice } from '../../format';
 import { Button, Choice, Field, Select } from '../../ui';
 import { whyNot, type Kind, type Stands } from './rules';
 import { instrument, phase, picked } from './state';
@@ -124,20 +124,19 @@ export function Ticket() {
   const stopped = kind === 'stop' || kind === 'stop_limit';
   const book = books.value[one.symbol];
   const touch = side === 'buy' ? book?.asks[0]?.price : book?.bids[0]?.price;
-  const limit = typed ?? touch ?? one.last ?? '';
+  const stood = stand(stats.value[one.symbol] ?? one).price;
+  const limit = typed ?? touch ?? stood ?? '';
   const size = lots ?? String(one.round_lot);
   const count = Number(size);
   // What a share costs at most: the limit, or for an order without one the price it would
   // meet now.
-  const at = priced
-    ? Number(limit)
-    : Number(stopped && stop !== '' ? stop : (touch ?? one.last ?? 0));
+  const at = priced ? Number(limit) : Number(stopped && stop !== '' ? stop : (touch ?? stood ?? 0));
   const notional = at * count;
   const account = balances.value;
   const held = account?.positions.find((position) => position.symbol === one.symbol);
   const free = held === undefined ? 0 : held.quantity - held.reserved;
   const power = Number(account?.buying_power ?? me.value?.cash ?? 0);
-  const last = Number(one.last ?? touch ?? 0);
+  const last = Number(stood ?? touch ?? 0);
 
   let blocked: string | undefined;
   const unfit = whyNot(stands, kind, now);
@@ -206,11 +205,11 @@ export function Ticket() {
         {stopped && (
           <Field
             label="Stop price"
-            hint={last > 0 ? `last ${one.last ?? touch ?? ''}` : undefined}
+            hint={last > 0 ? `last ${stood ?? touch ?? ''}` : undefined}
             value={stop}
             onInput={setStop}
             onStep={(steps) =>
-              setStop(stepPrice(stop === '' ? (one.last ?? limit) : stop, steps, one.ticks))
+              setStop(stepPrice(stop === '' ? (stood ?? limit) : stop, steps, one.ticks))
             }
           />
         )}

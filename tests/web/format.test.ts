@@ -8,6 +8,7 @@ import {
   phaseName,
   price,
   quantity,
+  stand,
   stepPrice,
   onTheClock,
 } from '../../web/app/src/format';
@@ -20,6 +21,20 @@ describe('figures', () => {
     expect(price('2.1035')).toBe('2.1035');
     expect(price('100')).toBe('100.00');
     expect(price(undefined)).toBe('–');
+  });
+
+  it('says where a symbol stands: at its last trade, and before the day has one at the last close', () => {
+    expect(stand({ last: '48.63', previous_close: '48.20' })).toEqual({
+      price: '48.63',
+      closed: false,
+      moved: { amount: '+0.43', percent: '+0.89%', direction: 'up' },
+    });
+    expect(stand({ previous_close: '48.20' })).toEqual({
+      price: '48.20',
+      closed: true,
+      moved: undefined,
+    });
+    expect(stand(undefined)).toEqual({ price: undefined, closed: false, moved: undefined });
   });
 
   it('writes a short time in the unit it is read in', () => {
