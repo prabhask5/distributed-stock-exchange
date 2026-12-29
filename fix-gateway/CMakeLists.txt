@@ -15,12 +15,12 @@ target_include_directories(dse_gateway_sim PUBLIC include)
 target_link_libraries(dse_gateway_sim PRIVATE dse_warnings)
 
 # The simulator in a gateway: the bots' accounts and sessions, and the books they see.
-add_library(dse_gateway_bots STATIC src/sim/bots.cpp)
+add_library(dse_gateway_bots STATIC src/sim/bots.cpp src/sim/stories.cpp)
 target_include_directories(dse_gateway_bots PUBLIC include)
 target_link_libraries(
   dse_gateway_bots
   PUBLIC dse_gateway dse_gateway_sim dse_idl
-  PRIVATE dse_warnings)
+  PRIVATE dse_schedule dse_warnings)
 
 # The sessions on DDS (orders out, reports and the data service's answers in), the clients' TCP
 # connections, with TLS (OpenSSL) when the gateway is given a certificate, and the gateway's own

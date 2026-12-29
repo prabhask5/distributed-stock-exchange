@@ -42,6 +42,11 @@ struct Listing {
   /// How long its market trades continuously in a day, in seconds: the fair value moves a
   /// day's worth of volatility in that time, whatever the length of the day.
   std::int64_t day_seconds = 23'400;
+  /// Shares there are of it, and its price when the index was 1,000 (§ News, the index).
+  std::int64_t shares = 0;
+  Price base = 0;
+  /// It holds all the others: its value is theirs together.
+  bool fund = false;
 };
 
 enum class Phase : std::uint8_t { closed, pre_open, continuous, closing_call, paused, halted };
@@ -156,6 +161,8 @@ struct Order {
   Price stop = 0;
   std::int64_t quantity = 0;
   Why why = Why::quote;
+  /// It may borrow: a fund's order.
+  bool borrow = false;
 
   friend bool operator==(const Order&, const Order&) = default;
 };

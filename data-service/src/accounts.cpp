@@ -7,6 +7,7 @@
 #include <string_view>
 #include <utility>
 
+#include "dse/data/fortunes.hpp"
 #include "dse/data/ledger.hpp"
 
 namespace dse::data {
@@ -245,6 +246,16 @@ std::expected<AccountChanged, std::string> reset(Database& database, const Accou
   if (!account.has_value() || account->merged || account->closed) {
     return AccountChanged{.status = ChangeStatus::not_found};
   }
+  if (account->kind == "bot") {
+    // What it lost is still what it made in all.
+    if (auto kept = went_broke(database, change.account_id, now); !kept) {
+      return Error(std::move(kept.error()));
+    }
+  } else if (auto anew =
+                 run(database, "DELETE FROM fortunes WHERE account_id = ?", {change.account_id});
+             !anew) {
+    return Error(std::move(anew.error()));
+  }
   if (auto taken = take_all(database, change.account_id, account->starting_total, "reset", now);
       !taken) {
     return Error(std::move(taken.error()));
@@ -455,9 +466,9 @@ bool is_bot_name(std::string_view name) {
   });
 }
 
-/// The bot of that name, made the first time: kind `bot`, `kBotCash`, and `kBotShares` of
-/// every instrument as a credit at its reference price. Made again for a name that is there,
-/// it is that account (`existed`); an instrument added since is credited then.
+/// The bot of that name, made the first time: kind `bot`, with what `beginnings_of` gives it, its
+/// shares of every instrument as a credit at its reference price. Made again for a name that is
+/// there, it is that account (`existed`); an instrument added since is credited then.
 std::expected<AccountChanged, std::string> create_bot(Database& database,
                                                       const AccountChange& change,
                                                       std::int64_t now) {
@@ -475,6 +486,7 @@ std::expected<AccountChanged, std::string> create_bot(Database& database,
     return Error(row.error());
   }
   const bool existed = *row;
+  const Beginnings begins = beginnings_of(change.bot_name);
   std::int64_t account_id = existed ? found->integer(0) : 0;
   if (!existed) {
     const auto made = insert_account(database, "bot", change.bot_name, 0, "", now);
@@ -483,15 +495,18 @@ std::expected<AccountChanged, std::string> create_bot(Database& database,
     }
     account_id = *made;
     if (auto rich = run(database, "UPDATE accounts SET starting_balance = ?2 WHERE account_id = ?1",
-                        {account_id, kBotCash});
+                        {account_id, begins.cash});
         !rich) {
       return Error(std::move(rich.error()));
     }
     if (auto cash = run(database, "UPDATE balances SET cash = ?2 WHERE account_id = ?1",
-                        {account_id, kBotCash});
+                        {account_id, begins.cash});
         !cash) {
       return Error(std::move(cash.error()));
     }
+  }
+  if (begins.shares == 0) {
+    return AccountChanged{.account_id = account_id, .existed = existed};
   }
   // Shares of each instrument it has never been credited with: the position first, then the
   // credit that says why it is there (what `rebuild` counts it from).
@@ -502,7 +517,7 @@ std::expected<AccountChanged, std::string> create_bot(Database& database,
                       "  AND j.reason = 'credit' AND j.symbol = i.symbol)"
                       " ON CONFLICT (account_id, symbol) DO UPDATE"
                       " SET quantity = quantity + excluded.quantity, cost = cost + excluded.cost",
-                      {account_id, kBotShares});
+                      {account_id, begins.shares});
       !held) {
     return Error(std::move(held.error()));
   }
@@ -512,7 +527,7 @@ std::expected<AccountChanged, std::string> create_bot(Database& database,
               " SELECT ?1, ?2, 'credit', 0, i.symbol, ?3 FROM instruments i"
               " WHERE NOT EXISTS (SELECT 1 FROM adjustments j WHERE j.account_id = ?1"
               "  AND j.reason = 'credit' AND j.symbol = i.symbol)",
-              {account_id, now, kBotShares});
+              {account_id, now, begins.shares});
       !credited) {
     return Error(std::move(credited.error()));
   }
@@ -615,6 +630,26 @@ std::expected<void, std::string> mark_published(Database& database, const Accoun
   return run(database,
              "UPDATE account_events SET published = 1 WHERE account_id = ? AND event_seq = ?",
              {event.account_id, event.event_seq});
+}
+
+Beginnings beginnings_of(std::string_view bot_name) noexcept {
+  constexpr std::int64_t kDollar = 10'000;
+  if (bot_name.starts_with("small-")) {
+    // From $2,000 to $60,000, by its number.
+    constexpr std::array<std::int64_t, 10> kThousands{12, 5, 25, 8, 60, 3, 15, 40, 2, 20};
+    const std::size_t last = static_cast<std::size_t>(bot_name.back() - '0') % kThousands.size();
+    return {.cash = kThousands.at(last) * 1'000 * kDollar, .shares = 0};
+  }
+  if (bot_name == "fund-short") {
+    return {.cash = 500'000'000 * kDollar, .shares = 0};
+  }
+  if (bot_name == "fund-leveraged") {
+    return {.cash = 60'000'000 * kDollar, .shares = 0};
+  }
+  if (bot_name.starts_with("fund-")) {
+    return {.cash = 5'000'000'000 * kDollar, .shares = 5'000'000};
+  }
+  return {};
 }
 
 }  // namespace dse::data

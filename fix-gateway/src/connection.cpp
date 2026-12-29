@@ -221,8 +221,12 @@ struct Connection::State final : Ports {
     // The band as the market data last told it; none yet is 0, and an order
     // that needs one is refused until there is.
     const Book* const book = books.find(key);
+    const std::int64_t last = book == nullptr                   ? 0
+                              : book->statistics.last() > 0 ? book->statistics.last()
+                                                            : book->statistics.previous_close();
     return SymbolInfo{.market_id = found->second,
-                      .far_band = book != nullptr ? book->upper_band : 0};
+                      .far_band = book != nullptr ? book->upper_band : 0,
+                      .last = last};
   }
 
   [[nodiscard]] std::vector<std::uint16_t> markets(std::int64_t now) const override {
@@ -416,6 +420,15 @@ struct Connection::State final : Ports {
   dds::Reader<wire::FirmFigures> firms;
   dds::Reader<wire::ResultChunk> results;
   dds::Reader<wire::FloorSecond> floor;
+  dds::Writer<wire::Headline> news_asked;
+  dds::Reader<wire::Headline> news;
+  dds::Writer<wire::Said> speak;
+  dds::Reader<wire::Said> remarks;
+  dds::Reader<wire::Company> companies;
+  dds::Reader<wire::RecordSet> records;
+  dds::Reader<wire::DayReport> days;
+  dds::Reader<wire::WholePause> pauses;
+  WorldEvents* world_events = nullptr;
   bool met_firms = false;
   FirmEvents* firm_events = nullptr;
   /// The nodes heard of, by kind and id: what each last said, when, and how much it had
@@ -561,18 +574,39 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
   auto firms = participant.reader(dds::kFirms);
   auto results = participant.reader(dds::kResults);
   auto floor = participant.reader(dds::kFloor);
+  auto news_asked = participant.writer(dds::kNewsAsked);
+  auto news = participant.reader(dds::kNews);
+  auto say = participant.writer(dds::kSaid);
+  auto said = participant.reader(dds::kSaid);
+  auto companies = participant.reader(dds::kCompanies);
+  auto records = participant.reader(dds::kRecords);
+  auto days = participant.reader(dds::kDays);
+  auto pauses = participant.reader(dds::kWholePause);
   auto requests = participant.writer(dds::kRpcRequests, shard.front());
   auto replies = participant.reader(dds::kRpcReplies, shard);
   auto events = participant.reader(dds::kAccountEvents, shard);
   const std::vector<std::string> own{dds::gateway_partition(options.sessions.gateway_id)};
   auto relayed = participant.reader(dds::kRelay, own);
-  for (const std::string* error :
-       {reference ? nullptr : &reference.error(), engines ? nullptr : &engines.error(),
-        requests ? nullptr : &requests.error(), replies ? nullptr : &replies.error(),
-        events ? nullptr : &events.error(), node_statuses ? nullptr : &node_statuses.error(),
-        relayed ? nullptr : &relayed.error(), own_times ? nullptr : &own_times.error(),
-        all_times ? nullptr : &all_times.error(), firms ? nullptr : &firms.error(),
-        results ? nullptr : &results.error(), floor ? nullptr : &floor.error()}) {
+  for (const std::string* error : {reference ? nullptr : &reference.error(),
+                                   engines ? nullptr : &engines.error(),
+                                   requests ? nullptr : &requests.error(),
+                                   replies ? nullptr : &replies.error(),
+                                   events ? nullptr : &events.error(),
+                                   node_statuses ? nullptr : &node_statuses.error(),
+                                   relayed ? nullptr : &relayed.error(),
+                                   own_times ? nullptr : &own_times.error(),
+                                   all_times ? nullptr : &all_times.error(),
+                                   firms ? nullptr : &firms.error(),
+                                   results ? nullptr : &results.error(),
+                                   floor ? nullptr : &floor.error(),
+                                   news_asked ? nullptr : &news_asked.error(),
+                                   news ? nullptr : &news.error(),
+                                   say ? nullptr : &say.error(),
+                                   said ? nullptr : &said.error(),
+                                   companies ? nullptr : &companies.error(),
+                                   records ? nullptr : &records.error(),
+                                   days ? nullptr : &days.error(),
+                                   pauses ? nullptr : &pauses.error()}) {
     if (error != nullptr) {
       return std::unexpected(*error);
     }
@@ -585,6 +619,14 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
   state->firms = std::move(*firms);
   state->results = std::move(*results);
   state->floor = std::move(*floor);
+  state->news_asked = *news_asked;
+  state->news = std::move(*news);
+  state->speak = *say;
+  state->remarks = std::move(*said);
+  state->companies = std::move(*companies);
+  state->records = std::move(*records);
+  state->days = std::move(*days);
+  state->pauses = std::move(*pauses);
   state->requests = *requests;
   state->replies = std::move(*replies);
   state->events = std::move(*events);
@@ -601,6 +643,7 @@ void Connection::wake(dds::Waker& waker) {
   state.participant->wake_on_data(state.replies, waker);
   state.participant->wake_on_data(state.events, waker);
   state.participant->wake_on_data(state.relayed, waker);
+  state.participant->wake_on_data(state.news, waker);
   for (const MarketLink& link : state.links) {
     state.watch(link);
   }
@@ -686,6 +729,15 @@ std::size_t Connection::poll(std::int64_t now) {
         state.firm_events->traded(second);
       }
     });
+  }
+  if (WorldEvents* const world = state.world_events; world != nullptr) {
+    // The companies first: a headline is of them.
+    taken += state.companies.take([&](const wire::Company& company) { world->company(company); });
+    taken += state.news.take([&](const wire::Headline& headline) { world->headline(headline); });
+    taken += state.remarks.take([&](const wire::Said& each) { world->said(each); });
+    taken += state.records.take([&](const wire::RecordSet& record) { world->record(record); });
+    taken += state.days.take([&](const wire::DayReport& day) { world->day(day); });
+    taken += state.pauses.take([&](const wire::WholePause& pause) { world->whole_pause(pause); });
   }
   std::erase_if(state.times, [&](const auto& each) { return now - each.second.at > kHeardWithin; });
   state.say_times(now);
@@ -774,6 +826,18 @@ std::size_t Connection::symbols() const noexcept { return state_->known.size(); 
 const Books& Connection::books() const noexcept { return state_->books; }
 std::uint64_t Connection::book_resyncs() const noexcept { return state_->resyncs; }
 void Connection::book_events(BookEvents* events) noexcept { state_->books.listen(events); }
+void Connection::world_events(WorldEvents* events) noexcept { state_->world_events = events; }
+
+void Connection::ask_for(const wire::Headline& headline) {
+  if (!state_->news_asked.write(headline)) {
+    ++state_->refused;
+  }
+}
+
+void Connection::tell(const wire::Said& said) {
+  [[maybe_unused]] const bool written = state_->speak.write(said);
+}
+
 void Connection::firm_events(FirmEvents* events) noexcept { state_->firm_events = events; }
 
 Connection::Stream Connection::market_data_stream(std::uint16_t market_id) const noexcept {

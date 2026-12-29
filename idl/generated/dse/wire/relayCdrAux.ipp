@@ -688,6 +688,9 @@ eProsima_user_DllExport size_t calculate_serialized_size(
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(5),
                 data.body(), current_alignment);
 
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(6),
+                data.borrow(), current_alignment);
+
 
     calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
 
@@ -714,6 +717,7 @@ eProsima_user_DllExport void serialize(
         << eprosima::fastcdr::MemberId(3) << data.relay_seq()
         << eprosima::fastcdr::MemberId(4) << data.session()
         << eprosima::fastcdr::MemberId(5) << data.body()
+        << eprosima::fastcdr::MemberId(6) << data.borrow()
 ;
     scdr.end_serialize_type(current_state);
 }
@@ -735,6 +739,8 @@ eProsima_user_DllExport void deserialize(
 
         data.session(0);
 
+
+        data.borrow(false);
 
 
     cdr.deserialize_type(eprosima::fastcdr::CdrVersion::XCDRv2 == cdr.get_cdr_version() ?
@@ -769,6 +775,10 @@ eProsima_user_DllExport void deserialize(
                                                 dcdr >> data.body();
                                             break;
 
+                                        case 6:
+                                                dcdr >> data.borrow();
+                                            break;
+
                     default:
                         ret_value = false;
                         break;
@@ -796,6 +806,8 @@ void serialize_key(
                         scdr << data.session();
 
                         scdr << data.body();
+
+                        scdr << data.borrow();
 
 }
 

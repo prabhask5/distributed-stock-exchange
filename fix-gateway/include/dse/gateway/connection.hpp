@@ -10,6 +10,7 @@
 #include "dse/gateway/books.hpp"
 #include "dse/gateway/sessions.hpp"
 #include "dse/wire/firms.hpp"
+#include "dse/wire/news.hpp"
 #include "dse/wire/ref.hpp"
 
 /// The gateway's sessions on DDS (§ Messaging and § Gateway): orders out to the
@@ -49,6 +50,24 @@ class FirmEvents {
   virtual void figures(const wire::FirmFigures& figures) = 0;
   virtual void results(const wire::ResultChunk& chunk) = 0;
   virtual void traded(const wire::FloorSecond& second) = 0;
+};
+
+/// Who is told what happens in the world of the exchange (§ News).
+class WorldEvents {
+ public:
+  WorldEvents() = default;
+  WorldEvents(const WorldEvents&) = delete;
+  WorldEvents& operator=(const WorldEvents&) = delete;
+  WorldEvents(WorldEvents&&) = delete;
+  WorldEvents& operator=(WorldEvents&&) = delete;
+  virtual ~WorldEvents() = default;
+
+  virtual void headline(const wire::Headline& headline) = 0;
+  virtual void said(const wire::Said& said) = 0;
+  virtual void company(const wire::Company& company) = 0;
+  virtual void record(const wire::RecordSet& record) = 0;
+  virtual void day(const wire::DayReport& day) = 0;
+  virtual void whole_pause(const wire::WholePause& pause) = 0;
 };
 
 /// One gateway's end of the exchange. Single-threaded: `poll` takes
@@ -122,6 +141,11 @@ class Connection {
   void book_events(BookEvents* events) noexcept;
   /// Who is told of the simulated traders; null for no one.
   void firm_events(FirmEvents* events) noexcept;
+  /// Who is told of the world; null for no one, and then it is not read.
+  void world_events(WorldEvents* events) noexcept;
+  /// Asks for a headline to be out, and tells what a simulated trader says of a trade.
+  void ask_for(const wire::Headline& headline);
+  void tell(const wire::Said& said);
   /// Whether the reference data has the symbol.
   [[nodiscard]] bool listed(SymbolKey symbol) const noexcept;
   /// Every instrument of the reference data, as last told.

@@ -56,8 +56,11 @@ std::expected<void, std::string> each(Statement& statement, Row row) {
   }
 }
 
-std::expected<std::set<std::int64_t>, std::string> firm_accounts(Database& database) {
-  auto bots = database.prepare("SELECT account_id FROM accounts WHERE kind = 'bot'");
+/// The accounts of the simulated traders, all of them or without the small ones.
+std::expected<std::set<std::int64_t>, std::string> bot_accounts(Database& database, bool small) {
+  auto bots = database.prepare(small ? "SELECT account_id FROM accounts WHERE kind = 'bot'"
+                                     : "SELECT account_id FROM accounts WHERE kind = 'bot'"
+                                       " AND display_name NOT LIKE 'small-%'");
   if (!bots) {
     return Error(std::move(bots.error()));
   }
@@ -136,8 +139,10 @@ struct Moved {
 
 /// What a batch of fills adds up to.
 struct Counted {
-  /// The accounts of the simulated traders.
+  /// The accounts of the simulated traders, and those of them that are firms: how people stand
+  /// against the small traders is not told.
   std::set<std::int64_t> bots;
+  std::set<std::int64_t> firms_of_them;
   /// By day: trades, and those with a person.
   std::map<std::int64_t, std::pair<std::int64_t, std::int64_t>> market;
   /// By day, firm and symbol.
@@ -161,7 +166,7 @@ struct Counted {
 
   void side(std::int64_t day, const Fill& fill, const Fill& against) {
     if (!a_firm(fill.account_id)) {
-      if (a_firm(against.account_id)) {
+      if (firms_of_them.contains(against.account_id)) {
         people[{day, fill.account_id, against.account_id, fill.symbol}].add(fill);
       }
       return;
@@ -376,12 +381,14 @@ std::expected<bool, std::string> count_firms(Database& database, std::int64_t no
   }
   bool more = false;
   Days days(database);
-  auto bots = firm_accounts(database);
-  if (!bots) {
-    return Error(std::move(bots.error()));
+  auto bots = bot_accounts(database, true);
+  auto big = bot_accounts(database, false);
+  if (!bots || !big) {
+    return Error(!bots ? std::move(bots.error()) : std::move(big.error()));
   }
   Counted counted;
   counted.bots = std::move(*bots);
+  counted.firms_of_them = std::move(*big);
   for (const Market& market : markets) {
     std::int64_t to = market.applied;
     if (market.counted >= 0) {
@@ -407,7 +414,7 @@ std::expected<bool, std::string> count_firms(Database& database, std::int64_t no
   if (auto kept = keep(database, counted); !kept) {
     return Error(std::move(kept.error()));
   }
-  // What is no longer shown goes.
+  // What is no longer shown goes; a day's trades stay as long as the day (`forget_fortunes`).
   const auto today = days.of(now);
   if (!today) {
     return Error(today.error());
@@ -416,7 +423,7 @@ std::expected<bool, std::string> count_firms(Database& database, std::int64_t no
   if (!before) {
     return Error(before.error());
   }
-  for (const std::string_view table : {"firm_market", "firm_shares", "firm_largest"}) {
+  for (const std::string_view table : {"firm_shares", "firm_largest"}) {
     if (auto gone =
             run(database, std::string{"DELETE FROM "} + std::string{table} + " WHERE day < ?",
                 {*before});

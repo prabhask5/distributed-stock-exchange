@@ -22,7 +22,7 @@ class RelayLinks {
 
   /// False when the message has not gone: then the other has missed nothing.
   bool send(std::uint64_t peer, std::uint64_t session, const wire::RelayBody& body,
-            std::int64_t now);
+            std::int64_t now, bool borrow = false);
 
   enum class Heard : std::uint8_t {
     /// The next of what the other gateway sends: to be acted on.

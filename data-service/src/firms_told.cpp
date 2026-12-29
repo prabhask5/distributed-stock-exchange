@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <span>
 #include <string>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 #include "dse/common/log.hpp"
 #include "dse/data/firms.hpp"
@@ -61,12 +63,14 @@ wire::FirmFigures to_wire(const Firm& firm, const Firms& all, std::int64_t now) 
   return figures;
 }
 
-wire::ResultRow to_wire(const Results& results) {
+/// A person's results, `from` the firm of that number on: a row has room for so many, and one who
+/// has traded with more has another.
+wire::ResultRow to_wire(const Results& results, std::size_t from) {
   wire::ResultRow row;
   row.account_id(static_cast<std::uint64_t>(results.account_id));
   row.display_name(results.display_name.c_str());
   row.kind(results.kind == "github" ? wire::AccountKind::GITHUB : wire::AccountKind::GUEST);
-  for (const Against& against : results.firms) {
+  for (const Against& against : std::span(results.firms).subspan(from)) {
     if (row.firms().size() == wire::MOST_FIRMS) {
       break;
     }
@@ -191,16 +195,22 @@ void FirmsTold::say(Store& store, std::int64_t now) {
     state_->firms.insert(static_cast<std::uint64_t>(firm.account_id));
     [[maybe_unused]] const bool written = state_->figures.write(to_wire(firm, *all, now));
   }
+  std::vector<wire::ResultRow> rows;
+  for (const Results& person : *people) {
+    for (std::size_t from = 0; from < person.firms.size(); from += wire::MOST_FIRMS) {
+      rows.push_back(to_wire(person, from));
+    }
+  }
   const std::size_t chunks =
-      std::max<std::size_t>(1, (people->size() + wire::RESULT_ROWS - 1) / wire::RESULT_ROWS);
+      std::max<std::size_t>(1, (rows.size() + wire::RESULT_ROWS - 1) / wire::RESULT_ROWS);
   for (std::size_t i = 0; i < chunks; ++i) {
     wire::ResultChunk chunk;
     chunk.chunk(static_cast<std::uint32_t>(i));
     chunk.chunks(static_cast<std::uint32_t>(chunks));
     chunk.computed_at(now);
     for (std::size_t row = i * wire::RESULT_ROWS;
-         row < std::min(people->size(), (i + 1) * wire::RESULT_ROWS); ++row) {
-      chunk.rows().push_back(to_wire((*people)[row]));
+         row < std::min(rows.size(), (i + 1) * wire::RESULT_ROWS); ++row) {
+      chunk.rows().push_back(rows[row]);
     }
     [[maybe_unused]] const bool written = state_->results.write(chunk);
   }

@@ -785,9 +785,9 @@ constexpr std::array<Option, 58> kOptions{{
      .only = Component::data_service},
     {.variable = "DSE_BOT_HISTORY_HOURS",
      .meaning = "Hours of the simulated traders' executions, and of their orders that are "
-                "over, that are kept: about 100 MB an hour with the seed's companies. Their "
+                "over, that are kept: about 1.5 GB an hour with the seed's companies. Their "
                 "balances add up all the same",
-     .default_for = [](Component) -> std::string_view { return "6"; },
+     .default_for = [](Component) -> std::string_view { return "1"; },
      .computed_default = {},
      .apply = apply_bot_history_hours,
      .only = Component::data_service},
@@ -997,9 +997,9 @@ constexpr std::array<Option, 58> kOptions{{
      .apply = apply_sim_seed,
      .only = Component::fix_gateway},
     {.variable = "DSE_SIM_RATE",
-     .meaning = "Order messages a second a symbol the bots send at most, on average over a "
-                "second; about half of it is spent in a quiet market",
-     .default_for = [](Component) -> std::string_view { return "20"; },
+     .meaning = "How much the simulated traders do: about five trades a second for each unit "
+                "of it, with the seed's companies, on average over a trading day",
+     .default_for = [](Component) -> std::string_view { return "100"; },
      .computed_default = {},
      .apply = apply_sim_rate,
      .only = Component::fix_gateway},

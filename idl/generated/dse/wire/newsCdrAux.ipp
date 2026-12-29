@@ -541,6 +541,9 @@ eProsima_user_DllExport size_t calculate_serialized_size(
                 data.shares(), current_alignment);
 
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(2),
+                data.base(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(3),
                 data.fund(), current_alignment);
 
 
@@ -565,7 +568,8 @@ eProsima_user_DllExport void serialize(
     scdr
         << eprosima::fastcdr::MemberId(0) << data.symbol()
         << eprosima::fastcdr::MemberId(1) << data.shares()
-        << eprosima::fastcdr::MemberId(2) << data.fund()
+        << eprosima::fastcdr::MemberId(2) << data.base()
+        << eprosima::fastcdr::MemberId(3) << data.fund()
 ;
     scdr.end_serialize_type(current_state);
 }
@@ -580,6 +584,8 @@ eProsima_user_DllExport void deserialize(
         data.symbol({});
 
         data.shares(0);
+
+        data.base(0);
 
         data.fund(false);
 
@@ -601,6 +607,10 @@ eProsima_user_DllExport void deserialize(
                                             break;
 
                                         case 2:
+                                                dcdr >> data.base();
+                                            break;
+
+                                        case 3:
                                                 dcdr >> data.fund();
                                             break;
 
@@ -621,6 +631,7 @@ void serialize_key(
     static_cast<void>(scdr);
     static_cast<void>(data);
                         scdr << data.symbol();
+
 
 
 
@@ -1034,30 +1045,36 @@ eProsima_user_DllExport size_t calculate_serialized_size(
                 data.worst(), current_alignment);
 
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(6),
-                data.up(), current_alignment);
+                data.small_best(), current_alignment);
 
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(7),
-                data.down(), current_alignment);
+                data.small_worst(), current_alignment);
 
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(8),
-                data.largest_trader(), current_alignment);
+                data.up(), current_alignment);
 
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(9),
-                data.largest_symbol(), current_alignment);
+                data.down(), current_alignment);
 
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(10),
-                data.largest_side(), current_alignment);
+                data.largest_trader(), current_alignment);
 
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(11),
-                data.largest_quantity(), current_alignment);
+                data.largest_symbol(), current_alignment);
 
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(12),
-                data.largest_notional(), current_alignment);
+                data.largest_side(), current_alignment);
 
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(13),
-                data.headline(), current_alignment);
+                data.largest_quantity(), current_alignment);
 
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(14),
+                data.largest_notional(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(15),
+                data.headline(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(16),
                 data.headline_title(), current_alignment);
 
 
@@ -1086,15 +1103,17 @@ eProsima_user_DllExport void serialize(
         << eprosima::fastcdr::MemberId(3) << data.notional()
         << eprosima::fastcdr::MemberId(4) << data.best()
         << eprosima::fastcdr::MemberId(5) << data.worst()
-        << eprosima::fastcdr::MemberId(6) << data.up()
-        << eprosima::fastcdr::MemberId(7) << data.down()
-        << eprosima::fastcdr::MemberId(8) << data.largest_trader()
-        << eprosima::fastcdr::MemberId(9) << data.largest_symbol()
-        << eprosima::fastcdr::MemberId(10) << data.largest_side()
-        << eprosima::fastcdr::MemberId(11) << data.largest_quantity()
-        << eprosima::fastcdr::MemberId(12) << data.largest_notional()
-        << eprosima::fastcdr::MemberId(13) << data.headline()
-        << eprosima::fastcdr::MemberId(14) << data.headline_title()
+        << eprosima::fastcdr::MemberId(6) << data.small_best()
+        << eprosima::fastcdr::MemberId(7) << data.small_worst()
+        << eprosima::fastcdr::MemberId(8) << data.up()
+        << eprosima::fastcdr::MemberId(9) << data.down()
+        << eprosima::fastcdr::MemberId(10) << data.largest_trader()
+        << eprosima::fastcdr::MemberId(11) << data.largest_symbol()
+        << eprosima::fastcdr::MemberId(12) << data.largest_side()
+        << eprosima::fastcdr::MemberId(13) << data.largest_quantity()
+        << eprosima::fastcdr::MemberId(14) << data.largest_notional()
+        << eprosima::fastcdr::MemberId(15) << data.headline()
+        << eprosima::fastcdr::MemberId(16) << data.headline_title()
 ;
     scdr.end_serialize_type(current_state);
 }
@@ -1113,6 +1132,8 @@ eProsima_user_DllExport void deserialize(
         data.trades(0);
 
         data.notional(0);
+
+
 
 
 
@@ -1166,38 +1187,46 @@ eProsima_user_DllExport void deserialize(
                                             break;
 
                                         case 6:
-                                                dcdr >> data.up();
+                                                dcdr >> data.small_best();
                                             break;
 
                                         case 7:
-                                                dcdr >> data.down();
+                                                dcdr >> data.small_worst();
                                             break;
 
                                         case 8:
-                                                dcdr >> data.largest_trader();
+                                                dcdr >> data.up();
                                             break;
 
                                         case 9:
-                                                dcdr >> data.largest_symbol();
+                                                dcdr >> data.down();
                                             break;
 
                                         case 10:
-                                                dcdr >> data.largest_side();
+                                                dcdr >> data.largest_trader();
                                             break;
 
                                         case 11:
-                                                dcdr >> data.largest_quantity();
+                                                dcdr >> data.largest_symbol();
                                             break;
 
                                         case 12:
-                                                dcdr >> data.largest_notional();
+                                                dcdr >> data.largest_side();
                                             break;
 
                                         case 13:
-                                                dcdr >> data.headline();
+                                                dcdr >> data.largest_quantity();
                                             break;
 
                                         case 14:
+                                                dcdr >> data.largest_notional();
+                                            break;
+
+                                        case 15:
+                                                dcdr >> data.headline();
+                                            break;
+
+                                        case 16:
                                                 dcdr >> data.headline_title();
                                             break;
 
@@ -1229,6 +1258,10 @@ void serialize_key(
 
                         scdr << data.worst();
 
+                        scdr << data.small_best();
+
+                        scdr << data.small_worst();
+
                         scdr << data.up();
 
                         scdr << data.down();
@@ -1246,6 +1279,498 @@ void serialize_key(
                         scdr << data.headline();
 
                         scdr << data.headline_title();
+
+}
+
+
+template<>
+eProsima_user_DllExport size_t calculate_serialized_size(
+        eprosima::fastcdr::CdrSizeCalculator& calculator,
+        const dse::wire::FortunePoint& data,
+        size_t& current_alignment)
+{
+    using namespace dse::wire;
+
+    static_cast<void>(data);
+
+    eprosima::fastcdr::EncodingAlgorithmFlag previous_encoding = calculator.get_encoding();
+    size_t calculated_size {calculator.begin_calculate_type_serialized_size(
+                                eprosima::fastcdr::CdrVersion::XCDRv2 == calculator.get_cdr_version() ?
+                                eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+                                eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR,
+                                current_alignment)};
+
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(0),
+                data.at(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(1),
+                data.made(), current_alignment);
+
+
+    calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
+
+    return calculated_size;
+}
+
+template<>
+eProsima_user_DllExport void serialize(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::FortunePoint& data)
+{
+    using namespace dse::wire;
+
+    eprosima::fastcdr::Cdr::state current_state(scdr);
+    scdr.begin_serialize_type(current_state,
+            eprosima::fastcdr::CdrVersion::XCDRv2 == scdr.get_cdr_version() ?
+            eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+            eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR);
+
+    scdr
+        << eprosima::fastcdr::MemberId(0) << data.at()
+        << eprosima::fastcdr::MemberId(1) << data.made()
+;
+    scdr.end_serialize_type(current_state);
+}
+
+template<>
+eProsima_user_DllExport void deserialize(
+        eprosima::fastcdr::Cdr& cdr,
+        dse::wire::FortunePoint& data)
+{
+    using namespace dse::wire;
+
+        data.at(0);
+
+        data.made(0);
+
+
+    cdr.deserialize_type(eprosima::fastcdr::CdrVersion::XCDRv2 == cdr.get_cdr_version() ?
+            eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+            eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR,
+            [&data](eprosima::fastcdr::Cdr& dcdr, const eprosima::fastcdr::MemberId& mid) -> bool
+            {
+                bool ret_value = true;
+                switch (mid.id)
+                {
+                                        case 0:
+                                                dcdr >> data.at();
+                                            break;
+
+                                        case 1:
+                                                dcdr >> data.made();
+                                            break;
+
+                    default:
+                        ret_value = false;
+                        break;
+                }
+                return ret_value;
+            });
+}
+
+void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::FortunePoint& data)
+{
+    using namespace dse::wire;
+
+    static_cast<void>(scdr);
+    static_cast<void>(data);
+                        scdr << data.at();
+
+                        scdr << data.made();
+
+}
+
+
+template<>
+eProsima_user_DllExport size_t calculate_serialized_size(
+        eprosima::fastcdr::CdrSizeCalculator& calculator,
+        const dse::wire::Fortune& data,
+        size_t& current_alignment)
+{
+    using namespace dse::wire;
+
+    static_cast<void>(data);
+
+    eprosima::fastcdr::EncodingAlgorithmFlag previous_encoding = calculator.get_encoding();
+    size_t calculated_size {calculator.begin_calculate_type_serialized_size(
+                                eprosima::fastcdr::CdrVersion::XCDRv2 == calculator.get_cdr_version() ?
+                                eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+                                eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR,
+                                current_alignment)};
+
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(0),
+                data.account_id(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(1),
+                data.trader(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(2),
+                data.at(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(3),
+                data.equity(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(4),
+                data.made(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(5),
+                data.times_broke(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(6),
+                data.days(), current_alignment);
+
+
+    calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
+
+    return calculated_size;
+}
+
+template<>
+eProsima_user_DllExport void serialize(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::Fortune& data)
+{
+    using namespace dse::wire;
+
+    eprosima::fastcdr::Cdr::state current_state(scdr);
+    scdr.begin_serialize_type(current_state,
+            eprosima::fastcdr::CdrVersion::XCDRv2 == scdr.get_cdr_version() ?
+            eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+            eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR);
+
+    scdr
+        << eprosima::fastcdr::MemberId(0) << data.account_id()
+        << eprosima::fastcdr::MemberId(1) << data.trader()
+        << eprosima::fastcdr::MemberId(2) << data.at()
+        << eprosima::fastcdr::MemberId(3) << data.equity()
+        << eprosima::fastcdr::MemberId(4) << data.made()
+        << eprosima::fastcdr::MemberId(5) << data.times_broke()
+        << eprosima::fastcdr::MemberId(6) << data.days()
+;
+    scdr.end_serialize_type(current_state);
+}
+
+template<>
+eProsima_user_DllExport void deserialize(
+        eprosima::fastcdr::Cdr& cdr,
+        dse::wire::Fortune& data)
+{
+    using namespace dse::wire;
+
+        data.account_id(0);
+
+        data.trader({});
+
+        data.at(0);
+
+        data.equity(0);
+
+        data.made(0);
+
+        data.times_broke(0);
+
+
+
+    cdr.deserialize_type(eprosima::fastcdr::CdrVersion::XCDRv2 == cdr.get_cdr_version() ?
+            eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+            eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR,
+            [&data](eprosima::fastcdr::Cdr& dcdr, const eprosima::fastcdr::MemberId& mid) -> bool
+            {
+                bool ret_value = true;
+                switch (mid.id)
+                {
+                                        case 0:
+                                                dcdr >> data.account_id();
+                                            break;
+
+                                        case 1:
+                                                dcdr >> data.trader();
+                                            break;
+
+                                        case 2:
+                                                dcdr >> data.at();
+                                            break;
+
+                                        case 3:
+                                                dcdr >> data.equity();
+                                            break;
+
+                                        case 4:
+                                                dcdr >> data.made();
+                                            break;
+
+                                        case 5:
+                                                dcdr >> data.times_broke();
+                                            break;
+
+                                        case 6:
+                                                dcdr >> data.days();
+                                            break;
+
+                    default:
+                        ret_value = false;
+                        break;
+                }
+                return ret_value;
+            });
+}
+
+void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::Fortune& data)
+{
+    using namespace dse::wire;
+
+    static_cast<void>(scdr);
+    static_cast<void>(data);
+                        scdr << data.account_id();
+
+
+
+
+
+
+
+}
+
+
+template<>
+eProsima_user_DllExport size_t calculate_serialized_size(
+        eprosima::fastcdr::CdrSizeCalculator& calculator,
+        const dse::wire::ExchangeDay& data,
+        size_t& current_alignment)
+{
+    using namespace dse::wire;
+
+    static_cast<void>(data);
+
+    eprosima::fastcdr::EncodingAlgorithmFlag previous_encoding = calculator.get_encoding();
+    size_t calculated_size {calculator.begin_calculate_type_serialized_size(
+                                eprosima::fastcdr::CdrVersion::XCDRv2 == calculator.get_cdr_version() ?
+                                eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+                                eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR,
+                                current_alignment)};
+
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(0),
+                data.at(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(1),
+                data.trades(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(2),
+                data.with_people(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(3),
+                data.notional(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(4),
+                data.index_value(), current_alignment);
+
+
+    calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
+
+    return calculated_size;
+}
+
+template<>
+eProsima_user_DllExport void serialize(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::ExchangeDay& data)
+{
+    using namespace dse::wire;
+
+    eprosima::fastcdr::Cdr::state current_state(scdr);
+    scdr.begin_serialize_type(current_state,
+            eprosima::fastcdr::CdrVersion::XCDRv2 == scdr.get_cdr_version() ?
+            eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+            eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR);
+
+    scdr
+        << eprosima::fastcdr::MemberId(0) << data.at()
+        << eprosima::fastcdr::MemberId(1) << data.trades()
+        << eprosima::fastcdr::MemberId(2) << data.with_people()
+        << eprosima::fastcdr::MemberId(3) << data.notional()
+        << eprosima::fastcdr::MemberId(4) << data.index_value()
+;
+    scdr.end_serialize_type(current_state);
+}
+
+template<>
+eProsima_user_DllExport void deserialize(
+        eprosima::fastcdr::Cdr& cdr,
+        dse::wire::ExchangeDay& data)
+{
+    using namespace dse::wire;
+
+        data.at(0);
+
+        data.trades(0);
+
+        data.with_people(0);
+
+        data.notional(0);
+
+        data.index_value(0);
+
+
+    cdr.deserialize_type(eprosima::fastcdr::CdrVersion::XCDRv2 == cdr.get_cdr_version() ?
+            eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+            eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR,
+            [&data](eprosima::fastcdr::Cdr& dcdr, const eprosima::fastcdr::MemberId& mid) -> bool
+            {
+                bool ret_value = true;
+                switch (mid.id)
+                {
+                                        case 0:
+                                                dcdr >> data.at();
+                                            break;
+
+                                        case 1:
+                                                dcdr >> data.trades();
+                                            break;
+
+                                        case 2:
+                                                dcdr >> data.with_people();
+                                            break;
+
+                                        case 3:
+                                                dcdr >> data.notional();
+                                            break;
+
+                                        case 4:
+                                                dcdr >> data.index_value();
+                                            break;
+
+                    default:
+                        ret_value = false;
+                        break;
+                }
+                return ret_value;
+            });
+}
+
+void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::ExchangeDay& data)
+{
+    using namespace dse::wire;
+
+    static_cast<void>(scdr);
+    static_cast<void>(data);
+                        scdr << data.at();
+
+                        scdr << data.trades();
+
+                        scdr << data.with_people();
+
+                        scdr << data.notional();
+
+                        scdr << data.index_value();
+
+}
+
+
+template<>
+eProsima_user_DllExport size_t calculate_serialized_size(
+        eprosima::fastcdr::CdrSizeCalculator& calculator,
+        const dse::wire::ExchangeDays& data,
+        size_t& current_alignment)
+{
+    using namespace dse::wire;
+
+    static_cast<void>(data);
+
+    eprosima::fastcdr::EncodingAlgorithmFlag previous_encoding = calculator.get_encoding();
+    size_t calculated_size {calculator.begin_calculate_type_serialized_size(
+                                eprosima::fastcdr::CdrVersion::XCDRv2 == calculator.get_cdr_version() ?
+                                eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+                                eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR,
+                                current_alignment)};
+
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(0),
+                data.at(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(1),
+                data.days(), current_alignment);
+
+
+    calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
+
+    return calculated_size;
+}
+
+template<>
+eProsima_user_DllExport void serialize(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::ExchangeDays& data)
+{
+    using namespace dse::wire;
+
+    eprosima::fastcdr::Cdr::state current_state(scdr);
+    scdr.begin_serialize_type(current_state,
+            eprosima::fastcdr::CdrVersion::XCDRv2 == scdr.get_cdr_version() ?
+            eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+            eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR);
+
+    scdr
+        << eprosima::fastcdr::MemberId(0) << data.at()
+        << eprosima::fastcdr::MemberId(1) << data.days()
+;
+    scdr.end_serialize_type(current_state);
+}
+
+template<>
+eProsima_user_DllExport void deserialize(
+        eprosima::fastcdr::Cdr& cdr,
+        dse::wire::ExchangeDays& data)
+{
+    using namespace dse::wire;
+
+        data.at(0);
+
+
+
+    cdr.deserialize_type(eprosima::fastcdr::CdrVersion::XCDRv2 == cdr.get_cdr_version() ?
+            eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+            eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR,
+            [&data](eprosima::fastcdr::Cdr& dcdr, const eprosima::fastcdr::MemberId& mid) -> bool
+            {
+                bool ret_value = true;
+                switch (mid.id)
+                {
+                                        case 0:
+                                                dcdr >> data.at();
+                                            break;
+
+                                        case 1:
+                                                dcdr >> data.days();
+                                            break;
+
+                    default:
+                        ret_value = false;
+                        break;
+                }
+                return ret_value;
+            });
+}
+
+void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::ExchangeDays& data)
+{
+    using namespace dse::wire;
+
+    static_cast<void>(scdr);
+    static_cast<void>(data);
+                        scdr << data.at();
+
+                        scdr << data.days();
 
 }
 

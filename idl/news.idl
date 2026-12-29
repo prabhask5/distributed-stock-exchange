@@ -5,7 +5,8 @@
 // traders → gateways, transient-local, the last few minutes. dse.company.v1, dse.record.v1:
 // data service → gateways, transient-local, the last one of each. dse.day.v1: data service →
 // gateways, transient-local, the last days. dse.pause.v1: data service → gateways,
-// transient-local, the last one.
+// transient-local, the last one. dse.fortune.v1, dse.exchange.v1: data service → gateways,
+// transient-local, the last one of each account, and the last one.
 
 #ifndef DSE_IDL_NEWS_IDL
 #define DSE_IDL_NEWS_IDL
@@ -17,6 +18,7 @@ module wire {
 
 const uint32 HEADLINE_EFFECTS = 64;
 const uint32 DAY_ROWS = 3;
+const uint32 FORTUNE_POINTS = 400;
 
 enum HeadlineKind {
   COMPANY_NEWS,
@@ -79,6 +81,8 @@ struct Company {
   @key Symbol symbol;
   /// Shares there are of it: with the price, what the whole company is worth.
   int64 shares;
+  /// Its price when the index was 1,000 (§ News, the index).
+  int64 base;
   /// It is the fund that holds all the others.
   boolean fund;
 };
@@ -117,8 +121,11 @@ struct DayReport {
   uint64 trades;
   /// Sum of price × quantity.
   int64 notional;
+  /// Of the firms, and of the small traders.
   sequence<DayTrader, DAY_ROWS> best;
   sequence<DayTrader, DAY_ROWS> worst;
+  sequence<DayTrader, DAY_ROWS> small_best;
+  sequence<DayTrader, DAY_ROWS> small_worst;
   sequence<DayMove, DAY_ROWS> up;
   sequence<DayMove, DAY_ROWS> down;
   /// The largest order by what of it traded.
@@ -130,6 +137,46 @@ struct DayReport {
   /// The headline that moved the most; 0 for none.
   uint64 headline;
   string<160> headline_title;
+};
+
+/// What an account had made in all when a trading day began.
+@appendable
+struct FortunePoint {
+  int64 at;
+  int64 made;
+};
+
+/// What an account has made since it was made, over time (§ Data service, "Over time").
+@appendable
+struct Fortune {
+  @key uint64 account_id;
+  /// A simulated trader's name (`maker-1`); empty for a person's.
+  string<32> trader;
+  /// When this was worked out.
+  int64 at;
+  int64 equity;
+  int64 made;
+  /// How many times a simulated trader lost everything and began anew.
+  uint32 times_broke;
+  sequence<FortunePoint, FORTUNE_POINTS> days;
+};
+
+@appendable
+struct ExchangeDay {
+  int64 at;
+  uint64 trades;
+  uint64 with_people;
+  /// Sum of price × quantity.
+  int64 notional;
+  /// The index when it began, in hundredths of a point.
+  int64 index_value;
+};
+
+/// The trading days that are kept, the oldest first; the last one goes on.
+@appendable
+struct ExchangeDays {
+  int64 at;
+  sequence<ExchangeDay, FORTUNE_POINTS> days;
 };
 
 /// The whole market is paused because the index fell (§ Market rules).

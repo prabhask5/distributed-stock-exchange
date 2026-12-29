@@ -245,9 +245,38 @@ struct Simulator::State {
     return (listing.volatility / 10'000.0) / std::sqrt(kTradingDays);
   }
 
+  /// The fund is worth what it holds: a hundred dollars when the index is 1,000.
+  void value_the_fund() {
+    double worth = 0;
+    double base = 0;
+    double news = 0;
+    for (const Symbol& symbol : book) {
+      if (!symbol.listing.fund && symbol.listing.base > 0) {
+        const double now = static_cast<double>(symbol.listing.shares) * fair(symbol);
+        worth += now;
+        news += now * (std::exp(symbol.gap) - 1);
+        base +=
+            static_cast<double>(symbol.listing.shares) * static_cast<double>(symbol.listing.base);
+      }
+    }
+    constexpr double kHundredDollars = 1'000'000;
+    for (Symbol& symbol : book) {
+      if (symbol.listing.fund && base > 0) {
+        symbol.log_fair = std::log(kHundredDollars * worth / base);
+        symbol.gap = std::log1p(news / worth);
+      }
+    }
+  }
+
   void move(Symbol& symbol, double seconds) {
     const Listing& listing = symbol.listing;
     symbol.stirred *= std::exp2(-seconds / kRushHalfLife);
+    if (symbol.listing.fund) {
+      symbol.traded_for = symbol.shown.phase == Phase::continuous ? symbol.traded_for + seconds
+                          : symbol.shown.phase == Phase::closed   ? 0
+                                                                  : symbol.traded_for;
+      return;
+    }
     const double half_life =
         symbol.shown.phase == Phase::continuous ? kNewsHalfLife : kNewsHalfLifePaused;
     learn(symbol, std::abs(symbol.gap) * (1 - std::exp2(-seconds / half_life)));
@@ -280,6 +309,7 @@ struct Simulator::State {
   std::uint64_t send(Bot bot, const Order& made, Ref ref) {
     Order order = made;
     order.bot = bot;
+    order.borrow = !is_small(bot) && bot > Bot::pairs;
     order.tag = ++tags.at(static_cast<std::size_t>(bot));
     open.emplace(std::pair{bot, order.tag}, ref);
     desk->place(order);
@@ -788,6 +818,7 @@ void Simulator::tick(std::int64_t now) {
     s.last_second = now;
   }
   s.let_go(now);
+  s.value_the_fund();
   for (std::size_t index = 0; index < s.book.size(); ++index) {
     Symbol& symbol = s.book[index];
     s.move(symbol, seconds);
@@ -851,7 +882,7 @@ void Simulator::event(const Event& event) {
         maker->inventory += ref.side == Side::buy ? event.quantity : -event.quantity;
         // Taken from on the side the news is on: the maker sees that somebody knows something.
         Symbol& symbol = s.book.at(ref.symbol);
-        if ((ref.side == Side::sell) == (symbol.gap > 0)) {
+        if (!symbol.listing.fund && (ref.side == Side::sell) == (symbol.gap > 0)) {
           State::learn(symbol, kLearntFromALot * static_cast<double>(event.quantity) /
                                    static_cast<double>(symbol.listing.round_lot));
         }

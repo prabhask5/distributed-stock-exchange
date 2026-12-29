@@ -1671,6 +1671,8 @@ public:
 
                     m_body = x.m_body;
 
+                    m_borrow = x.m_borrow;
+
     }
 
     /*!
@@ -1686,6 +1688,7 @@ public:
         m_relay_seq = x.m_relay_seq;
         m_session = x.m_session;
         m_body = std::move(x.m_body);
+        m_borrow = x.m_borrow;
     }
 
     /*!
@@ -1708,6 +1711,8 @@ public:
 
                     m_body = x.m_body;
 
+                    m_borrow = x.m_borrow;
+
         return *this;
     }
 
@@ -1725,6 +1730,7 @@ public:
         m_relay_seq = x.m_relay_seq;
         m_session = x.m_session;
         m_body = std::move(x.m_body);
+        m_borrow = x.m_borrow;
         return *this;
     }
 
@@ -1740,7 +1746,8 @@ public:
            m_to_gateway == x.m_to_gateway &&
            m_relay_seq == x.m_relay_seq &&
            m_session == x.m_session &&
-           m_body == x.m_body);
+           m_body == x.m_body &&
+           m_borrow == x.m_borrow);
     }
 
     /*!
@@ -1937,6 +1944,35 @@ public:
     }
 
 
+    /*!
+     * @brief This function sets a value in member borrow
+     * @param _borrow New value for member borrow
+     */
+    eProsima_user_DllExport void borrow(
+            bool _borrow)
+    {
+        m_borrow = _borrow;
+    }
+
+    /*!
+     * @brief This function returns the value of member borrow
+     * @return Value of member borrow
+     */
+    eProsima_user_DllExport bool borrow() const
+    {
+        return m_borrow;
+    }
+
+    /*!
+     * @brief This function returns a reference to member borrow
+     * @return Reference to member borrow
+     */
+    eProsima_user_DllExport bool& borrow()
+    {
+        return m_borrow;
+    }
+
+
 
 private:
 
@@ -1946,6 +1982,7 @@ private:
     uint64_t m_relay_seq{0};
     uint64_t m_session{0};
     RelayBody m_body;
+    bool m_borrow{false};
 
 };
 

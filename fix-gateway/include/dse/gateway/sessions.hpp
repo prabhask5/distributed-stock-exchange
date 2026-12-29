@@ -81,6 +81,8 @@ struct SymbolInfo {
   /// The most a share can trade at now (the upper band): what an order
   /// without a limit price is set aside at.
   std::int64_t far_band = 0;
+  /// What a share last traded at, or closed at the day before; 0 when neither is known.
+  std::int64_t last = 0;
 };
 
 /// What `Sessions` needs of the world around it: the engines, the data
@@ -156,6 +158,9 @@ struct AccountStanding {
   Money reserved_cash = 0;
   /// Every symbol the account has had shares of or orders in, in no order.
   std::span<const AccountRisk::Position> positions;
+  /// What it is worth and owes, and what an order that borrows may take on.
+  Standing standing;
+  Money borrowing_power = 0;
 
   [[nodiscard]] Money buying_power() const noexcept { return cash - reserved_cash; }
 };
@@ -194,8 +199,9 @@ class Sessions {
 
   /// A new order of session `id`. `order.client_order_id` is the session's own number for
   /// it, unique among the session's open orders; reports carry it back.
-  /// What is wrong with it is told as a rejected report.
-  void submit(SessionId id, wire::OrderNew order, std::int64_t now);
+  /// What is wrong with it is told as a rejected report. With `borrow` it may take money and shares
+  /// that the account does not have (§ Gateway, "Borrowing").
+  void submit(SessionId id, wire::OrderNew order, std::int64_t now, bool borrow = false);
   /// Cancels the order that session `id` numbered `original_client_order_id`;
   /// or, when that is 0, the order of the session's account that the
   /// exchange numbered `order_id`: one that an earlier session placed, or
@@ -240,7 +246,7 @@ class Sessions {
   [[nodiscard]] std::size_t releasing() const noexcept;
 
   /// What the account has now, here or on the gateway that has it; nothing until that is known.
-  [[nodiscard]] std::optional<AccountStanding> standing_of(std::uint64_t account_id) const noexcept;
+  [[nodiscard]] std::optional<AccountStanding> standing_of(std::uint64_t account_id) const;
   /// Sessions here that another gateway serves, and sessions of other gateways served here.
   [[nodiscard]] std::size_t passed_on() const noexcept;
   [[nodiscard]] std::size_t served_for_others() const noexcept;

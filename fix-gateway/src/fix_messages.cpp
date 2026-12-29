@@ -281,7 +281,7 @@ struct Prices {
   if (text == "1") {
     return wire::Side::BUY;
   }
-  if (text == "2") {
+  if (text == "2" || text == "5") {
     return wire::Side::SELL;
   }
   if (text.empty()) {
@@ -290,6 +290,16 @@ struct Prices {
     unreadable(fault, tag::Side);
   }
   return wire::Side::BUY;
+}
+
+/// Whether an order may borrow: `Side` 5 is a short sale, and `CashMargin` says cash (1) or margin
+/// (2).
+[[nodiscard]] bool read_borrow(const FIX::Message& message, Fault& fault) {
+  const std::string_view margin = text_of(message, tag::CashMargin);
+  if (!margin.empty() && margin != "1" && margin != "2") {
+    unreadable(fault, tag::CashMargin);
+  }
+  return margin == "2" || text_of(message, tag::Side) == "5";
 }
 
 [[nodiscard]] wire::TimeInForce read_time_in_force(const FIX::Message& message, Fault& fault) {
@@ -598,6 +608,7 @@ Encoded mass_cancel_report(const wire::ExecutionReport& report, const ReportText
 NewOrder new_order(const FIX::Message& message) {
   NewOrder result;
   wire::OrderNew& order = result.order;
+  result.borrow = read_borrow(message, result.fault);
   result.client_id = client_id(message, tag::ClOrdID, result.fault);
   read_symbol(message, order, result.fault);
   order.side(read_side(message, result.fault));

@@ -4712,6 +4712,26 @@ void register_CredentialPage_type_identifier(
             CompleteEnumeratedLiteral literal_PERIOD_ALL = TypeObjectUtils::build_complete_enumerated_literal(common_PERIOD_ALL, detail_PERIOD_ALL);
             TypeObjectUtils::add_complete_enumerated_literal(literal_seq_LeaderboardPeriod, literal_PERIOD_ALL);
         }
+        {
+            EnumeratedLiteralFlag flags_PERIOD_WEEK = TypeObjectUtils::build_enumerated_literal_flag(false);
+            CommonEnumeratedLiteral common_PERIOD_WEEK = TypeObjectUtils::build_common_enumerated_literal(2, flags_PERIOD_WEEK);
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_PERIOD_WEEK;
+            ann_custom_LeaderboardPeriod.reset();
+            MemberName name_PERIOD_WEEK = "PERIOD_WEEK";
+            CompleteMemberDetail detail_PERIOD_WEEK = TypeObjectUtils::build_complete_member_detail(name_PERIOD_WEEK, member_ann_builtin_PERIOD_WEEK, ann_custom_LeaderboardPeriod);
+            CompleteEnumeratedLiteral literal_PERIOD_WEEK = TypeObjectUtils::build_complete_enumerated_literal(common_PERIOD_WEEK, detail_PERIOD_WEEK);
+            TypeObjectUtils::add_complete_enumerated_literal(literal_seq_LeaderboardPeriod, literal_PERIOD_WEEK);
+        }
+        {
+            EnumeratedLiteralFlag flags_PERIOD_MONTH = TypeObjectUtils::build_enumerated_literal_flag(false);
+            CommonEnumeratedLiteral common_PERIOD_MONTH = TypeObjectUtils::build_common_enumerated_literal(3, flags_PERIOD_MONTH);
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_PERIOD_MONTH;
+            ann_custom_LeaderboardPeriod.reset();
+            MemberName name_PERIOD_MONTH = "PERIOD_MONTH";
+            CompleteMemberDetail detail_PERIOD_MONTH = TypeObjectUtils::build_complete_member_detail(name_PERIOD_MONTH, member_ann_builtin_PERIOD_MONTH, ann_custom_LeaderboardPeriod);
+            CompleteEnumeratedLiteral literal_PERIOD_MONTH = TypeObjectUtils::build_complete_enumerated_literal(common_PERIOD_MONTH, detail_PERIOD_MONTH);
+            TypeObjectUtils::add_complete_enumerated_literal(literal_seq_LeaderboardPeriod, literal_PERIOD_MONTH);
+        }
         CompleteEnumeratedType enumerated_type_LeaderboardPeriod = TypeObjectUtils::build_complete_enumerated_type(enum_flags_LeaderboardPeriod, header_LeaderboardPeriod,
                 literal_seq_LeaderboardPeriod);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==

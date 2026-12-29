@@ -246,8 +246,21 @@ inline constexpr Topic<wire::WholePausePubSubType> kWholePause{{
     .history_depth = 1,
 }};
 
+inline constexpr Topic<wire::FortunePubSubType> kFortunes{{
+    .name = "dse.fortune.v1",
+    .durability = Durability::transient_local,
+    .history_depth = 1,
+    .keyed = true,
+}};
+
+inline constexpr Topic<wire::ExchangeDaysPubSubType> kExchangeDays{{
+    .name = "dse.exchange.v1",
+    .durability = Durability::transient_local,
+    .history_depth = 1,
+}};
+
 /// Every topic, in the order of the table in § Messaging.
-inline constexpr std::array<const TopicDescription*, 25> kAllTopics{{
+inline constexpr std::array<const TopicDescription*, 27> kAllTopics{{
     &kOrders.description,
     &kExecutionReports.description,
     &kMarketData.description,
@@ -273,6 +286,8 @@ inline constexpr std::array<const TopicDescription*, 25> kAllTopics{{
     &kRecords.description,
     &kDays.description,
     &kWholePause.description,
+    &kFortunes.description,
+    &kExchangeDays.description,
 }};
 
 /// The partition of a market's traffic: `m<market_id>`.

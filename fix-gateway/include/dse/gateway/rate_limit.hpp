@@ -20,7 +20,7 @@ inline constexpr RateLimit kGuestRate{.per_second = 10, .burst = 20};
 /// service behind.
 inline constexpr RateLimit kAllGuestsRate{.per_second = 500, .burst = 1000};
 /// A bot of the simulator speaks for every symbol at once (§ Simulator: a higher tier).
-inline constexpr RateLimit kBotRate{.per_second = 2000, .burst = 4000};
+inline constexpr RateLimit kBotRate{.per_second = 5000, .burst = 10'000};
 
 /// A token bucket: a message takes a token, tokens come back at the
 /// sustained rate, and at most `burst` are kept. Times are nanoseconds of

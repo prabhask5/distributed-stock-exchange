@@ -7,8 +7,9 @@
 # company's. Check a name the same way before adding it.
 #
 # Prices are dollars as text. A market's phases are seconds of the clock; the
-# defaults are a compressed trading day of four hours (§ Market rules). `volatility`
-# is the simulator's yearly volatility in hundredths of a percent (§ Simulator).
+# defaults are a compressed trading day of eight hours (§ Market rules). `volatility`
+# is the simulator's yearly volatility in hundredths of a percent (§ Simulator), and `shares` how
+# many there are of a company, which with its price is what it weighs in the index (§ News).
 
 [[market]]
 id = 1
@@ -32,6 +33,7 @@ sector = "Industrials"
 tier = 1
 reference_price = "48.20"
 volatility = 2200
+shares = 871_000_000
 
 [[instrument]]
 symbol = "MIRRW"
@@ -41,6 +43,7 @@ sector = "Financials"
 tier = 1
 reference_price = "34.75"
 volatility = 1900
+shares = 2_532_000_000
 
 [[instrument]]
 symbol = "ZEPHA"
@@ -50,6 +53,7 @@ sector = "Industrials"
 tier = 1
 reference_price = "412.00"
 volatility = 2800
+shares = 291_000_000
 
 [[instrument]]
 symbol = "KORVI"
@@ -59,6 +63,7 @@ sector = "Health Care"
 tier = 1
 reference_price = "158.40"
 volatility = 2600
+shares = 600_000_000
 
 [[instrument]]
 symbol = "DRAXL"
@@ -68,6 +73,7 @@ sector = "Technology"
 tier = 1
 reference_price = "872.50"
 volatility = 3800
+shares = 241_000_000
 
 [[instrument]]
 symbol = "OLVAN"
@@ -77,6 +83,7 @@ sector = "Energy"
 tier = 1
 reference_price = "67.10"
 volatility = 3000
+shares = 1_133_000_000
 
 [[instrument]]
 symbol = "HOLME"
@@ -86,6 +93,7 @@ sector = "Consumer Staples"
 tier = 1
 reference_price = "112.30"
 volatility = 1600
+shares = 570_000_000
 
 [[instrument]]
 symbol = "KESTL"
@@ -95,6 +103,18 @@ sector = "Industrials"
 tier = 1
 reference_price = "91.85"
 volatility = 2000
+shares = 414_000_000
+
+[[instrument]]
+symbol = "WHOLE"
+market = 1
+name = "Wholemarket Fund"
+sector = "Fund"
+tier = 1
+reference_price = "100.00"
+volatility = 1500
+shares = 40_000_000
+fund = true
 
 # --- growth: younger companies -------------------------------------------------
 
@@ -106,6 +126,7 @@ sector = "Technology"
 tier = 1
 reference_price = "74.60"
 volatility = 4500
+shares = 188_000_000
 
 [[instrument]]
 symbol = "WYNDL"
@@ -115,6 +136,7 @@ sector = "Technology"
 tier = 1
 reference_price = "236.00"
 volatility = 4200
+shares = 76_000_000
 
 [[instrument]]
 symbol = "YARRO"
@@ -124,6 +146,7 @@ sector = "Communication Services"
 tier = 2
 reference_price = "55.35"
 volatility = 5200
+shares = 163_000_000
 
 [[instrument]]
 symbol = "BRISK"
@@ -133,6 +156,7 @@ sector = "Financials"
 tier = 2
 reference_price = "27.90"
 volatility = 4800
+shares = 394_000_000
 
 [[instrument]]
 symbol = "GRIVA"
@@ -142,6 +166,7 @@ sector = "Industrials"
 tier = 2
 reference_price = "19.45"
 volatility = 6000
+shares = 308_000_000
 
 [[instrument]]
 symbol = "WEFTA"
@@ -151,6 +176,7 @@ sector = "Materials"
 tier = 2
 reference_price = "13.08"
 volatility = 5000
+shares = 382_000_000
 
 [[instrument]]
 symbol = "SYLQA"
@@ -160,6 +186,7 @@ sector = "Health Care"
 tier = 2
 reference_price = "9.52"
 volatility = 7500
+shares = 420_000_000
 
 [[instrument]]
 symbol = "JUNOX"
@@ -169,6 +196,7 @@ sector = "Consumer Discretionary"
 tier = 2
 reference_price = "6.24"
 volatility = 7000
+shares = 481_000_000
 
 # --- micro: small and cheap ----------------------------------------------------
 
@@ -180,6 +208,7 @@ sector = "Consumer Staples"
 tier = 2
 reference_price = "11.20"
 volatility = 5500
+shares = 98_000_000
 
 [[instrument]]
 symbol = "FERNO"
@@ -189,6 +218,7 @@ sector = "Consumer Discretionary"
 tier = 2
 reference_price = "7.30"
 volatility = 6000
+shares = 96_000_000
 
 [[instrument]]
 symbol = "ILEXA"
@@ -198,6 +228,7 @@ sector = "Consumer Discretionary"
 tier = 2
 reference_price = "5.16"
 volatility = 6500
+shares = 97_000_000
 
 [[instrument]]
 symbol = "QUBBA"
@@ -207,6 +238,7 @@ sector = "Consumer Staples"
 tier = 2
 reference_price = "4.85"
 volatility = 6000
+shares = 93_000_000
 
 [[instrument]]
 symbol = "SNARL"
@@ -216,6 +248,7 @@ sector = "Consumer Staples"
 tier = 2
 reference_price = "3.42"
 volatility = 7000
+shares = 102_000_000
 
 [[instrument]]
 symbol = "THRUM"
@@ -225,6 +258,7 @@ sector = "Technology"
 tier = 2
 reference_price = "2.95"
 volatility = 8000
+shares = 102_000_000
 
 [[instrument]]
 symbol = "DUSKA"
@@ -234,6 +268,7 @@ sector = "Communication Services"
 tier = 2
 reference_price = "2.64"
 volatility = 8500
+shares = 95_000_000
 
 [[instrument]]
 symbol = "PEBLQ"
@@ -243,3 +278,4 @@ sector = "Materials"
 tier = 2
 reference_price = "2.10"
 volatility = 9000
+shares = 95_000_000

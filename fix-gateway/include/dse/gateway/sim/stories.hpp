@@ -76,11 +76,11 @@ struct Results {
                                               std::span<const Subject> subjects);
 [[nodiscard]] wire::Headline tell(const Results& results, const Subject& subject, Random& random);
 
-/// When stories are told by themselves (§ News): something small every five to ten minutes of a
-/// four-hour day, something big about once an hour, and a shock about once a day.
+/// When stories are told by themselves (§ News): something small every seven or eight minutes,
+/// something big about once an hour, and a shock about once a day.
 class NewsDesk {
  public:
-  NewsDesk(std::uint64_t seed) : random_(seed) {}
+  explicit NewsDesk(std::uint64_t seed) : random_(seed) {}
 
   /// `seconds` of a day of `day_seconds` of continuous trading have passed, and `gone` of the day
   /// (from 0 to 1): what is to be out now.

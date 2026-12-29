@@ -82,6 +82,20 @@ enum class FirmKind : std::uint8_t {
   auctions,
   steady,
   pairs,
+  high_speed,
+  news,
+  index_fund,
+  short_seller,
+  activist,
+  world_events,
+  value,
+  growth,
+  big_blocks,
+  cautious,
+  takeovers,
+  leveraged,
+  machine,
+  giant,
 };
 /// What a firm did that is worth a line (§ Web API, the floor).
 enum class FloorEventKind : std::uint8_t {
@@ -530,9 +544,31 @@ struct glz::meta<dse::gateway::api::OrderState> {
 };
 template <>
 struct glz::meta<dse::gateway::api::FirmKind> {
-  using enum dse::gateway::api::FirmKind;
-  static constexpr auto value =
-      enumerate(market_maker, patient, impulsive, momentum, contrarian, auctions, steady, pairs);
+  // Named one by one: one of them is `value`.
+  using Kind = dse::gateway::api::FirmKind;
+  static constexpr auto value = enumerate(
+      "market_maker", Kind::market_maker,
+      "patient", Kind::patient,
+      "impulsive", Kind::impulsive,
+      "momentum", Kind::momentum,
+      "contrarian", Kind::contrarian,
+      "auctions", Kind::auctions,
+      "steady", Kind::steady,
+      "pairs", Kind::pairs,
+      "high_speed", Kind::high_speed,
+      "news", Kind::news,
+      "index_fund", Kind::index_fund,
+      "short_seller", Kind::short_seller,
+      "activist", Kind::activist,
+      "world_events", Kind::world_events,
+      "value", Kind::value,
+      "growth", Kind::growth,
+      "big_blocks", Kind::big_blocks,
+      "cautious", Kind::cautious,
+      "takeovers", Kind::takeovers,
+      "leveraged", Kind::leveraged,
+      "machine", Kind::machine,
+      "giant", Kind::giant);
 };
 template <>
 struct glz::meta<dse::gateway::api::FloorEventKind> {

@@ -106,6 +106,8 @@ struct RelayMessage {
   /// The session, by the number the client's gateway has for it.
   uint64 session;
   RelayBody body;
+  /// Of a new order: it may take money and shares that the account does not have.
+  boolean borrow;
 };
 
 };

@@ -5,9 +5,12 @@
 #include <map>
 #include <random>
 #include <string>
+#include <unordered_map>
 #include <utility>
 
+#include "dse/dds/schedule.hpp"
 #include "dse/gateway/risk.hpp"
+#include "dse/gateway/sim/stories.hpp"
 
 namespace dse::gateway::sim {
 
@@ -51,13 +54,35 @@ struct Working {
   wire::Symbol symbol;
   Price price = 0;
   std::int64_t leaves = 0;
+  Why why = Why::quote;
+  bool traded = false;
 };
+
+/// What the traders say is for people to read: a small trader's words and a firm's, so many a
+/// second at most.
+constexpr double kSaidBySmall = 4;
+constexpr double kSaidByFirms = 3;
+/// A small trader that has less than this left has lost it all, and begins anew.
+constexpr double kBroke = 60;
+constexpr double kPerDollar = 10'000;
+/// The bots before this one need not know what they have.
+constexpr std::size_t kTalkers = 9;
+
+/// Whose trades nobody has anything to say about: they are what goes on all the time.
+[[nodiscard]] constexpr bool talks(Bot bot) noexcept {
+  return bot > Bot::taker && bot != Bot::high_speed;
+}
 
 }  // namespace
 
 struct Bots::State : Desk {
-  State(Sessions& to, Ask asker, Options chosen)
-      : sessions(&to), ask(std::move(asker)), options(chosen) {
+  State(Sessions& to, Ask asker, Options chosen, Voice says)
+      : sessions(&to),
+        ask(std::move(asker)),
+        options(chosen),
+        voice(std::move(says)),
+        desk(chosen.seed),
+        chance(chosen.seed ^ 0xB07ULL) {
     for (std::size_t bot = 0; bot < kBots; ++bot) {
       seats.at(bot).owner = this;
       seats.at(bot).bot = static_cast<Bot>(bot);
@@ -84,6 +109,7 @@ struct Bots::State : Desk {
     std::map<std::uint64_t, Working> orders;
 
     void ready() override { ready_ = true; }
+    void changed() override { owner->purse_of(*this); }
     void report(const wire::ExecutionReport& report) override { owner->reported(*this, report); }
     void ended(EndReason /*reason*/) override {
       open = false;
@@ -137,8 +163,9 @@ struct Bots::State : Desk {
     seat.orders[order.tag] = {.client_order_id = sent.client_order_id(),
                               .symbol = sent.symbol(),
                               .price = order.price,
-                              .leaves = order.quantity};
-    sessions->submit(seat.session, sent, last_now);
+                              .leaves = order.quantity,
+                              .why = order.why};
+    sessions->submit(seat.session, sent, last_now, order.borrow);
   }
 
   void replace(Bot bot, std::uint64_t tag, Price price, std::int64_t quantity) override {
@@ -218,6 +245,10 @@ struct Bots::State : Desk {
         }
         break;
       case wire::ExecType::TRADE:
+        if (found != seat.orders.end() && !found->second.traded) {
+          found->second.traded = true;
+          say(seat, report, found->second.why);
+        }
         simulator->event({.what = Event::What::fill,
                           .bot = seat.bot,
                           .tag = which,
@@ -247,6 +278,136 @@ struct Bots::State : Desk {
       default:
         break;
     }
+  }
+
+  /// The trader says why it made this trade, if it is one that talks and not too much is said.
+  void say(const Seat& seat, const wire::ExecutionReport& report, Why why) {
+    if (!voice.said || !talks(seat.bot)) {
+      return;
+    }
+    double& allowed = is_small(seat.bot) ? small_talk : firm_talk;
+    if (allowed < 1 || (allowed < 2 && !chance.chance(0.3))) {
+      return;
+    }
+    allowed -= 1;
+    wire::Said said;
+    said.account_id(seat.account_id);
+    said.name(bot_name(seat.bot).c_str());
+    said.symbol(report.symbol());
+    said.side(report.side());
+    said.quantity(report.last_quantity() + report.leaves_quantity());
+    said.price(report.last_price());
+    said.at(report.timestamp());
+    said.why(static_cast<std::uint8_t>(why));
+    voice.said(said);
+  }
+
+  /// What the trader of a seat has now, for whoever decides for it.
+  void purse_of(const Seat& seat) {
+    const AccountRisk* const risk = sessions->risk_of(seat.account_id);
+    if (!simulator || risk == nullptr || static_cast<std::size_t>(seat.bot) <= kTalkers) {
+      return;
+    }
+    std::vector<std::int64_t> shares;
+    shares.reserve(symbols.size());
+    for (const SymbolKey symbol : symbols) {
+      shares.push_back(risk->position(symbol));
+    }
+    simulator->has(seat.bot, static_cast<double>(risk->cash()) / kPerDollar, shares);
+  }
+
+  /// A small trader that has lost it all begins anew, as anyone may: with what it began with.
+  void mind_the_broke(std::int64_t now, const Books& books) {
+    constexpr std::int64_t kEvery = 60 * kNanosecondsPerSecond;
+    if (now - counted_at < kEvery) {
+      return;
+    }
+    counted_at = now;
+    for (const Seat& seat : seats) {
+      const AccountRisk* const risk = sessions->risk_of(seat.account_id);
+      if (!is_small(seat.bot) || risk == nullptr || risk->open_orders() != 0) {
+        continue;
+      }
+      double worth = static_cast<double>(risk->cash());
+      for (const AccountRisk::Position& position : risk->positions()) {
+        const Book* const book = books.find(position.symbol);
+        const std::int64_t last = book != nullptr ? book->statistics.last() : 0;
+        // Of what has not traded today nothing is known: nobody is broke for it.
+        worth += static_cast<double>(position.quantity) *
+                 static_cast<double>(last > 0 ? last : 1'000'000);
+      }
+      if (worth / kPerDollar >= kBroke) {
+        continue;
+      }
+      wire::AccountChangeRequest change;
+      change.action(wire::AccountAction::RESET);
+      change.request_key(keys());
+      change.account_id(seat.account_id);
+      wire::ServiceRequest request;
+      request.body().account_change(change);
+      [[maybe_unused]] const std::uint64_t asked = ask(std::move(request));
+      if (voice.said) {
+        wire::Said said;
+        said.account_id(seat.account_id);
+        said.name(bot_name(seat.bot).c_str());
+        said.at(now);
+        said.why(static_cast<std::uint8_t>(Why::forced));
+        voice.said(said);
+      }
+    }
+  }
+
+  /// What is to happen in the world now (§ News): asked for, and heard of when it is out.
+  void mind_the_news(std::int64_t now, const Books& books,
+                     const std::vector<wire::Instrument>& instruments,
+                     const std::vector<wire::Market>& markets) {
+    if (!voice.headline || markets.empty()) {
+      return;
+    }
+    const double seconds =
+        static_cast<double>(now - std::exchange(news_at, now)) / kNanosecondsPerSecond;
+    const trading::Schedule schedule = dds::schedule_of(markets.front().schedule());
+    const trading::PhaseWindow window = trading::phase_at(schedule, now);
+    if (window.phase != trading::Phase::continuous || seconds > 60) {
+      return;
+    }
+    std::vector<Subject> subjects;
+    subjects.reserve(instruments.size());
+    for (const wire::Instrument& instrument : instruments) {
+      const auto company = companies.find(symbol_key(instrument.symbol().c_str()));
+      const Book* const book = books.find(symbol_key(instrument.symbol().c_str()));
+      const std::int64_t close = book != nullptr ? book->statistics.previous_close() : 0;
+      subjects.push_back({.symbol = instrument.symbol().c_str(),
+                          .name = instrument.display_name().c_str(),
+                          .sector = instrument.sector().c_str(),
+                          .price = close > 0 ? close : instrument.reference_price(),
+                          .fund = company != companies.end() && company->second.fund()});
+    }
+    std::ranges::sort(subjects, {}, &Subject::symbol);
+    const auto length = static_cast<double>(window.end - window.begin);
+    for (const wire::Headline& headline :
+         desk.turn(window.trading_day, static_cast<double>(now - window.begin) / length, seconds,
+                   length / kNanosecondsPerSecond, subjects)) {
+      voice.headline(headline);
+    }
+  }
+
+  void heard(const wire::Headline& headline) {
+    // One that was out before this gateway began is history.
+    if (!simulator || headline.at() < begun_at) {
+      return;
+    }
+    News news{.mood = headline.mood_bp() / 10'000.0,
+              .forced = headline.forced(),
+              .takeover = headline.takeover()};
+    for (const wire::HeadlineEffect& effect : headline.effects()) {
+      const auto known = std::ranges::find(symbols, symbol_key(effect.symbol().c_str()));
+      if (known != symbols.end()) {
+        news.effects.push_back({.symbol = static_cast<std::size_t>(known - symbols.begin()),
+                                .shift = effect.shift_bp() / 10'000.0});
+      }
+    }
+    simulator->news(news);
   }
 
   // --- the steps ---------------------------------------------------------------------------
@@ -299,7 +460,7 @@ struct Bots::State : Desk {
                                       seat, now);
       }
       ready = ready && seat.ready_;
-      if (!ready) {
+      if (!ready && &seat == &seats.front()) {
         break;
       }
     }
@@ -328,7 +489,13 @@ struct Bots::State : Desk {
                                .limit_state = book->statistics.limit_state()});
     }
     if (now - thought_at >= kThinkEvery) {
+      const double seconds =
+          std::min(1.0, static_cast<double>(now - thought_at) / kNanosecondsPerSecond);
+      small_talk = std::min(2 * kSaidBySmall, small_talk + (kSaidBySmall * seconds));
+      firm_talk = std::min(2 * kSaidByFirms, firm_talk + (kSaidByFirms * seconds));
       thought_at = now;
+      mind_the_news(now, books, instruments, markets);
+      mind_the_broke(now, books);
       simulator->tick(now);
     }
   }
@@ -357,10 +524,22 @@ struct Bots::State : Desk {
           market == markets.end() || market->schedule().kind() == wire::ScheduleKind::REAL
               ? kRealDaySeconds
               : std::max<std::int64_t>(market->schedule().continuous_seconds(), 1);
+      if (const auto company = companies.find(symbol_key(listing.symbol));
+          company != companies.end()) {
+        listing.shares = company->second.shares();
+        listing.base = company->second.base();
+        listing.fund = company->second.fund();
+      }
       symbols.push_back(symbol_key(listing.symbol));
       listings.push_back(std::move(listing));
     }
     simulator = std::make_unique<Simulator>(std::move(listings), options, *this);
+    begun_at = last_now;
+    counted_at = last_now;
+    news_at = last_now;
+    for (const Seat& seat : seats) {
+      purse_of(seat);
+    }
   }
 
   bool on_reply(const wire::ServiceReply& reply) {
@@ -384,6 +563,15 @@ struct Bots::State : Desk {
   Sessions* sessions;
   Ask ask;
   Options options;
+  Voice voice;
+  NewsDesk desk;
+  Random chance;
+  std::unordered_map<SymbolKey, wire::Company> companies;
+  std::int64_t begun_at = 0;
+  std::int64_t counted_at = 0;
+  std::int64_t news_at = 0;
+  double small_talk = 0;
+  double firm_talk = 0;
   std::array<Seat, kBots> seats{};
   std::unique_ptr<Simulator> simulator;
   std::vector<SymbolKey> symbols;
@@ -395,8 +583,8 @@ struct Bots::State : Desk {
   bool lost = false;
 };
 
-Bots::Bots(Sessions& sessions, Ask ask, Options options)
-    : state_(std::make_unique<State>(sessions, std::move(ask), options)) {}
+Bots::Bots(Sessions& sessions, Ask ask, Options options, Voice voice)
+    : state_(std::make_unique<State>(sessions, std::move(ask), options, std::move(voice))) {}
 
 Bots::~Bots() = default;
 
@@ -408,6 +596,12 @@ void Bots::tick(std::int64_t now, const Books& books,
 
 bool Bots::on_reply(const wire::ServiceReply& reply, std::int64_t /*now*/) {
   return state_->on_reply(reply);
+}
+
+void Bots::heard(const wire::Headline& headline) { state_->heard(headline); }
+
+void Bots::told(const wire::Company& company) {
+  state_->companies[symbol_key(company.symbol().c_str())] = company;
 }
 
 bool Bots::running() const noexcept { return state_->simulator != nullptr; }

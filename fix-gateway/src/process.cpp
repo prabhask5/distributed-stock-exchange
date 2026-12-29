@@ -62,6 +62,7 @@ class Gateway final : public RunningService,
                       private api::WsMarket,
                       private dds::Waker,
                       private FirmEvents,
+                      private WorldEvents,
                       private Replies {
  public:
   explicit Gateway(const ServiceContext& context)
@@ -94,6 +95,7 @@ class Gateway final : public RunningService,
     if (connection_) {
       connection_->book_events(nullptr);
       connection_->firm_events(nullptr);
+      connection_->world_events(nullptr);
     }
     fix_.reset();
     // Fast DDS wakes this gateway's sockets from a thread of its own for as long as there is
@@ -123,6 +125,7 @@ class Gateway final : public RunningService,
     }
     connection_ = std::move(*connection);
     connection_->answers_to(this);
+    connection_->world_events(this);
     auto announcer = dds::NodeAnnouncer::create(*participant_, wire::NodeKind::NODE_GATEWAY,
                                                 config_->node_name, id);
     if (!announcer) {
@@ -136,7 +139,10 @@ class Gateway final : public RunningService,
       bots_ = std::make_unique<sim::Bots>(
           connection_->sessions(),
           [this](wire::ServiceRequest request) { return connection_->ask(std::move(request)); },
-          sim::Options{.seed = seed, .rate = static_cast<double>(config_->sim_rate)});
+          sim::Options{.seed = seed, .rate = static_cast<double>(config_->sim_rate)},
+          sim::Voice{.headline =
+                         [this](const wire::Headline& headline) { connection_->ask_for(headline); },
+                     .said = [this](const wire::Said& said) { connection_->tell(said); }});
       LOG_INFO(log::logger(), "simulator on: seed {}, {} messages a second a symbol at most", seed,
                config_->sim_rate);
     }
@@ -610,6 +616,22 @@ class Gateway final : public RunningService,
   }
   void results(const wire::ResultChunk& chunk) override { firms_.told(chunk); }
   void traded(const wire::FloorSecond& second) override { stream_->floor().traded(second); }
+
+  // WorldEvents
+  void headline(const wire::Headline& headline) override {
+    if (bots_) {
+      bots_->heard(headline);
+    }
+  }
+  void said(const wire::Said& /*said*/) override {}
+  void company(const wire::Company& company) override {
+    if (bots_) {
+      bots_->told(company);
+    }
+  }
+  void record(const wire::RecordSet& /*record*/) override {}
+  void day(const wire::DayReport& /*day*/) override {}
+  void whole_pause(const wire::WholePause& /*pause*/) override {}
 
   // dds::Waker
   void wake() noexcept override { tcp_->wake(); }

@@ -14,7 +14,7 @@ namespace dse::data {
 /// How often the board is worked out: 10 s, in nanoseconds.
 inline constexpr std::int64_t kLeaderboardEvery = 10'000'000'000;
 
-enum class Period : std::uint8_t { day = 0, all = 1 };
+enum class Period : std::uint8_t { day = 0, all = 1, week = 2, month = 3 };
 
 struct Ranked {
   /// From 1; 0 for an account that is not on the board.
@@ -46,7 +46,8 @@ struct Board {
 /// measured against its starting balance (and those of the guests merged
 /// into it); its return over the day against its equity at the first
 /// working-out of the trading day, which is the day of the market with the
-/// lowest id.
+/// lowest id; and that over the last 7 and 30 days against its last mark from
+/// before then (`fortunes.hpp`), or what it started with if it is younger.
 [[nodiscard]] std::expected<void, std::string> refresh_leaderboard(Database& database,
                                                                    std::int64_t now);
 

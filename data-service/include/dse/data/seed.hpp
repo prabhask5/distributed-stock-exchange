@@ -25,9 +25,9 @@ struct SeedMarket {
   std::string name;
   /// `compressed` or `real` (§ Market rules).
   std::string schedule_kind = "compressed";
-  std::int64_t closed_seconds = 1200;
-  std::int64_t pre_open_seconds = 600;
-  std::int64_t continuous_seconds = 12'000;
+  std::int64_t closed_seconds = 3600;
+  std::int64_t pre_open_seconds = 1800;
+  std::int64_t continuous_seconds = 22'800;
   std::int64_t closing_call_seconds = 600;
   std::int64_t closing_cutoff_seconds = 120;
   std::int64_t max_gtc_days = 90;
@@ -50,6 +50,11 @@ struct SeedInstrument {
   std::int64_t reference_price = 0;
   /// Yearly, in hundredths of a percent.
   std::int64_t volatility = 0;
+  /// Shares there are of the company, and whether it is the fund that holds all the others.
+  std::int64_t shares = 1'000'000;
+  /// Its price when it came into the index; 0 in a seed.
+  std::int64_t base = 0;
+  bool fund = false;
   /// Empty for the exchange's tick table.
   std::vector<SeedTickRule> tick_table;
   /// Counts the changes to the record; 1 as seeded.
@@ -83,5 +88,11 @@ struct Seed {
 
 /// The reference data of a database, as a seed: markets by id, instruments by symbol.
 [[nodiscard]] std::expected<Seed, std::string> read_reference_data(Database& database);
+
+/// Adds what the seed has and the database does not: instruments of markets that are there, and
+/// what is to be known of a company. Inside a transaction of the caller's; how many instruments
+/// were added.
+[[nodiscard]] std::expected<std::int64_t, std::string> add_from_seed(Database& database,
+                                                                     const Seed& seed);
 
 }  // namespace dse::data

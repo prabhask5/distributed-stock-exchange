@@ -20,7 +20,9 @@ add_library(
   src/credentials.cpp
   src/database.cpp
   src/firms.cpp
+  src/fortunes.cpp
   src/history.cpp
+  src/index.cpp
   src/leaderboard.cpp
   src/leases.cpp
   src/ledger.cpp
@@ -37,7 +39,7 @@ target_link_libraries(
           dse_warnings)
 
 # The service around the storage: reference data on DDS, the answers to requests, the process.
-add_library(dse_data_service STATIC src/copies.cpp src/firms_told.cpp src/recorder.cpp
+add_library(dse_data_service STATIC src/copies.cpp src/firms_told.cpp src/recorder.cpp src/world.cpp src/world_told.cpp
                                     src/reference.cpp src/rpc.cpp src/service.cpp)
 target_link_libraries(
   dse_data_service

@@ -60,6 +60,7 @@ namespace wire {
 
 const uint32_t HEADLINE_EFFECTS = 64;
 const uint32_t DAY_ROWS = 3;
+const uint32_t FORTUNE_POINTS = 400;
 /*!
  * @brief This class represents the enumeration HeadlineKind defined by the user in the IDL file.
  * @ingroup news
@@ -1212,6 +1213,8 @@ public:
 
                     m_shares = x.m_shares;
 
+                    m_base = x.m_base;
+
                     m_fund = x.m_fund;
 
     }
@@ -1225,6 +1228,7 @@ public:
     {
         m_symbol = std::move(x.m_symbol);
         m_shares = x.m_shares;
+        m_base = x.m_base;
         m_fund = x.m_fund;
     }
 
@@ -1239,6 +1243,8 @@ public:
                     m_symbol = x.m_symbol;
 
                     m_shares = x.m_shares;
+
+                    m_base = x.m_base;
 
                     m_fund = x.m_fund;
 
@@ -1255,6 +1261,7 @@ public:
 
         m_symbol = std::move(x.m_symbol);
         m_shares = x.m_shares;
+        m_base = x.m_base;
         m_fund = x.m_fund;
         return *this;
     }
@@ -1268,6 +1275,7 @@ public:
     {
         return (m_symbol == x.m_symbol &&
            m_shares == x.m_shares &&
+           m_base == x.m_base &&
            m_fund == x.m_fund);
     }
 
@@ -1350,6 +1358,35 @@ public:
 
 
     /*!
+     * @brief This function sets a value in member base
+     * @param _base New value for member base
+     */
+    eProsima_user_DllExport void base(
+            int64_t _base)
+    {
+        m_base = _base;
+    }
+
+    /*!
+     * @brief This function returns the value of member base
+     * @return Value of member base
+     */
+    eProsima_user_DllExport int64_t base() const
+    {
+        return m_base;
+    }
+
+    /*!
+     * @brief This function returns a reference to member base
+     * @return Reference to member base
+     */
+    eProsima_user_DllExport int64_t& base()
+    {
+        return m_base;
+    }
+
+
+    /*!
      * @brief This function sets a value in member fund
      * @param _fund New value for member fund
      */
@@ -1383,6 +1420,7 @@ private:
 
     Symbol m_symbol;
     int64_t m_shares{0};
+    int64_t m_base{0};
     bool m_fund{false};
 
 };
@@ -2169,6 +2207,10 @@ public:
 
                     m_worst = x.m_worst;
 
+                    m_small_best = x.m_small_best;
+
+                    m_small_worst = x.m_small_worst;
+
                     m_up = x.m_up;
 
                     m_down = x.m_down;
@@ -2202,6 +2244,8 @@ public:
         m_notional = x.m_notional;
         m_best = std::move(x.m_best);
         m_worst = std::move(x.m_worst);
+        m_small_best = std::move(x.m_small_best);
+        m_small_worst = std::move(x.m_small_worst);
         m_up = std::move(x.m_up);
         m_down = std::move(x.m_down);
         m_largest_trader = std::move(x.m_largest_trader);
@@ -2232,6 +2276,10 @@ public:
                     m_best = x.m_best;
 
                     m_worst = x.m_worst;
+
+                    m_small_best = x.m_small_best;
+
+                    m_small_worst = x.m_small_worst;
 
                     m_up = x.m_up;
 
@@ -2268,6 +2316,8 @@ public:
         m_notional = x.m_notional;
         m_best = std::move(x.m_best);
         m_worst = std::move(x.m_worst);
+        m_small_best = std::move(x.m_small_best);
+        m_small_worst = std::move(x.m_small_worst);
         m_up = std::move(x.m_up);
         m_down = std::move(x.m_down);
         m_largest_trader = std::move(x.m_largest_trader);
@@ -2293,6 +2343,8 @@ public:
            m_notional == x.m_notional &&
            m_best == x.m_best &&
            m_worst == x.m_worst &&
+           m_small_best == x.m_small_best &&
+           m_small_worst == x.m_small_worst &&
            m_up == x.m_up &&
            m_down == x.m_down &&
            m_largest_trader == x.m_largest_trader &&
@@ -2505,6 +2557,84 @@ public:
     eProsima_user_DllExport std::vector<DayTrader>& worst()
     {
         return m_worst;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member small_best
+     * @param _small_best New value to be copied in member small_best
+     */
+    eProsima_user_DllExport void small_best(
+            const std::vector<DayTrader>& _small_best)
+    {
+        m_small_best = _small_best;
+    }
+
+    /*!
+     * @brief This function moves the value in member small_best
+     * @param _small_best New value to be moved in member small_best
+     */
+    eProsima_user_DllExport void small_best(
+            std::vector<DayTrader>&& _small_best)
+    {
+        m_small_best = std::move(_small_best);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member small_best
+     * @return Constant reference to member small_best
+     */
+    eProsima_user_DllExport const std::vector<DayTrader>& small_best() const
+    {
+        return m_small_best;
+    }
+
+    /*!
+     * @brief This function returns a reference to member small_best
+     * @return Reference to member small_best
+     */
+    eProsima_user_DllExport std::vector<DayTrader>& small_best()
+    {
+        return m_small_best;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member small_worst
+     * @param _small_worst New value to be copied in member small_worst
+     */
+    eProsima_user_DllExport void small_worst(
+            const std::vector<DayTrader>& _small_worst)
+    {
+        m_small_worst = _small_worst;
+    }
+
+    /*!
+     * @brief This function moves the value in member small_worst
+     * @param _small_worst New value to be moved in member small_worst
+     */
+    eProsima_user_DllExport void small_worst(
+            std::vector<DayTrader>&& _small_worst)
+    {
+        m_small_worst = std::move(_small_worst);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member small_worst
+     * @return Constant reference to member small_worst
+     */
+    eProsima_user_DllExport const std::vector<DayTrader>& small_worst() const
+    {
+        return m_small_worst;
+    }
+
+    /*!
+     * @brief This function returns a reference to member small_worst
+     * @return Reference to member small_worst
+     */
+    eProsima_user_DllExport std::vector<DayTrader>& small_worst()
+    {
+        return m_small_worst;
     }
 
 
@@ -2828,6 +2958,8 @@ private:
     int64_t m_notional{0};
     std::vector<DayTrader> m_best;
     std::vector<DayTrader> m_worst;
+    std::vector<DayTrader> m_small_best;
+    std::vector<DayTrader> m_small_worst;
     std::vector<DayMove> m_up;
     std::vector<DayMove> m_down;
     eprosima::fastcdr::fixed_string<32> m_largest_trader;
@@ -2837,6 +2969,972 @@ private:
     int64_t m_largest_notional{0};
     uint64_t m_headline{0};
     eprosima::fastcdr::fixed_string<160> m_headline_title;
+
+};
+/*!
+ * @brief This class represents the structure FortunePoint defined by the user in the IDL file.
+ * @ingroup news
+ */
+class FortunePoint
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport FortunePoint()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~FortunePoint()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object FortunePoint that will be copied.
+     */
+    eProsima_user_DllExport FortunePoint(
+            const FortunePoint& x)
+    {
+                    m_at = x.m_at;
+
+                    m_made = x.m_made;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object FortunePoint that will be copied.
+     */
+    eProsima_user_DllExport FortunePoint(
+            FortunePoint&& x) noexcept
+    {
+        m_at = x.m_at;
+        m_made = x.m_made;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object FortunePoint that will be copied.
+     */
+    eProsima_user_DllExport FortunePoint& operator =(
+            const FortunePoint& x)
+    {
+
+                    m_at = x.m_at;
+
+                    m_made = x.m_made;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object FortunePoint that will be copied.
+     */
+    eProsima_user_DllExport FortunePoint& operator =(
+            FortunePoint&& x) noexcept
+    {
+
+        m_at = x.m_at;
+        m_made = x.m_made;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x FortunePoint object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const FortunePoint& x) const
+    {
+        return (m_at == x.m_at &&
+           m_made == x.m_made);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x FortunePoint object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const FortunePoint& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function sets a value in member at
+     * @param _at New value for member at
+     */
+    eProsima_user_DllExport void at(
+            int64_t _at)
+    {
+        m_at = _at;
+    }
+
+    /*!
+     * @brief This function returns the value of member at
+     * @return Value of member at
+     */
+    eProsima_user_DllExport int64_t at() const
+    {
+        return m_at;
+    }
+
+    /*!
+     * @brief This function returns a reference to member at
+     * @return Reference to member at
+     */
+    eProsima_user_DllExport int64_t& at()
+    {
+        return m_at;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member made
+     * @param _made New value for member made
+     */
+    eProsima_user_DllExport void made(
+            int64_t _made)
+    {
+        m_made = _made;
+    }
+
+    /*!
+     * @brief This function returns the value of member made
+     * @return Value of member made
+     */
+    eProsima_user_DllExport int64_t made() const
+    {
+        return m_made;
+    }
+
+    /*!
+     * @brief This function returns a reference to member made
+     * @return Reference to member made
+     */
+    eProsima_user_DllExport int64_t& made()
+    {
+        return m_made;
+    }
+
+
+
+private:
+
+    int64_t m_at{0};
+    int64_t m_made{0};
+
+};
+/*!
+ * @brief This class represents the structure Fortune defined by the user in the IDL file.
+ * @ingroup news
+ */
+class Fortune
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport Fortune()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~Fortune()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object Fortune that will be copied.
+     */
+    eProsima_user_DllExport Fortune(
+            const Fortune& x)
+    {
+                    m_account_id = x.m_account_id;
+
+                    m_trader = x.m_trader;
+
+                    m_at = x.m_at;
+
+                    m_equity = x.m_equity;
+
+                    m_made = x.m_made;
+
+                    m_times_broke = x.m_times_broke;
+
+                    m_days = x.m_days;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object Fortune that will be copied.
+     */
+    eProsima_user_DllExport Fortune(
+            Fortune&& x) noexcept
+    {
+        m_account_id = x.m_account_id;
+        m_trader = std::move(x.m_trader);
+        m_at = x.m_at;
+        m_equity = x.m_equity;
+        m_made = x.m_made;
+        m_times_broke = x.m_times_broke;
+        m_days = std::move(x.m_days);
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object Fortune that will be copied.
+     */
+    eProsima_user_DllExport Fortune& operator =(
+            const Fortune& x)
+    {
+
+                    m_account_id = x.m_account_id;
+
+                    m_trader = x.m_trader;
+
+                    m_at = x.m_at;
+
+                    m_equity = x.m_equity;
+
+                    m_made = x.m_made;
+
+                    m_times_broke = x.m_times_broke;
+
+                    m_days = x.m_days;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object Fortune that will be copied.
+     */
+    eProsima_user_DllExport Fortune& operator =(
+            Fortune&& x) noexcept
+    {
+
+        m_account_id = x.m_account_id;
+        m_trader = std::move(x.m_trader);
+        m_at = x.m_at;
+        m_equity = x.m_equity;
+        m_made = x.m_made;
+        m_times_broke = x.m_times_broke;
+        m_days = std::move(x.m_days);
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x Fortune object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const Fortune& x) const
+    {
+        return (m_account_id == x.m_account_id &&
+           m_trader == x.m_trader &&
+           m_at == x.m_at &&
+           m_equity == x.m_equity &&
+           m_made == x.m_made &&
+           m_times_broke == x.m_times_broke &&
+           m_days == x.m_days);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x Fortune object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const Fortune& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function sets a value in member account_id
+     * @param _account_id New value for member account_id
+     */
+    eProsima_user_DllExport void account_id(
+            uint64_t _account_id)
+    {
+        m_account_id = _account_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member account_id
+     * @return Value of member account_id
+     */
+    eProsima_user_DllExport uint64_t account_id() const
+    {
+        return m_account_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member account_id
+     * @return Reference to member account_id
+     */
+    eProsima_user_DllExport uint64_t& account_id()
+    {
+        return m_account_id;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member trader
+     * @param _trader New value to be copied in member trader
+     */
+    eProsima_user_DllExport void trader(
+            const eprosima::fastcdr::fixed_string<32>& _trader)
+    {
+        m_trader = _trader;
+    }
+
+    /*!
+     * @brief This function moves the value in member trader
+     * @param _trader New value to be moved in member trader
+     */
+    eProsima_user_DllExport void trader(
+            eprosima::fastcdr::fixed_string<32>&& _trader)
+    {
+        m_trader = std::move(_trader);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member trader
+     * @return Constant reference to member trader
+     */
+    eProsima_user_DllExport const eprosima::fastcdr::fixed_string<32>& trader() const
+    {
+        return m_trader;
+    }
+
+    /*!
+     * @brief This function returns a reference to member trader
+     * @return Reference to member trader
+     */
+    eProsima_user_DllExport eprosima::fastcdr::fixed_string<32>& trader()
+    {
+        return m_trader;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member at
+     * @param _at New value for member at
+     */
+    eProsima_user_DllExport void at(
+            int64_t _at)
+    {
+        m_at = _at;
+    }
+
+    /*!
+     * @brief This function returns the value of member at
+     * @return Value of member at
+     */
+    eProsima_user_DllExport int64_t at() const
+    {
+        return m_at;
+    }
+
+    /*!
+     * @brief This function returns a reference to member at
+     * @return Reference to member at
+     */
+    eProsima_user_DllExport int64_t& at()
+    {
+        return m_at;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member equity
+     * @param _equity New value for member equity
+     */
+    eProsima_user_DllExport void equity(
+            int64_t _equity)
+    {
+        m_equity = _equity;
+    }
+
+    /*!
+     * @brief This function returns the value of member equity
+     * @return Value of member equity
+     */
+    eProsima_user_DllExport int64_t equity() const
+    {
+        return m_equity;
+    }
+
+    /*!
+     * @brief This function returns a reference to member equity
+     * @return Reference to member equity
+     */
+    eProsima_user_DllExport int64_t& equity()
+    {
+        return m_equity;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member made
+     * @param _made New value for member made
+     */
+    eProsima_user_DllExport void made(
+            int64_t _made)
+    {
+        m_made = _made;
+    }
+
+    /*!
+     * @brief This function returns the value of member made
+     * @return Value of member made
+     */
+    eProsima_user_DllExport int64_t made() const
+    {
+        return m_made;
+    }
+
+    /*!
+     * @brief This function returns a reference to member made
+     * @return Reference to member made
+     */
+    eProsima_user_DllExport int64_t& made()
+    {
+        return m_made;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member times_broke
+     * @param _times_broke New value for member times_broke
+     */
+    eProsima_user_DllExport void times_broke(
+            uint32_t _times_broke)
+    {
+        m_times_broke = _times_broke;
+    }
+
+    /*!
+     * @brief This function returns the value of member times_broke
+     * @return Value of member times_broke
+     */
+    eProsima_user_DllExport uint32_t times_broke() const
+    {
+        return m_times_broke;
+    }
+
+    /*!
+     * @brief This function returns a reference to member times_broke
+     * @return Reference to member times_broke
+     */
+    eProsima_user_DllExport uint32_t& times_broke()
+    {
+        return m_times_broke;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member days
+     * @param _days New value to be copied in member days
+     */
+    eProsima_user_DllExport void days(
+            const std::vector<FortunePoint>& _days)
+    {
+        m_days = _days;
+    }
+
+    /*!
+     * @brief This function moves the value in member days
+     * @param _days New value to be moved in member days
+     */
+    eProsima_user_DllExport void days(
+            std::vector<FortunePoint>&& _days)
+    {
+        m_days = std::move(_days);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member days
+     * @return Constant reference to member days
+     */
+    eProsima_user_DllExport const std::vector<FortunePoint>& days() const
+    {
+        return m_days;
+    }
+
+    /*!
+     * @brief This function returns a reference to member days
+     * @return Reference to member days
+     */
+    eProsima_user_DllExport std::vector<FortunePoint>& days()
+    {
+        return m_days;
+    }
+
+
+
+private:
+
+    uint64_t m_account_id{0};
+    eprosima::fastcdr::fixed_string<32> m_trader;
+    int64_t m_at{0};
+    int64_t m_equity{0};
+    int64_t m_made{0};
+    uint32_t m_times_broke{0};
+    std::vector<FortunePoint> m_days;
+
+};
+/*!
+ * @brief This class represents the structure ExchangeDay defined by the user in the IDL file.
+ * @ingroup news
+ */
+class ExchangeDay
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport ExchangeDay()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~ExchangeDay()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object ExchangeDay that will be copied.
+     */
+    eProsima_user_DllExport ExchangeDay(
+            const ExchangeDay& x)
+    {
+                    m_at = x.m_at;
+
+                    m_trades = x.m_trades;
+
+                    m_with_people = x.m_with_people;
+
+                    m_notional = x.m_notional;
+
+                    m_index_value = x.m_index_value;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object ExchangeDay that will be copied.
+     */
+    eProsima_user_DllExport ExchangeDay(
+            ExchangeDay&& x) noexcept
+    {
+        m_at = x.m_at;
+        m_trades = x.m_trades;
+        m_with_people = x.m_with_people;
+        m_notional = x.m_notional;
+        m_index_value = x.m_index_value;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object ExchangeDay that will be copied.
+     */
+    eProsima_user_DllExport ExchangeDay& operator =(
+            const ExchangeDay& x)
+    {
+
+                    m_at = x.m_at;
+
+                    m_trades = x.m_trades;
+
+                    m_with_people = x.m_with_people;
+
+                    m_notional = x.m_notional;
+
+                    m_index_value = x.m_index_value;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object ExchangeDay that will be copied.
+     */
+    eProsima_user_DllExport ExchangeDay& operator =(
+            ExchangeDay&& x) noexcept
+    {
+
+        m_at = x.m_at;
+        m_trades = x.m_trades;
+        m_with_people = x.m_with_people;
+        m_notional = x.m_notional;
+        m_index_value = x.m_index_value;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x ExchangeDay object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const ExchangeDay& x) const
+    {
+        return (m_at == x.m_at &&
+           m_trades == x.m_trades &&
+           m_with_people == x.m_with_people &&
+           m_notional == x.m_notional &&
+           m_index_value == x.m_index_value);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x ExchangeDay object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const ExchangeDay& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function sets a value in member at
+     * @param _at New value for member at
+     */
+    eProsima_user_DllExport void at(
+            int64_t _at)
+    {
+        m_at = _at;
+    }
+
+    /*!
+     * @brief This function returns the value of member at
+     * @return Value of member at
+     */
+    eProsima_user_DllExport int64_t at() const
+    {
+        return m_at;
+    }
+
+    /*!
+     * @brief This function returns a reference to member at
+     * @return Reference to member at
+     */
+    eProsima_user_DllExport int64_t& at()
+    {
+        return m_at;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member trades
+     * @param _trades New value for member trades
+     */
+    eProsima_user_DllExport void trades(
+            uint64_t _trades)
+    {
+        m_trades = _trades;
+    }
+
+    /*!
+     * @brief This function returns the value of member trades
+     * @return Value of member trades
+     */
+    eProsima_user_DllExport uint64_t trades() const
+    {
+        return m_trades;
+    }
+
+    /*!
+     * @brief This function returns a reference to member trades
+     * @return Reference to member trades
+     */
+    eProsima_user_DllExport uint64_t& trades()
+    {
+        return m_trades;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member with_people
+     * @param _with_people New value for member with_people
+     */
+    eProsima_user_DllExport void with_people(
+            uint64_t _with_people)
+    {
+        m_with_people = _with_people;
+    }
+
+    /*!
+     * @brief This function returns the value of member with_people
+     * @return Value of member with_people
+     */
+    eProsima_user_DllExport uint64_t with_people() const
+    {
+        return m_with_people;
+    }
+
+    /*!
+     * @brief This function returns a reference to member with_people
+     * @return Reference to member with_people
+     */
+    eProsima_user_DllExport uint64_t& with_people()
+    {
+        return m_with_people;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member notional
+     * @param _notional New value for member notional
+     */
+    eProsima_user_DllExport void notional(
+            int64_t _notional)
+    {
+        m_notional = _notional;
+    }
+
+    /*!
+     * @brief This function returns the value of member notional
+     * @return Value of member notional
+     */
+    eProsima_user_DllExport int64_t notional() const
+    {
+        return m_notional;
+    }
+
+    /*!
+     * @brief This function returns a reference to member notional
+     * @return Reference to member notional
+     */
+    eProsima_user_DllExport int64_t& notional()
+    {
+        return m_notional;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member index_value
+     * @param _index_value New value for member index_value
+     */
+    eProsima_user_DllExport void index_value(
+            int64_t _index_value)
+    {
+        m_index_value = _index_value;
+    }
+
+    /*!
+     * @brief This function returns the value of member index_value
+     * @return Value of member index_value
+     */
+    eProsima_user_DllExport int64_t index_value() const
+    {
+        return m_index_value;
+    }
+
+    /*!
+     * @brief This function returns a reference to member index_value
+     * @return Reference to member index_value
+     */
+    eProsima_user_DllExport int64_t& index_value()
+    {
+        return m_index_value;
+    }
+
+
+
+private:
+
+    int64_t m_at{0};
+    uint64_t m_trades{0};
+    uint64_t m_with_people{0};
+    int64_t m_notional{0};
+    int64_t m_index_value{0};
+
+};
+/*!
+ * @brief This class represents the structure ExchangeDays defined by the user in the IDL file.
+ * @ingroup news
+ */
+class ExchangeDays
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport ExchangeDays()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~ExchangeDays()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object ExchangeDays that will be copied.
+     */
+    eProsima_user_DllExport ExchangeDays(
+            const ExchangeDays& x)
+    {
+                    m_at = x.m_at;
+
+                    m_days = x.m_days;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object ExchangeDays that will be copied.
+     */
+    eProsima_user_DllExport ExchangeDays(
+            ExchangeDays&& x) noexcept
+    {
+        m_at = x.m_at;
+        m_days = std::move(x.m_days);
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object ExchangeDays that will be copied.
+     */
+    eProsima_user_DllExport ExchangeDays& operator =(
+            const ExchangeDays& x)
+    {
+
+                    m_at = x.m_at;
+
+                    m_days = x.m_days;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object ExchangeDays that will be copied.
+     */
+    eProsima_user_DllExport ExchangeDays& operator =(
+            ExchangeDays&& x) noexcept
+    {
+
+        m_at = x.m_at;
+        m_days = std::move(x.m_days);
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x ExchangeDays object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const ExchangeDays& x) const
+    {
+        return (m_at == x.m_at &&
+           m_days == x.m_days);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x ExchangeDays object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const ExchangeDays& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function sets a value in member at
+     * @param _at New value for member at
+     */
+    eProsima_user_DllExport void at(
+            int64_t _at)
+    {
+        m_at = _at;
+    }
+
+    /*!
+     * @brief This function returns the value of member at
+     * @return Value of member at
+     */
+    eProsima_user_DllExport int64_t at() const
+    {
+        return m_at;
+    }
+
+    /*!
+     * @brief This function returns a reference to member at
+     * @return Reference to member at
+     */
+    eProsima_user_DllExport int64_t& at()
+    {
+        return m_at;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member days
+     * @param _days New value to be copied in member days
+     */
+    eProsima_user_DllExport void days(
+            const std::vector<ExchangeDay>& _days)
+    {
+        m_days = _days;
+    }
+
+    /*!
+     * @brief This function moves the value in member days
+     * @param _days New value to be moved in member days
+     */
+    eProsima_user_DllExport void days(
+            std::vector<ExchangeDay>&& _days)
+    {
+        m_days = std::move(_days);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member days
+     * @return Constant reference to member days
+     */
+    eProsima_user_DllExport const std::vector<ExchangeDay>& days() const
+    {
+        return m_days;
+    }
+
+    /*!
+     * @brief This function returns a reference to member days
+     * @return Reference to member days
+     */
+    eProsima_user_DllExport std::vector<ExchangeDay>& days()
+    {
+        return m_days;
+    }
+
+
+
+private:
+
+    int64_t m_at{0};
+    std::vector<ExchangeDay> m_days;
 
 };
 /*!

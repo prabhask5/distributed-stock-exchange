@@ -93,6 +93,18 @@ enum class Step : std::uint8_t {
   passed_on,
 };
 
+/// What a share is worth now, by what the gateway knows of its symbol.
+class PortMarks final : public Marks {
+ public:
+  explicit PortMarks(const Ports& ports) : ports_(&ports) {}
+  [[nodiscard]] std::int64_t mark(SymbolKey symbol) const override {
+    return ports_->symbol(symbol).value_or(SymbolInfo{}).last;
+  }
+
+ private:
+  const Ports* ports_;
+};
+
 /// What is known of one market's reports about an account, by their numbers (`report_seq`, which
 /// runs over all of a market's reports).
 struct Mark {
@@ -637,10 +649,10 @@ struct Sessions::State {
   /// get there.
   template <class Refuse>
   void pass_request(const Account& account, SessionId id, const wire::OrderRequestBody& order,
-                    std::int64_t now, const Refuse& refuse) {
+                    std::int64_t now, const Refuse& refuse, bool borrow = false) {
     wire::RelayBody body;
     body.order(order);
-    if (!links.send(account.host, id, body, now)) {
+    if (!links.send(account.host, id, body, now, borrow)) {
       refuse(wire::RejectReason::EXCHANGE_BUSY);
     }
   }
@@ -726,10 +738,10 @@ struct Sessions::State {
 
   /// A request of a client of another gateway, to a session that is served here.
   static void ask_for(Sessions& self, SessionId ours, const wire::OrderRequestBody& body,
-                      std::int64_t now) {
+                      std::int64_t now, bool borrow) {
     switch (body._d()) {
       case wire::OrderRequestKind::NEW_ORDER:
-        self.submit(ours, body.new_order(), now);
+        self.submit(ours, body.new_order(), now, borrow);
         return;
       case wire::OrderRequestKind::CANCEL_ORDER:
         self.cancel(ours, body.cancel(), now);
@@ -1393,7 +1405,7 @@ SessionId Sessions::open(const SessionOptions& options, SessionSink& sink, std::
 
 void Sessions::close(SessionId session, std::int64_t now) { state_->end_session(session, now); }
 
-void Sessions::submit(SessionId id, wire::OrderNew order, std::int64_t now) {
+void Sessions::submit(SessionId id, wire::OrderNew order, std::int64_t now, bool borrow) {
   State& state = *state_;
   const std::uint64_t theirs = order.client_order_id();
   const std::string symbol = order.symbol().c_str();
@@ -1408,7 +1420,7 @@ void Sessions::submit(SessionId id, wire::OrderNew order, std::int64_t now) {
   if (account.step == Step::passed_on) {
     wire::OrderRequestBody body;
     body.new_order(order);
-    state.pass_request(account, id, body, now, refuse);
+    state.pass_request(account, id, body, now, refuse, borrow);
     return;
   }
   const SymbolKey key = symbol_key(symbol);
@@ -1431,11 +1443,14 @@ void Sessions::submit(SessionId id, wire::OrderNew order, std::int64_t now) {
     return;
   }
   const std::uint64_t ours = state.next_id(now);
+  const PortMarks marks(*state.ports);
   const wire::RejectReason verdict = account.risk->place({.client_order_id = ours,
                                                           .symbol = key,
                                                           .buy = order.side() == wire::Side::BUY,
                                                           .quantity = order.quantity(),
-                                                          .reserve_price = reserve});
+                                                          .reserve_price = reserve,
+                                                          .borrow = borrow},
+                                                         &marks);
   if (verdict != wire::RejectReason::NONE) {
     refuse(verdict);
     return;
@@ -1564,9 +1579,11 @@ void Sessions::replace(SessionId id, const wire::OrderReplace& replace, std::int
   const std::int64_t reserve =
       order->has_limit ? replace.price() : info.value_or(SymbolInfo{}).far_band;
   const std::uint64_t replacement = state.next_id(now);
+  const PortMarks marks(*state.ports);
   const wire::RejectReason verdict = account.risk->replace(
       ours,
-      {.client_order_id = replacement, .quantity = replace.quantity(), .reserve_price = reserve});
+      {.client_order_id = replacement, .quantity = replace.quantity(), .reserve_price = reserve},
+      &marks);
   if (verdict != wire::RejectReason::NONE) {
     refuse(verdict);
     return;
@@ -1895,7 +1912,7 @@ void Sessions::on_relay(const wire::RelayMessage& message, std::int64_t now) {
       }
       const SessionId ours = found->second->ours;
       if (message.body()._d() == wire::RelayKind::SESSION_ORDER) {
-        State::ask_for(*this, ours, message.body().order(), now);
+        State::ask_for(*this, ours, message.body().order(), now, message.borrow());
       } else {
         found->second->over = true;
         close(ours, now);
@@ -2289,21 +2306,29 @@ const AccountRisk* Sessions::risk_of(std::uint64_t account_id) const noexcept {
   return found != state_->accounts.end() ? found->second.risk.get() : nullptr;
 }
 
-std::optional<AccountStanding> Sessions::standing_of(std::uint64_t account_id) const noexcept {
+std::optional<AccountStanding> Sessions::standing_of(std::uint64_t account_id) const {
   const auto found = state_->accounts.find(account_id);
   if (found == state_->accounts.end()) {
     return std::nullopt;
   }
   const Account& account = found->second;
+  const PortMarks marks(*state_->ports);
   if (account.risk) {
     return AccountStanding{.cash = account.risk->cash(),
                            .reserved_cash = account.risk->reserved_cash(),
-                           .positions = account.risk->positions()};
+                           .positions = account.risk->positions(),
+                           .standing = account.risk->standing(marks),
+                           .borrowing_power = account.risk->borrowing_power(marks)};
   }
   if (account.host_told) {
     return AccountStanding{.cash = account.host_cash,
                            .reserved_cash = account.host_reserved_cash,
-                           .positions = account.host_positions};
+                           .positions = account.host_positions,
+                           .standing = AccountRisk::standing(account.host_cash,
+                                                             account.host_positions, marks),
+                           .borrowing_power = AccountRisk::borrowing_power(
+                               account.host_cash, account.host_reserved_cash,
+                               account.host_positions, marks)};
   }
   return std::nullopt;
 }
