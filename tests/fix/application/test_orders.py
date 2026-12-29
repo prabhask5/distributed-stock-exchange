@@ -111,6 +111,20 @@ def test_a_limit_order_without_a_price_is_a_business_reject(session):
     has(session.told(), {35: "j", 372: "D", 379: "no-price-1", 380: "5", 58: "conditionally required field missing (44)"})
 
 
+def test_shares_that_are_not_there_are_sold_short_when_it_is_said_so(session):
+    """`54=5`, and `544=2` for money: § Gateway, "Borrowing"."""
+    session.send("D", order("plain-1", side=SELL, quantity=1010, price="110"))
+    has(session.told(), {150: "8", 58: "insufficient shares"})
+    session.send("D", order("short-1", side=5, quantity=1010, price="110"))
+    has(session.told(), {150: "0", 39: "0", 11: "short-1", 151: "1010"})
+    session.send("D", order("cash-1", quantity=1500, price="90"))
+    has(session.told(), {150: "8", 58: "insufficient buying power"})
+    session.send("D", order("margin-1", quantity=1500, price="90", extra=[(544, 2)]))
+    has(session.told(), {150: "0", 11: "margin-1"})
+    session.send("D", order("margin-2", quantity=3500, price="90", extra=[(544, 2)]))
+    has(session.told(), {150: "8", 58: "insufficient buying power"})
+
+
 def test_an_id_an_open_order_has_cannot_be_used_again(session):
     session.send("D", order("twice-1"))
     has(session.told(), {150: "0"})

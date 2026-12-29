@@ -156,6 +156,17 @@ TEST(FixMessages, EveryOrderTypeTimeInForceAndInstructionIsRead) {
   }
 }
 
+TEST(FixMessages, AShortSaleAndAnOrderOnMarginSayThatTheyBorrow) {
+  const NewOrder cash = new_order(taken("D", "11=A|55=QUILO|54=2|38=5|40=1|544=1"));
+  EXPECT_FALSE(cash.borrow);
+  const NewOrder sold = new_order(taken("D", "11=A|55=QUILO|54=5|38=5|40=1"));
+  ASSERT_FALSE(sold.fault);
+  EXPECT_TRUE(sold.borrow);
+  EXPECT_EQ(sold.order.side(), wire::Side::SELL);
+  EXPECT_TRUE(new_order(taken("D", "11=A|55=QUILO|54=1|38=5|40=1|544=2")).borrow);
+  EXPECT_THROW(taken("D", "11=A|55=QUILO|54=1|38=5|40=1|544=3"), FIX::IncorrectTagValue);
+}
+
 TEST(FixMessages, AnOrderThatLacksWhatItsTypeCallsForIsMissingAField) {
   struct Row {
     std::string_view fields;
@@ -216,8 +227,8 @@ TEST(FixMessages, AClientOrderIdLongerThanThirtyTwoCharactersCannotBeRead) {
 }
 
 TEST(FixMessages, TheDictionaryRefusesWhatTheExchangeDoesNotHave) {
-  // Selling short, a pegged order, a time in force of FIX 4.4 that is not ours.
-  EXPECT_THROW(taken("D", "11=A|55=QUILO|54=5|38=1|40=1"), FIX::IncorrectTagValue);
+  // Selling short exempt, a pegged order, a time in force of FIX 4.4 that is not ours.
+  EXPECT_THROW(taken("D", "11=A|55=QUILO|54=6|38=1|40=1"), FIX::IncorrectTagValue);
   EXPECT_THROW(taken("D", "11=A|55=QUILO|54=1|38=1|40=P"), FIX::IncorrectTagValue);
   EXPECT_THROW(taken("D", "11=A|55=QUILO|54=1|38=1|40=1|59=5"), FIX::IncorrectTagValue);
   EXPECT_THROW(taken("D", "11=A|55=QUILO|54=1|38=1|40=1|7928=X"), FIX::IncorrectTagValue);

@@ -13,7 +13,12 @@ import pytest
 from conftest import ORIGIN, Exchange
 from wsclient import WebSocket
 
-BOTS = ["auctions", "contrarian", "maker-1", "maker-2", "maker-3", "momentum", "noise", "pairs", "steady", "taker"]
+FIRMS = ["auctions", "contrarian", "maker-1", "maker-2", "maker-3", "momentum", "noise", "pairs", "steady", "taker"] + [
+    f"fund-{name}"
+    for name in ("activist", "blocks", "cautious", "giant", "growth", "index", "leveraged", "machine", "macro", "news",
+                 "short", "speed", "takeovers", "value")
+]
+BOTS = sorted(FIRMS + [f"small-{number:03}" for number in range(1, 121)])
 
 
 @pytest.fixture(scope="module")
@@ -133,7 +138,7 @@ def test_the_firms_are_told_with_what_they_did_and_a_person_against_them(exchang
             firms = get(exchange, "/api/v1/firms")
         except urllib.error.HTTPError as refused:
             assert refused.code == 503, refused  # it has yet to be told of them
-    assert len(firms["firms"]) == len(BOTS), firms
+    assert len(firms["firms"]) == len(FIRMS), firms
     assert firms["trades"] > 0 and "spread_percent" in firms, firms
     makers = [firm for firm in firms["firms"] if firm["kind"] == "market_maker"]
     assert sum(maker["trades"] for maker in makers) > 0 and all(maker["open_orders"] > 0 for maker in makers), makers
@@ -164,8 +169,41 @@ def test_the_firms_are_told_with_what_they_did_and_a_person_against_them(exchang
     # And the floor, live: a second at a time, each once.
     web.send({"type": "subscribe", "v": 1, "id": "f", "channels": ["floor", "floor:*"]})
     snapshot = web.until(lambda message: message["type"] == "floor.snapshot", timeout=10)
-    assert len(snapshot["sides"]) == len(BOTS) + 1, snapshot
+    # Each firm, the small traders together, and people.
+    assert len(snapshot["sides"]) == len(FIRMS) + 2, snapshot
     assert sum(sum(side["trades"]) for side in snapshot["sides"]) > 0, snapshot
     seconds = [web.until(lambda message: message["type"] == "floor.update", timeout=5)["time"] for _ in range(3)]
     assert len(set(seconds)) == 3 and seconds == sorted(seconds), seconds
     web.close()
+
+
+def test_the_world_goes_on_by_the_second_and_who_moved_a_price_is_told(exchange):
+    book(exchange, "TESTA")
+    web = WebSocket(exchange.http_ports[0], {"Origin": ORIGIN})
+    web.send({"type": "subscribe", "v": 1, "id": "w", "channels": ["world", "world:trades"]})
+    snapshot = web.until(lambda message: message["type"] == "world.snapshot", timeout=10)
+    assert float(snapshot["index"]["value"]) > 0, snapshot
+    seconds = [web.until(lambda message: message["type"] == "world.update", timeout=5) for _ in range(5)]
+    assert [each["time"] for each in seconds] == sorted({each["time"] for each in seconds}), seconds
+    assert sum(each["trades"] for each in seconds) > 0, seconds
+    moves = web.until(lambda message: message["type"] == "world.trades" and message["moves"], timeout=10)
+    assert all(move["trades"] > 0 for move in moves["moves"]), moves
+    web.close()
+
+    movers = get(exchange, "/api/v1/movers?symbol=TESTA&seconds=60")
+    assert movers["buyers"] and movers["sellers"], movers
+    traders = {trader["id"]: trader for trader in get(exchange, "/api/v1/traders")["traders"]}
+    assert len(traders) == len(BOTS), len(traders)
+    assert sum(trader["small"] for trader in traders.values()) == 120
+    page = get(exchange, "/api/v1/traders/one?id=halden-pryce")
+    assert page["trader"]["name"] == "Halden Pryce" and page["last_day"] == [], page
+    # What it has made over time begins once it has been worked out: within a minute.
+    deadline = time.monotonic() + 75
+    while time.monotonic() < deadline and not page["history"]:
+        time.sleep(2)
+        page = get(exchange, "/api/v1/traders/one?id=halden-pryce")
+    assert page["history"], page
+    deadline = time.monotonic() + 75
+    while time.monotonic() < deadline and not get(exchange, "/api/v1/exchange/history")["days"]:
+        time.sleep(2)
+    assert get(exchange, "/api/v1/exchange/history")["days"]

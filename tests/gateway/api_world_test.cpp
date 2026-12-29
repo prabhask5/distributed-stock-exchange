@@ -11,7 +11,6 @@
 namespace dse::gateway::api {
 namespace {
 
-using ::testing::ElementsAre;
 using ::testing::IsEmpty;
 using ::testing::SizeIs;
 
@@ -84,7 +83,7 @@ struct Room {
     said.cells().push_back(cell);
     world.traded(said);
   }
-  wire::Headline headline(std::uint64_t id, std::int64_t at) {
+  static wire::Headline headline(std::uint64_t id, std::int64_t at) {
     wire::Headline made;
     made.id(id);
     made.at(at * kSecond);
@@ -162,7 +161,7 @@ TEST(World, WhoMovedASymbolIsNamedWithTheHeadlineBehindIt) {
   EXPECT_EQ(movers.buyers[0].trades, 2U);
   ASSERT_THAT(movers.sellers, SizeIs(1));
   EXPECT_EQ(movers.sellers[0].name, "Halden Pryce");
-  ASSERT_TRUE(movers.headline);
+  ASSERT_TRUE(movers.headline.has_value());
   EXPECT_EQ(movers.headline->id, "7");
   ASSERT_THAT(movers.headline->about, SizeIs(1));
   EXPECT_TRUE(movers.headline->about[0].good);
@@ -188,7 +187,7 @@ TEST(World, WhatATraderHasMadeIsSaidOverADayAWeekAMonthAndAll) {
   }
   room.world.told(fortune);
   const auto page = room.world.trader("small-001");
-  ASSERT_TRUE(page);
+  ASSERT_TRUE(page.has_value());
   EXPECT_TRUE(page->trader.small);
   EXPECT_EQ(page->trader.kind, TraderKind::dip_buyer);
   EXPECT_EQ(page->trader.worth, "5100.00");
@@ -201,11 +200,13 @@ TEST(World, WhatATraderHasMadeIsSaidOverADayAWeekAMonthAndAll) {
   EXPECT_EQ(page->history.back().made, "100.00");
   EXPECT_FALSE(room.world.trader("nobody"));
   EXPECT_THAT(room.world.traders().traders, SizeIs(3));
-  EXPECT_FALSE(room.world.trader("halden-pryce")->trader.worth);
+  const auto firm = room.world.trader("halden-pryce");
+  ASSERT_TRUE(firm.has_value());
+  EXPECT_FALSE(firm->trader.worth.has_value());
 
   // A person's own, by the account, and those of a kind added up.
   const auto own = room.world.account(13);
-  ASSERT_TRUE(own);
+  ASSERT_TRUE(own.has_value());
   EXPECT_EQ(own->made.day, "5.00");
   EXPECT_FALSE(room.world.account(12));
   wire::ExchangeDays days;
@@ -239,7 +240,9 @@ TEST(World, ARemarkIsInTheDiaryOfItsTraderAndOnTheWireOnce) {
   EXPECT_EQ(update.remarks[0].why, Why::fall);
   EXPECT_EQ(update.remarks[0].symbol, "QUILO");
   EXPECT_THAT(room.world.update(kNow + 1, room.books).remarks, IsEmpty());
-  EXPECT_THAT(room.world.trader("small-001")->diary, SizeIs(1));
+  const auto page = room.world.trader("small-001");
+  ASSERT_TRUE(page.has_value());
+  EXPECT_THAT(page->diary, SizeIs(1));
   EXPECT_THAT(room.world.snapshot(room.books).remarks, SizeIs(1));
 }
 
@@ -260,7 +263,7 @@ TEST(World, TheOwnerLetsAStoryOutOfACompanyOfChoice) {
   Room room;
   EXPECT_FALSE(World::stories().stories.empty());
   const auto headline = room.world.let_out({.story = "big-order", .symbol = "MIRRW"}, 5);
-  ASSERT_TRUE(headline);
+  ASSERT_TRUE(headline.has_value());
   EXPECT_TRUE(headline->by_owner());
   ASSERT_EQ(headline->effects().size(), 1U);
   EXPECT_STREQ(headline->effects()[0].symbol().c_str(), "MIRRW");

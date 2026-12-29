@@ -1865,9 +1865,6 @@
               }
             }
           },
-          "401": {
-            "$ref": "#/components/responses/NotSignedIn"
-          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -1877,15 +1874,7 @@
           "503": {
             "$ref": "#/components/responses/Busy"
           }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "token": []
-          }
-        ]
+        }
       }
     },
     "/headlines": {
@@ -1916,9 +1905,6 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
-          "401": {
-            "$ref": "#/components/responses/NotSignedIn"
-          },
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
@@ -1937,15 +1923,7 @@
           "503": {
             "$ref": "#/components/responses/Busy"
           }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "token": []
-          }
-        ]
+        }
       }
     },
     "/credentials/tokens": {
