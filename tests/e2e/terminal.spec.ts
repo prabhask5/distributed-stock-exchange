@@ -635,6 +635,49 @@ test.describe('the chart', () => {
     expect(new Set(asked).size).toBe(asked.length);
   });
 
+  for (const timezoneId of ['America/New_York', 'Asia/Kolkata', 'Pacific/Auckland', 'UTC']) {
+    test.describe(`to a reader in ${timezoneId}`, () => {
+      test.use({ timezoneId });
+      test('is drawn in every length of candle', async ({ page, visit }, info) => {
+        await visit('/s/QUILO');
+        await settled(page);
+        if (!desk(info.project.name)) {
+          await page
+            .getByRole('navigation', { name: 'Parts of the trade screen' })
+            .getByRole('button', { name: 'Chart' })
+            .click();
+        }
+        const chart = page.getByRole('img', { name: 'Candles of QUILO' });
+        // How much of the chart's width has something of a candle's or a volume's colour in it: the
+        // library draws nothing at all, and says nothing, when the candles are not in order.
+        const filled = () =>
+          chart.locator('canvas').evaluateAll((all) => {
+            const [widest] = [...(all as HTMLCanvasElement[])].sort(
+              (a, b) => b.width * b.height - a.width * a.height,
+            );
+            const { width, height } = widest ?? { width: 0, height: 0 };
+            const dots = widest?.getContext('2d')?.getImageData(0, 0, width, height).data;
+            let columns = 0;
+            for (let x = 0; dots !== undefined && x < width; x += 1) {
+              for (let y = 0; y < height; y += 1) {
+                const at = (y * width + x) * 4;
+                if (Math.abs((dots[at] ?? 0) - (dots[at + 1] ?? 0)) > 40) {
+                  columns += 1;
+                  break;
+                }
+              }
+            }
+            return columns / width;
+          });
+        for (const name of ['1s', '1m', '5m', '1h', '1D']) {
+          await page.getByRole('radio', { name }).click();
+          await expect(page.getByText('Loading the chart…')).toHaveCount(0);
+          await expect.poll(filled, { message: name }).toBeGreaterThan(0.6);
+        }
+      });
+    });
+  }
+
   test('asks for the days again when one begins', async ({ page, visit, exchange }, info) => {
     test.skip(!desk(info.project.name), 'the same code');
     let asked = 0;

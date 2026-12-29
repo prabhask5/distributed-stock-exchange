@@ -48,10 +48,18 @@ const kAhead = 16;
 /** Candles left of the chart's edge below which the ones before them are asked for. */
 const kEarly = 20;
 
-/** Where a candle is on the chart: by the reader's clock, and a day that is a date by its date. */
-function place(time: string, interval: Interval): UTCTimestamp {
-  const date = interval === kDay && time.includes('T00:00:00');
-  return onTheClock(time, date ? 0 : undefined) as UTCTimestamp;
+/** Whether these are days that are dates, and not days of some hours with a time of their own. */
+function areDates(bars: readonly Bar[], interval: Interval): boolean {
+  return interval === kDay && bars.every((bar) => bar.time.includes('T00:00:00'));
+}
+
+/**
+ * Where a candle is on the chart: by the reader's clock, and by its date where the days are dates. It
+ * is one or the other for all of a chart: a day that begins at midnight elsewhere is no date among
+ * days of four hours, and would stand among them in the wrong place.
+ */
+function place(time: string, dates: boolean): UTCTimestamp {
+  return onTheClock(time, dates ? 0 : undefined) as UTCTimestamp;
 }
 
 /**
@@ -72,9 +80,9 @@ async function newest(symbol: string, interval: Interval, count: number) {
   return { bars, next: page.next };
 }
 
-function candle(bar: Bar, interval: Interval): CandlestickData<UTCTimestamp> {
+function candle(bar: Bar, dates: boolean): CandlestickData<UTCTimestamp> {
   return {
-    time: place(bar.time, interval),
+    time: place(bar.time, dates),
     open: Number(bar.open),
     high: Number(bar.high),
     low: Number(bar.low),
@@ -82,14 +90,9 @@ function candle(bar: Bar, interval: Interval): CandlestickData<UTCTimestamp> {
   };
 }
 
-function volume(
-  bar: Bar,
-  interval: Interval,
-  up: string,
-  down: string,
-): HistogramData<UTCTimestamp> {
+function volume(bar: Bar, dates: boolean, up: string, down: string): HistogramData<UTCTimestamp> {
   return {
-    time: place(bar.time, interval),
+    time: place(bar.time, dates),
     value: bar.volume,
     color: Number(bar.close) >= Number(bar.open) ? up : down,
   };
@@ -167,6 +170,8 @@ export function Chart({
         if (gone) {
           return;
         }
+        const { bars } = history;
+        const dates = areDates(bars, interval);
         const chart = charts.createChart(element, {
           autoSize: true,
           layout: {
@@ -184,7 +189,7 @@ export function Chart({
           timeScale: {
             borderColor: token('rule'),
             // Days shorter than a date have a time too.
-            timeVisible: !history.bars.every((bar) => bar.time.includes('T00:00:00')),
+            timeVisible: !dates,
             barSpacing: kWidth,
             rightOffset: kAhead / kWidth,
             secondsVisible: interval === '1',
@@ -212,11 +217,10 @@ export function Chart({
         });
         sizes.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
         const marks = charts.createSeriesMarkers(price, []);
-        const { bars } = history;
         let { next } = history;
         const draw = () => {
-          price.setData(bars.map((bar) => candle(bar, interval)));
-          sizes.setData(bars.map((bar) => volume(bar, interval, `${up}66`, `${down}66`)));
+          price.setData(bars.map((bar) => candle(bar, dates)));
+          sizes.setData(bars.map((bar) => volume(bar, dates, `${up}66`, `${down}66`)));
         };
         draw();
         const scale = chart.timeScale();
@@ -259,30 +263,29 @@ export function Chart({
           last: () => bars[bars.length - 1],
           make: (bar) => {
             const last = bars[bars.length - 1];
-            const after =
-              last === undefined ? 1 : place(bar.time, interval) - place(last.time, interval);
+            const after = last === undefined ? 1 : place(bar.time, dates) - place(last.time, dates);
             if (after < 0) {
               // An older one is history, not an update.
               return;
             }
             bars.splice(after === 0 ? bars.length - 1 : bars.length, 1, bar);
-            price.update(candle(bar, interval));
-            sizes.update(volume(bar, interval, `${up}66`, `${down}66`));
+            price.update(candle(bar, dates));
+            sizes.update(volume(bar, dates, `${up}66`, `${down}66`));
             fill();
           },
           mark: (prints) => {
-            const length = Number(interval);
+            const length = Number(interval) * 1000;
             const own = token('own');
+            // The candle a print fell in: a day's begins where the history says.
+            const of = (time: string) =>
+              interval === kDay
+                ? (bars.filter((bar) => bar.time <= time).at(-1)?.time ?? time)
+                : new Date(Math.floor(new Date(time).getTime() / length) * length).toISOString();
             marks.setMarkers(
               prints
                 .filter((print) => kCrosses[print.condition] !== undefined)
                 .map((print) => ({
-                  time: place(
-                    new Date(
-                      Math.floor(new Date(print.time).getTime() / 1000 / length) * length * 1000,
-                    ).toISOString(),
-                    interval,
-                  ),
+                  time: place(of(print.time), dates),
                   position: 'belowBar' as const,
                   shape: 'circle' as const,
                   color: own,
