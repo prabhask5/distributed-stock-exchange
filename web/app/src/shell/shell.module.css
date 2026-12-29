@@ -47,8 +47,6 @@
   gap: var(--gap-4);
   align-self: stretch;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
 .to {
@@ -78,7 +76,7 @@
 
 .moreBox {
   position: relative;
-  display: none;
+  display: flex;
 }
 
 .moreButton {
@@ -106,7 +104,7 @@
   color: var(--text);
 }
 
-.moreButton[data-here='true'] {
+.moreButton[data-here='always'] {
   color: var(--text);
   font-weight: var(--weight-strong);
   border-bottom-color: var(--text);
@@ -142,19 +140,24 @@
   font-weight: var(--weight-strong);
 }
 
-/* Eight screens, the name and the visitor need a window this wide. */
-@media (width < 1000px) {
-  /* Nothing is cut off at its side any more, so the menu may hang out of it. */
-  .nav {
-    overflow: visible;
-  }
+.drop .narrow {
+  display: none;
+}
 
+/* Every screen, the name, the clock and the visitor need a window this wide. */
+@media (width < 1200px) {
   .nav .behind {
     display: none;
   }
 
-  .moreBox {
+  .drop .narrow {
     display: flex;
+  }
+
+  .moreButton[data-here='narrow'] {
+    color: var(--text);
+    font-weight: var(--weight-strong);
+    border-bottom-color: var(--text);
   }
 }
 
@@ -267,6 +270,133 @@
   padding: var(--gap-8) var(--gap-4);
 }
 
+/* --- The bells, and what everybody is to notice ----------------------------------------- */
+
+.bells {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-1);
+  white-space: nowrap;
+}
+
+.bells span {
+  line-height: 1.2;
+  text-align: right;
+}
+
+.bells small {
+  display: block;
+  color: var(--text-dim);
+  font-size: var(--size-1);
+}
+
+.bells button {
+  display: grid;
+  place-items: center;
+  width: var(--control);
+  height: var(--control);
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.bells button[aria-pressed='true'] {
+  color: var(--text);
+}
+
+.happens {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-3);
+  min-height: var(--control);
+  padding: var(--gap-1) var(--gap-4);
+  border-bottom: 1px solid var(--rule);
+  background: var(--alarm);
+  color: var(--own-ink);
+}
+
+.happens svg {
+  flex: none;
+}
+
+.happens a {
+  font-weight: var(--weight-strong);
+}
+
+.happens span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The mark on the amber is amber on dark. */
+.happens svg path:first-child {
+  fill: var(--own-ink);
+}
+
+.happens svg path + path {
+  fill: var(--alarm);
+}
+
+.rings {
+  background: var(--text);
+}
+
+.owner {
+  min-height: var(--control);
+  padding: 0 var(--gap-3);
+  border: 0;
+  background: var(--alarm);
+  color: var(--own-ink);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.stories {
+  display: grid;
+  gap: var(--gap-3);
+  max-height: 80vh;
+  overflow: auto;
+}
+
+.stories header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.stories h2 {
+  font-size: var(--size-4);
+}
+
+.stories > p {
+  color: var(--text-dim);
+}
+
+.stories h3 {
+  padding: var(--gap-2) 0;
+  color: var(--text-dim);
+  font-size: var(--size-2);
+}
+
+.stories section > button {
+  display: block;
+  width: 100%;
+  min-height: var(--touch);
+  padding: var(--gap-2) 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stories section > button:hover {
+  background: var(--panel-raised);
+}
+
 /* --- Welcome ------------------------------------------------------------------------ */
 
 .welcome h1 {
@@ -309,10 +439,14 @@
     gap: var(--gap-2);
     min-height: var(--control);
   }
+
+  .happens span {
+    display: none;
+  }
 }
 
-/* A tablet held upright, and a phone on its side: the bar's own words make room for the visitor. */
-@media (width < 900px) {
+/* The bar's own words make room for the clock and the visitor. */
+@media (width < 1400px) {
   .simulated {
     display: none;
   }

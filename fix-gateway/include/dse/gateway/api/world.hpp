@@ -41,8 +41,9 @@ struct TraderInfo {
   /// Today.
   std::uint64_t trades = 0;
   std::uint32_t open_orders = 0;
-  /// What it is worth now: its cash and its shares.
-  std::string worth;
+  /// What it is worth now: its cash and its shares. Left out for those who have a stock of every
+  /// company to sell from, which says nothing of them.
+  std::optional<std::string> worth;
   MadeOver made;
   /// How many times it lost everything and began anew. Left out for never.
   std::optional<std::uint32_t> times_broke;
@@ -228,7 +229,7 @@ class World {
   /// The second `second` (since the Unix epoch) is over: what the channel says of it.
   [[nodiscard]] WorldUpdate update(std::int64_t second, const Books& books);
   [[nodiscard]] WorldSnapshot snapshot(const Books& books) const;
-  /// Who traded what in it, the largest first.
+  /// Who traded what in it, the largest first: at most ninety of firms and sixty of small traders.
   [[nodiscard]] WorldTrades trades(std::int64_t second) const;
   [[nodiscard]] Headline shown(const wire::Headline& headline) const;
 
@@ -252,7 +253,8 @@ class World {
   static constexpr std::size_t kRemarks = 60;
   static constexpr std::size_t kDiary = 40;
   static constexpr std::size_t kHeadlines = 120;
-  static constexpr std::size_t kMostTrades = 80;
+  static constexpr std::size_t kMostTrades = 90;
+  static constexpr std::size_t kMostSmall = 60;
   /// What is known of a simulated trader, by its place: the firms and then the small traders.
   struct Known {
     wire::FirmFigures figures;

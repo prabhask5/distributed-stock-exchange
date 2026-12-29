@@ -8,12 +8,15 @@ import type {
   ClientMessage,
   Error,
   Exec,
-  FloorNews,
   Imbalance,
   Kick,
   Phase,
   Stats,
   Trade,
+  WorldHeadline,
+  WorldSnapshot,
+  WorldTrades,
+  WorldUpdate,
 } from '@dse/api';
 
 /** One price of a book. */
@@ -28,22 +31,6 @@ export interface Book {
   symbol: string;
   bids: Level[];
   asks: Level[];
-}
-
-/** The last five minutes of the floor: of a symbol, or of all of them (`*`). */
-export interface FloorView {
-  of: string;
-  /** The newest second. */
-  time: string;
-  /** The last price in each second, the newest last. */
-  prices: readonly string[];
-  sides: readonly {
-    /** Absent for people. */
-    firm?: string;
-    bought: readonly number[];
-    sold: readonly number[];
-    trades: readonly number[];
-  }[];
 }
 
 export type Link = 'connecting' | 'open' | 'closed';
@@ -81,9 +68,12 @@ export interface Frame {
   phases?: Phase[];
   /** The candle being made, by `symbol:interval`. */
   candles?: Candle[];
-  /** The floor as it stands, whole. */
-  floors?: FloorView[];
-  floorNews?: FloorNews;
+  /** The world of the exchange: as it was at the start, and what came since, the oldest first. */
+  world?: WorldSnapshot;
+  worldUpdates?: WorldUpdate[];
+  headlines?: WorldHeadline['headline'][];
+  /** Who traded what, a second each, the oldest first. */
+  moves?: WorldTrades[];
   account?: Account;
   execs?: Exec[];
   /** `ack` (no `error`) or `error` for each request answered. */

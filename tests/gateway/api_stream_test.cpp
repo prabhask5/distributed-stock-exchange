@@ -820,7 +820,8 @@ struct House : WsMarket {
 constexpr const char* kNotSignedIn = R"("code":"not_signed_in","text":"not signed in"})";
 constexpr const char* kAccountAtStart =
     R"({"type":"account","v":1,"cash":"100000.00","buying_power":"100000.00",)"
-    R"("positions":[{"symbol":"QUILO","quantity":500,"reserved":0,"average_cost":"40.00"}]})";
+    R"("positions":[{"symbol":"QUILO","quantity":500,"reserved":0,"average_cost":"40.00"}],)"
+    R"("borrowing_power":"225000.00"})";
 
 TEST(ApiStream, AConnectionThatShowsATokenIsASessionOfItsAccountAndWhatItAskedMeanwhileWaits) {
   House house;
@@ -944,7 +945,7 @@ TEST(ApiStream, AnOrderGoesToTheEngineAndWhatBecomesOfItIsToldAsExec) {
                   R"(send 11 {"type":"account","v":1,"cash":"100000.00",)"
                   R"("buying_power":"94975.00",)"
                   R"("positions":[{"symbol":"QUILO","quantity":500,"reserved":0,)"
-                  R"("average_cost":"40.00"}]})"));
+                  R"("average_cost":"40.00"}],"borrowing_power":"219975.00"})"));
 
   // 40 of them at $50.
   wire::ExecutionReport fill = house.report(sent, ExecType::TRADE, 6);
@@ -967,7 +968,7 @@ TEST(ApiStream, AnOrderGoesToTheEngineAndWhatBecomesOfItIsToldAsExec) {
                   R"(send 11 {"type":"account","v":1,"cash":"98000.00",)"
                   R"("buying_power":"94985.00",)"
                   R"("positions":[{"symbol":"QUILO","quantity":540,"reserved":0,)"
-                  R"("average_cost":"40.7407"}]})"));
+                  R"("average_cost":"40.7407"}],"borrowing_power":"219985.00"})"));
 }
 
 TEST(ApiStream, WhatIsWrongWithAnOrderIsAnsweredWithItsReasonAndNothingGoesToTheEngine) {
@@ -1188,7 +1189,34 @@ TEST(ApiStream, EveryConnectionOfTheAccountIsToldOfItsOrdersAndATokenThatOnlyRea
                           R"(send 12 {"type":"account","v":1,"cash":"100000.00",)"
                           R"("buying_power":"100000.00",)"
                           R"("positions":[{"symbol":"QUILO","quantity":500,"reserved":100,)"
-                          R"("average_cost":"40.00"}]})"));
+                          R"("average_cost":"40.00"}],"borrowing_power":"225000.00"})"));
+}
+
+// § Gateway, "Borrowing".
+TEST(ApiStream, AnOrderThatMayBorrowSellsWhatIsNotThereAndTheAccountSaysWhatItOwes) {
+  House house;
+  house.sign_in(kOne);
+  house.api.message(kOne, R"({"type":"subscribe","v":1,"id":"s1","channels":["account"]})");
+  house.wire.take();
+  const std::string sell =
+      R"("symbol":"QUILO","side":"sell","order_type":"market","time_in_force":"ioc",)";
+  house.api.message(kOne, R"({"type":"order.new","v":1,"id":"o1",)" + sell + R"("quantity":600})");
+  EXPECT_THAT(house.wire.take(), Contains(::testing::HasSubstr(R"("reason":"insufficient_shares")")));
+  house.api.message(kOne, R"({"type":"order.new","v":1,"id":"o2",)" + sell +
+                              R"("quantity":600,"borrow":true})");
+  const auto sent = house.gateway.world.take_orders();
+  ASSERT_EQ(sent.size(), 1U);
+  wire::ExecutionReport fill = house.report(sent[0], ExecType::TRADE, 6);
+  fill.last_quantity(600);
+  fill.last_price(50 * kDollar);
+  fill.cumulative_quantity(600);
+  fill.leaves_quantity(0);
+  fill.order_status(wire::OrderStatus::FILLED);
+  house.gateway.sessions.on_report(fill);
+  EXPECT_THAT(house.wire.take(),
+              Contains(::testing::HasSubstr(R"("quantity":-100,"reserved":0,"average_cost":"50.00"}],)"
+                                 R"("borrowing_power":"245000.00","margin":{"borrowed":"0.00",)"
+                                 R"("owed":"5000.00","worth":"125000.00","needed":"1500.00"})")));
 }
 
 // § Security: 5 WebSocket connections an account.
@@ -1279,7 +1307,7 @@ TEST(ApiStream, AnAccountChangedFromOutsideIsToldToWhoeverFollowsIt) {
   house.gateway.sessions.on_reply(reply, house.gateway.now);
   EXPECT_THAT(house.wire.take(),
               ElementsAre(R"(send 11 {"type":"account","v":1,"cash":"250000.00",)"
-                          R"("buying_power":"250000.00","positions":[]})"));
+                          R"("buying_power":"250000.00","positions":[],"borrowing_power":"500000.00"})"));
   // Unsubscribed, it is not told.
   house.api.message(kOne, R"({"type":"unsubscribe","v":1,"id":"u1","channels":["account"]})");
   EXPECT_THAT(house.wire.take(), ElementsAre(R"(send 11 {"type":"ack","v":1,"id":"u1"})"));

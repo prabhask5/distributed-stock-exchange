@@ -20,12 +20,13 @@ constexpr std::int64_t kDayLength = 86'400'000'000'000;
 
 /// Every account that is shown, with its equity and what it was given. A person's is itself and
 /// the guests that were merged into it, once one of them has traded; what a simulated trader was
-/// given is its cash and its credits of shares at their reference price, since it last began.
+/// given is its cash and its credits of shares at what they are worth now, since it last began: what
+/// it makes is made by trading, and not by a stake that rises.
 ///
 /// Added up in one pass over each table, like the leaderboard's.
 constexpr std::string_view kWorth =
     "WITH prices AS MATERIALIZED ("
-    " SELECT i.symbol, i.reference_price AS begun, CASE WHEN COALESCE(p.last, 0) > 0 THEN p.last"
+    " SELECT i.symbol, CASE WHEN COALESCE(p.last, 0) > 0 THEN p.last"
     "  ELSE COALESCE(p.previous_close, i.reference_price) END AS price"
     " FROM instruments i LEFT JOIN last_prices p ON p.symbol = i.symbol),"
     " owners AS MATERIALIZED ("
@@ -39,7 +40,7 @@ constexpr std::string_view kWorth =
     " SELECT q.account_id, SUM(q.quantity * pr.price) AS value"
     " FROM positions q JOIN prices pr ON pr.symbol = q.symbol GROUP BY 1),"
     " credits AS MATERIALIZED ("
-    " SELECT j.account_id, SUM(j.cash + j.quantity * COALESCE(pr.begun, 0)) AS value"
+    " SELECT j.account_id, SUM(j.cash + j.quantity * COALESCE(pr.price, 0)) AS value"
     " FROM adjustments j JOIN accounts a ON a.account_id = j.account_id AND a.kind = 'bot'"
     " LEFT JOIN prices pr ON pr.symbol = j.symbol"
     " LEFT JOIN made_before m ON m.account_id = j.account_id"

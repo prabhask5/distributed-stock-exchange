@@ -18,7 +18,9 @@ import {
 import { money } from '../format';
 import { follow, route } from '../router';
 import { Button, Dialog, Notice } from '../ui';
+import { Bells, Happens } from './Bells';
 import { Mark } from './Mark';
+import { Owner } from './Owner';
 import css from './shell.module.css';
 import { startTour, Tour } from './Tour';
 
@@ -64,19 +66,26 @@ function To({
   );
 }
 
-/** The screens a narrow window has behind More, in the bar of a wide one. */
-const kMore = [
+/** The screens of a wide bar that a narrow one has behind More. */
+const kWide = [
+  { href: '/leaderboard', screen: 'leaderboard', name: 'Leaderboard' },
   { href: '/traders', screen: 'traders', name: 'Traders' },
   { href: '/floor', screen: 'floor', name: 'Floor' },
+  { href: '/wire', screen: 'wire', name: 'Wire' },
+] as const;
+/** Those that are behind More in any. */
+const kMore = [
+  { href: '/control', screen: 'control', name: 'Control room' },
   { href: '/how-it-works', screen: 'how-it-works', name: 'How it works' },
   { href: '/rules', screen: 'rules', name: 'Rules' },
 ] as const;
 
-/** Where the bar has no room for every screen: the others, a press away. */
+/** The screens that are not in the bar, a press away. */
 function More({ at }: { at: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const here = kMore.some((one) => one.screen === at);
+  const hereWhenNarrow = here || kWide.some((one) => one.screen === at);
   useEffect(() => setOpen(false), [at]);
   useEffect(() => {
     if (!open) {
@@ -106,17 +115,18 @@ function More({ at }: { at: string }) {
         class={css.moreButton}
         aria-expanded={open}
         aria-controls="more-screens"
-        data-here={here}
-        data-tour="how-it-works"
+        data-here={here ? 'always' : hereWhenNarrow ? 'narrow' : 'no'}
+        data-tour="how-it-works leaderboard"
         onClick={() => setOpen(!open)}
       >
         More
       </button>
       <div id="more-screens" class={css.drop} hidden={!open}>
-        {kMore.map((one) => (
+        {[...kWide, ...kMore].map((one, i) => (
           <a
             key={one.href}
             href={one.href}
+            class={i < kWide.length ? css.narrow : undefined}
             aria-current={one.screen === at ? 'page' : undefined}
             onClick={(event) => {
               setOpen(false);
@@ -318,7 +328,10 @@ export function Shell({ children }: { children: ComponentChildren }) {
           DSE
         </a>
         <nav class={css.nav} aria-label="Screens">
-          <To href="/" current={at === 'trade'}>
+          <To href="/" current={at === 'board'}>
+            Big board
+          </To>
+          <To href="/trade" current={at === 'trade'}>
             Trade
           </To>
           <To href="/markets" current={at === 'markets'}>
@@ -327,16 +340,13 @@ export function Shell({ children }: { children: ComponentChildren }) {
           <To href="/portfolio" current={at === 'portfolio'}>
             Portfolio
           </To>
-          <To href="/leaderboard" tour="leaderboard" current={at === 'leaderboard'}>
-            Leaderboard
-          </To>
-          {kMore.map((one) => (
+          {kWide.map((one) => (
             <To
               key={one.href}
               href={one.href}
               behind
               current={at === one.screen}
-              {...(one.screen === 'how-it-works' ? { tour: one.screen } : {})}
+              {...(one.screen === 'leaderboard' ? { tour: one.screen } : {})}
             >
               {one.name}
             </To>
@@ -345,10 +355,13 @@ export function Shell({ children }: { children: ComponentChildren }) {
         </nav>
         <div class={css.right}>
           <span class={css.simulated}>Simulated prices, play money</span>
+          <Bells />
+          <Owner />
           {who !== null && who !== undefined && <Who />}
         </div>
       </header>
       <div aria-live="polite">
+        <Happens />
         {kick !== undefined && (
           <Notice>
             {kKicks[kick] ?? 'The exchange closed this connection.'}{' '}
@@ -385,7 +398,7 @@ export function Lost() {
     <div class={css.lost}>
       <h1>There is no page at this address.</h1>
       <a href="/" onClick={(event) => follow(event, '/')}>
-        Go to the trade screen
+        Go to the big board
       </a>
     </div>
   );

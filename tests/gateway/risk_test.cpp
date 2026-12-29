@@ -439,5 +439,95 @@ TEST(Risk, WhatAPositionCostFollowsItsFillsAsTheDataServiceKeepsIt) {
   EXPECT_TRUE(risk.consistent());
 }
 
+// § Gateway, "Borrowing".
+
+struct Prices final : Marks {
+  std::map<SymbolKey, std::int64_t> dollars{{kQuilo, 50}, {kMirrw, 20}};
+  [[nodiscard]] std::int64_t mark(SymbolKey symbol) const override {
+    const auto known = dollars.find(symbol);
+    return known == dollars.end() ? 0 : known->second * kDollar;
+  }
+};
+
+OrderTerms on_margin(OrderTerms terms) {
+  terms.borrow = true;
+  return terms;
+}
+
+TEST(Risk, AnOrderThatSaysSoMayBuyForTwiceWhatTheAccountIsWorth) {
+  const Prices prices;
+  AccountRisk risk(10'000 * kDollar, {}, {});
+  EXPECT_EQ(risk.place(buy(1, 201, 50), &prices), RejectReason::INSUFFICIENT_BUYING_POWER)
+      << "it does not say so";
+  EXPECT_EQ(risk.place(on_margin(buy(1, 401, 50)), &prices),
+            RejectReason::INSUFFICIENT_BUYING_POWER);
+  ASSERT_EQ(risk.place(on_margin(buy(1, 400, 50)), &prices), RejectReason::NONE);
+  EXPECT_TRUE(risk.consistent());
+  EXPECT_EQ(risk.borrowing_power(prices), 0);
+  risk.filled(1, 400, 50 * kDollar);
+  EXPECT_EQ(risk.cash(), -10'000 * kDollar);
+  const Standing stands = risk.standing(prices);
+  EXPECT_EQ(stands.equity, 10'000 * kDollar);
+  EXPECT_EQ(stands.borrowed, 10'000 * kDollar);
+  EXPECT_EQ(stands.needed(), 5'000 * kDollar);
+  EXPECT_FALSE(stands.too_low());
+  // The shares are its own to sell, and nothing more may be bought.
+  EXPECT_EQ(risk.place(on_margin(buy(2, 1, 50)), &prices),
+            RejectReason::INSUFFICIENT_BUYING_POWER);
+  EXPECT_EQ(risk.place(sell(2, 400, 50), &prices), RejectReason::NONE);
+}
+
+TEST(Risk, WhoBorrowsAndLosesMoreThanMostOfItsOwnStandsTooLow) {
+  Prices prices;
+  AccountRisk risk(10'000 * kDollar, {}, {});
+  ASSERT_EQ(risk.place(on_margin(buy(1, 400, 50)), &prices), RejectReason::NONE);
+  risk.filled(1, 400, 50 * kDollar);
+  // At $34 it has $3,600 of its own and must have $3,400; at $33 $3,200 of $3,300.
+  prices.dollars[kQuilo] = 34;
+  EXPECT_FALSE(risk.standing(prices).too_low());
+  prices.dollars[kQuilo] = 33;
+  EXPECT_TRUE(risk.standing(prices).too_low());
+}
+
+TEST(Risk, SharesThatTheAccountDoesNotHaveAreSoldShortOnlyByAnOrderThatSaysSo) {
+  Prices prices;
+  AccountRisk risk(10'000 * kDollar, {}, {});
+  EXPECT_EQ(risk.place(sell(1, 100, 50), &prices), RejectReason::INSUFFICIENT_SHARES);
+  EXPECT_EQ(risk.place(on_margin(sell(1, 100, 50))), RejectReason::INSUFFICIENT_SHARES)
+      << "without prices nobody borrows";
+  EXPECT_EQ(risk.place(on_margin(sell(1, 401, 50)), &prices),
+            RejectReason::INSUFFICIENT_BUYING_POWER);
+  ASSERT_EQ(risk.place(on_margin(sell(1, 200, 50)), &prices), RejectReason::NONE);
+  risk.filled(1, 200, 50 * kDollar);
+  EXPECT_EQ(risk.position(kQuilo), -200);
+  EXPECT_EQ(risk.positions().front().cost, -10'000 * kDollar);
+  EXPECT_EQ(risk.cash(), 20'000 * kDollar);
+  EXPECT_TRUE(risk.owes());
+  // What the shares brought is not its own to spend: $10,000 is.
+  EXPECT_EQ(risk.place(buy(2, 501, 20, kMirrw), &prices), RejectReason::INSUFFICIENT_BUYING_POWER);
+  EXPECT_EQ(risk.place(buy(2, 500, 20, kMirrw), &prices), RejectReason::NONE);
+  risk.closed(2);
+  // They rise to $81: it owes $16,200, is worth $3,800 and must be worth $4,860.
+  prices.dollars[kQuilo] = 81;
+  EXPECT_TRUE(risk.standing(prices).too_low());
+  // Buying them back is always allowed, and no more than that.
+  EXPECT_EQ(risk.place(buy(3, 201, 100), &prices), RejectReason::INSUFFICIENT_BUYING_POWER);
+  ASSERT_EQ(risk.place(buy(3, 200, 100), &prices), RejectReason::NONE);
+  risk.filled(3, 200, 81 * kDollar);
+  EXPECT_EQ(risk.position(kQuilo), 0);
+  EXPECT_EQ(risk.cash(), 3'800 * kDollar);
+  EXPECT_FALSE(risk.owes());
+  EXPECT_TRUE(risk.consistent());
+}
+
+TEST(Risk, SellingThroughNothingBorrowsOnlyWhatIsMissing) {
+  const Prices prices;
+  AccountRisk risk = account();  // $100,000 and 500 QUILO, worth $125,000
+  // $250,000 may be at stake, $25,000 is: 4,500 more at $50.
+  EXPECT_EQ(risk.place(on_margin(sell(1, 5'001, 50)), &prices),
+            RejectReason::INSUFFICIENT_BUYING_POWER);
+  EXPECT_EQ(risk.place(on_margin(sell(1, 5'000, 50)), &prices), RejectReason::NONE);
+}
+
 }  // namespace
 }  // namespace dse::gateway

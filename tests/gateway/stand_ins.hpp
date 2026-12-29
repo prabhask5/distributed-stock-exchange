@@ -51,7 +51,7 @@ struct World : Ports {
   void to_data_service(const wire::ServiceRequest& request) override { to_data.push_back(request); }
   [[nodiscard]] std::optional<SymbolInfo> symbol(SymbolKey symbol) const override {
     if (symbol == symbol_key("QUILO")) {
-      return SymbolInfo{.market_id = 1, .far_band = quilo_band};
+      return SymbolInfo{.market_id = 1, .far_band = quilo_band, .last = quilo_last};
     }
     if (symbol == symbol_key("NIGHT")) {
       return SymbolInfo{.market_id = 2, .far_band = 30 * kDollar};
@@ -69,6 +69,7 @@ struct World : Ports {
   bool engine_up = true;
   std::vector<std::uint16_t> at_work{1, 2};
   std::int64_t quilo_band = 55 * kDollar;
+  std::int64_t quilo_last = 50 * kDollar;
   std::vector<wire::OrderRequest> to_engines;
   std::vector<wire::ServiceRequest> to_data;
 };

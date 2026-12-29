@@ -123,7 +123,9 @@ TEST(Fortunes, ASimulatedTradersSharesAreGivenAndThatItWentBrokeStaysWithIt) {
   EXPECT_EQ(exchange.of(maker).made, 0) << "the shares it began with are not earned";
   EXPECT_EQ(exchange.of(maker).kind, "bot");
   exchange.price(51);
-  EXPECT_GT(exchange.of(maker).made, 0) << "but what they rose is";
+  EXPECT_EQ(exchange.of(maker).made, 0) << "nor is what they rise";
+  exchange.trade(maker, code::kBuy, 10, 50);
+  EXPECT_EQ(exchange.of(maker).made, 10 * kDollar);
 
   const std::int64_t small = exchange.bot("small-001");
   const std::int64_t began_with = exchange.of(small).equity;

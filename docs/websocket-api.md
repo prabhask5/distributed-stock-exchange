@@ -20,7 +20,7 @@ The machine-readable form of this page is `web/packages/api/schema.json` (JSON S
 
 ### `subscribe`
 
-Asks for channels: `book:SYM` or `book:SYM:DEPTH` (depth 1 to 50, default 10), `trades:SYM`, `stats:SYM`, `candles:SYM:INTERVAL` (seconds: 1, 60, 300 or 3600), `market:NAME`, `account`, `floor`, `floor:*` or `floor:SYM`. At most 64 at a time on a connection; a request is taken whole or not at all. `book` brings `book.snapshot` and `book.update`; `trades` brings `trade`; `stats` brings `stats` (at once, and when a figure changes) and `imbalance`; `market` brings `phase`; `floor:SYM`, or `floor:*` for every symbol together, brings `floor.snapshot` and then a `floor.update` a second; `floor` brings `floor.news`. The depth is that of the first snapshot: updates carry every level that changed.
+Asks for channels: `book:SYM` or `book:SYM:DEPTH` (depth 1 to 50, default 10), `trades:SYM`, `stats:SYM`, `candles:SYM:INTERVAL` (seconds: 1, 60, 300 or 3600), `market:NAME`, `account`, `floor`, `floor:*`, `floor:SYM`, `world` or `world:trades`. At most 64 at a time on a connection; a request is taken whole or not at all. `book` brings `book.snapshot` and `book.update`; `trades` brings `trade`; `stats` brings `stats` (at once, and when a figure changes) and `imbalance`; `market` brings `phase`; `floor:SYM`, or `floor:*` for every symbol together, brings `floor.snapshot` and then a `floor.update` a second; `floor` brings `floor.news`; `world` brings `world.snapshot`, then a `world.update` a second and each `world.headline`; `world:trades` brings `world.trades`. The depth is that of the first snapshot: updates carry every level that changed.
 
 | Member | Type | |
 |---|---|---|
@@ -46,11 +46,12 @@ Stops channels that were subscribed to.
 
 ### `order.new`
 
-A new order. `client_id` is the client's own name for it, unique among its open orders, at most 32 characters; the request's `id` when left out. `price` is for `limit` and `stop_limit`, `stop_price` for `stop` and `stop_limit`, `expire_time` for `gtd`. `self_trade` is the account's own setting when left out.
+A new order. `client_id` is the client's own name for it, unique among its open orders, at most 32 characters; the request's `id` when left out. `price` is for `limit` and `stop_limit`, `stop_price` for `stop` and `stop_limit`, `expire_time` for `gtd`. `self_trade` is the account's own setting when left out. With `borrow` it may buy with borrowed money, or sell shares that the account does not have.
 
 | Member | Type | |
 |---|---|---|
 | `all_or_none` | boolean | optional |
+| `borrow` | boolean | optional |
 | `client_id` | string | optional |
 | `expire_time` | string | optional |
 | `id` | string |  |
@@ -64,7 +65,7 @@ A new order. `client_id` is the client's own name for it, unique among its open 
 | `time_in_force` | one of `day`, `gtc`, `at_the_open`, `ioc`, `fok`, `gtd`, `at_the_close` |  |
 
 ```json
-{"type": "order.new", "v": 1, "id": "o2", "symbol": "QUILO", "side": "buy", "order_type": "stop_limit", "time_in_force": "gtd", "quantity": 100, "price": "48.60", "stop_price": "48.50", "expire_time": "2026-12-03T21:00:00.000000Z", "self_trade": "cancel_both", "all_or_none": true}
+{"type": "order.new", "v": 1, "id": "o7", "symbol": "QUILO", "side": "sell", "order_type": "limit", "time_in_force": "day", "quantity": 100, "price": "48.25", "borrow": true}
 ```
 
 ### `order.cancel`
@@ -319,16 +320,18 @@ An execution report: everything that happens to an order of the account, with th
 
 ### `account`
 
-The account, sent when a subscription to `account` starts and whenever anything in it changes. `buying_power` is the cash that is not held back for open buy orders; a position's `reserved` is what is held back for open sell orders.
+The account, sent when a subscription to `account` starts and whenever anything in it changes. `buying_power` is the cash that is not held back for open buy orders; a position's `reserved` is what is held back for open sell orders. A position below 0 is of shares that were borrowed and sold. `borrowing_power` is what an order with `borrow` may take on; `margin` is there while the account owes something: positions are closed for it when `worth` falls below `needed`.
 
 | Member | Type | |
 |---|---|---|
+| `borrowing_power` | string | optional |
 | `buying_power` | string |  |
 | `cash` | string |  |
+| `margin` | object: `borrowed` (string), `needed` (string), `owed` (string), `worth` (string) | optional |
 | `positions` | list of object: `average_cost` (string), `quantity` (integer), `reserved` (integer), `symbol` (string) |  |
 
 ```json
-{"type": "account", "v": 1, "cash": "100000.00", "buying_power": "95180.00", "positions": [{"symbol": "QUILO", "quantity": 300, "reserved": 100, "average_cost": "48.10"}]}
+{"type": "account", "v": 1, "cash": "-10000.00", "buying_power": "-10000.00", "positions": [{"symbol": "QUILO", "quantity": 400, "reserved": 0, "average_cost": "50.00"}, {"symbol": "ZEPHA", "quantity": -10, "reserved": 0, "average_cost": "99.50"}], "borrowing_power": "1200.00", "margin": {"borrowed": "10000.00", "owed": "1000.00", "worth": "10000.00", "needed": "5300.00"}}
 ```
 
 ### `kick`
@@ -384,4 +387,64 @@ What goes on on the floor, all of it each time it changes: the symbol whose pric
 
 ```json
 {"type": "floor.news", "v": 1, "moving": {"symbol": "QUILO", "change_percent": "-3.40", "moved_at": "2026-12-02T14:29:12.000000Z", "moved_percent": "-3.10"}, "events": [{"time": "2026-12-02T14:29:58.000000Z", "firm": "counterwick-capital", "kind": "began", "symbol": "QUILO", "side": "buy"}, {"time": "2026-12-02T14:28:40.000000Z", "firm": "quickfall-trading", "kind": "large", "symbol": "ZEPHA", "side": "sell", "dollars": 168420}]}
+```
+
+### `world.snapshot`
+
+The world of the exchange as it is now: the index (1,000 when the exchange began), the mood from -100 to 100, the trades in each of the last sixty seconds, the last headlines and what the simulated traders last said of their trades, the newest first. `pause` is there while the whole market is paused.
+
+| Member | Type | |
+|---|---|---|
+| `headlines` | list of object: `about` (list of object: `good` (boolean), `moved_percent` (string), `symbol` (string)), `by_owner` (boolean), `detail` (string), `id` (string), `kind` (one of `company`, `industry`, `economy`, `world`, `trader`, `results`, `exchange`), `time` (string), `title` (string), `trader` (string) |  |
+| `index` | object: `change_percent` (string), `value` (string) |  |
+| `mood` | object: `all` (integer), `firms` (integer), `small` (integer) |  |
+| `pause` | object: `fell_percent` (string), `level` (integer), `time` (string), `until` (string) | optional |
+| `remarks` | list of object: `name` (string), `price` (string), `quantity` (integer), `side` (one of `buy`, `sell`), `small` (boolean), `symbol` (string), `time` (string), `trader` (string), `why` (one of `quote`, `impulse`, `news`, `rise`, `fall`, `cheap`, `dear`, `plan`, `auction`, `pair`, `habit`, `rumour`, `forced`) |  |
+| `trades` | list of integer |  |
+
+```json
+{"type": "world.snapshot", "v": 1, "index": {"value": "1012.50", "change_percent": "1.25"}, "mood": {"all": 12, "firms": 20, "small": -8}, "trades": [512, 498, 530], "headlines": [{"id": "7301", "time": "2026-12-02T14:30:00.000000Z", "kind": "company", "title": "Quilo Systems sells out next year\u2019s chips by lunch", "detail": "Every factory is booked until spring.", "about": [{"symbol": "QUILO", "good": true, "moved_percent": "3.10"}]}], "remarks": [{"time": "2026-12-02T14:30:00.000000Z", "trader": "small-001", "name": "dipqueen_dot", "small": true, "why": "fall", "symbol": "QUILO", "side": "buy", "quantity": 12, "price": "48.20"}]}
+```
+
+### `world.update`
+
+The next second of it, about three seconds after it, with the remarks that are new. A remark without a `symbol` is of a small trader who has lost everything and begins anew.
+
+| Member | Type | |
+|---|---|---|
+| `dollars` | integer |  |
+| `index` | object: `change_percent` (string), `value` (string) |  |
+| `mood` | object: `all` (integer), `firms` (integer), `small` (integer) |  |
+| `pause` | object: `fell_percent` (string), `level` (integer), `time` (string), `until` (string) | optional |
+| `remarks` | list of object: `name` (string), `price` (string), `quantity` (integer), `side` (one of `buy`, `sell`), `small` (boolean), `symbol` (string), `time` (string), `trader` (string), `why` (one of `quote`, `impulse`, `news`, `rise`, `fall`, `cheap`, `dear`, `plan`, `auction`, `pair`, `habit`, `rumour`, `forced`) |  |
+| `time` | string |  |
+| `trades` | integer |  |
+
+```json
+{"type": "world.update", "v": 1, "time": "2026-12-02T14:30:00.000000Z", "index": {"value": "1012.50", "change_percent": "1.25"}, "mood": {"all": 12, "firms": 20, "small": -8}, "pause": {"level": 1, "time": "2026-12-02T14:30:00.000000Z", "until": "2026-12-02T14:45:00.000000Z", "fell_percent": "7.04"}, "trades": 0, "dollars": 0, "remarks": []}
+```
+
+### `world.headline`
+
+A headline is out. `about` names the companies it is about and whether it is good for them.
+
+| Member | Type | |
+|---|---|---|
+| `headline` | object: `about` (list of object: `good` (boolean), `moved_percent` (string), `symbol` (string)), `by_owner` (boolean), `detail` (string), `id` (string), `kind` (one of `company`, `industry`, `economy`, `world`, `trader`, `results`, `exchange`), `time` (string), `title` (string), `trader` (string) |  |
+
+```json
+{"type": "world.headline", "v": 1, "headline": {"id": "7301", "time": "2026-12-02T14:30:00.000000Z", "kind": "company", "title": "Quilo Systems sells out next year\u2019s chips by lunch", "detail": "Every factory is booked until spring.", "about": [{"symbol": "QUILO", "good": true, "moved_percent": "3.10"}]}}
+```
+
+### `world.trades`
+
+What each simulated trader, and `people`, bought less what they sold of a symbol in a second, in whole dollars, the largest first, at most eighty.
+
+| Member | Type | |
+|---|---|---|
+| `moves` | list of object: `net` (integer), `symbol` (string), `trader` (string), `trades` (integer) |  |
+| `time` | string |  |
+
+```json
+{"type": "world.trades", "v": 1, "time": "2026-12-02T14:30:00.000000Z", "moves": [{"trader": "halden-pryce", "symbol": "QUILO", "net": -4820, "trades": 3}, {"trader": "people", "symbol": "QUILO", "net": 4820, "trades": 1}]}
 ```

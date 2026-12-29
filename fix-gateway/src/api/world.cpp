@@ -18,6 +18,8 @@ constexpr std::int64_t kSecond = 1'000'000'000;
 constexpr std::int64_t kDay = 86'400 * kSecond;
 constexpr std::int64_t kPricesPerDollar = 10'000;
 constexpr std::size_t kFirms = sim::kFirms.size();
+/// The first of the firms have a stock of every company to sell from that is no measure of them.
+constexpr std::size_t kStocked = 10;
 
 static_assert(static_cast<std::size_t>(TraderKind::giant) ==
               static_cast<std::size_t>(sim::Style::giant));
@@ -408,16 +410,15 @@ WorldTrades World::trades(std::int64_t second) const {
                           .net = dollars(cell.bought - cell.sold),
                           .trades = cell.trades});
   }
-  const auto larger = [](const TraderMove& a, const TraderMove& b) {
+  std::ranges::sort(body.moves, [](const TraderMove& a, const TraderMove& b) {
     return std::abs(a.net) > std::abs(b.net);
-  };
-  if (body.moves.size() > kMostTrades) {
-    std::ranges::partial_sort(
-        body.moves, body.moves.begin() + static_cast<std::ptrdiff_t>(kMostTrades), larger);
-    body.moves.resize(kMostTrades);
-  } else {
-    std::ranges::sort(body.moves, larger);
-  }
+  });
+  // The small traders have a share of it that is theirs: beside a firm's their trades are nothing.
+  std::size_t firms = 0;
+  std::size_t little = 0;
+  std::erase_if(body.moves, [&](const TraderMove& move) {
+    return move.trader.starts_with("small-") ? ++little > kMostSmall : ++firms > kMostTrades;
+  });
   return body;
 }
 
@@ -462,7 +463,9 @@ TraderInfo World::info(std::size_t place) const {
           .kind = kind_at(place),
           .trades = known.figures.trades(),
           .open_orders = known.figures.open_orders(),
-          .worth = price_text(has != nullptr ? has->equity() : 0),
+          .worth = has != nullptr && place >= kStocked
+                       ? std::optional{price_text(has->equity())}
+                       : std::nullopt,
           .made = made_over(has, known.figures.made()),
           .times_broke = has != nullptr && has->times_broke() > 0
                              ? std::optional{has->times_broke()}

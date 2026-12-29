@@ -2,6 +2,7 @@
 // (docs/architecture/simulator.md). Their names, their kinds and their figures are the exchange's.
 
 import type { Firms } from '@dse/api';
+import { kSmall, type TraderKind } from './small';
 
 export type Firm = Firms['firms'][number];
 
@@ -113,6 +114,130 @@ const kCharacters: Readonly<Record<string, Character>> = {
     ],
     means: 'It pulls companies of one sector back together. News about one of them brings it out.',
   },
+  nanowick: {
+    does: 'Hundreds of tiny trades, in and out within moments.',
+    decides: [
+      'It trades every company many times a minute, one to three round lots at a time.',
+      'The more it holds of a company, the more it sells of it, so that it never holds much.',
+      'When news breaks it is there first, for eight seconds.',
+    ],
+    means:
+      'It makes prices move in small steps and trades run fast. It takes the best price there is, so a limit order there may trade with it at once.',
+  },
+  'farrow-gale': {
+    does: 'Reads every headline first and trades on it at once.',
+    decides: [
+      'Within a second of a headline it buys what it helps, or sells what it hurts.',
+      'It goes on until the price has followed the news, for about a quarter of a minute.',
+    ],
+    means:
+      'By the time you have read the headline it has traded. The price you see has some of the news in it already.',
+  },
+  'evenhall-index': {
+    does: 'Owns a slice of every company. Evens up at the close.',
+    decides: [
+      'All day it does nothing.',
+      'For the closing auction it sends one order in every company, a little more often to buy.',
+    ],
+    means: 'Much of what trades in the closing auction trades with it.',
+  },
+  'bleakmoor-capital': {
+    does: 'Bets on falls: it sells shares it has borrowed.',
+    decides: [
+      'It picks what has risen the most on the day and sells it short, a few round lots every five seconds.',
+      'When it owes a lot of one company it buys some back.',
+      'Bad news brings it out within seconds.',
+    ],
+    means:
+      'When it has to buy back, prices go up fast. Its bets against a company are a reason to look twice.',
+  },
+  'ironpetal-partners': {
+    does: 'Buys a big stake in one company, piece by piece.',
+    decides: [
+      'Every ten minutes or so it picks a company, and mostly buys.',
+      'It takes three hundred round lots, five at a time, every ten seconds.',
+    ],
+    means: 'For most of an hour there is one more buyer in that company.',
+  },
+  'marrowgate-macro': {
+    does: 'Moves whole industries when the world changes.',
+    decides: [
+      'It answers news that is about more than one company, and no other.',
+      'It trades every company the news touches, for up to a minute.',
+    ],
+    means: 'When a whole industry moves at once, this is one of those who move it.',
+  },
+  'plumfield-value': {
+    does: 'Buys what has fallen too far, sells what has risen too far.',
+    decides: [
+      'It looks for the company that is the furthest from where it began the day.',
+      'It buys it if it fell and sells it if it rose, three round lots at a time.',
+      'After news it waits until the price has gone too far, and then goes against it.',
+    ],
+    means: 'It is one of those who bring a price back. It is slow about it.',
+  },
+  'highlark-growth': {
+    does: 'Buys the fastest climbers at any price.',
+    decides: [
+      'Every two minutes or so it buys what has risen the most on the day.',
+      'Good news makes it buy at once. Bad news it does not answer.',
+    ],
+    means: 'It pushes up what is up already. It rarely sells.',
+  },
+  'stonemere-bank': {
+    does: 'Hides large orders of its clients in small slices.',
+    decides: [
+      'It is given an order of a hundred to several hundred round lots in one company.',
+      'It trades it six at a time, every four seconds, so that nobody sees how large it is.',
+    ],
+    means:
+      'If the same side keeps coming in one company, in even pieces, it is likely working for a client.',
+  },
+  'umberline-insurance': {
+    does: 'Buys a little when it is calm. Sells when fear rises.',
+    decides: [
+      'It buys small pieces for as long as the mood is not bad.',
+      'When the mood turns to fear it sells instead.',
+      'Bad news about a company makes it leave within a minute.',
+    ],
+    means: 'It adds to a fall that has begun.',
+  },
+  'dovecote-arbitrage': {
+    does: 'Buys companies that are about to be bought.',
+    decides: [
+      'It waits for one company to offer to buy another.',
+      'Then it buys the one that is to be bought, for a minute, until the price is close to the offer.',
+    ],
+    means: 'On the day of an offer the price jumps, and this is who holds it there.',
+  },
+  'cindervane-capital': {
+    does: 'Trades with borrowed money. Sometimes it blows up.',
+    decides: [
+      'It buys what is going up, with twice the money it has.',
+      'When it owes, it sells to pay back.',
+      'When the mood is bad it sells what falls.',
+      'If it is worth too little for what it owes, the exchange sells for it.',
+    ],
+    means:
+      'When it is forced to sell, prices fall for no other reason. That can be a chance to buy.',
+  },
+  'nightwhistle-quant': {
+    does: 'Picks a new strategy every day and tells no one.',
+    decides: [
+      'At the open it chooses: go with moves, go against them, or neither.',
+      'Then it trades a company at a time, four round lots every two seconds.',
+    ],
+    means: 'What worked against it yesterday may not today.',
+  },
+  'tidewall-state-fund': {
+    does: 'Trades once or twice a day. Everyone notices.',
+    decides: [
+      'Now and then it decides on one company.',
+      'It trades five hundred round lots of it, twenty-five every two seconds.',
+    ],
+    means:
+      'When a quiet company suddenly runs one way for a minute with no news, look for this one.',
+  },
 };
 
 export function characterOf(id: string): Character | undefined {
@@ -128,10 +253,24 @@ const kKinds: Readonly<Record<Firm['kind'], string>> = {
   auctions: 'Auctions',
   steady: 'Steady',
   pairs: 'Pairs',
+  high_speed: 'High speed',
+  news: 'News',
+  index_fund: 'Index fund',
+  short_seller: 'Short seller',
+  activist: 'Activist',
+  world_events: 'World events',
+  value: 'Value',
+  growth: 'Growth',
+  big_blocks: 'Big blocks',
+  cautious: 'Cautious',
+  takeovers: 'Takeovers',
+  leveraged: 'Borrows heavily',
+  machine: 'Machine',
+  giant: 'Giant',
 };
 
-export function kindName(kind: Firm['kind']): string {
-  return kKinds[kind];
+export function kindName(kind: TraderKind): string {
+  return kKinds[kind as Firm['kind']] ?? kSmall[kind]?.name ?? kind;
 }
 
 /** Every firm by its id, in the exchange's order: what a page has before their figures come. */
@@ -146,6 +285,20 @@ export const kNames: Readonly<Record<string, readonly [string, Firm['kind']]>> =
   'twobell-brothers': ['Twobell Brothers', 'auctions'],
   'tallowmere-pensions': ['Tallowmere Pensions', 'steady'],
   'twinmarsh-research': ['Twinmarsh Research', 'pairs'],
+  nanowick: ['Nanowick', 'high_speed'],
+  'farrow-gale': ['Farrow Gale', 'news'],
+  'evenhall-index': ['Evenhall Index', 'index_fund'],
+  'bleakmoor-capital': ['Bleakmoor Capital', 'short_seller'],
+  'ironpetal-partners': ['Ironpetal Partners', 'activist'],
+  'marrowgate-macro': ['Marrowgate Macro', 'world_events'],
+  'plumfield-value': ['Plumfield Value', 'value'],
+  'highlark-growth': ['Highlark Growth', 'growth'],
+  'stonemere-bank': ['Stonemere Bank', 'big_blocks'],
+  'umberline-insurance': ['Umberline Insurance', 'cautious'],
+  'dovecote-arbitrage': ['Dovecote Arbitrage', 'takeovers'],
+  'cindervane-capital': ['Cindervane Capital', 'leveraged'],
+  'nightwhistle-quant': ['Nightwhistle Quant', 'machine'],
+  'tidewall-state-fund': ['Tidewall State Fund', 'giant'],
 };
 
 /** A firm's share of the exchange's trades, in percent: `36%`, `2.9%`, `under 0.1%`. */
@@ -155,4 +308,19 @@ export function shareOf(trades: number, all: number): string {
     return '0%';
   }
   return share < 0.1 ? 'under 0.1%' : `${share.toFixed(share < 10 ? 1 : 0)}%`;
+}
+
+export type Group = 'makers' | 'firms' | 'small';
+
+/** Which of the three a trader is among: those who make the markets, the other firms, the small. */
+export function groupOf(trader: string): Group | undefined {
+  if (trader.startsWith('small-')) {
+    return 'small';
+  }
+  const kind = kNames[trader]?.[1];
+  return kind === undefined
+    ? undefined
+    : kind === 'market_maker' || kind === 'high_speed'
+      ? 'makers'
+      : 'firms';
 }

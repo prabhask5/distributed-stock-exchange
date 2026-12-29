@@ -177,6 +177,7 @@ add_executable(
   data/fortunes_test.cpp
   data/leaderboard_test.cpp
   data/leases_test.cpp
+  data/margin_test.cpp
   data/ledger_test.cpp
   data/migrations_test.cpp
   data/retention_test.cpp
@@ -204,6 +205,7 @@ add_executable(
   gateway/api_stream_test.cpp
   gateway/api_sweep_test.cpp
   gateway/api_web_test.cpp
+  gateway/api_world_test.cpp
   gateway/books_test.cpp
   gateway/bots_test.cpp
   gateway/fetch_test.cpp
@@ -211,6 +213,7 @@ add_executable(
   gateway/fix_messages_test.cpp
   gateway/fix_server_test.cpp
   gateway/http_test.cpp
+  gateway/margin_desk_test.cpp
   gateway/rate_limit_test.cpp
   gateway/source_address_test.cpp
   gateway/sim_test.cpp

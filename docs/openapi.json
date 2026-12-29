@@ -141,7 +141,8 @@
                       "lower_band": "43.38",
                       "upper_band": "53.02",
                       "previous_close": "48.20",
-                      "last": "48.25"
+                      "last": "48.25",
+                      "shares": 21000000
                     },
                     {
                       "symbol": "ZEPHA",
@@ -402,6 +403,8 @@
               "type": "string",
               "enum": [
                 "day",
+                "week",
+                "month",
                 "all"
               ],
               "default": "day"
@@ -637,7 +640,8 @@
                       "average_cost": "48.10"
                     }
                   ],
-                  "self_trade": "cancel_newest"
+                  "self_trade": "cancel_newest",
+                  "owner": true
                 }
               }
             }
@@ -779,7 +783,8 @@
                       "average_cost": "48.10"
                     }
                   ],
-                  "self_trade": "cancel_newest"
+                  "self_trade": "cancel_newest",
+                  "owner": true
                 }
               }
             }
@@ -847,7 +852,8 @@
                       "average_cost": "48.10"
                     }
                   ],
-                  "self_trade": "cancel_newest"
+                  "self_trade": "cancel_newest",
+                  "owner": true
                 }
               }
             }
@@ -900,7 +906,8 @@
                       "average_cost": "48.10"
                     }
                   ],
-                  "self_trade": "cancel_newest"
+                  "self_trade": "cancel_newest",
+                  "owner": true
                 }
               }
             }
@@ -972,7 +979,8 @@
                       "average_cost": "48.10"
                     }
                   ],
-                  "self_trade": "cancel_newest"
+                  "self_trade": "cancel_newest",
+                  "owner": true
                 }
               }
             }
@@ -1368,6 +1376,578 @@
         ]
       }
     },
+    "/traders": {
+      "get": {
+        "operationId": "getTraders",
+        "summary": "Every simulated trader and what it has made",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Traders"
+                },
+                "example": {
+                  "v": 1,
+                  "traders": [
+                    {
+                      "id": "halden-pryce",
+                      "name": "Halden Pryce",
+                      "small": false,
+                      "kind": "market_maker",
+                      "trades": 18042,
+                      "open_orders": 96,
+                      "made": {
+                        "day": "20412.00",
+                        "week": "88000.00",
+                        "month": "88000.00",
+                        "all": "88000.00"
+                      }
+                    },
+                    {
+                      "id": "small-001",
+                      "name": "dipqueen_dot",
+                      "small": true,
+                      "kind": "dip_buyer",
+                      "trades": 41,
+                      "open_orders": 0,
+                      "worth": "5455.10",
+                      "made": {
+                        "day": "12.40",
+                        "week": "-31.00",
+                        "month": "180.25",
+                        "all": "455.10"
+                      },
+                      "times_broke": 2
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/traders/one": {
+      "get": {
+        "operationId": "getTrader",
+        "summary": "One simulated trader, its history and its diary",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraderPage"
+                },
+                "example": {
+                  "v": 1,
+                  "trader": {
+                    "id": "small-001",
+                    "name": "dipqueen_dot",
+                    "small": true,
+                    "kind": "dip_buyer",
+                    "trades": 41,
+                    "open_orders": 0,
+                    "worth": "5455.10",
+                    "made": {
+                      "day": "12.40",
+                      "week": "-31.00",
+                      "month": "180.25",
+                      "all": "455.10"
+                    }
+                  },
+                  "history": [
+                    {
+                      "time": "2026-12-01T00:00:00.000000Z",
+                      "made": "410.00"
+                    },
+                    {
+                      "time": "2026-12-02T14:30:00.000000Z",
+                      "made": "455.10"
+                    }
+                  ],
+                  "diary": [
+                    {
+                      "time": "2026-12-02T14:30:00.000000Z",
+                      "trader": "small-001",
+                      "name": "dipqueen_dot",
+                      "small": true,
+                      "why": "fall",
+                      "symbol": "QUILO",
+                      "side": "buy",
+                      "quantity": 12,
+                      "price": "48.20"
+                    }
+                  ],
+                  "last_day": [
+                    {
+                      "symbol": "QUILO",
+                      "quantity": 12
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        }
+      }
+    },
+    "/news": {
+      "get": {
+        "operationId": "getNews",
+        "summary": "Headlines, the calendar of results, the last days and the records",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/News"
+                },
+                "example": {
+                  "v": 1,
+                  "headlines": [
+                    {
+                      "id": "7301",
+                      "time": "2026-12-02T14:30:00.000000Z",
+                      "kind": "company",
+                      "title": "Quilo Systems sells out next year’s chips by lunch",
+                      "detail": "Every factory is booked until spring.",
+                      "about": [
+                        {
+                          "symbol": "QUILO",
+                          "good": true,
+                          "moved_percent": "3.10"
+                        }
+                      ]
+                    }
+                  ],
+                  "calendar": [
+                    {
+                      "symbol": "ZEPHA",
+                      "time": "2026-12-02T14:30:00.000000Z",
+                      "expected": "1.32",
+                      "earned": "1.41"
+                    },
+                    {
+                      "symbol": "QUILO",
+                      "time": "2026-12-02T16:10:00.000000Z",
+                      "expected": "0.80"
+                    }
+                  ],
+                  "days": [
+                    {
+                      "time": "2026-12-02T14:30:00.000000Z",
+                      "trades": 13204410,
+                      "dollars": 981220400,
+                      "best": [
+                        {
+                          "id": "halden-pryce",
+                          "name": "Halden Pryce",
+                          "made": "20412.00",
+                          "trades": 120
+                        }
+                      ],
+                      "worst": [
+                        {
+                          "id": "quickfall-trading",
+                          "name": "Quickfall Trading",
+                          "made": "-18200.00",
+                          "trades": 120
+                        }
+                      ],
+                      "small_best": [
+                        {
+                          "id": "small-001",
+                          "name": "dipqueen_dot",
+                          "made": "120.00",
+                          "trades": 120
+                        }
+                      ],
+                      "small_worst": [
+                        {
+                          "id": "small-007",
+                          "name": "snarl_forever",
+                          "made": "-88.00",
+                          "trades": 120
+                        }
+                      ],
+                      "up": [
+                        {
+                          "symbol": "QUILO",
+                          "close": "49.70",
+                          "change_percent": "3.10"
+                        }
+                      ],
+                      "down": [
+                        {
+                          "symbol": "ZEPHA",
+                          "close": "98.00",
+                          "change_percent": "-2.00"
+                        }
+                      ],
+                      "largest": {
+                        "trader": "Stonemere Bank",
+                        "symbol": "QUILO",
+                        "side": "buy",
+                        "quantity": 50000,
+                        "dollars": 2410000
+                      },
+                      "headline": "Quilo Systems sells out next year’s chips by lunch"
+                    }
+                  ],
+                  "records": [
+                    {
+                      "record": "busiest_second",
+                      "value": "1204",
+                      "before": "980",
+                      "time": "2026-12-02T14:30:00.000000Z"
+                    },
+                    {
+                      "record": "biggest_rise",
+                      "value": "9.80",
+                      "time": "2026-12-02T14:30:00.000000Z",
+                      "symbol": "QUILO"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/movers": {
+      "get": {
+        "operationId": "getMovers",
+        "summary": "Who bought and sold a symbol over the last seconds",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8
+            },
+            "required": true
+          },
+          {
+            "name": "seconds",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 300,
+              "default": 60
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movers"
+                },
+                "example": {
+                  "v": 1,
+                  "symbol": "QUILO",
+                  "seconds": 60,
+                  "change_percent": "3.10",
+                  "buyers": [
+                    {
+                      "trader": "farrow-gale",
+                      "name": "Farrow Gale",
+                      "small": false,
+                      "bought": 180200,
+                      "sold": 0,
+                      "trades": 9
+                    }
+                  ],
+                  "sellers": [
+                    {
+                      "name": "People",
+                      "small": false,
+                      "bought": 0,
+                      "sold": 4820,
+                      "trades": 1
+                    }
+                  ],
+                  "headline": {
+                    "id": "7301",
+                    "time": "2026-12-02T14:30:00.000000Z",
+                    "kind": "company",
+                    "title": "Quilo Systems sells out next year’s chips by lunch",
+                    "detail": "Every factory is booked until spring.",
+                    "about": [
+                      {
+                        "symbol": "QUILO",
+                        "good": true,
+                        "moved_percent": "3.10"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        }
+      }
+    },
+    "/exchange/history": {
+      "get": {
+        "operationId": "getExchangeHistory",
+        "summary": "The exchange by the trading day, as long as days are kept",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeHistory"
+                },
+                "example": {
+                  "v": 1,
+                  "days": [
+                    {
+                      "time": "2026-12-01T00:00:00.000000Z",
+                      "trades": 13204410,
+                      "with_people": 84,
+                      "dollars": 981220400,
+                      "index": "1000.00"
+                    },
+                    {
+                      "time": "2026-12-01T08:00:00.000000Z",
+                      "trades": 4100200,
+                      "with_people": 12,
+                      "dollars": 310220400,
+                      "index": "1012.50"
+                    }
+                  ],
+                  "kinds": [
+                    {
+                      "kind": "dip_buyer",
+                      "small": true,
+                      "traders": 10,
+                      "history": [
+                        {
+                          "time": "2026-12-01T00:00:00.000000Z",
+                          "made": "410.00"
+                        },
+                        {
+                          "time": "2026-12-02T14:30:00.000000Z",
+                          "made": "455.10"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/account/history": {
+      "get": {
+        "operationId": "getAccountHistory",
+        "summary": "What the account has made over time",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountHistory"
+                },
+                "example": {
+                  "v": 1,
+                  "worth": "100455.10",
+                  "made": {
+                    "day": "12.40",
+                    "week": "-31.00",
+                    "month": "180.25",
+                    "all": "455.10"
+                  },
+                  "history": [
+                    {
+                      "time": "2026-12-01T00:00:00.000000Z",
+                      "made": "410.00"
+                    },
+                    {
+                      "time": "2026-12-02T14:30:00.000000Z",
+                      "made": "455.10"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/stories": {
+      "get": {
+        "operationId": "getStories",
+        "summary": "What the owner may let happen",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stories"
+                },
+                "example": {
+                  "v": 1,
+                  "stories": [
+                    {
+                      "id": "big-order",
+                      "kind": "company",
+                      "title": "{company} wins its largest order ever",
+                      "detail": "It will take three years to fill.",
+                      "of_company": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/headlines": {
+      "post": {
+        "operationId": "letHeadlineOut",
+        "summary": "Let a headline out, for the owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeadlineRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/credentials/tokens": {
       "get": {
         "operationId": "getTokens",
@@ -1623,6 +2203,9 @@
             "items": {
               "type": "object",
               "properties": {
+                "fund": {
+                  "type": "boolean"
+                },
                 "last": {
                   "type": "string"
                 },
@@ -1658,6 +2241,9 @@
                 },
                 "sector": {
                   "type": "string"
+                },
+                "shares": {
+                  "type": "integer"
                 },
                 "symbol": {
                   "type": "string"
@@ -1731,6 +2317,9 @@
           },
           "cash": {
             "type": "string"
+          },
+          "owner": {
+            "type": "boolean"
           },
           "positions": {
             "type": "array",
@@ -2004,7 +2593,21 @@
                     "contrarian",
                     "auctions",
                     "steady",
-                    "pairs"
+                    "pairs",
+                    "high_speed",
+                    "news",
+                    "index_fund",
+                    "short_seller",
+                    "activist",
+                    "world_events",
+                    "value",
+                    "growth",
+                    "big_blocks",
+                    "cautious",
+                    "takeovers",
+                    "leveraged",
+                    "machine",
+                    "giant"
                   ]
                 },
                 "last_day": {
@@ -2724,6 +3327,1089 @@
           "github"
         ]
       },
+      "Traders": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "traders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "market_maker",
+                    "patient",
+                    "impulsive",
+                    "momentum",
+                    "contrarian",
+                    "auctions",
+                    "steady",
+                    "pairs",
+                    "high_speed",
+                    "news",
+                    "index_fund",
+                    "short_seller",
+                    "activist",
+                    "world_events",
+                    "value",
+                    "growth",
+                    "big_blocks",
+                    "cautious",
+                    "takeovers",
+                    "leveraged",
+                    "machine",
+                    "giant",
+                    "dip_buyer",
+                    "chaser",
+                    "panicker",
+                    "holder",
+                    "day_trader",
+                    "rumour_follower",
+                    "superfan",
+                    "chart_reader",
+                    "penny_hunter",
+                    "copycat",
+                    "gambler",
+                    "saver"
+                  ]
+                },
+                "made": {
+                  "type": "object",
+                  "properties": {
+                    "all": {
+                      "type": "string"
+                    },
+                    "day": {
+                      "type": "string"
+                    },
+                    "month": {
+                      "type": "string"
+                    },
+                    "week": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "all",
+                    "day",
+                    "month",
+                    "week"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "open_orders": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "small": {
+                  "type": "boolean"
+                },
+                "times_broke": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "trades": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "worth": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "made",
+                "name",
+                "open_orders",
+                "small",
+                "trades"
+              ]
+            }
+          }
+        },
+        "required": [
+          "v",
+          "traders"
+        ]
+      },
+      "TraderPage": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "diary": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "price": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "buy",
+                    "sell"
+                  ]
+                },
+                "small": {
+                  "type": "boolean"
+                },
+                "symbol": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string"
+                },
+                "trader": {
+                  "type": "string"
+                },
+                "why": {
+                  "type": "string",
+                  "enum": [
+                    "quote",
+                    "impulse",
+                    "news",
+                    "rise",
+                    "fall",
+                    "cheap",
+                    "dear",
+                    "plan",
+                    "auction",
+                    "pair",
+                    "habit",
+                    "rumour",
+                    "forced"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "price",
+                "quantity",
+                "side",
+                "small",
+                "time",
+                "trader",
+                "why"
+              ]
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "made": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "made",
+                "time"
+              ]
+            }
+          },
+          "last_day": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "quantity": {
+                  "type": "integer"
+                },
+                "symbol": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "quantity",
+                "symbol"
+              ]
+            }
+          },
+          "trader": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "market_maker",
+                  "patient",
+                  "impulsive",
+                  "momentum",
+                  "contrarian",
+                  "auctions",
+                  "steady",
+                  "pairs",
+                  "high_speed",
+                  "news",
+                  "index_fund",
+                  "short_seller",
+                  "activist",
+                  "world_events",
+                  "value",
+                  "growth",
+                  "big_blocks",
+                  "cautious",
+                  "takeovers",
+                  "leveraged",
+                  "machine",
+                  "giant",
+                  "dip_buyer",
+                  "chaser",
+                  "panicker",
+                  "holder",
+                  "day_trader",
+                  "rumour_follower",
+                  "superfan",
+                  "chart_reader",
+                  "penny_hunter",
+                  "copycat",
+                  "gambler",
+                  "saver"
+                ]
+              },
+              "made": {
+                "type": "object",
+                "properties": {
+                  "all": {
+                    "type": "string"
+                  },
+                  "day": {
+                    "type": "string"
+                  },
+                  "month": {
+                    "type": "string"
+                  },
+                  "week": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "all",
+                  "day",
+                  "month",
+                  "week"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "open_orders": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "small": {
+                "type": "boolean"
+              },
+              "times_broke": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "trades": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "worth": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "made",
+              "name",
+              "open_orders",
+              "small",
+              "trades"
+            ]
+          }
+        },
+        "required": [
+          "v",
+          "diary",
+          "history",
+          "last_day",
+          "trader"
+        ]
+      },
+      "News": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "calendar": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "earned": {
+                  "type": "string"
+                },
+                "expected": {
+                  "type": "string"
+                },
+                "symbol": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "expected",
+                "symbol",
+                "time"
+              ]
+            }
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "best": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "made": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "trades": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "made",
+                      "name",
+                      "trades"
+                    ]
+                  }
+                },
+                "dollars": {
+                  "type": "integer"
+                },
+                "down": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "change_percent": {
+                        "type": "string"
+                      },
+                      "close": {
+                        "type": "string"
+                      },
+                      "symbol": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "change_percent",
+                      "close",
+                      "symbol"
+                    ]
+                  }
+                },
+                "headline": {
+                  "type": "string"
+                },
+                "largest": {
+                  "type": "object",
+                  "properties": {
+                    "dollars": {
+                      "type": "integer"
+                    },
+                    "quantity": {
+                      "type": "integer"
+                    },
+                    "side": {
+                      "type": "string",
+                      "enum": [
+                        "buy",
+                        "sell"
+                      ]
+                    },
+                    "symbol": {
+                      "type": "string"
+                    },
+                    "trader": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "dollars",
+                    "quantity",
+                    "side",
+                    "symbol",
+                    "trader"
+                  ]
+                },
+                "small_best": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "made": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "trades": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "made",
+                      "name",
+                      "trades"
+                    ]
+                  }
+                },
+                "small_worst": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "made": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "trades": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "made",
+                      "name",
+                      "trades"
+                    ]
+                  }
+                },
+                "time": {
+                  "type": "string"
+                },
+                "trades": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "up": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "change_percent": {
+                        "type": "string"
+                      },
+                      "close": {
+                        "type": "string"
+                      },
+                      "symbol": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "change_percent",
+                      "close",
+                      "symbol"
+                    ]
+                  }
+                },
+                "worst": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "made": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "trades": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "made",
+                      "name",
+                      "trades"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "best",
+                "dollars",
+                "down",
+                "small_best",
+                "small_worst",
+                "time",
+                "trades",
+                "up",
+                "worst"
+              ]
+            }
+          },
+          "headlines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "about": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "good": {
+                        "type": "boolean"
+                      },
+                      "moved_percent": {
+                        "type": "string"
+                      },
+                      "symbol": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "good",
+                      "symbol"
+                    ]
+                  }
+                },
+                "by_owner": {
+                  "type": "boolean"
+                },
+                "detail": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "company",
+                    "industry",
+                    "economy",
+                    "world",
+                    "trader",
+                    "results",
+                    "exchange"
+                  ]
+                },
+                "time": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "trader": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "about",
+                "detail",
+                "id",
+                "kind",
+                "time",
+                "title"
+              ]
+            }
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "before": {
+                  "type": "string"
+                },
+                "record": {
+                  "type": "string",
+                  "enum": [
+                    "busiest_second",
+                    "busiest_minute",
+                    "largest_trade",
+                    "best_day",
+                    "worst_day",
+                    "highest_index",
+                    "biggest_rise",
+                    "biggest_fall"
+                  ]
+                },
+                "symbol": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string"
+                },
+                "trader": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "record",
+                "time",
+                "value"
+              ]
+            }
+          }
+        },
+        "required": [
+          "v",
+          "calendar",
+          "days",
+          "headlines",
+          "records"
+        ]
+      },
+      "Movers": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "buyers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "bought": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "small": {
+                  "type": "boolean"
+                },
+                "sold": {
+                  "type": "integer"
+                },
+                "trader": {
+                  "type": "string"
+                },
+                "trades": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "bought",
+                "name",
+                "small",
+                "sold",
+                "trades"
+              ]
+            }
+          },
+          "change_percent": {
+            "type": "string"
+          },
+          "headline": {
+            "type": "object",
+            "properties": {
+              "about": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "good": {
+                      "type": "boolean"
+                    },
+                    "moved_percent": {
+                      "type": "string"
+                    },
+                    "symbol": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "good",
+                    "symbol"
+                  ]
+                }
+              },
+              "by_owner": {
+                "type": "boolean"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "company",
+                  "industry",
+                  "economy",
+                  "world",
+                  "trader",
+                  "results",
+                  "exchange"
+                ]
+              },
+              "time": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "trader": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "about",
+              "detail",
+              "id",
+              "kind",
+              "time",
+              "title"
+            ]
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sellers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "bought": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "small": {
+                  "type": "boolean"
+                },
+                "sold": {
+                  "type": "integer"
+                },
+                "trader": {
+                  "type": "string"
+                },
+                "trades": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "bought",
+                "name",
+                "small",
+                "sold",
+                "trades"
+              ]
+            }
+          },
+          "symbol": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "v",
+          "buyers",
+          "change_percent",
+          "seconds",
+          "sellers",
+          "symbol"
+        ]
+      },
+      "ExchangeHistory": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "dollars": {
+                  "type": "integer"
+                },
+                "index": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string"
+                },
+                "trades": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "with_people": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "dollars",
+                "index",
+                "time",
+                "trades",
+                "with_people"
+              ]
+            }
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "history": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "made": {
+                        "type": "string"
+                      },
+                      "time": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "made",
+                      "time"
+                    ]
+                  }
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "market_maker",
+                    "patient",
+                    "impulsive",
+                    "momentum",
+                    "contrarian",
+                    "auctions",
+                    "steady",
+                    "pairs",
+                    "high_speed",
+                    "news",
+                    "index_fund",
+                    "short_seller",
+                    "activist",
+                    "world_events",
+                    "value",
+                    "growth",
+                    "big_blocks",
+                    "cautious",
+                    "takeovers",
+                    "leveraged",
+                    "machine",
+                    "giant",
+                    "dip_buyer",
+                    "chaser",
+                    "panicker",
+                    "holder",
+                    "day_trader",
+                    "rumour_follower",
+                    "superfan",
+                    "chart_reader",
+                    "penny_hunter",
+                    "copycat",
+                    "gambler",
+                    "saver"
+                  ]
+                },
+                "small": {
+                  "type": "boolean"
+                },
+                "traders": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "history",
+                "kind",
+                "small",
+                "traders"
+              ]
+            }
+          }
+        },
+        "required": [
+          "v",
+          "days",
+          "kinds"
+        ]
+      },
+      "AccountHistory": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "made": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "made",
+                "time"
+              ]
+            }
+          },
+          "made": {
+            "type": "object",
+            "properties": {
+              "all": {
+                "type": "string"
+              },
+              "day": {
+                "type": "string"
+              },
+              "month": {
+                "type": "string"
+              },
+              "week": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "all",
+              "day",
+              "month",
+              "week"
+            ]
+          },
+          "worth": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "v",
+          "history",
+          "made",
+          "worth"
+        ]
+      },
+      "Stories": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "stories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "detail": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "company",
+                    "industry",
+                    "economy",
+                    "world",
+                    "trader",
+                    "results",
+                    "exchange"
+                  ]
+                },
+                "of_company": {
+                  "type": "boolean"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "detail",
+                "id",
+                "kind",
+                "of_company",
+                "title"
+              ]
+            }
+          }
+        },
+        "required": [
+          "v",
+          "stories"
+        ]
+      },
       "GuestRequest": {
         "type": "object",
         "properties": {
@@ -2783,6 +4469,20 @@
             ]
           }
         }
+      },
+      "HeadlineRequest": {
+        "type": "object",
+        "properties": {
+          "story": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "story"
+        ]
       },
       "Done": {
         "type": "object",

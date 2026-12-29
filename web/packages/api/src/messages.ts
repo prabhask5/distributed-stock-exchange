@@ -21,6 +21,7 @@ export interface OrderNew {
   type: 'order.new';
   v: number;
   all_or_none?: boolean;
+  borrow?: boolean;
   client_id?: string;
   expire_time?: string;
   id: string;
@@ -222,8 +223,15 @@ export interface Exec {
 export interface Account {
   type: 'account';
   v: number;
+  borrowing_power?: string;
   buying_power: string;
   cash: string;
+  margin?: {
+    borrowed: string;
+    needed: string;
+    owed: string;
+    worth: string;
+  };
   positions: {
     average_cost?: string;
     quantity: number;
@@ -287,6 +295,117 @@ export interface FloorNews {
   };
 }
 
+export interface WorldSnapshot {
+  type: 'world.snapshot';
+  v: number;
+  headlines: {
+    about: {
+      good: boolean;
+      moved_percent?: string;
+      symbol: string;
+    }[];
+    by_owner?: boolean;
+    detail: string;
+    id: string;
+    kind: 'company' | 'industry' | 'economy' | 'world' | 'trader' | 'results' | 'exchange';
+    time: string;
+    title: string;
+    trader?: string;
+  }[];
+  index: {
+    change_percent: string;
+    value: string;
+  };
+  mood: {
+    all: number;
+    firms: number;
+    small: number;
+  };
+  pause?: {
+    fell_percent: string;
+    level: number;
+    time: string;
+    until?: string;
+  };
+  remarks: {
+    name: string;
+    price: string;
+    quantity: number;
+    side: 'buy' | 'sell';
+    small: boolean;
+    symbol?: string;
+    time: string;
+    trader: string;
+    why: 'quote' | 'impulse' | 'news' | 'rise' | 'fall' | 'cheap' | 'dear' | 'plan' | 'auction' | 'pair' | 'habit' | 'rumour' | 'forced';
+  }[];
+  trades: number[];
+}
+
+export interface WorldUpdate {
+  type: 'world.update';
+  v: number;
+  dollars: number;
+  index: {
+    change_percent: string;
+    value: string;
+  };
+  mood: {
+    all: number;
+    firms: number;
+    small: number;
+  };
+  pause?: {
+    fell_percent: string;
+    level: number;
+    time: string;
+    until?: string;
+  };
+  remarks: {
+    name: string;
+    price: string;
+    quantity: number;
+    side: 'buy' | 'sell';
+    small: boolean;
+    symbol?: string;
+    time: string;
+    trader: string;
+    why: 'quote' | 'impulse' | 'news' | 'rise' | 'fall' | 'cheap' | 'dear' | 'plan' | 'auction' | 'pair' | 'habit' | 'rumour' | 'forced';
+  }[];
+  time: string;
+  trades: number;
+}
+
+export interface WorldHeadline {
+  type: 'world.headline';
+  v: number;
+  headline: {
+    about: {
+      good: boolean;
+      moved_percent?: string;
+      symbol: string;
+    }[];
+    by_owner?: boolean;
+    detail: string;
+    id: string;
+    kind: 'company' | 'industry' | 'economy' | 'world' | 'trader' | 'results' | 'exchange';
+    time: string;
+    title: string;
+    trader?: string;
+  };
+}
+
+export interface WorldTrades {
+  type: 'world.trades';
+  v: number;
+  moves: {
+    net: number;
+    symbol: string;
+    trader: string;
+    trades: number;
+  }[];
+  time: string;
+}
+
 export type ServerMessage =
   | Ack
   | Error
@@ -303,4 +422,8 @@ export type ServerMessage =
   | Kick
   | FloorSnapshot
   | FloorUpdate
-  | FloorNews;
+  | FloorNews
+  | WorldSnapshot
+  | WorldUpdate
+  | WorldHeadline
+  | WorldTrades;

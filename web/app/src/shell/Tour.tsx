@@ -52,7 +52,7 @@ const kStops: readonly Stop[] = [
   {
     at: 'leaderboard',
     title: 'The game',
-    text: 'Grow your $100,000. The leaderboard ranks everyone by return, today and of all time; the simulated traders are not on it.',
+    text: 'Grow your $100,000. The leaderboard ranks everyone by return, today, over a week or a month, and of all time; the simulated traders are not on it.',
   },
 ];
 
@@ -61,7 +61,7 @@ const at = signal<number | undefined>(undefined);
 /** From the first stop, on the trade screen. */
 export function startTour(): void {
   if (route.value.screen !== 'trade') {
-    go('/');
+    go('/trade');
   }
   at.value = 0;
 }
@@ -77,7 +77,7 @@ const kRing = 4;
 /** Where the element's ring is, if it can be seen. */
 function boxOf(name: string): Box | undefined {
   // What is in the bar of a wide window is behind More in a narrow one: the one that is in sight.
-  const box = [...document.querySelectorAll(`[data-tour="${name}"]`)]
+  const box = [...document.querySelectorAll(`[data-tour~="${name}"]`)]
     .map((element) => element.getBoundingClientRect())
     .find((one) => one.width > 0);
   return box === undefined || box.left >= innerWidth || box.right <= 0

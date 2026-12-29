@@ -1111,7 +1111,7 @@ struct WebApi::State {
         return;
       }
       tell_headline(*headline);
-      respond({.status = "202 Accepted", .body = "{\"v\":1}", .headers = {}});
+      respond({.status = "200 OK", .body = "{\"v\":1}", .headers = {}});
     });
   }
 

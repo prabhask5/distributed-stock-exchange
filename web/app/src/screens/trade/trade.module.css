@@ -692,3 +692,8 @@
     font-weight: var(--weight-strong);
   }
 }
+
+.lends {
+  padding: var(--gap-2) var(--gap-3);
+  background: var(--alarm-wash);
+}

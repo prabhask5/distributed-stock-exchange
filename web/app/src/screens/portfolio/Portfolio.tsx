@@ -3,14 +3,16 @@
 // gained; every execution, a page at a time, to read or to take away as CSV; the reset, and
 // what an order does by default when it meets the account's own.
 
-import type { AccountView, Executions } from '@dse/api';
+import type { Account, AccountView, Executions } from '@dse/api';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../../data/http';
+import { usePolled } from '../../data/polled';
 import { balances, fills, me, reset, setSelfTrade, stats, want } from '../../data/store';
 import { clock, money, price, quantity, ratio } from '../../format';
 import { follow } from '../../router';
 import { Button, Dialog, Empty, Select, tone } from '../../ui';
 import { Logo } from '../../ui/Logo';
+import { Fortune } from '../firms/Fortune';
 import css from './portfolio.module.css';
 
 /** What every account starts with (§ Product). */
@@ -220,6 +222,29 @@ function History() {
   );
 }
 
+/** What the account has made, day by day, as the traders' pages have it of a trader. */
+function OverTime() {
+  const { value } = usePolled(api.accountHistory, undefined, 60_000);
+  // An account that has not traded has no line yet.
+  return value === undefined || value.history.length === 0 ? null : (
+    <Fortune made={value.made} history={value.history} who="you" />
+  );
+}
+
+/** What it owes, and how far it is from having positions closed for it. */
+function Owes({ margin }: { margin: NonNullable<Account['margin']> }) {
+  const spare = Number(margin.worth) - Number(margin.needed);
+  const close = spare < Number(margin.needed) * 0.2;
+  return (
+    <p class={close ? `${css.note} ${css.warning}` : css.note} role={close ? 'alert' : undefined}>
+      {Number(margin.borrowed) > 0 && <>You have borrowed {money(margin.borrowed)}. </>}
+      {Number(margin.owed) > 0 && <>You owe shares worth {money(margin.owed)}. </>}
+      Your account is worth {money(margin.worth)} and must stay above {money(margin.needed)}. Below
+      that, the exchange sells or buys back for you.
+    </p>
+  );
+}
+
 function Reset() {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -332,6 +357,7 @@ export function Portfolio() {
             direction={direction(known ? value - cost : undefined)}
           />
         </dl>
+        {account?.margin !== undefined && <Owes margin={account.margin} />}
       </section>
 
       <section class={css.part} aria-labelledby="positions">
@@ -372,7 +398,11 @@ export function Portfolio() {
                         {position.symbol}
                       </a>
                     </th>
-                    <td class={css.number}>{quantity(position.quantity)}</td>
+                    <td class={css.number}>
+                      {position.quantity < 0
+                        ? `−${quantity(-position.quantity)} owed`
+                        : quantity(position.quantity)}
+                    </td>
                     <td class={`${css.number} ${css.wide}`}>{price(position.average_cost)}</td>
                     <td class={`${css.number} ${css.last}`}>{price(last)}</td>
                     <td class={css.number}>{money(worth)}</td>
@@ -386,6 +416,8 @@ export function Portfolio() {
           </table>
         )}
       </section>
+
+      <OverTime />
 
       <History />
 

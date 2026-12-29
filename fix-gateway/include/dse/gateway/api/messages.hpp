@@ -665,7 +665,8 @@ struct TraderMove {
   std::uint32_t trades = 0;
 };
 
-/// Who traded what in a second, the largest first and at most eighty: `world:trades`.
+/// Who traded what in a second, the largest first: at most ninety moves of the firms and people, and
+/// sixty of small traders. `world:trades`.
 struct WorldTrades {
   int v = kVersion;
   std::string time;
