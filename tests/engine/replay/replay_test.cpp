@@ -438,7 +438,7 @@ TEST(Replay, AMarketLoadedFromItsSnapshotGoesOnExactlyAsTheOneThatSavedIt) {
   Recorder original_outputs;
   Market<Recorder> original({.market_id = 1, .max_orders = 4096}, kInstruments, original_outputs);
   const auto at = [](Input input, std::uint64_t id) {
-    input.timestamp = (3600 * kNanosecondsPerSecond) + static_cast<std::int64_t>(id);
+    input.timestamp = (9000 * kNanosecondsPerSecond) + static_cast<std::int64_t>(id);
     return input;
   };
   for (std::uint64_t id = 1; id <= 5'000; ++id) {

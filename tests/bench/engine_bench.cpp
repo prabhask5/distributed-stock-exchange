@@ -41,6 +41,13 @@ namespace {
 
 std::atomic<std::uint64_t> g_allocations{0};
 
+/// An hour into the continuous trading of the default schedule's first day: orders trade as they
+/// meet, and the bands are no longer as wide as they are after the open.
+constexpr std::int64_t kOpen = [] {
+  constexpr dse::engine::Schedule kDay;
+  return (kDay.closed_seconds + kDay.pre_open_seconds + 3600) * std::int64_t{1'000'000'000};
+}();
+
 }  // namespace
 
 // Counting replacements of the global allocation functions (§ Matching engine: no
@@ -159,8 +166,8 @@ std::vector<Input> make_stream(const std::vector<Instrument>& symbols, std::size
   for (std::size_t i = 0; i < length; ++i) {
     Input input;
     input.input_seq = i + 1;
-    // In the continuous trading of the default schedule's first day, a microsecond apart.
-    input.timestamp = (3600 * kNanosecondsPerSecond) + (static_cast<std::int64_t>(i) * 1000);
+    // A microsecond apart.
+    input.timestamp = kOpen + (static_cast<std::int64_t>(i) * 1000);
     input.gateway_id = 1;
     input.client_order_id = ++next_id;
     const std::uint64_t roll = i < kRestingOrders ? 1 : pick(1, 100);
@@ -335,7 +342,7 @@ int run() {
       SpscRing<Routed> to_engine(Journal::kMaxBatch);
       TimerQueue timers(1);
       // The sequencer's clock: in the continuous trading of the first day.
-      std::int64_t now = 3600 * kNanosecondsPerSecond;
+      std::int64_t now = kOpen;
       Sequencer sequencer(*journal, {{.market_id = 1, .to_engine = &to_engine}}, {&from_gateway},
                           {}, timers, [&now] { return ++now; });
       const auto pump = [&](std::size_t begin, std::size_t end) {

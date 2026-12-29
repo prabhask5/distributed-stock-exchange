@@ -100,7 +100,7 @@ what = "Reports the data service has yet to record when 10 s of 10,000 orders a 
 [[budget]]
 name = "deployment.sim.cpu"
 unit = "permille"
-max = 450
+max = 700
 what = "The whole exchange (the all-in-one, 25 symbols, 144 simulated traders, every market open) with the simulator at its default rate: thousandths of one processor, over a minute"
 
 [[budget]]

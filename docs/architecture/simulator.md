@@ -66,7 +66,7 @@ The code is `fix-gateway/include/dse/gateway/sim/`:
 - **On** with `DSE_SIM=on`; the all-in-one (and so a preview, and `docker run` of the gateway's image) has it on unless `DSE_SIM=off`; `deploy/compose.yml` turns it on for its gateway.
 - **The ranges the market is held to**: a median spread under 1 % of the price or three ticks, whichever is wider (a cent is half a percent of a $2 stock), the 99th percentile under 5 %; a day's range (high over low) between 0.2 % and 25 %.
 
-Measured with the seed's 24 companies and the fund, on a day of the default length, the release build on two processors (`tests/bench/sim_load.sh` for the cost): 480 to 680 trades a second, 3,000 to 5,000 messages into the engines, a mean spread of 0.15 % of the price; a quarter of one processor and 370 MB for the three services together. In the simulated week (`tests/integration/sim_week_test.cpp`: six symbols, five days of 30 minutes' continuous trading, the real matching engine in process) every symbol is two-sided for more than 99 % of continuous trading and trades at least every 30 seconds.
+Measured with the seed's 24 companies and the fund, on a day of the default length, the release build on two processors (`tests/bench/sim_load.sh` for the cost): 480 to 680 trades a second, 3,000 to 5,000 messages into the engines, a mean spread of 0.15 % of the price; a fifth to a half of one processor, by the machine, and 370 MB for the three services together. In the simulated week (`tests/integration/sim_week_test.cpp`: six symbols, five days of 30 minutes' continuous trading, the real matching engine in process) every symbol is two-sided for more than 99 % of continuous trading and trades at least every 30 seconds.
 
 ## What the tests hold
 
