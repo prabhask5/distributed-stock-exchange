@@ -214,7 +214,9 @@ function OverTime() {
                 style={{ width: `${(Math.abs(kind.gained) / most) * 50}%` }}
               />
             </i>
-            <em class={kind.gained > 0.5 ? css.up : kind.gained < -0.5 ? css.down : undefined}>{signedMoney(kind.gained)}</em>
+            <em class={kind.gained > 0.5 ? css.up : kind.gained < -0.5 ? css.down : undefined}>
+              {signedMoney(kind.gained)}
+            </em>
           </li>
         ))}
       </ul>
