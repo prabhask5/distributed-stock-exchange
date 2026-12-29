@@ -392,6 +392,53 @@ test.describe('the header', () => {
     await expect(page).toHaveURL(/\/s\/WYNDL$/);
   });
 
+  test('the list of symbols says where each trades now, also when the page came before their prices', async ({
+    page,
+    visit,
+    exchange,
+  }) => {
+    // Between two trading days the list of instruments has no prices.
+    await page.route('**/api/v1/instruments', async (route) => {
+      const answer = await route.fetch();
+      const body = (await answer.json()) as { instruments: Record<string, unknown>[] };
+      body.instruments.forEach((one) => delete one.last);
+      await route.fulfill({ response: answer, json: body });
+    });
+    await visit('/s/QUILO');
+    await settled(page);
+    await page.getByRole('button', { name: 'Symbol: QUILO. Change symbol' }).click();
+    const found = page.getByRole('listbox', { name: 'Symbols' });
+    await expect(
+      found.getByRole('option', { name: /MIRRW Mirrowfield Bank 111\.85/ }),
+    ).toContainText('0.49%');
+    await expect(found.getByRole('option', { name: /–/ })).toHaveCount(0);
+    await exchange.say({
+      type: 'stats',
+      v: 1,
+      symbol: 'MIRRW',
+      open: '112.40',
+      high: '114.70',
+      low: '111.20',
+      last: '114.65',
+      previous_close: '112.40',
+      lower_band: '101.16',
+      upper_band: '123.64',
+      volume: 151000,
+    });
+    await expect(
+      found.getByRole('option', { name: /MIRRW Mirrowfield Bank 114\.65/ }),
+    ).toContainText('2.00%');
+    // Nobody looks at the others any more: only the symbol on the screen is followed.
+    await page.getByRole('combobox', { name: 'Search symbols' }).press('Escape');
+    await expect
+      .poll(async () =>
+        (await exchange.heard())
+          .filter((message) => message.type === 'unsubscribe')
+          .flatMap((message) => message.channels as string[]),
+      )
+      .toContain('stats:MIRRW');
+  });
+
   test('says what phase the market is in and when the next begins', async ({
     page,
     visit,
