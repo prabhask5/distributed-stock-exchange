@@ -3,17 +3,8 @@
 // is something to say, that trading is paused or halted, or what an auction would do now.
 
 import { imbalances, stats } from '../../data/store';
-import {
-  change,
-  clock,
-  countdown,
-  nextName,
-  phaseName,
-  price,
-  quantity,
-  until,
-} from '../../format';
-import { Badge, Moved, tone } from '../../ui';
+import { clock, countdown, nextName, phaseName, price, quantity, stand, until } from '../../format';
+import { Badge, Last, Moved, tone } from '../../ui';
 import { instrument, nowMs, session } from './state';
 import { Switcher } from './Switcher';
 import css from './trade.module.css';
@@ -96,8 +87,7 @@ export function Header() {
     return <div class={css.top} aria-busy="true" />;
   }
   const day = stats.value[one.symbol];
-  const last = day?.last ?? one.last;
-  const moved = change(last, day?.previous_close ?? one.previous_close);
+  const at = stand(day ?? one);
   const state = session.value;
   const now = state?.phase ?? one.phase;
   const next = nextName(now);
@@ -109,10 +99,10 @@ export function Header() {
           <span class={css.company}>{one.name}</span>
         </div>
         <div class={css.last} data-tour="price">
-          <span class={`${css.price} ${tone(moved?.direction)}`} data-testid="last">
-            {price(last)}
+          <span class={`${css.price} ${tone(at.moved?.direction)}`} data-testid="last">
+            <Last at={at} />
           </span>
-          <Moved change={moved} />
+          {at.closed ? <span class={css.closing}>last close</span> : <Moved change={at.moved} />}
         </div>
         <div class={css.session}>
           <Badge

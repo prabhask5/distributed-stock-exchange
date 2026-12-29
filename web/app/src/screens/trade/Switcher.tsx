@@ -3,9 +3,9 @@
 
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { instruments, stats, want, type Instrument } from '../../data/store';
-import { change, price } from '../../format';
+import { stand } from '../../format';
 import { go } from '../../router';
-import { Moved } from '../../ui';
+import { Last, Moved } from '../../ui';
 import { Logo } from '../../ui/Logo';
 import css from './trade.module.css';
 
@@ -127,8 +127,7 @@ export function Switcher({ current }: { current: Instrument }) {
           />
           <ul id={list} role="listbox" aria-label="Symbols">
             {found.map((one, index) => {
-              const day = stats.value[one.symbol];
-              const last = day?.last ?? one.last;
+              const stood = stand(stats.value[one.symbol] ?? one);
               return (
                 <li
                   key={one.symbol}
@@ -143,11 +142,10 @@ export function Switcher({ current }: { current: Instrument }) {
                   <Logo symbol={one.symbol} />
                   <strong>{one.symbol}</strong>
                   <span>{one.name}</span>
-                  <span>{price(last)}</span>
-                  <Moved
-                    change={change(last, day?.previous_close ?? one.previous_close)}
-                    part="percent"
-                  />
+                  <span>
+                    <Last at={stood} />
+                  </span>
+                  <Moved change={stood.moved} part="percent" />
                 </li>
               );
             })}

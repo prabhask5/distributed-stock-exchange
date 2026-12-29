@@ -8,9 +8,9 @@ import { useEffect, useState } from 'preact/hooks';
 import { api } from '../../data/http';
 import { usePolled } from '../../data/polled';
 import { balances, fills, me, reset, setSelfTrade, stats, want } from '../../data/store';
-import { clock, money, price, quantity, ratio } from '../../format';
+import { clock, money, price, quantity, ratio, stand } from '../../format';
 import { follow } from '../../router';
-import { Button, Dialog, Empty, Select, tone } from '../../ui';
+import { Button, Dialog, Empty, Last, Select, tone } from '../../ui';
 import { Logo } from '../../ui/Logo';
 import { Fortune } from '../firms/Fortune';
 import css from './portfolio.module.css';
@@ -316,7 +316,7 @@ export function Portfolio() {
   let known = true;
   for (const position of held) {
     const figures = stats.value[position.symbol];
-    const last = figures?.last ?? figures?.previous_close;
+    const { price: last } = stand(figures);
     if (last === undefined) {
       known = false;
       continue;
@@ -384,7 +384,8 @@ export function Portfolio() {
             </thead>
             <tbody>
               {held.map((position) => {
-                const last = stats.value[position.symbol]?.last;
+                const at = stand(stats.value[position.symbol]);
+                const last = at.price;
                 const worth = last === undefined ? undefined : Number(last) * position.quantity;
                 const paid =
                   position.average_cost === undefined
@@ -408,7 +409,9 @@ export function Portfolio() {
                         : quantity(position.quantity)}
                     </td>
                     <td class={`${css.number} ${css.wide}`}>{price(position.average_cost)}</td>
-                    <td class={`${css.number} ${css.last}`}>{price(last)}</td>
+                    <td class={`${css.number} ${css.last}`}>
+                      <Last at={at} />
+                    </td>
                     <td class={css.number}>{money(worth)}</td>
                     <td class={`${css.number} ${tone(direction(gain))}`}>
                       {gain === undefined ? '–' : signed(gain)}

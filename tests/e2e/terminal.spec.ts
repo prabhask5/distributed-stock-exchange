@@ -353,6 +353,56 @@ test.describe('the trade screen', () => {
 });
 
 test.describe('the header', () => {
+  test('has the last close until the day has a trade, and so have the list and the markets', async ({
+    page,
+    visit,
+    exchange,
+  }) => {
+    const figures = {
+      type: 'stats',
+      v: 1,
+      symbol: 'QUILO',
+      previous_close: '49.10',
+      lower_band: '44.19',
+      upper_band: '54.01',
+    };
+    await visit('/s/QUILO');
+    await settled(page);
+    const last = page.getByTestId('last');
+    await expect(last).toHaveText('48.62');
+    // The day is over: its last price is the new day's previous close, and there is none yet.
+    await exchange.say({ ...figures, volume: 0 });
+    await expect(last).toHaveText('49.10');
+    await expect(last.getByTitle('Last close')).toBeVisible();
+    await expect(page.getByText('last close', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Symbol: QUILO. Change symbol' }).click();
+    const listed = page.getByRole('option', { name: /^QUILO/ });
+    await expect(listed.getByTitle('Last close')).toHaveText('49.10');
+    await expect(listed).not.toContainText('%');
+    await page.getByRole('combobox', { name: 'Search symbols' }).press('Escape');
+    // The first trade of the day is a price like any other.
+    await exchange.say({
+      ...figures,
+      open: '49.59',
+      high: '49.59',
+      low: '49.59',
+      last: '49.59',
+      volume: 100,
+    });
+    await expect(last).toHaveText('49.59');
+    await expect(page.getByTitle('Last close')).toHaveCount(0);
+    await expect(page.getByText('+1.00%')).toBeVisible();
+
+    await visit('/markets');
+    const row = page.getByRole('row', { name: /QUILO/ });
+    // (Its volume is there once the page follows the symbol; the price is from the list before that.)
+    await expect(row).toContainText('%');
+    await expect(row).not.toContainText('–');
+    await exchange.say({ ...figures, volume: 0 });
+    await expect(row.getByTitle('Last close')).toHaveText('49.10');
+    await expect(row).not.toContainText('%');
+  });
+
   test('finds a symbol by its ticker or its company, with the keyboard alone', async ({
     page,
     visit,
