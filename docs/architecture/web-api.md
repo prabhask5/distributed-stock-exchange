@@ -69,7 +69,7 @@ What everyone is told the same (the markets, the instruments) the gateway's one 
 - `GET /orders?status=open|all&symbol&before` (`open` when left out) and `GET /executions?before`: the account's own, `401` without a session or a token; a token of scope `read` is enough. Each row is an execution report with the members of the WebSocket's `exec`, without `client_id` (a connection's own name for an order never leaves the gateway). `symbol` is applied by the gateway to the page the data service gave, so such a page may have fewer rows than 64 and still have a `next`.
 
 - **The world** ([News](news.md)), all of it from the gateway's memory. For anyone: `GET /traders` (every simulated trader with what it made over a day, a week, a month and in all), `GET /traders/one?id` (its line over time, its diary, the last day), `GET /news` (headlines, companies' results, the last days, records), `GET /movers?symbol&seconds` (who bought and sold the most of a company in the last 10 to 300 seconds), `GET /exchange/history` (the exchange and each kind of trader by the trading day). For the account itself: `GET /account/history`. What a trader holds now is in none of them. What a headline is thought to be worth is not either: `about` says good or bad, and how far the price has moved since.
-- `GET /stories` and `POST /headlines` with `{"story": …, "symbol": …}`: the owner's (`DSE_OWNER`, a GitHub login) and `404` for everyone else, signed in or not. `GET /account` says `owner` to the owner alone.
+- `GET /stories` and `POST /headlines` with `{"story": …, "symbol": …}`: the owner's (`DSE_OWNER`, a GitHub login) and `404` for everyone else, signed in or not. `GET /account` says `owner` in that account alone.
 
 ## WebSocket (`/api/v1/ws`)
 
