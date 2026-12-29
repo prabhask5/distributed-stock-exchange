@@ -69,10 +69,11 @@ container = false
 run = "deploy/toolchain.sh --check"
 container = false
 
-# A release has the compose file, which runs its images; images.yml makes those once it is out.
+# A release has its images, and the compose file that runs them.
 [release]
 when = "asked"
 installer = "deploy/compose.yml"
+images = { "dse-data-service" = "data-service", "dse-matching-engine" = "matching-engine", "dse-fix-gateway" = "fix-gateway" }
 
 [hygiene]
 forbid = [
