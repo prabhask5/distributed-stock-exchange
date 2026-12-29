@@ -59,6 +59,28 @@ export function change(last: string | undefined, from: string | undefined): Chan
   };
 }
 
+export interface Stand {
+  price: string | undefined;
+  /** Nothing has traded today: the price is the one the day before closed at. */
+  closed: boolean;
+  /** Since the day before closed. */
+  moved: Change | undefined;
+}
+
+/**
+ * Where a symbol stands: at its last trade of the day, and until there is one at the close of the
+ * day before. All of it is from the same figures, the newest there are: a last price of an earlier
+ * day against today's previous close would be a change that never was.
+ */
+export function stand(figures: { last?: string; previous_close?: string } | undefined): Stand {
+  const { last, previous_close: close } = figures ?? {};
+  return {
+    price: last ?? close,
+    closed: last === undefined && close !== undefined,
+    moved: change(last, close),
+  };
+}
+
 /** The time of day of an exchange's time, in the reader's own zone: `14:30:05`. */
 export function clock(time: string): string {
   const at = new Date(time);

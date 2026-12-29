@@ -4,9 +4,9 @@
 
 import { useEffect } from 'preact/hooks';
 import { instruments, markets, phases, stats, want } from '../../data/store';
-import { change, clock, nextName, phaseName, price, quantity, until } from '../../format';
+import { change, clock, nextName, phaseName, price, quantity, stand, until } from '../../format';
 import { follow } from '../../router';
-import { Badge, Empty, Moved, tone } from '../../ui';
+import { Badge, Empty, Last, Moved, tone } from '../../ui';
 import { Logo } from '../../ui/Logo';
 import { nowMs } from '../trade/state';
 import css from './markets.module.css';
@@ -58,8 +58,7 @@ function Side({ name, moves }: { name: string; moves: readonly Move[] }) {
 function Movers() {
   const { up, down } = movers(
     instruments.value.flatMap((one) => {
-      const last = stats.value[one.symbol]?.last ?? one.last;
-      const previous = stats.value[one.symbol]?.previous_close ?? one.previous_close;
+      const { last, previous_close: previous } = stats.value[one.symbol] ?? one;
       return last === undefined || previous === undefined
         ? []
         : [{ symbol: one.symbol, last, previous }];
@@ -143,8 +142,7 @@ export function Markets() {
               <tbody>
                 {listed.map((one) => {
                   const day = stats.value[one.symbol];
-                  const last = day?.last ?? one.last;
-                  const moved = change(last, day?.previous_close ?? one.previous_close);
+                  const at = stand(day ?? one);
                   const own = phases.value[`${market.name}/${one.symbol}`]?.phase;
                   return (
                     <tr key={one.symbol}>
@@ -163,11 +161,13 @@ export function Markets() {
                       <td class={css.wide}>{one.name}</td>
                       <td class={`${css.wide} ${css.sector} ${css.dim}`}>{one.sector}</td>
                       <td class={css.hours}>
-                        <Line symbol={one.symbol} direction={moved?.direction} />
+                        <Line symbol={one.symbol} direction={at.moved?.direction} />
                       </td>
-                      <td class={`${css.number} ${tone(moved?.direction)}`}>{price(last)}</td>
+                      <td class={`${css.number} ${tone(at.moved?.direction)}`}>
+                        <Last at={at} />
+                      </td>
                       <td class={css.number}>
-                        <Moved change={moved} part="percent" />
+                        <Moved change={at.moved} part="percent" />
                       </td>
                       <td class={`${css.number} ${css.wide}`}>
                         {day === undefined ? '–' : quantity(day.volume)}

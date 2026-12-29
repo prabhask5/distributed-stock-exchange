@@ -14,9 +14,9 @@ import {
   stats,
   type OpenOrder,
 } from '../../data/store';
-import { clock, money, price, quantity, stepPrice } from '../../format';
+import { clock, money, price, quantity, stand, stepPrice } from '../../format';
 import { go } from '../../router';
-import { Button, Empty, Field, Tabs } from '../../ui';
+import { Button, Empty, Field, Last, Tabs } from '../../ui';
 import { placeAfter } from './rules';
 import { instrument } from './state';
 import css from './trade.module.css';
@@ -369,7 +369,8 @@ function Positions() {
       </thead>
       <tbody>
         {held.map((position) => {
-          const last = stats.value[position.symbol]?.last;
+          const at = stand(stats.value[position.symbol]);
+          const last = at.price;
           const value = last === undefined ? undefined : Number(last) * position.quantity;
           const cost =
             position.average_cost === undefined
@@ -385,7 +386,9 @@ function Positions() {
               </td>
               <td class={css.number}>{quantity(position.quantity)}</td>
               <td class={css.number}>{price(position.average_cost)}</td>
-              <td class={css.number}>{price(last)}</td>
+              <td class={css.number}>
+                <Last at={at} />
+              </td>
               <td class={css.number}>{money(value)}</td>
               <td
                 class={`${css.number} ${gain === undefined || gain === 0 ? '' : gain > 0 ? css.bought : css.sold}`}

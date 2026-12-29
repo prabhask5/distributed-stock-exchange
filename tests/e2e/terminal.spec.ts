@@ -350,6 +350,56 @@ test.describe('the trade screen', () => {
 });
 
 test.describe('the header', () => {
+  test('has the last close until the day has a trade, and so have the list and the markets', async ({
+    page,
+    visit,
+    exchange,
+  }) => {
+    const figures = {
+      type: 'stats',
+      v: 1,
+      symbol: 'QUILO',
+      previous_close: '49.10',
+      lower_band: '44.19',
+      upper_band: '54.01',
+    };
+    await visit('/s/QUILO');
+    await settled(page);
+    const last = page.getByTestId('last');
+    await expect(last).toHaveText('48.62');
+    // The day is over: its last price is the new day's previous close, and there is none yet.
+    await exchange.say({ ...figures, volume: 0 });
+    await expect(last).toHaveText('49.10');
+    await expect(last.getByTitle('Last close')).toBeVisible();
+    await expect(page.getByText('last close', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Symbol: QUILO. Change symbol' }).click();
+    const listed = page.getByRole('option', { name: /^QUILO/ });
+    await expect(listed.getByTitle('Last close')).toHaveText('49.10');
+    await expect(listed).not.toContainText('%');
+    await page.getByRole('combobox', { name: 'Search symbols' }).press('Escape');
+    // The first trade of the day is a price like any other.
+    await exchange.say({
+      ...figures,
+      open: '49.59',
+      high: '49.59',
+      low: '49.59',
+      last: '49.59',
+      volume: 100,
+    });
+    await expect(last).toHaveText('49.59');
+    await expect(page.getByTitle('Last close')).toHaveCount(0);
+    await expect(page.getByText('+1.00%')).toBeVisible();
+
+    await visit('/markets');
+    const row = page.getByRole('row', { name: /QUILO/ });
+    // (Its volume is there once the page follows the symbol; the price is from the list before that.)
+    await expect(row).toContainText('%');
+    await expect(row).not.toContainText('–');
+    await exchange.say({ ...figures, volume: 0 });
+    await expect(row.getByTitle('Last close')).toHaveText('49.10');
+    await expect(row).not.toContainText('%');
+  });
+
   test('finds a symbol by its ticker or its company, with the keyboard alone', async ({
     page,
     visit,
@@ -634,6 +684,49 @@ test.describe('the chart', () => {
     }).toPass();
     expect(new Set(asked).size).toBe(asked.length);
   });
+
+  for (const timezoneId of ['America/New_York', 'Asia/Kolkata', 'Pacific/Auckland', 'UTC']) {
+    test.describe(`to a reader in ${timezoneId}`, () => {
+      test.use({ timezoneId });
+      test('is drawn in every length of candle', async ({ page, visit }, info) => {
+        await visit('/s/QUILO');
+        await settled(page);
+        if (!desk(info.project.name)) {
+          await page
+            .getByRole('navigation', { name: 'Parts of the trade screen' })
+            .getByRole('button', { name: 'Chart' })
+            .click();
+        }
+        const chart = page.getByRole('img', { name: 'Candles of QUILO' });
+        // How much of the chart's width has something of a candle's or a volume's colour in it: the
+        // library draws nothing at all, and says nothing, when the candles are not in order.
+        const filled = () =>
+          chart.locator('canvas').evaluateAll((all) => {
+            const [widest] = [...(all as HTMLCanvasElement[])].sort(
+              (a, b) => b.width * b.height - a.width * a.height,
+            );
+            const { width, height } = widest ?? { width: 0, height: 0 };
+            const dots = widest?.getContext('2d')?.getImageData(0, 0, width, height).data;
+            let columns = 0;
+            for (let x = 0; dots !== undefined && x < width; x += 1) {
+              for (let y = 0; y < height; y += 1) {
+                const at = (y * width + x) * 4;
+                if (Math.abs((dots[at] ?? 0) - (dots[at + 1] ?? 0)) > 40) {
+                  columns += 1;
+                  break;
+                }
+              }
+            }
+            return columns / width;
+          });
+        for (const name of ['1s', '1m', '5m', '1h', '1D']) {
+          await page.getByRole('radio', { name }).click();
+          await expect(page.getByText('Loading the chart…')).toHaveCount(0);
+          await expect.poll(filled, { message: name }).toBeGreaterThan(0.6);
+        }
+      });
+    });
+  }
 
   test('asks for the days again when one begins', async ({ page, visit, exchange }, info) => {
     test.skip(!desk(info.project.name), 'the same code');
