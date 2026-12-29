@@ -496,6 +496,71 @@ TEST(Copies, ACopyThatIsStoppedIsNotWaitedFor) {
   EXPECT_TRUE(two.node(led).copies->kept_by_another(two.node(led).store->point().seq));
 }
 
+// On a slow machine a copy that was away goes through what it missed one commit at a time.
+TEST(Copies, ACopyFarBehindIsSentALittleAtATimeAndNotTheSameAgainAndAgain) {
+  const Scratch scratch;
+  auto store =
+      Store::open(scratch.directory() / "dse.db", {.kept_commits = std::size_t{64} << 20U});
+  ASSERT_TRUE(store.has_value()) << store.error();
+  std::int64_t now = 1'000'000'000;
+  std::vector<std::uint64_t> sent;
+  Copies leader(
+      {.id = 1, .of = 2, .directory = scratch.directory(), .patience = 1'000 * kMs}, **store,
+      [&](const wire::CopyMessage& message) {
+        if (message.body()._d() == wire::CopyKind::COPY_CHANGE) {
+          sent.push_back(message.body().change().seq());
+        }
+      },
+      now);
+  for (int turn = 0; turn < 40 && leader.role() != Copies::Role::leading; ++turn) {
+    now += 250 * kMs;
+    leader.tick(now);
+  }
+  ASSERT_EQ(leader.role(), Copies::Role::leading);
+  const Point missed = (*store)->point();
+  for (std::uint64_t key = 1; key <= 1500; ++key) {
+    ASSERT_TRUE((*store)
+                    ->write_now([&](Database& database) {
+                      return change_account(
+                                 database,
+                                 {.action = AccountAction::create_guest, .request_key = key}, now)
+                          .transform([](const AccountChanged&) {});
+                    })
+                    .has_value());
+  }
+  const auto stands_at = [&](std::int64_t seq) {
+    wire::CopyPosition position;
+    position.term(static_cast<std::uint64_t>(missed.term));
+    position.leader(static_cast<std::uint64_t>(missed.leader));
+    position.seq(static_cast<std::uint64_t>(seq));
+    wire::CopyStands stands;
+    stands.position(position);
+    stands.schema(static_cast<std::uint32_t>(Store::schema()));
+    stands.following(1);
+    wire::CopyMessage message;
+    message.protocol_version(wire::PROTOCOL_VERSION);
+    message.from_copy(2);
+    message.from_life(7);
+    message.body().stands(stands);
+    leader.hear(message, now);
+  };
+  stands_at(missed.seq);
+  ASSERT_EQ(sent.size(), 256U);
+  // Ten seconds in which it says that it is there and has got no further.
+  for (int turn = 0; turn < 40; ++turn) {
+    now += 250 * kMs;
+    stands_at(missed.seq);
+    leader.tick(now);
+  }
+  EXPECT_LE(sent.size(), 6U * 256U);
+  EXPECT_GE(sent.size(), 2U * 256U) << "what was lost is sent again";
+  // It has some: as many more follow, and no more.
+  sent.clear();
+  stands_at(missed.seq + 100);
+  ASSERT_EQ(sent.size(), 100U);
+  EXPECT_EQ(sent.front(), static_cast<std::uint64_t>(missed.seq) + 257U);
+}
+
 TEST(Copies, ALeaderThatRunsAloneLeadsAgainWithoutWaitingLong) {
   Together two(6, 2, false);
   two_in_step(two);

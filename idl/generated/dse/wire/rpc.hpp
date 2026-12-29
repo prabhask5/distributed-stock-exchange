@@ -6374,7 +6374,9 @@ private:
 enum class LeaderboardPeriod : int32_t
 {
     PERIOD_DAY,
-    PERIOD_ALL
+    PERIOD_ALL,
+    PERIOD_WEEK,
+    PERIOD_MONTH
 };
 /*!
  * @brief This class represents the structure LeaderboardRequest defined by the user in the IDL file.

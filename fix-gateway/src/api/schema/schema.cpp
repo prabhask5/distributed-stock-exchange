@@ -7,6 +7,7 @@
 #include "dse/gateway/api/messages.hpp"
 #include "dse/gateway/api/reference.hpp"
 #include "dse/gateway/api/web.hpp"
+#include "dse/gateway/api/world.hpp"
 
 // By itself, in a directory of its own, because of what clang's analyzer says of glaze's
 // schema.hpp when it is instantiated for a tagged variant (see the .clang-tidy beside this).
@@ -47,6 +48,20 @@ std::string schema() {
   document += glz::write_json_schema<Topology>().value_or("{}");
   document += R"(,"SiteConfig":)";
   document += glz::write_json_schema<SiteConfig>().value_or("{}");
+  document += R"(,"Traders":)";
+  document += glz::write_json_schema<Traders>().value_or("{}");
+  document += R"(,"TraderPage":)";
+  document += glz::write_json_schema<TraderPage>().value_or("{}");
+  document += R"(,"News":)";
+  document += glz::write_json_schema<News>().value_or("{}");
+  document += R"(,"Movers":)";
+  document += glz::write_json_schema<Movers>().value_or("{}");
+  document += R"(,"ExchangeHistory":)";
+  document += glz::write_json_schema<ExchangeHistory>().value_or("{}");
+  document += R"(,"AccountHistory":)";
+  document += glz::write_json_schema<AccountHistory>().value_or("{}");
+  document += R"(,"Stories":)";
+  document += glz::write_json_schema<Stories>().value_or("{}");
   // What the endpoints that change something are sent.
   document += R"(},"requests":{"GuestRequest":)";
   document += glz::write_json_schema<GuestRequest>().value_or("{}");
@@ -56,6 +71,8 @@ std::string schema() {
   document += glz::write_json_schema<AccountSettings>().value_or("{}");
   document += R"(,"CredentialRequest":)";
   document += glz::write_json_schema<CredentialRequest>().value_or("{}");
+  document += R"(,"HeadlineRequest":)";
+  document += glz::write_json_schema<HeadlineRequest>().value_or("{}");
   document += "}}";
   return document;
 }

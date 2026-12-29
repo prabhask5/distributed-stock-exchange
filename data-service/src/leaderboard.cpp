@@ -109,16 +109,33 @@ std::expected<void, std::string> refresh_leaderboard(Database& database, std::in
                 "   ELSE 0 END AS of_day,"
                 "  CASE WHEN w.started > 0 THEN (w.equity - w.started) * 10000 / w.started"
                 "   ELSE 0 END AS of_all"
-                " FROM worth w JOIN equity_marks m ON m.account_id = w.account_id)"
+                " FROM worth w JOIN equity_marks m ON m.account_id = w.account_id),"
+                // Against what it was worth a week and a month ago: the last mark from before
+                // then, what it started with if it is younger, the first mark there is if not.
+                " since (period, at) AS (VALUES (2, ?1), (3, ?2)),"
+                " lately AS ("
+                " SELECT s.period, w.account_id, w.display_name, w.kind, w.equity, COALESCE("
+                "  (SELECT f.equity FROM fortunes f WHERE f.account_id = w.account_id"
+                "   AND f.at <= s.at ORDER BY f.day DESC LIMIT 1),"
+                "  CASE WHEN (SELECT created_at FROM accounts a WHERE a.account_id = w.account_id)"
+                "   > s.at THEN w.started END,"
+                "  (SELECT f.equity FROM fortunes f WHERE f.account_id = w.account_id"
+                "   ORDER BY f.day LIMIT 1), w.started) AS was"
+                " FROM worth w JOIN since s)"
                 " INSERT INTO leaderboard (period, rank, account_id, display_name, kind, equity,"
                 "  return_bp)"
                 " SELECT 0, ROW_NUMBER() OVER (ORDER BY of_day DESC, account_id), account_id,"
                 "  display_name, kind, equity, of_day FROM returns"
                 " UNION ALL"
                 " SELECT 1, ROW_NUMBER() OVER (ORDER BY of_all DESC, account_id), account_id,"
-                "  display_name, kind, equity, of_all FROM returns",
+                "  display_name, kind, equity, of_all FROM returns"
+                " UNION ALL"
+                " SELECT period, ROW_NUMBER() OVER (PARTITION BY period ORDER BY CASE WHEN was > 0"
+                "  THEN (equity - was) * 10000 / was ELSE 0 END DESC, account_id), account_id,"
+                "  display_name, kind, equity, CASE WHEN was > 0"
+                "  THEN (equity - was) * 10000 / was ELSE 0 END FROM lately",
                 kStanding),
-            {});
+            {now - (7 * kDayLength), now - (30 * kDayLength)});
       })
       .and_then([&] {
         return run(database,

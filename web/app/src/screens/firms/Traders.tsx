@@ -1,118 +1,124 @@
-// The traders (§ Website): the simulated firms, what each does and what it did today.
+// The traders (§ Website): the simulated firms and the small traders, what each is like, and what it
+// has made: today, over a week, a month, or since it began.
 
-import { useEffect } from 'preact/hooks';
+import type { Traders as All } from '@dse/api';
+import { useEffect, useState } from 'preact/hooks';
 import { api } from '../../data/http';
 import { usePolled } from '../../data/polled';
 import { quantity } from '../../format';
 import { follow } from '../../router';
-import { Badge, Empty } from '../../ui';
+import { Badge, Choice, Empty, Select } from '../../ui';
+import type { Range } from '../world/line';
+import { Ranges } from '../world/Range';
 import css from './firms.module.css';
 import { FirmMark } from './FirmMark';
-import { characterOf, kindName, shareOf, type Firm } from './firms';
+import { characterOf, kindName } from './firms';
 import { Made } from './Made';
+import { kSmall, type TraderKind } from './small';
 
-/** Trades a minute, a bar each. */
-function Minutes({ minutes }: { minutes: readonly number[] }) {
-  const most = Math.max(1, ...minutes);
-  const path = minutes
-    .map((trades, i) => {
-      const height = trades === 0 ? 1 : Math.max(2, (trades / most) * 26);
-      return `M${i * 4} ${26 - height}h3v${height}h-3z`;
-    })
-    .join('');
-  return (
-    <svg class={css.minutes} width={minutes.length * 4} height={26} aria-hidden="true">
-      <path d={path} />
-    </svg>
-  );
+type TraderOf = All['traders'][number];
+type Order = 'made' | 'trades' | 'name';
+
+const kGroups = [
+  { id: 'firms', name: 'Firms' },
+  { id: 'small', name: 'Small traders' },
+] as const;
+
+const kOver: Readonly<Record<Range, string>> = {
+  day: 'today',
+  week: 'in 7 days',
+  month: 'in 30 days',
+  all: 'since it began',
+};
+
+export function doesWhat(trader: { id: string; kind: TraderKind }): string | undefined {
+  return characterOf(trader.id)?.does ?? kSmall[trader.kind]?.does;
 }
 
-function Row({ firm, all }: { firm: Firm; all: number }) {
-  const to = `/traders/${firm.id}`;
+function Row({ trader, range }: { trader: TraderOf; range: Range }) {
+  const to = `/traders/${trader.id}`;
   return (
     <li class={css.row}>
-      <FirmMark id={firm.id} size={36} />
+      <FirmMark id={trader.id} size={36} />
       <div>
         <a class={css.firm} href={to} onClick={(event) => follow(event, to)}>
-          {firm.name}
+          {trader.name}
         </a>{' '}
-        <Badge>{kindName(firm.kind)}</Badge>
-        <p>{characterOf(firm.id)?.does}</p>
+        <Badge>{kindName(trader.kind)}</Badge>
+        <p>{doesWhat(trader)}</p>
       </div>
-      <span class={css.more}>
-        <Minutes minutes={firm.minutes} />
-        <span class="quiet">
-          {quantity(firm.minutes.reduce((sum, trades) => sum + trades, 0))} trades in 30 minutes,
-        </span>
-      </span>
-      <span class={css.more}>
-        <span class="quiet">in </span>
-        {shareOf(firm.trades, all)}
-        <span class="quiet"> of all trades,</span>
-        <span class={css.share} aria-hidden="true">
-          <i style={{ width: `${all === 0 ? 0 : Math.min(100, (firm.trades / all) * 100)}%` }} />
-        </span>
-      </span>
       <span class={`${css.more} ${css.number}`}>
-        {quantity(firm.open_orders)}
-        <span class="quiet"> open orders,</span>
+        {quantity(trader.trades)}
+        <span class="quiet"> trades today,</span>
       </span>
       <span class={css.number}>
-        <span class="quiet">made today: </span>
-        <Made value={firm.made} />
+        <span class="quiet">made {kOver[range]}: </span>
+        <Made value={trader.made[range]} />
       </span>
     </li>
   );
 }
 
 export function Traders() {
-  const { value, failed } = usePolled(api.firms);
+  const { value, failed } = usePolled(api.traders);
+  const [group, setGroup] = useState<'firms' | 'small'>('firms');
+  const [range, setRange] = useState<Range>('day');
+  const [order, setOrder] = useState<Order>('made');
   useEffect(() => {
     document.title = 'DSE - Traders';
   }, []);
-  const firms = value?.firms ?? [];
+  const all = value?.traders ?? [];
+  const shown = all
+    .filter((trader) => trader.small === (group === 'small'))
+    .sort((a, b) =>
+      order === 'made'
+        ? Number(b.made[range]) - Number(a.made[range])
+        : order === 'trades'
+          ? b.trades - a.trades
+          : a.name.localeCompare(b.name),
+    );
+  const ahead = shown.filter((trader) => Number(trader.made[range]) > 0).length;
   return (
     <div class={css.page}>
       <h1>Traders</h1>
       {value === undefined ? (
         <Empty>{failed ? 'The traders could not be loaded.' : 'Loading the traders…'}</Empty>
-      ) : firms.length === 0 ? (
+      ) : all.length === 0 ? (
         <Empty>Nobody is simulated on this exchange: everyone you trade with is a person.</Empty>
       ) : (
         <>
           <p class={css.note}>
-            {firms.length === 10 ? 'Ten' : firms.length} simulated firms keep every company trading,
-            day and night. You trade with them as you do with other visitors.
+            {all.filter((one) => !one.small).length} firms and{' '}
+            {all.filter((one) => one.small).length} small traders keep every company trading, day
+            and night. Each has an account like yours and sends its orders the way you do.
           </p>
-          <dl class={css.figures}>
-            <div>
-              <dt>Trades today</dt>
-              <dd>{quantity(value.trades)}</dd>
-            </div>
-            <div>
-              <dt>With a person in them</dt>
-              <dd>{quantity(value.with_people)}</dd>
-            </div>
-            <div>
-              <dt>Their orders in the books</dt>
-              <dd>{quantity(firms.reduce((sum, firm) => sum + firm.open_orders, 0))}</dd>
-            </div>
-            <div>
-              <dt>Usual gap, buy to sell</dt>
-              <dd>{value.spread_percent === undefined ? '–' : `${value.spread_percent}%`}</dd>
-            </div>
-          </dl>
+          <div class={css.controls}>
+            <Choice label="Which" options={kGroups} chosen={group} onChoose={setGroup} />
+            <Ranges chosen={range} onChoose={setRange} />
+            <Select
+              bare
+              label="In order of"
+              chosen={order}
+              onChoose={setOrder}
+              options={[
+                { id: 'made', name: 'Made the most' },
+                { id: 'trades', name: 'Traded the most' },
+                { id: 'name', name: 'Name' },
+              ]}
+            />
+          </div>
+          <p class={css.note}>
+            {ahead} of {shown.length} have made money {kOver[range]}.
+          </p>
           <div class={`${css.row} ${css.head}`} aria-hidden="true">
             <span />
-            <span>Firm</span>
-            <span>Trades, last 30 min</span>
-            <span>In trades</span>
-            <span class={css.number}>Open orders</span>
-            <span class={css.number}>Made today</span>
+            <span>{group === 'firms' ? 'Firm' : 'Small trader'}</span>
+            <span class={css.number}>Trades today</span>
+            <span class={css.number}>Made {kOver[range]}</span>
           </div>
           <ul class={css.rows}>
-            {firms.map((firm) => (
-              <Row key={firm.id} firm={firm} all={value.trades} />
+            {shown.map((trader) => (
+              <Row key={trader.id} trader={trader} range={range} />
             ))}
           </ul>
         </>

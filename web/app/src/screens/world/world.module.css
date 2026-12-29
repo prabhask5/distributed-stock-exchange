@@ -1,0 +1,139 @@
+/* What the pages about the world of the exchange share: the feed, small figures and lines. */
+
+.feed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: var(--gap-3);
+  padding: var(--gap-2) var(--gap-4);
+  border-bottom: 1px solid var(--rule);
+}
+
+.item p {
+  color: var(--text-dim);
+}
+
+.item b,
+.item a,
+.choose {
+  color: var(--text);
+  font-weight: var(--weight-strong);
+  text-decoration: none;
+}
+
+.item a:hover,
+.choose:hover {
+  text-decoration: underline;
+}
+
+.choose {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.loud {
+  background: var(--alarm-wash);
+}
+
+.loud p {
+  color: var(--text);
+}
+
+.loud .when {
+  color: var(--text-dim);
+}
+
+.quote {
+  display: block;
+  color: var(--text);
+}
+
+.when {
+  color: var(--text-faint);
+  font-size: var(--size-1);
+  white-space: nowrap;
+}
+
+.waiting {
+  padding: var(--gap-4);
+  color: var(--text-dim);
+}
+
+.up {
+  color: var(--up);
+}
+
+.down {
+  color: var(--down);
+}
+
+/* --- A line over time ------------------------------------------------------------------ */
+
+.time {
+  position: relative;
+}
+
+.time svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.time .zero {
+  stroke: var(--rule-strong);
+  vector-effect: non-scaling-stroke;
+}
+
+.time .line {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.time .fill {
+  fill: rgb(255 255 255 / 5%);
+}
+
+.time .at {
+  stroke: var(--text-dim);
+  vector-effect: non-scaling-stroke;
+}
+
+.ends {
+  display: flex;
+  justify-content: space-between;
+  padding-top: var(--gap-1);
+  color: var(--text-faint);
+  font-size: var(--size-1);
+}
+
+.scale {
+  position: absolute;
+  left: 0;
+  padding-right: var(--gap-1);
+  background: color-mix(in srgb, var(--ground) 75%, transparent);
+  color: var(--text-faint);
+  font-size: var(--size-1);
+  pointer-events: none;
+}
+
+.tip {
+  position: absolute;
+  top: 0;
+  padding: var(--gap-1) var(--gap-2);
+  border: 1px solid var(--rule-strong);
+  background: var(--panel);
+  font-size: var(--size-1);
+  white-space: nowrap;
+  pointer-events: none;
+}

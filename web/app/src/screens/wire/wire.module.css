@@ -1,0 +1,254 @@
+/* The wire: the feed, and beside it what one of its headlines did. */
+
+.wire {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  height: 100%;
+}
+
+.side {
+  overflow: auto;
+  border-right: 1px solid var(--rule);
+}
+
+.main {
+  overflow: auto;
+}
+
+.head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-4);
+  padding: var(--gap-2) var(--gap-4);
+  border-bottom: 1px solid var(--rule);
+  background: var(--ground);
+}
+
+.head h1 {
+  font-size: var(--size-4);
+}
+
+.head > :last-child {
+  flex: 0 1 26rem;
+}
+
+.news {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dim {
+  color: var(--text-dim);
+}
+
+.story {
+  padding: var(--gap-4);
+}
+
+.story h2 {
+  padding: var(--gap-1) 0;
+  font-size: var(--size-5);
+  line-height: 1.2;
+}
+
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-1);
+  align-items: center;
+  padding-top: var(--gap-3);
+}
+
+.about button {
+  min-height: var(--control);
+  padding: 0 var(--gap-2);
+  border: 1px solid var(--rule-strong);
+  background: none;
+  cursor: pointer;
+}
+
+.about button[aria-pressed='true'] {
+  background: var(--panel-raised);
+  font-weight: var(--weight-strong);
+}
+
+.last {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-3);
+  padding: var(--gap-4) 0;
+  font-size: var(--size-4);
+}
+
+.movers header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.movers header > :last-child {
+  width: 10rem;
+}
+
+.movers ul,
+.ranked {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.movers li {
+  display: grid;
+  grid-template-columns: 22px 9.5rem minmax(0, 1fr) 4.5rem;
+  gap: var(--gap-2);
+  align-items: center;
+  min-height: 2rem;
+  border-top: 1px solid var(--rule);
+}
+
+.movers li > :nth-child(2),
+.ranked a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.movers i {
+  position: relative;
+  height: 10px;
+}
+
+.movers i::before {
+  content: '';
+  position: absolute;
+  inset: -9px auto -9px 50%;
+  width: 1px;
+  background: var(--rule-strong);
+}
+
+.movers i b {
+  position: absolute;
+  inset-block: 0;
+}
+
+.movers .right {
+  left: 50%;
+  background: var(--up);
+}
+
+.movers .left {
+  right: 50%;
+  background: var(--down);
+}
+
+.movers em {
+  font-style: normal;
+  text-align: right;
+}
+
+.up {
+  color: var(--up);
+}
+
+.down {
+  color: var(--down);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: var(--gap-2) var(--gap-4);
+  border-bottom: 1px solid var(--rule);
+  font-weight: var(--weight-text);
+  text-align: left;
+}
+
+.table thead th {
+  color: var(--text-faint);
+  font-size: var(--size-1);
+}
+
+.table .number {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.closing > p {
+  padding: var(--gap-4);
+  font-size: var(--size-3);
+  line-height: 1.5;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.columns > div {
+  padding: var(--gap-3) var(--gap-4);
+  border-top: 1px solid var(--rule);
+}
+
+.columns > div:nth-child(even) {
+  border-left: 1px solid var(--rule);
+}
+
+.ranked li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: var(--gap-2);
+  align-items: center;
+  min-height: 1.75rem;
+}
+
+@media (width < 1000px) {
+  .wire {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+  }
+
+  .side {
+    overflow: visible;
+    border-right: 0;
+  }
+
+  /* What the news did comes first; the feed goes on below it. */
+  .main {
+    order: -1;
+    overflow: visible;
+    border-bottom: 1px solid var(--rule-strong);
+  }
+
+  .head {
+    flex-wrap: wrap;
+  }
+
+  .head > :last-child {
+    flex: 1 0 100%;
+  }
+}
+
+@media (width < 700px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .columns > div:nth-child(even) {
+    border-left: 0;
+  }
+
+  .table th,
+  .table td {
+    padding-inline: var(--gap-2);
+  }
+}

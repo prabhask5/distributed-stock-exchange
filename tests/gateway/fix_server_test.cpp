@@ -530,7 +530,7 @@ TEST(FixServer, WhatIsWrongWithARequestIsAnsweredAsFixHasIt) {
   EXPECT_THAT(sent[0], ::testing::StartsWith("35=3|34=4|49=DSE|56=TRADER1|45=4|"));
   EXPECT_THAT(sent[0], ::testing::HasSubstr("|371=11|372=D|373=5|"));
   // A value the dictionary does not have, likewise.
-  exchange.from_client("D", 5, "11=ord-3|55=QUILO|54=5|38=1|40=1");
+  exchange.from_client("D", 5, "11=ord-3|55=QUILO|54=6|38=1|40=1");
   sent = exchange.sent();
   ASSERT_THAT(sent, SizeIs(1));
   EXPECT_THAT(sent[0], ::testing::HasSubstr("|371=54|372=D|373=5|"));

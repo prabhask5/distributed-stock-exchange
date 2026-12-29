@@ -42,6 +42,10 @@ describe('the WebSocket contract', () => {
       'floor.snapshot',
       'floor.update',
       'floor.news',
+      'world.snapshot',
+      'world.update',
+      'world.headline',
+      'world.trades',
     ];
     expect(new Set(clientExamples.map((message) => message.type))).toEqual(new Set(clientTypes));
     expect(new Set(serverExamples.map((message) => message.type))).toEqual(new Set(serverTypes));

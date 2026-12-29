@@ -48,6 +48,7 @@ export function Ticket() {
   const [stands, setStands] = useState<Stands>('day');
   const [meets, setMeets] = useState<Meets>('account');
   const [whole, setWhole] = useState(false);
+  const [borrow, setBorrow] = useState(false);
   // What was typed, picked or stepped to. Until then the ticket proposes the price that
   // would trade now and one round lot, so that a first order is one press away.
   const [typed, setLimit] = useState<string>();
@@ -66,7 +67,10 @@ export function Ticket() {
   // Another symbol is another ticket.
   useEffect(clear, [one?.symbol]);
   // What the exchange said was of the order as it was: a change to it is a new order.
-  useEffect(() => setFault(undefined), [side, kind, stands, meets, whole, typed, stop, lots]);
+  useEffect(
+    () => setFault(undefined),
+    [side, kind, stands, meets, whole, borrow, typed, stop, lots],
+  );
   // A price clicked on the book: the ticket takes it, and the side that would trade with it.
   useSignalEffect(() => {
     const pick = picked.value;
@@ -137,6 +141,12 @@ export function Ticket() {
   const free = held === undefined ? 0 : held.quantity - held.reserved;
   const power = Number(account?.buying_power ?? me.value?.cash ?? 0);
   const last = Number(stood ?? touch ?? 0);
+  // Shares it owes may be bought back whatever it has, and with `borrow` an order may take money
+  // and shares that are not there, as far as the exchange lends.
+  const owed = Math.max(0, -(held?.quantity ?? 0));
+  const lent = Number(account?.borrowing_power ?? 0);
+  const short = side === 'sell' && count > free;
+  const missing = short ? (count - Math.max(0, free)) * at : notional;
 
   let blocked: string | undefined;
   const unfit = whyNot(stands, kind, now);
@@ -152,11 +162,13 @@ export function Ticket() {
     blocked = 'A sell stop waits below the last price. Above it, use a limit order.';
   } else if (unfit !== undefined) {
     blocked = `${kStands.find((each) => each.id === stands)?.name ?? 'That'}: ${unfit}.`;
-  } else if (side === 'buy' && notional > power) {
+  } else if (borrow && (short || notional > power) && count > owed && missing > lent) {
+    blocked = `That is ${money(missing)}; the exchange lends you up to ${money(lent)} more.`;
+  } else if (!borrow && side === 'buy' && notional > power && count > owed) {
     blocked = `That is ${money(notional)}; you have ${money(power)} to buy with.`;
-  } else if (side === 'sell' && count > free) {
+  } else if (!borrow && short) {
     blocked =
-      free === 0
+      free <= 0
         ? `You have no ${one.symbol} to sell.`
         : `You have ${shares(free)} ${one.symbol} free to sell.`;
   } else if (kind === 'market' && now === 'halted') {
@@ -182,6 +194,7 @@ export function Ticket() {
       ...(stopped ? { stop_price: stop } : {}),
       ...(meets === 'account' ? {} : { self_trade: meets }),
       ...(whole ? { all_or_none: true } : {}),
+      ...(borrow ? { borrow: true } : {}),
     })
       .catch((error: unknown) =>
         setFault(error instanceof Error ? error.message : 'The order was not sent.'),
@@ -223,7 +236,13 @@ export function Ticket() {
         )}
         <Field
           label="Shares"
-          hint={side === 'sell' ? `${shares(free)} free` : undefined}
+          hint={
+            owed > 0 && side === 'buy'
+              ? `you owe ${shares(owed)}`
+              : side === 'sell'
+                ? `${shares(Math.max(0, free))} free`
+                : undefined
+          }
           value={size}
           inputMode="numeric"
           onInput={(text) => setSize(text.replace(/[^0-9]/g, ''))}
@@ -251,6 +270,21 @@ export function Ticket() {
             };
           })}
         />
+        <label class={css.check}>
+          <input
+            type="checkbox"
+            checked={borrow}
+            onChange={(event) => setBorrow(event.currentTarget.checked)}
+          />
+          {side === 'buy' ? 'Buy with borrowed money' : 'Sell short: shares you do not have'}
+        </label>
+        {borrow && (
+          <p class={css.lends}>
+            {side === 'buy'
+              ? 'You can lose more than you put in. If your account is worth too little for what it owes, the exchange sells for you.'
+              : 'You borrow the shares, sell them, and have to buy them back. If the price rises you lose, and there is no limit to it.'}
+          </p>
+        )}
         <details class={css.more}>
           <summary>More</summary>
           <label class={css.check}>
@@ -274,12 +308,12 @@ export function Ticket() {
             <dd>{notional > 0 ? money(notional) : '–'}</dd>
           </div>
           <div>
-            <dt>Buying power</dt>
-            <dd>{money(power)}</dd>
+            <dt>{borrow ? 'You may borrow for' : 'Buying power'}</dt>
+            <dd>{money(borrow ? lent : power)}</dd>
           </div>
         </dl>
         <Button kind={side} wide type="submit" disabled={blocked !== undefined || sending}>
-          {side === 'buy' ? 'Buy' : 'Sell'}{' '}
+          {side === 'buy' ? 'Buy' : borrow && short ? 'Sell short' : 'Sell'}{' '}
           {Number.isInteger(count) && count > 0 ? shares(count) : ''} {one.symbol}
         </Button>
         <p class={css.ticketSays} role="status">

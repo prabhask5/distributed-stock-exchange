@@ -25,6 +25,16 @@ inline constexpr std::int64_t kAccountsOfATerm = 1'000'000;
 inline constexpr std::int64_t kBotCash = 1'000'000'000'000 * 10'000LL;
 inline constexpr std::int64_t kBotShares = 100'000'000;
 
+/// What a simulated trader begins with, by its name: a market maker (and any other) as above; a
+/// fund (`fund-…`) with a fund's money and a stake in every company, but for the one that sells
+/// what it does not have and the one that lives on borrowed money; a small trader (`small-001`)
+/// with a few thousand dollars and nothing else.
+struct Beginnings {
+  std::int64_t cash = kBotCash;
+  std::int64_t shares = kBotShares;
+};
+[[nodiscard]] Beginnings beginnings_of(std::string_view bot_name) noexcept;
+
 enum class AccountAction : std::uint8_t {
   create_guest,
   sign_in_github,

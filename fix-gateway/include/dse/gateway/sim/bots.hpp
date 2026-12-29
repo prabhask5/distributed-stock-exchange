@@ -17,6 +17,7 @@
 #include "dse/gateway/books.hpp"
 #include "dse/gateway/sessions.hpp"
 #include "dse/gateway/sim/simulator.hpp"
+#include "dse/wire/news.hpp"
 #include "dse/wire/ref.hpp"
 #include "dse/wire/rpc.hpp"
 
@@ -25,9 +26,16 @@ namespace dse::gateway::sim {
 /// Sends a request to the data service; returns the correlation id its answer will carry.
 using Ask = std::function<std::uint64_t(wire::ServiceRequest)>;
 
+/// What the simulated world has to say: a headline that is to be out (the data service lets it out,
+/// and every gateway hears of it, this one too), and what a trader says of a trade.
+struct Voice {
+  std::function<void(const wire::Headline&)> headline;
+  std::function<void(const wire::Said&)> said;
+};
+
 class Bots {
  public:
-  Bots(Sessions& sessions, Ask ask, Options options);
+  Bots(Sessions& sessions, Ask ask, Options options, Voice voice = {});
   Bots(const Bots&) = delete;
   Bots& operator=(const Bots&) = delete;
   Bots(Bots&&) = delete;
@@ -39,6 +47,11 @@ class Bots {
             const std::vector<wire::Market>& markets);
   /// An answer of the data service; true when it was the bots'.
   bool on_reply(const wire::ServiceReply& reply, std::int64_t now);
+
+  /// A headline is out: the traders hear of it when everybody does.
+  void heard(const wire::Headline& headline);
+  /// What is to be known of a company beside its listing.
+  void told(const wire::Company& company);
 
   /// Whether the market is being made: every bot's session is ready.
   [[nodiscard]] bool running() const noexcept;

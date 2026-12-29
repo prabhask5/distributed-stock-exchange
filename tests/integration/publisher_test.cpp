@@ -222,7 +222,11 @@ TEST(Publisher, ALongAnswerGoesOutASliceAtATimeAndWhatIsNewIsNotHeldUp) {
   for (std::uint64_t trade = 1; trade <= kTrades; ++trade) {
     exchange.put_out_a_fill(trade);
   }
-  ASSERT_EQ(exchange.publisher->poll(), kTrades * 4) << "a fill is four outputs";
+  std::size_t published = 0;
+  while (const std::size_t some = exchange.publisher->poll()) {
+    published += some;
+  }
+  ASSERT_EQ(published, kTrades * 4) << "a fill is four outputs";
   ASSERT_EQ(collect(exchange.all_reports, 2 * kTrades).size(), 2 * kTrades);
 
   wire::RetransmitRequest request;
@@ -265,6 +269,36 @@ TEST(Publisher, ALongAnswerGoesOutASliceAtATimeAndWhatIsNewIsNotHeldUp) {
   EXPECT_EQ(rest.back().body().last_seq(), 2 * kTrades);
   EXPECT_EQ(rest[rest.size() - 2].body().report().report_seq(), 2 * kTrades);
   EXPECT_EQ(exchange.publisher->poll(), 0U) << "nothing left to answer";
+}
+
+// On a machine that is too slow for what the markets put out, there is always something new.
+TEST(Publisher, WhoAsksIsAnsweredThoughThereIsAlwaysSomethingNewToPublish) {
+  Exchange exchange;
+  exchange.put_out_a_fill(1);
+  std::uint64_t trade = 1;
+  const auto fill_up = [&] {
+    while (exchange.outputs.size() + 4 <= 4 * Publisher::kMostAtOnce) {
+      exchange.put_out_a_fill(++trade);
+    }
+  };
+  fill_up();
+  wire::RetransmitRequest request;
+  request.protocol_version(wire::PROTOCOL_VERSION);
+  request.market_id(kMarket);
+  request.requester_id(700);
+  request.request_id(1);
+  request.stream(wire::StreamKind::ALL_EXECUTION_REPORTS);
+  request.first_seq(1);
+  request.last_seq(2);
+  ASSERT_TRUE(exchange.requests.write(request));
+  std::size_t answered = 0;
+  ASSERT_TRUE(eventually([&] {
+    EXPECT_LE(exchange.publisher->poll(), Publisher::kMostAtOnce + 2);
+    EXPECT_GE(exchange.outputs.size(), Publisher::kMostAtOnce) << "it is behind all the time";
+    fill_up();
+    answered += exchange.replies.take([](const wire::RetransmitReply&) {});
+    return answered == 3;
+  })) << "the two reports, and the end of the answer";
 }
 
 // A market answers sixteen requests at a time; one more is passed over, and asked again.

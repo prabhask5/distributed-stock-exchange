@@ -24,7 +24,7 @@ struct Row {
 
 // The topic table of § Messaging. Names are a wire contract: a change here is a
 // new major version of the topic.
-constexpr std::array<Row, 18> kSpecTable{{
+constexpr std::array<Row, 28> kSpecTable{{
     {"dse.orders.v1", Reliability::reliable, Durability::volatile_, 8192, true, false,
      Partitioning::market},
     {"dse.exec.v1", Reliability::reliable, Durability::volatile_, 8192, false, false,
@@ -59,7 +59,27 @@ constexpr std::array<Row, 18> kSpecTable{{
      Partitioning::none},
     {"dse.results.v1", Reliability::reliable, Durability::transient_local, 1, false, true,
      Partitioning::none},
-    {"dse.floor.v1", Reliability::reliable, Durability::transient_local, 1024, false, false,
+    {"dse.floor.v1", Reliability::reliable, Durability::transient_local, 2048, false, false,
+     Partitioning::none},
+    {"dse.news.ask.v1", Reliability::reliable, Durability::volatile_, 64, false, false,
+     Partitioning::none},
+    {"dse.news.v1", Reliability::reliable, Durability::transient_local, 128, false, false,
+     Partitioning::none},
+    {"dse.said.v1", Reliability::reliable, Durability::transient_local, 512, false, false,
+     Partitioning::none},
+    {"dse.company.v1", Reliability::reliable, Durability::transient_local, 1, false, true,
+     Partitioning::none},
+    {"dse.record.v1", Reliability::reliable, Durability::transient_local, 1, false, true,
+     Partitioning::none},
+    {"dse.day.v1", Reliability::reliable, Durability::transient_local, 8, false, false,
+     Partitioning::none},
+    {"dse.pause.v1", Reliability::reliable, Durability::transient_local, 1, false, false,
+     Partitioning::none},
+    {"dse.fortune.v1", Reliability::reliable, Durability::transient_local, 1, false, true,
+     Partitioning::none},
+    {"dse.exchange.v1", Reliability::reliable, Durability::transient_local, 1, false, false,
+     Partitioning::none},
+    {"dse.margin.v1", Reliability::reliable, Durability::volatile_, 256, false, false,
      Partitioning::none},
 }};
 

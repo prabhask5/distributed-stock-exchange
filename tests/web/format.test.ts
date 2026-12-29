@@ -129,7 +129,8 @@ describe('a price stepped by its tick', () => {
 
 describe('addresses', () => {
   it('finds the screen of each', () => {
-    expect(parse('/')).toEqual({ screen: 'trade' });
+    expect(parse('/')).toEqual({ screen: 'board' });
+    expect(parse('/trade')).toEqual({ screen: 'trade' });
     expect(parse('/s/quilo')).toEqual({ screen: 'trade', symbol: 'QUILO' });
     expect(parse('/s/QUILO/')).toEqual({ screen: 'trade', symbol: 'QUILO' });
     expect(parse('/markets')).toEqual({ screen: 'markets' });

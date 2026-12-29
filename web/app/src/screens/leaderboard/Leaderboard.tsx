@@ -1,4 +1,4 @@
-// The leaderboard (§ Website): the people's accounts by return, today or since they began; the
+// The leaderboard (§ Website): the people's accounts by return over a day, a week, a month or since they began; the
 // visitor's own row marked, and said beneath when it is not among those shown. Or how people stand
 // against the simulated firms.
 
@@ -10,9 +10,10 @@ import { clock, money } from '../../format';
 import { Choice, Empty, tone } from '../../ui';
 import { go } from '../../router';
 import css from '../portfolio/portfolio.module.css';
+import type { Range } from '../world/line';
+import { Ranges } from '../world/Range';
 import { Against } from './Against';
 
-type Period = 'day' | 'all';
 type Row = Board['rows'][number];
 
 function returned(row: Row): 'up' | 'down' | 'flat' {
@@ -65,7 +66,7 @@ export function Leaderboard({ of }: { of: 'people' | 'firms' }) {
 }
 
 function People() {
-  const [period, setPeriod] = useState<Period>('day');
+  const [period, setPeriod] = useState<Range>('day');
   const [board, setBoard] = useState<Board>();
   const [failed, setFailed] = useState(false);
   const signedIn = me.value !== null && me.value !== undefined;
@@ -94,20 +95,14 @@ function People() {
     <>
       <div class={css.byPeriod}>
         <div class={css.period}>
-          <Choice
-            label="Period"
-            chosen={period}
-            onChoose={setPeriod}
-            options={[
-              { id: 'day', name: 'Today' },
-              { id: 'all', name: 'All time' },
-            ]}
-          />
+          <Ranges chosen={period} onChoose={setPeriod} />
         </div>
       </div>
       <p class={css.note}>
-        People only: the simulated firms are not ranked. Return on the $100,000 each account starts
-        with
+        People only: the simulated traders are not ranked.{' '}
+        {period === 'all'
+          ? 'Return on the $100,000 each account starts with'
+          : 'Return on what each account was worth then, or on the $100,000 it started with if it is younger'}
         {board?.computed_at === undefined ? '.' : `, as of ${clock(board.computed_at)}.`}
       </p>
       {board === undefined ? (

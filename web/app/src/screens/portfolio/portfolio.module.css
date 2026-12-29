@@ -201,3 +201,8 @@
     display: none;
   }
 }
+
+.warning {
+  background: var(--alarm-wash);
+  color: var(--text);
+}

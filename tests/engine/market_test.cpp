@@ -17,7 +17,7 @@ Input read(const std::string& line) {
   EXPECT_TRUE(input.has_value()) << error;
   Input made = input.value_or(Input{});
   // In the continuous trading of the default schedule's first day.
-  made.timestamp = 3600 * kNanosecondsPerSecond;
+  made.timestamp = 7200 * kNanosecondsPerSecond;
   return made;
 }
 

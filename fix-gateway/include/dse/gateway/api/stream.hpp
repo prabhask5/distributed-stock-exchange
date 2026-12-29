@@ -9,6 +9,7 @@
 #include "dse/gateway/api/floor.hpp"
 #include "dse/gateway/api/history.hpp"
 #include "dse/gateway/api/messages.hpp"
+#include "dse/gateway/api/world.hpp"
 #include "dse/gateway/books.hpp"
 #include "dse/gateway/fix_server.hpp"
 #include "dse/gateway/http.hpp"
@@ -54,6 +55,7 @@ class WsMarket {
   [[nodiscard]] virtual const Book* book(std::string_view symbol) const = 0;
   /// The name of a market; empty for one the gateway does not know.
   [[nodiscard]] virtual std::string market_name(std::uint16_t market_id) const = 0;
+  [[nodiscard]] virtual const Books& books() const = 0;
   [[nodiscard]] virtual bool has_market(std::string_view name) const = 0;
   /// When the market's schedule ends `phase`, which it is in now, in Unix nanoseconds; 0 when the
   /// schedule has it in another.
@@ -165,6 +167,10 @@ class WebSocketApi final : public BookEvents {
   void updated(const Book& book, const wire::MarketDataUpdate& update) override;
   void replaced(const Book& book) override;
 
+  /// What is known of the world, which the gateway tells it; and a headline, which those who
+  /// follow the world are told of.
+  [[nodiscard]] World& world() noexcept;
+  void headline(const wire::Headline& headline);
   /// What the simulated traders do, for the gateway to keep up.
   [[nodiscard]] Floor& floor() noexcept;
 

@@ -15,15 +15,15 @@ The pillars, used to break ties:
 5. **Each component deploys alone.** Any one service can be deployed or rolled back without the others: the wire contracts are backward and forward compatible, and nothing assumes the peers run the same commit.
 6. **Safe to leave open to the internet.** Anonymous visitors are expected, including hostile ones. Every public input is rate-limited, size-limited and fuzzed; nothing internal is reachable from outside.
 
-Not in scope: real money, real securities or real market data; clearing and settlement; options, futures or other asset classes; multiple currencies; Windows or macOS as a server platform; Kubernetes manifests.
+Not in scope: real money, real securities or real market data; clearing and settlement; interest and fees on what is borrowed; options, futures or other asset classes; multiple currencies; Windows or macOS as a server platform; Kubernetes manifests.
 
 ## 2. Components
 
 | Component | Binary | What it does | Pages |
 |---|---|---|---|
 | Matching engine | `dse-matching-engine` | Owns one or more *markets* (partitions of symbols). Sequences, journals and matches orders; runs auctions, bands and halts; publishes execution reports and market data | [Matching engine](docs/architecture/matching-engine.md), [Market rules](docs/architecture/market-rules.md) |
-| Data service | `dse-data-service` | System of record: accounts and credentials, instruments and markets, executions, trades, candles, last prices. Serves reference data, history and order status; seeds engines at start | [Data service](docs/architecture/data-service.md) |
-| FIX gateway | `dse-fix-gateway` | The only public entry point: FIX 4.4 acceptor, the HTTP/WebSocket API, the web UI's static files, pre-trade risk, session leases, market-data fan-out, and the market simulator | [Gateway](docs/architecture/gateway.md), [Web API](docs/architecture/web-api.md), [Simulator](docs/architecture/simulator.md) |
+| Data service | `dse-data-service` | System of record: accounts and credentials, instruments and markets, executions, trades, candles, last prices, headlines, what everybody made over time. Watches the index and who owes too much. Serves reference data, history and order status; seeds engines at start | [Data service](docs/architecture/data-service.md) |
+| FIX gateway | `dse-fix-gateway` | The only public entry point: FIX 4.4 acceptor, the HTTP/WebSocket API, the web UI's static files, pre-trade risk, session leases, market-data fan-out, and the market simulator | [Gateway](docs/architecture/gateway.md), [Web API](docs/architecture/web-api.md), [Simulator](docs/architecture/simulator.md), [News](docs/architecture/news.md) |
 | Web UI | `web/` | Preact + TypeScript terminal, built to static files the gateway serves | [Website](docs/architecture/website.md) |
 
 The three services exchange typed messages over Fast DDS ([Messaging](docs/architecture/messaging.md)). DDS discovery uses a Discovery Server, not multicast, so it works on Docker overlay networks. Orders are routed to the engine that owns the symbol with DDS partitions named after markets, so an engine only receives its own traffic.
@@ -80,6 +80,8 @@ Rules:
 - **Risk lives in the gateway**, like exchange pre-trade risk controls, and an account is on one gateway at a time (a lease held by the data service), to which any other gateway passes the account's clients on. This keeps the order path to one hop, gateway → engine, for all but those clients, and lets a load balancer send anyone anywhere. [Gateway](docs/architecture/gateway.md).
 - **The data service has one writer, and live copies** instead of a cluster of writers: orders do not wait for it, so a second writer would buy nothing, and what a disk or a deployment can take away is on another one. One leads and sends its commits as SQLite patchsets; the others follow, answer what is only read, and take its place. [Data service](docs/architecture/data-service.md).
 - **The simulator runs inside the gateway** as in-process clients using the same session API as people, so bots obey every rule and the deployment stays three services.
+- **A headline never sets a price.** It changes what the simulated traders want, and their orders do the rest through the same gateway, engine and record as anyone's. How large its effect is thought to be is in no public answer. [News](docs/architecture/news.md).
+- **What the pages show of the world is pushed** by the data service and answered from the gateway's memory, however many look. [Data service](docs/architecture/data-service.md).
 - **One image per component**, each built from the same repository with its own Dockerfile and deployable alone: one app per component on a host that builds from the repository (watch paths, previews on the gateway, which runs all three from the pull request in one container with a private DDS domain), or `deploy/compose.yml`. Nothing in the repository names the host: it is interchangeable. [Deployment](docs/architecture/deployment.md).
 
 ## 5. Outside programs

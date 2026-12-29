@@ -23,20 +23,20 @@ std::int64_t days_of(std::chrono::year_month_day date) {
 constexpr std::int64_t kSecond = kNanosecondsPerSecond;
 constexpr std::int64_t kMinute = 60 * kSecond;
 
-TEST(CompressedSchedule, ADayIsClosedPreOpenContinuousClosingCallInAFourHourCycle) {
+TEST(CompressedSchedule, ADayIsClosedPreOpenContinuousClosingCallInAnEightHourCycle) {
   const Schedule schedule;
-  const std::int64_t cycle = 240 * kMinute;
+  const std::int64_t cycle = 480 * kMinute;
   // The tenth cycle since the epoch.
   const std::int64_t start = 10 * cycle;
   EXPECT_EQ(phase_at(schedule, start),
-            (PhaseWindow{Phase::closed, start, start + (20 * kMinute), 10}));
-  EXPECT_EQ(phase_at(schedule, start + (20 * kMinute) - 1).phase, Phase::closed);
-  EXPECT_EQ(phase_at(schedule, start + (20 * kMinute)),
-            (PhaseWindow{Phase::pre_open, start + (20 * kMinute), start + (30 * kMinute), 10}));
+            (PhaseWindow{Phase::closed, start, start + (60 * kMinute), 10}));
+  EXPECT_EQ(phase_at(schedule, start + (60 * kMinute) - 1).phase, Phase::closed);
+  EXPECT_EQ(phase_at(schedule, start + (60 * kMinute)),
+            (PhaseWindow{Phase::pre_open, start + (60 * kMinute), start + (90 * kMinute), 10}));
   EXPECT_EQ(phase_at(schedule, start + (100 * kMinute)),
-            (PhaseWindow{Phase::continuous, start + (30 * kMinute), start + (230 * kMinute), 10}));
-  EXPECT_EQ(phase_at(schedule, start + (239 * kMinute) + (59 * kSecond)),
-            (PhaseWindow{Phase::closing_call, start + (230 * kMinute), start + cycle, 10}));
+            (PhaseWindow{Phase::continuous, start + (90 * kMinute), start + (470 * kMinute), 10}));
+  EXPECT_EQ(phase_at(schedule, start + (479 * kMinute) + (59 * kSecond)),
+            (PhaseWindow{Phase::closing_call, start + (470 * kMinute), start + cycle, 10}));
   EXPECT_EQ(phase_at(schedule, start + cycle).phase, Phase::closed);
   EXPECT_EQ(phase_at(schedule, start + cycle).trading_day, 11);
 }
@@ -68,7 +68,7 @@ TEST(RealSchedule, AWinterWeekdayOpensAtHalfPastNineEasternStandardTime) {
   const std::chrono::year_month_day day = 2027y / 1 / 13;
   const PhaseWindow pre_open = phase_at(schedule, utc(day, 14h + 25min));
   EXPECT_EQ(pre_open.phase, Phase::pre_open);
-  EXPECT_EQ(pre_open.begin, utc(day, 14h + 20min));
+  EXPECT_EQ(pre_open.begin, utc(day, 14h));
   EXPECT_EQ(pre_open.end, utc(day, 14h + 30min));
   EXPECT_EQ(pre_open.trading_day, days_of(day));
 
@@ -83,7 +83,7 @@ TEST(RealSchedule, AWinterWeekdayOpensAtHalfPastNineEasternStandardTime) {
   const PhaseWindow closed = phase_at(schedule, utc(day, 21h));
   EXPECT_EQ(closed.phase, Phase::closed);
   EXPECT_EQ(closed.begin, utc(day, 21h));
-  EXPECT_EQ(closed.end, utc(2027y / 1 / 14, 14h + 20min));
+  EXPECT_EQ(closed.end, utc(2027y / 1 / 14, 14h));
   EXPECT_EQ(closed.trading_day, days_of(2027y / 1 / 14)) << "the closed phase starts the next day";
 }
 
@@ -110,7 +110,7 @@ TEST(RealSchedule, WeekendsAndHolidaysAreClosedUntilTheNextTradingDaysPreOpen) {
   schedule.holidays.at(0) = 20270118;
   schedule.holiday_count = 1;
   const std::int64_t friday_close = utc(2027y / 1 / 15, 21h);
-  const std::int64_t tuesday_pre_open = utc(2027y / 1 / 19, 14h + 20min);
+  const std::int64_t tuesday_pre_open = utc(2027y / 1 / 19, 14h);
   for (const std::int64_t moment : {friday_close, utc(2027y / 1 / 16, 15h), utc(2027y / 1 / 17, 3h),
                                     utc(2027y / 1 / 18, 15h), tuesday_pre_open - 1}) {
     const PhaseWindow window = phase_at(schedule, moment);
@@ -130,7 +130,7 @@ TEST(RealSchedule, EarlyOnATradingDayIsStillTheClosedPhaseBeforeItsPreOpen) {
   schedule.kind = ScheduleKind::real;
   const PhaseWindow window = phase_at(schedule, utc(2027y / 1 / 13, 8h));
   EXPECT_EQ(window.phase, Phase::closed);
-  EXPECT_EQ(window.end, utc(2027y / 1 / 13, 14h + 20min));
+  EXPECT_EQ(window.end, utc(2027y / 1 / 13, 14h));
   EXPECT_EQ(window.trading_day, days_of(2027y / 1 / 13));
 }
 

@@ -7,7 +7,6 @@ import type {
   Candle,
   Error as ApiFault,
   Exec,
-  FloorNews,
   Imbalance,
   Instruments,
   Kick,
@@ -16,10 +15,12 @@ import type {
   SiteConfig,
   Stats,
   Trade,
+  WorldSnapshot,
+  WorldTrades,
 } from '@dse/api';
 import { batch, signal } from '@preact/signals';
 import { api } from './http';
-import type { Book, FloorView, Frame, Link, Request, ToWorker } from './protocol';
+import type { Book, Frame, Link, Request, ToWorker } from './protocol';
 
 export type Instrument = Instruments['instruments'][number];
 export type Market = Markets['markets'][number];
@@ -41,10 +42,24 @@ export const imbalances = signal<Readonly<Record<string, Imbalance>>>({});
 export const phases = signal<Readonly<Record<string, Phase>>>({});
 /** The candle being made, by `symbol:interval`. */
 export const candles = signal<Readonly<Record<string, Candle>>>({});
-/** The floor of each symbol that is followed, and of all of them (`*`). */
-export const floors = signal<Readonly<Record<string, FloorView>>>({});
-/** What goes on on the floor. */
-export const floorNews = signal<FloorNews | undefined>(undefined);
+/** The world of the exchange (§ News): the index, the mood, the last headlines and remarks. */
+export interface World {
+  index: WorldSnapshot['index'];
+  mood: WorldSnapshot['mood'];
+  pause: WorldSnapshot['pause'];
+  /** Trades in each of the last seconds, the newest last, and the dollars in the last one. */
+  trades: readonly number[];
+  dollars: number;
+  /** The index in each second since the page looked. */
+  trail: readonly number[];
+  headlines: WorldSnapshot['headlines'];
+  remarks: WorldSnapshot['remarks'];
+}
+export const world = signal<World | undefined>(undefined);
+/** Who traded what in the last seconds, the newest last. */
+export const moves = signal<readonly WorldTrades[]>([]);
+/** The headline that came last while the page was open, for those who are to notice. */
+export const breaking = signal<WorldSnapshot['headlines'][number] | undefined>(undefined);
 export const balances = signal<Account | undefined>(undefined);
 /** Open orders by the exchange's id, newest last. */
 export const orders = signal<ReadonlyMap<string, OpenOrder>>(new Map());
@@ -166,6 +181,55 @@ export async function loadTape(symbol: string): Promise<void> {
   tapes.value = { ...tapes.value, [symbol]: withPrints(tapes.value[symbol], prints) };
 }
 
+const kTrail = 300;
+const kSecondsShown = 90;
+const kHeadlines = 60;
+const kRemarks = 80;
+const kMoves = 60;
+
+function applyWorld(frame: Frame): void {
+  let now = world.value;
+  if (frame.world !== undefined) {
+    const { index, mood, pause, trades, headlines, remarks } = frame.world;
+    now = {
+      index,
+      mood,
+      pause,
+      trades,
+      dollars: 0,
+      trail: now?.trail ?? [Number(index.value)],
+      headlines,
+      remarks,
+    };
+  }
+  if (now === undefined) {
+    return;
+  }
+  for (const update of frame.worldUpdates ?? []) {
+    now = {
+      ...now,
+      index: update.index,
+      mood: update.mood,
+      pause: update.pause,
+      trades: [...now.trades, update.trades].slice(-kSecondsShown),
+      dollars: update.dollars,
+      trail: [...now.trail, Number(update.index.value)].slice(-kTrail),
+      remarks:
+        update.remarks.length === 0
+          ? now.remarks
+          : [...update.remarks, ...now.remarks].slice(0, kRemarks),
+    };
+  }
+  for (const headline of frame.headlines ?? []) {
+    now = { ...now, headlines: [headline, ...now.headlines].slice(0, kHeadlines) };
+    breaking.value = headline;
+  }
+  world.value = now;
+  if (frame.moves !== undefined) {
+    moves.value = [...moves.value, ...frame.moves].slice(-kMoves);
+  }
+}
+
 function apply(frame: Frame): void {
   if (frame.link !== undefined) {
     linked(frame.link);
@@ -212,15 +276,7 @@ function apply(frame: Frame): void {
       ...Object.fromEntries(frame.candles.map((one) => [`${one.symbol}:${one.interval}`, one])),
     };
   }
-  if (frame.floors !== undefined) {
-    floors.value = {
-      ...floors.value,
-      ...Object.fromEntries(frame.floors.map((one) => [one.of, one])),
-    };
-  }
-  if (frame.floorNews !== undefined) {
-    floorNews.value = frame.floorNews;
-  }
+  applyWorld(frame);
   if (frame.account !== undefined) {
     balances.value = frame.account;
   }

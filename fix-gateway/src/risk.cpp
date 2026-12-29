@@ -1,6 +1,7 @@
 #include "dse/gateway/risk.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 
 #include "dse/common/cost.hpp"
 
@@ -22,6 +23,7 @@ AccountRisk::AccountRisk(Money cash, std::span<const Holding> holdings, const Ri
                           .quantity = holding.quantity,
                           .reserved = 0,
                           .cost = holding.cost});
+    recount_short(0, holding.quantity);
   }
 }
 
@@ -69,7 +71,80 @@ void AccountRisk::account_for(const Order& order, std::int64_t sign) noexcept {
   }
 }
 
-wire::RejectReason AccountRisk::place(const OrderTerms& terms) {
+void AccountRisk::recount_short(std::int64_t before, std::int64_t after) noexcept {
+  short_positions_ += after < 0 ? 1 : 0;
+  short_positions_ -= before < 0 ? 1 : 0;
+}
+
+Standing AccountRisk::standing(Money cash, std::span<const Position> positions,
+                               const Marks& marks) {
+  Standing now{.equity = cash, .borrowed = std::max<Money>(-cash, 0)};
+  for (const Position& position : positions) {
+    if (position.quantity == 0) {
+      continue;
+    }
+    // One of which no price is known counts for what it cost.
+    const std::int64_t mark = marks.mark(position.symbol);
+    const Money worth = mark > 0 ? position.quantity * mark : position.cost;
+    now.equity += worth;
+    (worth > 0 ? now.held : now.owed) += std::abs(worth);
+  }
+  return now;
+}
+
+Money AccountRisk::borrowing_power(Money cash, Money reserved_cash,
+                                   std::span<const Position> positions, const Marks& marks) {
+  // What it has a stake in with its open orders: shares held, shares owed or to be, and the cash
+  // set aside for buying.
+  Money all = reserved_cash;
+  for (const Position& position : positions) {
+    const std::int64_t mark = marks.mark(position.symbol);
+    const std::int64_t held = std::max<std::int64_t>(position.quantity, 0);
+    const std::int64_t owed = std::max<std::int64_t>(position.reserved - position.quantity, 0);
+    all += (held + owed) * mark;
+  }
+  return std::max<Money>((2 * standing(cash, positions, marks).equity) - all, 0);
+}
+
+Money AccountRisk::own_cash(const Marks* marks) const {
+  Money own = buying_power();
+  if (short_positions_ > 0 && marks != nullptr) {
+    // What the shares it owes would cost to buy back is not its own to spend.
+    own -= standing(*marks).owed;
+  }
+  return own;
+}
+
+wire::RejectReason AccountRisk::room_for(const OrderTerms& terms, std::int64_t more,
+                                         const Marks* marks) const {
+  const Position* const held = position_if(terms.symbol);
+  const std::int64_t quantity = held != nullptr ? held->quantity : 0;
+  const std::int64_t reserved = held != nullptr ? held->reserved : 0;
+  if (terms.buy) {
+    // Shares that it owes may always be bought back.
+    const bool buys_back = quantity < 0 && terms.quantity <= -quantity;
+    if (more <= own_cash(marks) || buys_back) {
+      return wire::RejectReason::NONE;
+    }
+    const bool room = terms.borrow && marks != nullptr && more <= borrowing_power(*marks);
+    return room ? wire::RejectReason::NONE : wire::RejectReason::INSUFFICIENT_BUYING_POWER;
+  }
+  if (more <= quantity - reserved) {
+    return wire::RejectReason::NONE;
+  }
+  if (!terms.borrow || marks == nullptr) {
+    return wire::RejectReason::INSUFFICIENT_SHARES;
+  }
+  // What it does not have it borrows: at its price now, or its limit if that is more.
+  const std::int64_t borrowed = more - std::max<std::int64_t>(quantity - reserved, 0);
+  const std::int64_t price = std::max(marks->mark(terms.symbol), terms.reserve_price);
+  return price <= limits_.max_order_notional / std::max<std::int64_t>(borrowed, 1) &&
+                 borrowed * price <= borrowing_power(*marks)
+             ? wire::RejectReason::NONE
+             : wire::RejectReason::INSUFFICIENT_BUYING_POWER;
+}
+
+wire::RejectReason AccountRisk::place(const OrderTerms& terms, const Marks* marks) {
   if (terms.quantity <= 0 || terms.reserve_price <= 0) {
     return wire::RejectReason::INVALID_QUANTITY;
   }
@@ -84,15 +159,10 @@ wire::RejectReason AccountRisk::place(const OrderTerms& terms) {
   if (orders_.full()) {
     return wire::RejectReason::TOO_MANY_OPEN_ORDERS;
   }
-  if (terms.buy) {
-    if (terms.reserve_price * terms.quantity > buying_power()) {
-      return wire::RejectReason::INSUFFICIENT_BUYING_POWER;
-    }
-  } else {
-    const Position* const held = position_if(terms.symbol);
-    if (held == nullptr || terms.quantity > held->quantity - held->reserved) {
-      return wire::RejectReason::INSUFFICIENT_SHARES;
-    }
+  const std::int64_t more = terms.buy ? terms.reserve_price * terms.quantity : terms.quantity;
+  if (const wire::RejectReason verdict = room_for(terms, more, marks);
+      verdict != wire::RejectReason::NONE) {
+    return verdict;
   }
   adopt(terms, 0);
   return wire::RejectReason::NONE;
@@ -110,7 +180,8 @@ void AccountRisk::adopt(const OrderTerms& terms, std::int64_t filled) {
   }
 }
 
-wire::RejectReason AccountRisk::replace(std::uint64_t original, const OrderTerms& replacement) {
+wire::RejectReason AccountRisk::replace(std::uint64_t original, const OrderTerms& replacement,
+                                        const Marks* marks) {
   Order* const order = orders_.find(original);
   if (order == nullptr) {
     return wire::RejectReason::UNKNOWN_ORDER;
@@ -137,13 +208,16 @@ wire::RejectReason AccountRisk::replace(std::uint64_t original, const OrderTerms
   with.new_quantity = replacement.quantity;
   with.new_reserve_price = replacement.reserve_price;
   const std::int64_t more = set_aside(with) - before;
-  if (order->buy) {
-    if (more > buying_power()) {
-      return wire::RejectReason::INSUFFICIENT_BUYING_POWER;
+  // An order that takes no more than it did is as good as it was; one that borrowed may go on to.
+  if (more > 0) {
+    OrderTerms terms = replacement;
+    terms.symbol = order->symbol;
+    terms.buy = order->buy;
+    terms.borrow = terms.borrow || owes();
+    if (const wire::RejectReason verdict = room_for(terms, more, marks);
+        verdict != wire::RejectReason::NONE) {
+      return verdict;
     }
-  } else if (const Position* const held = position_if(order->symbol);
-             held == nullptr || more > held->quantity - held->reserved) {
-    return wire::RejectReason::INSUFFICIENT_SHARES;
   }
   account_for(*order, -1);
   *order = with;
@@ -157,10 +231,12 @@ void AccountRisk::reset_to(Money cash, std::span<const Holding> holdings) {
     position.quantity = 0;
     position.cost = 0;
   }
+  short_positions_ = 0;
   for (const Holding& holding : holdings) {
     Position& position = position_of(holding.symbol);
     position.quantity = holding.quantity;
     position.cost = holding.cost;
+    recount_short(0, holding.quantity);
   }
 }
 
@@ -214,6 +290,7 @@ void AccountRisk::moved(SymbolKey symbol, std::int64_t shares, std::int64_t pric
   Position& position = position_of(symbol);
   cash_ -= price * shares;
   position.cost = cost_after(position.quantity, position.cost, shares, price);
+  recount_short(position.quantity, position.quantity + shares);
   position.quantity += shares;
 }
 
@@ -291,12 +368,14 @@ bool AccountRisk::consistent() const noexcept {
       }
     }
   });
-  if (cash != reserved_cash_ || reserved_cash_ < 0 || reserved_cash_ > cash_) {
+  // Who borrows sets aside more than there is.
+  const auto shorts = static_cast<std::size_t>(std::ranges::count_if(
+      positions_, [](const Position& position) { return position.quantity < 0; }));
+  if (cash != reserved_cash_ || reserved_cash_ < 0 || shorts != short_positions_) {
     return false;
   }
   for (std::size_t i = 0; i < shares.size(); ++i) {
-    if (shares[i].reserved != positions_[i].reserved || positions_[i].reserved < 0 ||
-        positions_[i].reserved > positions_[i].quantity) {
+    if (shares[i].reserved != positions_[i].reserved || positions_[i].reserved < 0) {
       return false;
     }
   }

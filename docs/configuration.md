@@ -54,8 +54,8 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_SHARD` | Which shard of the data services this one is; gateways and engines reach it in the DDS partition `s<shard>` | `0` |
 | `DSE_GUEST_IDLE_DAYS` | Days a guest account may go unused before it is deleted, with its orders, executions and credentials. One with an order still open is left | `30` |
 | `DSE_RETENTION_DAYS` | Days of candles and day statistics that are kept; candles of one second are kept two days | `365` |
-| `DSE_PRINT_DAYS` | Days of prints (every single trade) that are kept: about 150 MB a day with the seed's companies. The candles made of them are kept longer | `7` |
-| `DSE_BOT_HISTORY_HOURS` | Hours of the simulated traders' executions, and of their orders that are over, that are kept: about 100 MB an hour with the seed's companies. Their balances add up all the same | `6` |
+| `DSE_PRINT_DAYS` | Days of prints (every single trade) that are kept: about 3 GB a day with the seed's companies. The candles made of them are kept longer | `1` |
+| `DSE_BOT_HISTORY_HOURS` | Hours of the simulated traders' executions, and of their orders that are over, that are kept: about 1.4 GB an hour with the seed's companies. Their balances add up all the same | `1` |
 | `DSE_ACCOUNT_HISTORY` | Execution reports that are kept of a person's account, its newest: about 200 bytes each. What older ones came to is added up, so its balance is right all the same. It holds what a program that sends orders day and night can fill the disk with | `10000` |
 
 ## dse-fix-gateway
@@ -85,6 +85,7 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_SESSION_SECRET` | What the web's session cookies are signed with (at least 32 characters; keep it secret, and the same on every gateway of an exchange). Without one the gateway makes one at start: its sessions then end with it, and are not another gateway's | made at start |
 | `DSE_GITHUB_CLIENT_ID` | The client id of the GitHub OAuth app that people sign in with. Its callback is `/api/v1/auth/github/callback` at the first of `DSE_ALLOWED_ORIGINS`. Without it there is no GitHub sign-in; with it, `DSE_GITHUB_CLIENT_SECRET`, `DSE_SESSION_SECRET` and `DSE_ALLOWED_ORIGINS` must be set | none |
 | `DSE_GITHUB_CLIENT_SECRET` | The OAuth app's client secret (keep it secret) | none |
+| `DSE_OWNER` | The GitHub login of whose exchange it is: signed in with it, the terminal has a button that lets a headline of one's choice out | nobody |
 | `DSE_GITHUB_URL` | Where GitHub's sign-in pages are; another only for a test | `https://github.com` |
 | `DSE_GITHUB_API_URL` | Where GitHub's API is; another only for a test | `https://api.github.com` |
 | `DSE_TURNSTILE_SECRET` | The secret key of a Cloudflare Turnstile widget: with it, a guest account is made only for a visitor the widget has passed. Needs `DSE_TURNSTILE_SITE_KEY` | none |
@@ -100,6 +101,6 @@ A component given an invalid configuration prints every error at once and exits 
 | `DSE_WS_CONNECTIONS_TOTAL` | WebSocket connections this gateway has at a time, over all addresses; one more is told `too_many_connections` and closed. Keep it well under the files the process may have open | `10000` |
 | `DSE_SIM` | `on` runs the simulator's bots in this gateway: market makers and others, each trading in its own way, so that every symbol has a two-sided market. Of several gateways that have it on, one runs them | `off` |
 | `DSE_SIM_SEED` | The simulator's seed: the same seed, given the same market, makes the same orders. `random` takes one from the clock at start | `random` |
-| `DSE_SIM_RATE` | Order messages a second a symbol the bots send at most, on average over a second; about half of it is spent in a quiet market | `20` |
+| `DSE_SIM_RATE` | How much the simulated traders do: about five trades a second for each unit of it, with the seed's companies, on average over a trading day | `100` |
 | `DSE_API_REQUESTS_PER_SECOND` | Requests to the HTTP API (accounts, history) one address may send in a second, and twice as many at once; one more is answered `429` | `20` |
 | `DSE_FIX_LOGONS_PER_MINUTE` | FIX logons taken from one address in a minute; one more shuts the address out for 15 minutes | `10` |

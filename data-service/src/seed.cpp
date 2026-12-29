@@ -198,7 +198,7 @@ void parse_into(std::string_view text, std::string_view source, Seed& seed,
           std::format("instrument {}", (*table)["symbol"].value_or(std::string("?")));
       check_keys(*table, what,
                  {"symbol", "market", "name", "sector", "tier", "round_lot", "reference_price",
-                  "volatility", "tick_table"});
+                  "volatility", "tick_table", "shares", "fund"});
       instrument.symbol = string(*table, what, "symbol", 8);
       if (!std::ranges::all_of(instrument.symbol, [](char c) {
             return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
@@ -214,6 +214,9 @@ void parse_into(std::string_view text, std::string_view source, Seed& seed,
       instrument.round_lot = integer(*table, what, "round_lot", 100, 1, 1'000'000);
       instrument.reference_price = price(*table, what, "reference_price");
       instrument.volatility = integer(*table, what, "volatility", 3000, 0, 100'000);
+      instrument.shares =
+          integer(*table, what, "shares", 1'000'000, 1, std::int64_t{1'000'000'000'000});
+      instrument.fund = (*table)["fund"].value_or(false);
       if (const toml::node* const rules = table->get("tick_table")) {
         const toml::array* const list = rules->as_array();
         if (list == nullptr || list->empty() || list->size() > kMaxTickRules) {
@@ -273,6 +276,9 @@ void check_whole(const Seed& seed, std::vector<std::string>& errors) {
     if (!market.name.empty() && !names.insert(market.name).second) {
       errors.push_back(std::format("two markets are named '{}'", market.name));
     }
+  }
+  if (std::ranges::count(seed.instruments, true, &SeedInstrument::fund) > 1) {
+    errors.emplace_back("one instrument at most is the fund");
   }
   std::set<std::string> symbols;
   for (const SeedInstrument& instrument : seed.instruments) {
@@ -412,6 +418,9 @@ std::expected<bool, std::string> load_seed(Database& database, const Seed& seed)
         }
       }
     }
+    if (const auto known = add_from_seed(database, seed); !known) {
+      return std::unexpected(known.error());
+    }
     loaded = true;
     return {};
   });
@@ -419,6 +428,73 @@ std::expected<bool, std::string> load_seed(Database& database, const Seed& seed)
     return std::unexpected(done.error());
   }
   return loaded;
+}
+
+std::expected<std::int64_t, std::string> add_from_seed(Database& database, const Seed& seed) {
+  auto there = database.prepare("SELECT 1 FROM instruments WHERE symbol = ?");
+  auto add = database.prepare(
+      "INSERT INTO instruments (symbol, market_id, display_name, sector, tier, round_lot,"
+      " reference_price, volatility) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8"
+      " WHERE EXISTS (SELECT 1 FROM markets WHERE market_id = ?2)");
+  auto tick =
+      database.prepare("INSERT INTO tick_rules (symbol, from_price, tick) VALUES (?, ?, ?)");
+  // A market tells how many instruments it has: with another one it is another market.
+  auto changed = database.prepare("UPDATE markets SET revision = revision + 1 WHERE market_id = ?");
+  auto known = database.prepare(
+      "INSERT INTO companies (symbol, shares, base, fund)"
+      " SELECT i.symbol, ?2, CASE WHEN COALESCE(p.last, 0) > 0 THEN p.last"
+      "  ELSE COALESCE(p.previous_close, i.reference_price) END, ?3"
+      " FROM instruments i LEFT JOIN last_prices p ON p.symbol = i.symbol WHERE i.symbol = ?1"
+      " ON CONFLICT DO NOTHING");
+  for (const auto* statement : {&there, &add, &tick, &changed, &known}) {
+    if (!*statement) {
+      return std::unexpected(statement->error());
+    }
+  }
+  std::int64_t added = 0;
+  for (const SeedInstrument& row : seed.instruments) {
+    const auto found = there->bind(1, row.symbol).step();
+    if (!found) {
+      return std::unexpected(found.error());
+    }
+    const bool listed = *found;
+    there->reset();
+    if (!listed) {
+      if (auto run = add->bind(1, row.symbol)
+                         .bind(2, std::int64_t{row.market_id})
+                         .bind(3, row.display_name)
+                         .bind(4, row.sector)
+                         .bind(5, row.tier)
+                         .bind(6, row.round_lot)
+                         .bind(7, row.reference_price)
+                         .bind(8, row.volatility)
+                         .run();
+          !run) {
+        return std::unexpected(std::move(run.error()));
+      }
+      if (database.changes() == 0) {
+        continue;
+      }
+      for (const SeedTickRule& rule : row.tick_table) {
+        if (auto run = tick->bind(1, row.symbol).bind(2, rule.from_price).bind(3, rule.tick).run();
+            !run) {
+          return std::unexpected(std::move(run.error()));
+        }
+      }
+      if (auto run = changed->bind(1, std::int64_t{row.market_id}).run(); !run) {
+        return std::unexpected(std::move(run.error()));
+      }
+      ++added;
+    }
+    if (auto run = known->bind(1, row.symbol)
+                       .bind(2, row.shares)
+                       .bind(3, std::int64_t{row.fund ? 1 : 0})
+                       .run();
+        !run) {
+      return std::unexpected(std::move(run.error()));
+    }
+  }
+  return added;
 }
 
 std::expected<Seed, std::string> read_reference_data(Database& database) {
@@ -429,8 +505,10 @@ std::expected<Seed, std::string> read_reference_data(Database& database) {
       " revision FROM markets ORDER BY market_id");
   auto holidays = database.prepare("SELECT day FROM holidays WHERE market_id = ? ORDER BY day");
   auto instruments = database.prepare(
-      "SELECT symbol, market_id, display_name, sector, tier, round_lot, reference_price,"
-      " volatility, revision FROM instruments ORDER BY symbol");
+      "SELECT i.symbol, i.market_id, i.display_name, i.sector, i.tier, i.round_lot,"
+      " i.reference_price, i.volatility, i.revision, COALESCE(c.shares, 1000000),"
+      " COALESCE(c.base, i.reference_price), COALESCE(c.fund, 0)"
+      " FROM instruments i LEFT JOIN companies c ON c.symbol = i.symbol ORDER BY i.symbol");
   auto ticks = database.prepare(
       "SELECT from_price, tick FROM tick_rules WHERE symbol = ? ORDER BY from_price");
   for (const auto* statement : {&markets, &holidays, &instruments, &ticks}) {
@@ -488,6 +566,9 @@ std::expected<Seed, std::string> read_reference_data(Database& database) {
                          instrument.reference_price = instruments->integer(6);
                          instrument.volatility = instruments->integer(7);
                          instrument.revision = instruments->integer(8);
+                         instrument.shares = instruments->integer(9);
+                         instrument.base = instruments->integer(10);
+                         instrument.fund = instruments->integer(11) != 0;
                        });
       !read) {
     return std::unexpected(std::move(read.error()));

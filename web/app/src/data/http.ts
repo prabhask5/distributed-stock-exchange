@@ -1,17 +1,24 @@
 // The HTTP API (§ Web API), as far as the terminal asks it.
 
 import type {
+  AccountHistory,
   AccountView,
   Candles,
+  ExchangeHistory,
   Executions,
   FirmResults,
   Firms,
   Instruments,
   Leaderboard,
   Markets,
+  Movers,
+  News,
   Orders,
   SiteConfig,
+  Stories,
   Topology,
+  TraderPage,
+  Traders,
   Trades,
 } from '@dse/api';
 
@@ -85,9 +92,24 @@ export const api = {
   /** A page of the account's execution reports, newest first; `before` is a page's `next`. */
   executions: (before?: string) =>
     ask<Executions>('GET', before === undefined ? '/executions' : `/executions?before=${before}`),
-  leaderboard: (period: 'day' | 'all') => ask<Leaderboard>('GET', `/leaderboard?period=${period}`),
+  leaderboard: (period: 'day' | 'week' | 'month' | 'all') =>
+    ask<Leaderboard>('GET', `/leaderboard?period=${period}`),
   /** The simulated firms and what they did today. */
   firms: () => ask<Firms>('GET', '/firms'),
+  /** Every simulated trader, the firms and the small ones, and what each has made. */
+  traders: () => ask<Traders>('GET', '/traders'),
+  trader: (id: string) => ask<TraderPage>('GET', `/traders/one?id=${encodeURIComponent(id)}`),
+  news: () => ask<News>('GET', '/news'),
+  /** Who bought and who sold a symbol over the last seconds. */
+  movers: (symbol: string, seconds: number) =>
+    ask<Movers>('GET', `/movers?symbol=${encodeURIComponent(symbol)}&seconds=${seconds}`),
+  /** The exchange by the trading day, for as long as days are kept. */
+  exchangeHistory: () => ask<ExchangeHistory>('GET', '/exchange/history'),
+  accountHistory: () => ask<AccountHistory>('GET', '/account/history'),
+  /** What the owner of the exchange may let happen, and that it does. */
+  stories: () => ask<Stories>('GET', '/stories'),
+  letOut: (story: string, symbol?: string) =>
+    ask<unknown>('POST', '/headlines', symbol === undefined ? { story } : { story, symbol }),
   /** How people stand against them. */
   firmResults: () => ask<FirmResults>('GET', '/firms/results'),
   /** Back to the starting balance: open orders cancelled, positions gone. */

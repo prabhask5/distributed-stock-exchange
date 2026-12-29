@@ -83,6 +83,9 @@ struct Sink {
   std::vector<Report> reports;
   /// When each symbol last traded.
   std::map<std::uint64_t, std::int64_t> last_trade;
+  /// How often a symbol has come to a band, and which are at one.
+  std::int64_t limit_states = 0;
+  std::map<std::uint64_t, bool> limited;
 
   void apply(const auto& body) {
     view->apply(engine::OutputRecord{.timestamp = now, .market_id = kMarket, .body = body});
@@ -93,7 +96,13 @@ struct Sink {
     apply(trade);
   }
   void level(const engine::LevelUpdate& level) { apply(level); }
-  void statistics(const engine::Statistics& statistics) { apply(statistics); }
+  void statistics(const engine::Statistics& statistics) {
+    // As it is told: one that lasts less than a second is one.
+    const bool at_a_band = statistics.limit_state != 0;
+    limit_states += at_a_band && !limited[statistics.symbol.key] ? 1 : 0;
+    limited[statistics.symbol.key] = at_a_band;
+    apply(statistics);
+  }
   void phase(const engine::PhaseUpdate& phase) { apply(phase); }
   void indicative(const engine::Indicative& indicative) { apply(indicative); }
   void halt(const engine::HaltUpdate& halt) { apply(halt); }
@@ -340,8 +349,6 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
     std::vector<double> spreads;
     /// Each spread as a share of what is allowed at its price.
     std::vector<double> allowed;
-    std::int64_t limit_states = 0;
-    bool was_limit = false;
     Price high = 0;
     Price low = 0;
     std::vector<double> ranges;
@@ -355,6 +362,8 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
   const std::int64_t end = start + (kDays * kCycle * kSecond);
   std::int64_t continuous_since = -1;
   std::int64_t last_second = start;
+  constexpr std::size_t kOffered = 1;
+  bool offered = false;
   for (std::int64_t now = start; now < end; now += kSecond / 10) {
     harness.advance(now);
     harness.tell(simulator);
@@ -367,6 +376,14 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
     const bool continuous = harness.view.phase() == Phase::continuous;
     if (continuous && continuous_since < 0) {
       continuous_since = now;
+    }
+    // On the last day somebody offers to buy one of the companies, for a third more than it trades
+    // at: that is what takes a price to its band.
+    if (!offered && continuous && now > start + ((kDays - 1) * kCycle * kSecond) &&
+        now > continuous_since + (kDay.continuous_seconds * kSecond / 2)) {
+      offered = true;
+      simulator.news(
+          {.effects = {{.symbol = kOffered, .shift = 0.33}}, .mood = 0.1, .takeover = true});
     }
     if (!continuous && continuous_since >= 0) {
       // The day's continuous trading is over: its range, for each symbol.
@@ -387,10 +404,6 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
     for (std::size_t index = 0; index < kSymbols.size(); ++index) {
       Tally& tally = tallies[index];
       const Shown shown = harness.shown(index);
-      if (shown.limit_state && !tally.was_limit) {
-        ++tally.limit_states;
-      }
-      tally.was_limit = shown.limit_state;
       if (!continuous || shown.phase != gateway::sim::Phase::continuous || shown.limit_state) {
         continue;
       }
@@ -424,11 +437,10 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
     }
   }
 
-  std::int64_t limit_states = 0;
+  const std::int64_t limit_states = harness.sink.limit_states;
   for (std::size_t index = 0; index < kSymbols.size(); ++index) {
     Tally& tally = tallies[index];
     SCOPED_TRACE(kSymbols.at(index).symbol);
-    limit_states += tally.limit_states;
     ASSERT_GT(tally.seconds, 0);
     EXPECT_EQ(tally.late_opens, 0) << "two-sided within 10 s of the open";
     EXPECT_GE(static_cast<double>(tally.two_sided) / static_cast<double>(tally.seconds), 0.99);
@@ -443,7 +455,8 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
     // A day's range between 0.2 % and 25 %: the market moves, and not without bound.
     for (const double range : tally.ranges) {
       EXPECT_GT(range, 0.002);
-      EXPECT_LT(range, 0.25);
+      // But for the company that somebody offered a third more for.
+      EXPECT_LT(range, index == kOffered ? 0.5 : 0.25);
     }
     RecordProperty(
         std::string(kSymbols.at(index).symbol) + ".two_sided",
@@ -454,8 +467,6 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
     EXPECT_LT(tally.longest_silence, 30) << "seconds without a trade";
     RecordProperty(std::string(kSymbols.at(index).symbol) + ".quiet",
                    std::to_string(tally.longest_silence));
-    RecordProperty(std::string(kSymbols.at(index).symbol) + ".limit_states",
-                   std::to_string(tally.limit_states));
   }
   EXPECT_GE(limit_states, 1) << "at least one limit state in the week";
   EXPECT_LT(static_cast<double>(harness.refused), 0.02 * static_cast<double>(harness.sent))

@@ -22,6 +22,8 @@ inline constexpr std::size_t kFloorSeconds = 300;
 /// A second is told this long after it began: what traded in it has been recorded and sent by then.
 inline constexpr std::int64_t kFloorLag = 3;
 inline constexpr std::size_t kFloorEvents = 12;
+/// What the small traders are together, as a side of the floor.
+inline constexpr std::string_view kSmallTraders = "small-traders";
 /// The channel of every symbol together.
 inline constexpr std::string_view kEverySymbol = "*";
 
@@ -47,8 +49,9 @@ class Floor {
   [[nodiscard]] const FloorNews& news() const noexcept { return news_; }
 
  private:
-  /// The firms in the order of `sim::kFirms`, and people.
-  static constexpr std::size_t kPeople = sim::kFirms.size();
+  /// The firms in the order of `sim::kFirms`, the small traders together, and people.
+  static constexpr std::size_t kSmall = sim::kFirms.size();
+  static constexpr std::size_t kPeople = kSmall + 1;
   static constexpr std::size_t kSides = kPeople + 1;
   struct Cell {
     std::uint32_t bought = 0;
@@ -74,6 +77,8 @@ class Floor {
 
   static void add(Ring& ring, std::int64_t second, std::size_t side, const wire::FloorCell& cell);
   [[nodiscard]] static Cell at(const Ring& ring, std::int64_t second, std::size_t side);
+  /// The id of a side; none for people.
+  [[nodiscard]] static std::optional<std::string> id_of(std::size_t side);
   [[nodiscard]] const Ring* ring(std::string_view symbol) const;
   void look_for_events();
   void look_for_moves();

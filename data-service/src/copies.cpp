@@ -28,8 +28,10 @@ namespace {
 constexpr std::int64_t kHeardWithin = 5;
 constexpr std::int64_t kForgottenAfter = 40;
 /// Commits that a copy does not say it has are sent again after this long without any progress,
-/// as is what asks for a file.
+/// as is what asks for a file. Each time that nothing has come of it, twice as long is waited, up
+/// to the most: a copy that is only slow would have all of it to go through once more.
 constexpr std::int64_t kAgainAfter = 500'000'000;
+constexpr std::int64_t kAgainAtMost = 4'000'000'000;
 /// A file that nobody asked for any more is deleted.
 constexpr std::int64_t kFileUnused = 60'000'000'000;
 /// There is a file of this name while a copy leads and no other is in step with it: whatever it
@@ -132,6 +134,7 @@ struct Other {
   std::deque<std::pair<std::int64_t, std::size_t>> flying;
   std::size_t flying_bytes = 0;
   std::int64_t progress_at = 0;
+  std::int64_t again_after = kAgainAfter;
   bool in_step = false;
 };
 
@@ -428,6 +431,7 @@ struct Copies::State {
       other.flying_bytes -= other.flying.front().second;
       other.flying.pop_front();
       other.progress_at = now;
+      other.again_after = kAgainAfter;
     }
     if (other.next <= has) {
       stop_sending(other);
@@ -460,14 +464,16 @@ struct Copies::State {
     if (other.needs_file || other.next == 0) {
       return;
     }
-    if (!other.flying.empty() && now - other.progress_at > kAgainAfter) {
+    if (!other.flying.empty() && now - other.progress_at > other.again_after) {
       other.next = other.flying.front().first;
       stop_sending(other);
       other.progress_at = now;
+      other.again_after = std::min(2 * other.again_after, kAgainAtMost);
     }
-    while (other.flying_bytes < options.window) {
+    while (other.flying_bytes < options.window && other.flying.size() < options.commits_at_a_time) {
       const std::vector<Commit> commits =
-          store->commits_after(other.next - 1, options.window - other.flying_bytes);
+          store->commits_after(other.next - 1, options.window - other.flying_bytes,
+                               options.commits_at_a_time - other.flying.size());
       if (commits.empty()) {
         return;
       }

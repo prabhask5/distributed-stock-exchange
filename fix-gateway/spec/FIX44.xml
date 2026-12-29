@@ -98,6 +98,7 @@
    <field name='StopPx' required='N' />
    <field name='TimeInForce' required='N' />
    <field name='ExpireTime' required='N' />
+   <field name='CashMargin' required='N' />
    <field name='SelfTradePrevention' required='N' />
    <field name='Text' required='N' />
   </message>
@@ -276,6 +277,7 @@
   <field number='54' name='Side' type='CHAR'>
    <value enum='1' description='BUY' />
    <value enum='2' description='SELL' />
+   <value enum='5' description='SELL_SHORT' />
   </field>
   <field number='55' name='Symbol' type='STRING' />
   <field number='56' name='TargetCompID' type='STRING' />
@@ -447,6 +449,10 @@
    <value enum='99' description='OTHER' />
   </field>
   <field number='533' name='TotalAffectedOrders' type='INT' />
+  <field number='544' name='CashMargin' type='CHAR'>
+   <value enum='1' description='CASH' />
+   <value enum='2' description='MARGIN_OPEN' />
+  </field>
   <field number='553' name='Username' type='STRING' />
   <field number='554' name='Password' type='STRING' />
   <field number='559' name='SecurityListRequestType' type='INT'>

@@ -45,19 +45,24 @@ void FirmBook::told(const wire::ResultChunk& chunk) {
 void FirmBook::rank() {
   people_.clear();
   places_.clear();
+  // Who has traded with more firms than a row has room for has more than one of them.
   for (const auto& [number, chunk] : coming_) {
     for (const wire::ResultRow& row : chunk.rows()) {
-      Person person{.name = row.display_name().c_str(),
-                    .kind = row.kind(),
-                    .against = {row.firms().begin(), row.firms().end()},
-                    .account_id = row.account_id()};
-      for (const wire::AgainstFirm& firm : person.against) {
+      const auto [place, is_new] = places_.try_emplace(row.account_id(), people_.size());
+      if (is_new) {
+        people_.push_back({.name = row.display_name().c_str(),
+                           .kind = row.kind(),
+                           .account_id = row.account_id()});
+      }
+      Person& person = people_[place->second];
+      for (const wire::AgainstFirm& firm : row.firms()) {
+        person.against.push_back(firm);
         person.ahead += firm.made() > 0 ? 1 : 0;
         person.made += firm.made();
       }
-      people_.push_back(std::move(person));
     }
   }
+  places_.clear();
   std::ranges::sort(people_, [](const Person& a, const Person& b) {
     return std::tuple{b.ahead, b.made, a.account_id} < std::tuple{a.ahead, a.made, b.account_id};
   });

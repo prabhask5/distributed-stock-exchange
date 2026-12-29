@@ -116,8 +116,20 @@ def test_its_examples_are_what_it_says():
 def test_what_anyone_may_ask_is_answered_as_described(exchange):
     for path in ("/status", "/config", "/markets", "/instruments", "/topology", "/leaderboard"):
         assert ask(exchange, "get", path)[0] == 200, path
-    assert ask(exchange, "get", "/leaderboard", "?period=all")[0] == 200
-    assert ask(exchange, "get", "/leaderboard", "?period=week")[0] == 400
+    for period in ("day", "week", "month", "all"):
+        assert ask(exchange, "get", "/leaderboard", f"?period={period}")[0] == 200, period
+    assert ask(exchange, "get", "/leaderboard", "?period=year")[0] == 400
+    for path in ("/news", "/traders", "/exchange/history"):
+        # Told by the data service, and until then not there to be asked for.
+        deadline = time.monotonic() + 30
+        while ask(exchange, "get", path)[0] == 503 and time.monotonic() < deadline:
+            time.sleep(0.5)
+        assert ask(exchange, "get", path)[0] == 200, path
+    assert ask(exchange, "get", "/movers", "?symbol=TESTA&seconds=300")[0] == 200
+    assert ask(exchange, "get", "/movers", "?symbol=TESTA&seconds=301")[0] == 400
+    assert ask(exchange, "get", "/traders/one", "?id=nobody")[0] == 404
+    # What only the owner may do is not there for anyone else.
+    assert ask(exchange, "get", "/stories")[0] == 404
     interval = next(each for each in OPERATIONS["get", "/candles"]["parameters"] if each["name"] == "interval")
     for seconds in interval["schema"]["enum"]:
         assert ask(exchange, "get", "/candles", f"?symbol=TESTA&interval={seconds}")[0] == 200, seconds
@@ -192,6 +204,8 @@ def test_what_an_account_asks_and_changes_is_answered_as_described(exchange):
         for query in ("", "?status=all", "?status=all&symbol=TESTB"):
             assert ask(exchange, "get", "/orders", query, **who)[1]["orders"]
         assert ask(exchange, "get", "/leaderboard", **who)[0] == 200
+        assert ask(exchange, "get", "/account/history", **who)[0] == 200
+        assert ask(exchange, "get", "/stories", **who)[0] == 404
         assert ask(exchange, "get", "/credentials/tokens", **who)[1]["credentials"]
         assert ask(exchange, "get", "/credentials/fix", **who)[1]["credentials"]
     assert ask(exchange, "get", "/orders", "?status=closed", **token)[0] == 400

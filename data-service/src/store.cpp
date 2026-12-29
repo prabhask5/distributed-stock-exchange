@@ -412,7 +412,8 @@ std::expected<void, std::string> Store::make(const Commit& commit) {
       false, commit.patch);
 }
 
-std::vector<Commit> Store::commits_after(std::int64_t seq, std::size_t bytes) const {
+std::vector<Commit> Store::commits_after(std::int64_t seq, std::size_t bytes,
+                                         std::size_t most) const {
   const std::scoped_lock lock(state_->commits_mutex);
   std::vector<Commit> after;
   if (state_->commits.empty() || state_->commits.front().seq > seq + 1) {
@@ -420,7 +421,7 @@ std::vector<Commit> Store::commits_after(std::int64_t seq, std::size_t bytes) co
   }
   std::size_t taken = 0;
   for (auto at = state_->commits.begin() + (seq + 1 - state_->commits.front().seq);
-       at < state_->commits.end() && taken < bytes; ++at) {
+       at < state_->commits.end() && taken < bytes && after.size() < most; ++at) {
     taken += at->patch->size();
     after.push_back(*at);
   }

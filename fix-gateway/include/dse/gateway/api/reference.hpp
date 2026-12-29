@@ -53,6 +53,10 @@ struct InstrumentInfo {
   std::optional<std::string> previous_close;
   /// The day's last trade, when there has been one.
   std::optional<std::string> last;
+  /// Shares there are of the company, and whether it is the fund that holds all the others
+  /// (§ News, the index).
+  std::optional<std::int64_t> shares;
+  std::optional<bool> fund;
 };
 
 /// The body of `GET /api/v1/instruments`: the instruments, by symbol.

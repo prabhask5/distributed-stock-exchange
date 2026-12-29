@@ -4,6 +4,7 @@
 #include <chrono>
 
 #include "dse/data/accounts.hpp"
+#include "dse/data/fortunes.hpp"
 #include "dse/data/leaderboard.hpp"
 #include "dse/data/ledger.hpp"
 #include "dse/data/migrations.hpp"
@@ -277,6 +278,37 @@ TEST(Leaderboard, EqualReturnsAreInTheOrderTheAccountsWereMadeAndTheBoardIsOnlyT
   const Board none = leaderboard(fresh.database, Period::day, 0, 64).value();
   EXPECT_THAT(none.rows, IsEmpty());
   EXPECT_EQ(none.computed_at, 0);
+}
+
+TEST(Leaderboard, TheWeekAndTheMonthAreMeasuredFromWhatItWasWorthThen) {
+  Books books;
+  constexpr std::int64_t kCalendarDay = 86'400;
+  const std::int64_t old = books.guest();
+  books.trade(old, kBuy, "QUILO", 1000, 50);
+  books.price("QUILO", 50, 50);
+  // $100,000 today, $110,000 in 25 days, $121,000 in 35.
+  const auto on_day = [&](std::int64_t day, std::int64_t price) {
+    books.price("QUILO", price, 50);
+    ASSERT_TRUE(keep_fortunes(books.database, kMorning + (day * kCalendarDay * kSecond)));
+  };
+  on_day(0, 50);
+  on_day(25, 60);
+  books.price("QUILO", 71, 50);
+  const std::int64_t now = 35 * kCalendarDay;
+  EXPECT_EQ(books.board(Period::week, now).rows[0].return_bp, 1000) << "from $110,000";
+  EXPECT_EQ(books.board(Period::month, now).rows[0].return_bp, 2100) << "from $100,000";
+  EXPECT_EQ(books.board(Period::all, now).rows[0].return_bp, 2100);
+
+  // One that is younger than a week is measured from what it started with.
+  const std::int64_t young = books.guest();
+  ASSERT_TRUE(books.database.execute("UPDATE accounts SET created_at = " +
+                                     std::to_string(kMorning + (34 * kCalendarDay * kSecond)) +
+                                     " WHERE account_id = " + std::to_string(young)));
+  books.trade(young, kBuy, "QUILO", 1000, 66);
+  const Board week = books.board(Period::week, now);
+  ASSERT_EQ(week.rows.size(), 2U);
+  EXPECT_EQ(week.rows[1].account_id, young);
+  EXPECT_EQ(week.rows[1].return_bp, 500);
 }
 
 }  // namespace

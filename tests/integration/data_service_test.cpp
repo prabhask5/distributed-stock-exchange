@@ -967,7 +967,7 @@ TEST(DataServiceProcess, SeedsAnEmptyDatabasePublishesItAndAnswersAnEngine) {
   const Running service(scratch);
   ASSERT_TRUE(service.ready()) << service.process->standard_error();
   EXPECT_TRUE(std::filesystem::exists(scratch.file("dse.db")));
-  EXPECT_EQ(service.published(27), (std::pair<std::size_t, std::size_t>{3, 24}));
+  EXPECT_EQ(service.published(28), (std::pair<std::size_t, std::size_t>{3, 25}));
 
   // The engine of market 1 asks for the prices it starts from.
   const std::vector<std::string> partition{dds::shard_partition(0)};
@@ -976,13 +976,13 @@ TEST(DataServiceProcess, SeedsAnEmptyDatabasePublishesItAndAnswersAnEngine) {
   ASSERT_TRUE(eventually([&] { return requests.matched() == 1 && replies.matched() == 1; }));
   const auto answer = ask_until_answered(requests, replies, Exchange::last_prices(1, "", 9));
   ASSERT_EQ(answer.status(), wire::RpcStatus::RPC_OK);
-  ASSERT_EQ(answer.body().last_prices().prices().size(), 8U);
+  ASSERT_EQ(answer.body().last_prices().prices().size(), 9U);
   EXPECT_STREQ(answer.body().last_prices().prices()[0].symbol().c_str(), "DRAXL");
   EXPECT_EQ(answer.body().last_prices().prices()[0].previous_close(), 8'725'000);
 
   service.stop();
-  EXPECT_THAT(service.process->standard_output(), HasSubstr("3 markets, 24 instruments"));
-  EXPECT_THAT(service.process->standard_output(), HasSubstr("published 27 reference records"));
+  EXPECT_THAT(service.process->standard_output(), HasSubstr("3 markets, 25 instruments"));
+  EXPECT_THAT(service.process->standard_output(), HasSubstr("published 28 reference records"));
   EXPECT_EQ(service.process->standard_error(), "");
 }
 
@@ -1100,14 +1100,14 @@ TEST(DataServiceProcess, KeepsItsDatabaseAcrossRestartsUnlessToldToReset) {
   {
     const Running second(scratch);
     ASSERT_TRUE(second.ready()) << second.process->standard_error();
-    EXPECT_EQ(second.published(28), (std::pair<std::size_t, std::size_t>{3, 25}));
+    EXPECT_EQ(second.published(29), (std::pair<std::size_t, std::size_t>{3, 26}));
     second.stop();
   }
   // DSE_SEED=reset starts over from the seed.
   {
     const Running third(scratch, {{"DSE_SEED", "reset"}});
     ASSERT_TRUE(third.ready()) << third.process->standard_error();
-    EXPECT_EQ(third.published(27), (std::pair<std::size_t, std::size_t>{3, 24}));
+    EXPECT_EQ(third.published(28), (std::pair<std::size_t, std::size_t>{3, 25}));
     third.stop();
     EXPECT_THAT(third.process->standard_output(), HasSubstr("starting from an empty database"));
   }

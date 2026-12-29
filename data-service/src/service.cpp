@@ -24,6 +24,7 @@
 #include "dse/data/rpc.hpp"
 #include "dse/data/seed.hpp"
 #include "dse/data/store.hpp"
+#include "dse/data/world_told.hpp"
 #include "dse/dds/node.hpp"
 #include "dse/dds/participant.hpp"
 #include "dse/dds/topics.hpp"
@@ -233,10 +234,23 @@ class DataService final : public RunningService {
   /// The database's reference data, after loading the seed into a database that had none.
   [[nodiscard]] std::expected<Seed, std::string> seeded() {
     auto reference = store_->read([](Database& database) { return read_reference_data(database); });
-    if (!reference || !reference->markets.empty()) {
+    if (!reference) {
       return reference;
     }
     const auto seed = read_seed(config_->seed_dir);
+    if (!reference->markets.empty()) {
+      // What the seed has since: another instrument, or what is to be known of one.
+      if (seed) {
+        const auto added = store_->write_for_good([&seed](Database& database) {
+          return add_from_seed(database, *seed).transform([](std::int64_t) {});
+        });
+        if (!added) {
+          return std::unexpected(
+              std::format("cannot add to the reference data: {}", added.error()));
+        }
+      }
+      return store_->read([](Database& database) { return read_reference_data(database); });
+    }
     if (!seed) {
       std::string all = "the database has no reference data and the seed cannot be used:";
       for (const std::string& error : seed.error()) {
@@ -322,6 +336,7 @@ class DataService final : public RunningService {
     rpc_.reset();
     recorder_.reset();
     firms_told_.reset();
+    world_told_.reset();
     copies_.reset();
     publisher_.reset();
     participant_.reset();
@@ -371,8 +386,15 @@ class DataService final : public RunningService {
     }
     recorder_.reset();
     firms_told_ = std::move(*told);
+    auto world = WorldTold::create(*participant_, *store_, *reference);
+    if (!world) {
+      return std::unexpected(std::move(world.error()));
+    }
+    world_told_ = std::move(*world);
     recording.heard = [this](const wire::ExecutionReport& report) {
-      firms_told_->heard(report, unix_now());
+      const std::int64_t now = unix_now();
+      firms_told_->heard(report, now);
+      world_told_->heard(report, now);
     };
     auto recorder = Recorder::create(*participant_, *store_, std::move(recording));
     if (!recorder) {
@@ -398,6 +420,7 @@ class DataService final : public RunningService {
     rpc_.reset();
     recorder_.reset();
     firms_told_.reset();
+    world_told_.reset();
     if (publisher_) {
       participant_->close(*publisher_);
       publisher_.reset();
@@ -697,6 +720,7 @@ class DataService final : public RunningService {
       firms_told_->say(*store_, now);
     }
     firms_told_->floor(now);
+    world_told_->turn(now);
     // What comes in all day long goes a little at a time, and sooner while there is more.
     if (now >= trim_due_) {
       trim_due_ = now + (trim_on_.exchange(false) ? kTrimOnAfter : kTrimEvery);
@@ -788,6 +812,7 @@ class DataService final : public RunningService {
   std::unique_ptr<RpcServer> rpc_;
   /// Longer-lived than the recorder, which tells it what it hears.
   std::unique_ptr<FirmsTold> firms_told_;
+  std::unique_ptr<WorldTold> world_told_;
   std::unique_ptr<Recorder> recorder_;
   std::unique_ptr<dds::NodeAnnouncer> announcer_;
   bool leads_now_ = false;

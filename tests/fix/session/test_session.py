@@ -98,7 +98,7 @@ def test_a_message_only_the_exchange_sends_is_a_business_reject(session):
 def test_a_field_the_message_does_not_have_and_a_value_it_cannot_have_are_rejected(session):
     session.send("D", [(11, "bad-1"), (55, "TESTA"), (54, 1), (38, 10), (40, 1), (110, 5)])
     has(session.receive(), {35: "3", 45: "2", 371: "110", 372: "D"})
-    session.send("D", [(11, "bad-2"), (55, "TESTA"), (54, 5), (38, 10), (40, 1)])
+    session.send("D", [(11, "bad-2"), (55, "TESTA"), (54, 6), (38, 10), (40, 1)])
     has(session.receive(), {35: "3", 45: "3", 371: "54", 372: "D", 373: "5"})
     session.send("D", [(11, "bad-3"), (55, "TESTA"), (54, 1), (40, 1)])
     has(session.receive(), {35: "3", 45: "4", 371: "38", 372: "D", 373: "1"})

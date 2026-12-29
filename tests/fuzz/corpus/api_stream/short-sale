@@ -1,0 +1,3 @@
+{"type":"subscribe","v":1,"id":"s1","channels":["account","world","world:trades"]}
+{"type":"order.new","v":1,"id":"o1","symbol":"QUILO","side":"sell","order_type":"market","time_in_force":"ioc","quantity":100,"borrow":true}
+{"type":"unsubscribe","v":1,"id":"u1","channels":["world"]}

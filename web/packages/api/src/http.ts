@@ -13,6 +13,7 @@ export interface Markets {
 export interface Instruments {
   v: number;
   instruments: {
+    fund?: boolean;
     last?: string;
     lower_band?: string;
     market: string;
@@ -22,6 +23,7 @@ export interface Instruments {
     reference_price?: string;
     round_lot: number;
     sector: string;
+    shares?: number;
     symbol: string;
     ticks: {
       from: string;
@@ -40,6 +42,7 @@ export interface AccountView {
     name: string;
   };
   cash: string;
+  owner?: boolean;
   positions: {
     average_cost?: string;
     quantity: number;
@@ -103,7 +106,7 @@ export interface Firms {
   v: number;
   firms: {
     id: string;
-    kind: 'market_maker' | 'patient' | 'impulsive' | 'momentum' | 'contrarian' | 'auctions' | 'steady' | 'pairs';
+    kind: 'market_maker' | 'patient' | 'impulsive' | 'momentum' | 'contrarian' | 'auctions' | 'steady' | 'pairs' | 'high_speed' | 'news' | 'index_fund' | 'short_seller' | 'activist' | 'world_events' | 'value' | 'growth' | 'big_blocks' | 'cautious' | 'takeovers' | 'leveraged' | 'machine' | 'giant';
     last_day: {
       quantity: number;
       symbol: string;
@@ -267,4 +270,225 @@ export interface SiteConfig {
   v: number;
   github: boolean;
   turnstile_site_key?: string;
+}
+
+export interface Traders {
+  v: number;
+  traders: {
+    id: string;
+    kind: 'market_maker' | 'patient' | 'impulsive' | 'momentum' | 'contrarian' | 'auctions' | 'steady' | 'pairs' | 'high_speed' | 'news' | 'index_fund' | 'short_seller' | 'activist' | 'world_events' | 'value' | 'growth' | 'big_blocks' | 'cautious' | 'takeovers' | 'leveraged' | 'machine' | 'giant' | 'dip_buyer' | 'chaser' | 'panicker' | 'holder' | 'day_trader' | 'rumour_follower' | 'superfan' | 'chart_reader' | 'penny_hunter' | 'copycat' | 'gambler' | 'saver';
+    made: {
+      all: string;
+      day: string;
+      month: string;
+      week: string;
+    };
+    name: string;
+    open_orders: number;
+    small: boolean;
+    times_broke?: number;
+    trades: number;
+    worth?: string;
+  }[];
+}
+
+export interface TraderPage {
+  v: number;
+  diary: {
+    name: string;
+    price: string;
+    quantity: number;
+    side: 'buy' | 'sell';
+    small: boolean;
+    symbol?: string;
+    time: string;
+    trader: string;
+    why: 'quote' | 'impulse' | 'news' | 'rise' | 'fall' | 'cheap' | 'dear' | 'plan' | 'auction' | 'pair' | 'habit' | 'rumour' | 'forced';
+  }[];
+  history: {
+    made: string;
+    time: string;
+  }[];
+  last_day: {
+    quantity: number;
+    symbol: string;
+  }[];
+  trader: {
+    id: string;
+    kind: 'market_maker' | 'patient' | 'impulsive' | 'momentum' | 'contrarian' | 'auctions' | 'steady' | 'pairs' | 'high_speed' | 'news' | 'index_fund' | 'short_seller' | 'activist' | 'world_events' | 'value' | 'growth' | 'big_blocks' | 'cautious' | 'takeovers' | 'leveraged' | 'machine' | 'giant' | 'dip_buyer' | 'chaser' | 'panicker' | 'holder' | 'day_trader' | 'rumour_follower' | 'superfan' | 'chart_reader' | 'penny_hunter' | 'copycat' | 'gambler' | 'saver';
+    made: {
+      all: string;
+      day: string;
+      month: string;
+      week: string;
+    };
+    name: string;
+    open_orders: number;
+    small: boolean;
+    times_broke?: number;
+    trades: number;
+    worth?: string;
+  };
+}
+
+export interface News {
+  v: number;
+  calendar: {
+    earned?: string;
+    expected: string;
+    symbol: string;
+    time: string;
+  }[];
+  days: {
+    best: {
+      id: string;
+      made: string;
+      name: string;
+      trades: number;
+    }[];
+    dollars: number;
+    down: {
+      change_percent: string;
+      close: string;
+      symbol: string;
+    }[];
+    headline?: string;
+    largest?: {
+      dollars: number;
+      quantity: number;
+      side: 'buy' | 'sell';
+      symbol: string;
+      trader: string;
+    };
+    small_best: {
+      id: string;
+      made: string;
+      name: string;
+      trades: number;
+    }[];
+    small_worst: {
+      id: string;
+      made: string;
+      name: string;
+      trades: number;
+    }[];
+    time: string;
+    trades: number;
+    up: {
+      change_percent: string;
+      close: string;
+      symbol: string;
+    }[];
+    worst: {
+      id: string;
+      made: string;
+      name: string;
+      trades: number;
+    }[];
+  }[];
+  headlines: {
+    about: {
+      good: boolean;
+      moved_percent?: string;
+      symbol: string;
+    }[];
+    by_owner?: boolean;
+    detail: string;
+    id: string;
+    kind: 'company' | 'industry' | 'economy' | 'world' | 'trader' | 'results' | 'exchange';
+    time: string;
+    title: string;
+    trader?: string;
+  }[];
+  records: {
+    before?: string;
+    record: 'busiest_second' | 'busiest_minute' | 'largest_trade' | 'best_day' | 'worst_day' | 'highest_index' | 'biggest_rise' | 'biggest_fall';
+    symbol?: string;
+    time: string;
+    trader?: string;
+    value: string;
+  }[];
+}
+
+export interface Movers {
+  v: number;
+  buyers: {
+    bought: number;
+    name: string;
+    small: boolean;
+    sold: number;
+    trader?: string;
+    trades: number;
+  }[];
+  change_percent: string;
+  headline?: {
+    about: {
+      good: boolean;
+      moved_percent?: string;
+      symbol: string;
+    }[];
+    by_owner?: boolean;
+    detail: string;
+    id: string;
+    kind: 'company' | 'industry' | 'economy' | 'world' | 'trader' | 'results' | 'exchange';
+    time: string;
+    title: string;
+    trader?: string;
+  };
+  seconds: number;
+  sellers: {
+    bought: number;
+    name: string;
+    small: boolean;
+    sold: number;
+    trader?: string;
+    trades: number;
+  }[];
+  symbol: string;
+}
+
+export interface ExchangeHistory {
+  v: number;
+  days: {
+    dollars: number;
+    index: string;
+    time: string;
+    trades: number;
+    with_people: number;
+  }[];
+  kinds: {
+    history: {
+      made: string;
+      time: string;
+    }[];
+    kind: 'market_maker' | 'patient' | 'impulsive' | 'momentum' | 'contrarian' | 'auctions' | 'steady' | 'pairs' | 'high_speed' | 'news' | 'index_fund' | 'short_seller' | 'activist' | 'world_events' | 'value' | 'growth' | 'big_blocks' | 'cautious' | 'takeovers' | 'leveraged' | 'machine' | 'giant' | 'dip_buyer' | 'chaser' | 'panicker' | 'holder' | 'day_trader' | 'rumour_follower' | 'superfan' | 'chart_reader' | 'penny_hunter' | 'copycat' | 'gambler' | 'saver';
+    small: boolean;
+    traders: number;
+  }[];
+}
+
+export interface AccountHistory {
+  v: number;
+  history: {
+    made: string;
+    time: string;
+  }[];
+  made: {
+    all: string;
+    day: string;
+    month: string;
+    week: string;
+  };
+  worth: string;
+}
+
+export interface Stories {
+  v: number;
+  stories: {
+    detail: string;
+    id: string;
+    kind: 'company' | 'industry' | 'economy' | 'world' | 'trader' | 'results' | 'exchange';
+    of_company: boolean;
+    title: string;
+  }[];
 }

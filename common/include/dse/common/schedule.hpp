@@ -35,9 +35,9 @@ inline constexpr std::int64_t kNanosecondsPerSecond = 1'000'000'000;
 /// stamp; a schedule is in seconds.
 struct Schedule {
   ScheduleKind kind = ScheduleKind::compressed;
-  std::int64_t closed_seconds = 1200;
-  std::int64_t pre_open_seconds = 600;
-  std::int64_t continuous_seconds = 12'000;
+  std::int64_t closed_seconds = 3600;
+  std::int64_t pre_open_seconds = 1800;
+  std::int64_t continuous_seconds = 22'800;
   std::int64_t closing_call_seconds = 600;
   /// At-the-close orders are taken, and may be cancelled, until this long before the closing cross.
   std::int64_t closing_cutoff_seconds = 120;

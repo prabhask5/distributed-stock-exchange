@@ -247,7 +247,7 @@ std::size_t Publisher::poll() {
   std::size_t work = 0;
   OutputRecord output;
   for (SpscRing<OutputRecord>* const ring : state_->outputs) {
-    while (ring->try_pop(output)) {
+    for (std::size_t taken = 0; taken < kMostAtOnce && ring->try_pop(output); ++taken) {
       ++work;
       if (MarketOut* const out = state_->market(output.market_id)) {
         const Numbered& numbered = out->outbox.add(output);

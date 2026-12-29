@@ -64,12 +64,12 @@ constexpr std::array<std::string_view, kStatements> kSql{
     // moved, which is never 0, and then dropped by the next statement.
     // The cost as `cost_after` has it; both are worked out from the row as it was.
     "INSERT INTO positions (account_id, symbol, quantity, cost)"
-    " VALUES (?1, ?2, ?3, MAX(?3, 0) * ?4)"
+    " VALUES (?1, ?2, ?3, ?3 * ?4)"
     " ON CONFLICT (account_id, symbol) DO UPDATE SET quantity ="
     " CASE WHEN quantity + ?3 = 0 THEN ?3 ELSE quantity + ?3 END,"
-    " cost = CASE WHEN quantity + ?3 <= 0 THEN 0"
-    " WHEN ?3 > 0 THEN (CASE WHEN quantity > 0 THEN cost ELSE 0 END)"
-    "  + MIN(?3, quantity + ?3) * ?4"
+    " cost = CASE WHEN quantity + ?3 = 0 THEN 0"
+    " WHEN (quantity > 0) != (quantity + ?3 > 0) THEN (quantity + ?3) * ?4"
+    " WHEN (?3 > 0) = (quantity > 0) THEN cost + ?3 * ?4"
     " ELSE cost + (cost / quantity) * ?3 + ((cost % quantity) * ?3) / quantity END",
     "DELETE FROM positions WHERE account_id = ?1 AND symbol = ?2 AND quantity = ?3 AND ?4 = 0",
     "INSERT OR IGNORE INTO trades (market_id, trade_id, symbol, time, price, quantity, aggressor,"
@@ -623,7 +623,7 @@ std::expected<void, std::string> cost_positions(Database& database) {
     position.quantity += moved;
   }
   for (const auto& [key, position] : held) {
-    if (position.quantity <= 0) {
+    if (position.quantity == 0) {
       continue;
     }
     if (auto written = set->bind(1, key.first).bind(2, key.second).bind(3, position.cost).run();

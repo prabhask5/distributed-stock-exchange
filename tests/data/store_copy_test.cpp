@@ -209,7 +209,7 @@ class Work {
 
 void follow(Store& leader, Store& copy) {
   while (copy.point().seq < leader.point().seq) {
-    const auto next = leader.commits_after(copy.point().seq, 100'000);
+    const auto next = leader.commits_after(copy.point().seq, 100'000, 1'000);
     ASSERT_FALSE(next.empty());
     for (const Commit& commit : next) {
       const auto made = copy.make(commit);

@@ -38,6 +38,7 @@ export class Exchange {
     github?: boolean;
     silent?: boolean;
     sessions?: boolean;
+    owner?: boolean;
   }): Promise<void> {
     return this.post('set', what);
   }

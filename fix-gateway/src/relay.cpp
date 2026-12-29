@@ -7,7 +7,7 @@
 namespace dse::gateway {
 
 bool RelayLinks::send(std::uint64_t peer, std::uint64_t session, const wire::RelayBody& body,
-                      std::int64_t now) {
+                      std::int64_t now, bool borrow) {
   Link& link = links_[peer];
   wire::RelayMessage message;
   message.protocol_version(wire::PROTOCOL_VERSION);
@@ -16,6 +16,7 @@ bool RelayLinks::send(std::uint64_t peer, std::uint64_t session, const wire::Rel
   message.relay_seq(link.sent + 1);
   message.session(session);
   message.body(body);
+  message.borrow(borrow);
   if (!send_(message)) {
     return false;
   }

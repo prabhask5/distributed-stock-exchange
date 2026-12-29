@@ -174,14 +174,17 @@ add_executable(
   data/database_test.cpp
   data/history_test.cpp
   data/firms_test.cpp
+  data/fortunes_test.cpp
   data/leaderboard_test.cpp
   data/leases_test.cpp
+  data/margin_test.cpp
   data/ledger_test.cpp
   data/migrations_test.cpp
   data/retention_test.cpp
   data/seed_test.cpp
   data/store_copy_test.cpp
-  data/store_test.cpp)
+  data/store_test.cpp
+  data/world_test.cpp)
 target_compile_definitions(dse_data_tests PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(dse_data_tests PRIVATE dse_data_service dse_warnings GTest::gmock
                                              GTest::gtest_main)
@@ -202,6 +205,7 @@ add_executable(
   gateway/api_stream_test.cpp
   gateway/api_sweep_test.cpp
   gateway/api_web_test.cpp
+  gateway/api_world_test.cpp
   gateway/books_test.cpp
   gateway/bots_test.cpp
   gateway/fetch_test.cpp
@@ -209,8 +213,10 @@ add_executable(
   gateway/fix_messages_test.cpp
   gateway/fix_server_test.cpp
   gateway/http_test.cpp
+  gateway/margin_desk_test.cpp
   gateway/rate_limit_test.cpp
   gateway/source_address_test.cpp
+  gateway/crowd_test.cpp
   gateway/sim_test.cpp
   gateway/relay_test.cpp
   gateway/risk_test.cpp

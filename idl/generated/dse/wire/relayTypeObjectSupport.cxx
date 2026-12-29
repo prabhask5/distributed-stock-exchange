@@ -1252,6 +1252,36 @@ void register_RelayMessage_type_identifier(
             CompleteStructMember member_body = TypeObjectUtils::build_complete_struct_member(common_body, detail_body);
             TypeObjectUtils::add_complete_struct_member(member_seq_RelayMessage, member_body);
         }
+        {
+            TypeIdentifierPair type_ids_borrow;
+            ReturnCode_t return_code_borrow {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_borrow =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_bool", type_ids_borrow);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_borrow)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "borrow Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_borrow = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_borrow = 0x00000006;
+            bool common_borrow_ec {false};
+            CommonStructMember common_borrow {TypeObjectUtils::build_common_struct_member(member_id_borrow, member_flags_borrow, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_borrow, common_borrow_ec))};
+            if (!common_borrow_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure borrow member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_borrow = "borrow";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_borrow;
+            ann_custom_RelayMessage.reset();
+            CompleteMemberDetail detail_borrow = TypeObjectUtils::build_complete_member_detail(name_borrow, member_ann_builtin_borrow, ann_custom_RelayMessage);
+            CompleteStructMember member_borrow = TypeObjectUtils::build_complete_struct_member(common_borrow, detail_borrow);
+            TypeObjectUtils::add_complete_struct_member(member_seq_RelayMessage, member_borrow);
+        }
         CompleteStructType struct_type_RelayMessage = TypeObjectUtils::build_complete_struct_type(struct_flags_RelayMessage, header_RelayMessage, member_seq_RelayMessage);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
                 TypeObjectUtils::build_and_register_struct_type_object(struct_type_RelayMessage, type_name_RelayMessage.to_string(), type_ids_RelayMessage))

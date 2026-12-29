@@ -82,7 +82,7 @@ struct LeaderRow {
   std::string return_percent;
 };
 
-/// The body of `GET /api/v1/leaderboard?period=day|all`.
+/// The body of `GET /api/v1/leaderboard?period=day|week|month|all`.
 struct Leaderboard {
   int v = kVersion;
   std::string period;

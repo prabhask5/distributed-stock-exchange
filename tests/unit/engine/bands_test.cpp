@@ -62,8 +62,12 @@ TEST(SessionTime, ASessionIsSixAndAHalfHoursWhateverTheWallClockTakes) {
   EXPECT_EQ(wall_time(real, 15), 15 * kNanosecondsPerSecond);
   EXPECT_EQ(wall_time(real, 300), 300 * kNanosecondsPerSecond);
 
-  // The default compressed day: 210 minutes of wall clock for 390 of session.
-  const Schedule compressed;
+  // The default compressed day has a session as long as a real one.
+  Schedule compressed;
+  EXPECT_EQ(wall_time(compressed, 300), 300 * kNanosecondsPerSecond);
+  // One of 210 minutes of wall clock for 390 of session.
+  compressed.continuous_seconds = 12'000;
+  compressed.closing_call_seconds = 600;
   EXPECT_EQ(wall_time(compressed, kSessionSeconds), 12'600 * kNanosecondsPerSecond);
   EXPECT_EQ(wall_time(compressed, 13), 7 * kNanosecondsPerSecond);
 }

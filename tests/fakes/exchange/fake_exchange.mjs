@@ -18,6 +18,17 @@ import { extname, join, normalize } from 'node:path';
 import process from 'node:process';
 import { clearInterval, setInterval } from 'node:timers';
 import { URL } from 'node:url';
+import {
+  accountHistoryOf,
+  exchangeHistoryOf,
+  moversOf,
+  newsOf,
+  storiesOf,
+  traderOf,
+  tradersOf,
+  tradesOf,
+  worldOf,
+} from './world.mjs';
 
 /** The moment the fake market stands at: tests freeze the page's clock here. */
 export const kNow = '2026-12-02T14:30:00.000000Z';
@@ -83,6 +94,7 @@ function instrument([symbol, name, market, sector, close, last]) {
     upper_band: (Number(close) * 1.1).toFixed(2),
     previous_close: close,
     last,
+    shares: Math.round(4e9 / Number(close) ** 0.6),
   };
 }
 
@@ -120,8 +132,8 @@ function bookOf([symbol, , , , , last]) {
 const kMade = { 1: 700, 60: 700, 300: 288, 3600: 24, 86400: 6 };
 /** Candles to a page, as the exchange has them. */
 const kPage = 64;
-/** A trading day is four hours, counted from midnight. */
-const kDayMs = 4 * 3_600_000;
+/** A trading day is eight hours, counted from midnight. */
+const kDayMs = 8 * 3_600_000;
 
 /** A number from -1 to 1 that is always the same for `n`. */
 const noise = (n) => (Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1) * 2 - 1;
@@ -189,6 +201,20 @@ const kFirms = [
   ['twobell-brothers', 'Twobell Brothers', 'auctions', 48, '12.65', 0],
   ['tallowmere-pensions', 'Tallowmere Pensions', 'steady', 4060, '-840.20', 0],
   ['twinmarsh-research', 'Twinmarsh Research', 'pairs', 23560, '4708.20', 0],
+  ['nanowick', 'Nanowick', 'high_speed', 201400, '15120.75', 0],
+  ['farrow-gale', 'Farrow Gale', 'news', 3120, '22810.00', 2],
+  ['evenhall-index', 'Evenhall Index', 'index_fund', 1830, '-412.10', 0],
+  ['bleakmoor-capital', 'Bleakmoor Capital', 'short_seller', 940, '-6120.40', 4],
+  ['ironpetal-partners', 'Ironpetal Partners', 'activist', 720, '2090.00', 1],
+  ['marrowgate-macro', 'Marrowgate Macro', 'world_events', 1210, '8802.15', 0],
+  ['plumfield-value', 'Plumfield Value', 'value', 1460, '3377.60', 6],
+  ['highlark-growth', 'Highlark Growth', 'growth', 1890, '-2705.90', 3],
+  ['stonemere-bank', 'Stonemere Bank', 'big_blocks', 2240, '1450.25', 2],
+  ['umberline-insurance', 'Umberline Insurance', 'cautious', 610, '-190.00', 1],
+  ['dovecote-arbitrage', 'Dovecote Arbitrage', 'takeovers', 88, '640.00', 1],
+  ['cindervane-capital', 'Cindervane Capital', 'leveraged', 1330, '-18240.00', 0],
+  ['nightwhistle-quant', 'Nightwhistle Quant', 'machine', 4870, '5120.80', 0],
+  ['tidewall-state-fund', 'Tidewall State Fund', 'giant', 540, '720.45', 1],
 ];
 /** What the visitor made against each, in their order, and in how many trades. */
 const kAgainst = [
@@ -202,6 +228,7 @@ const kAgainst = [
   [1, '12.00'],
   [2, '-8.40'],
   [3, '27.60'],
+  ...Array.from({ length: 14 }, (_, i) => [(i * 5) % 7, ((((i * 37) % 23) - 9) * 6.4).toFixed(2)]),
 ];
 
 const firmsBody = () => ({
@@ -236,15 +263,15 @@ const firmsBody = () => ({
 const firmResults = (own) => ({
   v: 1,
   best: [
-    { rank: 1, name: 'octo-fake', kind: 'github', ahead: 10, made: '4120.00' },
-    { rank: 2, name: 'brisk-heron-1203', kind: 'guest', ahead: 10, made: '2310.50' },
-    { rank: 3, name: 'calm-lynx-0042', kind: 'guest', ahead: 9, made: '610.00' },
+    { rank: 1, name: 'octo-fake', kind: 'github', ahead: 24, made: '4120.00' },
+    { rank: 2, name: 'brisk-heron-1203', kind: 'guest', ahead: 23, made: '2310.50' },
+    { rank: 3, name: 'calm-lynx-0042', kind: 'guest', ahead: 20, made: '610.00' },
   ],
   ...(own === undefined
     ? {}
     : {
         own: {
-          standing: { rank: 28, name: own.name, kind: own.kind, ahead: 7, made: '220.40' },
+          standing: { rank: 28, name: own.name, kind: own.kind, ahead: 16, made: '220.40' },
           firms: kFirms.map(([firm], i) => ({
             firm,
             trades: kAgainst[i][0],
@@ -256,113 +283,6 @@ const firmResults = (own) => ({
   ahead_of_all: 2,
   people: 212,
 });
-
-/** The floor of a symbol, or of all without one: always the same five minutes, with a fall of the
- * price two minutes before their end that the firms answer each in its own way. */
-function floorOf(row) {
-  const kFall = 180;
-  /** Between 0 and 1, the same for the same two numbers. */
-  const some = (seed, i) => {
-    const mixed = Math.sin(seed * 127.1 + i * 311.7) * 43758.5453;
-    return mixed - Math.floor(mixed);
-  };
-  const often = [0.5, 0.35, 0.25, 0.4, 0.9, 0, 0, 0, 0, 0, 0.03];
-  const sides = [...kFirms.map(([id]) => id), undefined].map((firm, s) => {
-    const side = { bought: [], sold: [], trades: [] };
-    for (let i = 0; i < 300; i += 1) {
-      const chance = some(s + 1, i);
-      let bought = 0;
-      let sold = 0;
-      if (chance < often[s]) {
-        const dollars = Math.round(2000 + 60000 * some(s + 31, i) ** 4);
-        if (some(s + 57, i) < 0.5) {
-          bought = dollars;
-        } else {
-          sold = dollars;
-        }
-      }
-      if (s === 5 && i > kFall && i < kFall + 34) {
-        sold = 30000 + Math.round(20000 * chance);
-      } else if (s === 6 && i > kFall + 4 && (i - kFall) % 21 === 5) {
-        bought = 45000;
-      } else if (s === 8 && i % 30 === 12) {
-        bought = 14000;
-      } else if (s === 9 && (i === kFall + 40 || i === kFall + 86)) {
-        bought = 40000;
-      }
-      side.bought.push(bought);
-      side.sold.push(sold);
-      side.trades.push((bought > 0 ? 1 : 0) + (sold > 0 ? 1 : 0));
-    }
-    return firm === undefined ? side : { firm, ...side };
-  });
-  const last = row === undefined ? 0 : Number(row[5]);
-  return {
-    type: 'floor.snapshot',
-    v: 1,
-    ...(row === undefined ? {} : { symbol: row[0] }),
-    time: kNow,
-    ...(row === undefined
-      ? {}
-      : {
-          prices: Array.from({ length: 300 }, (_, i) =>
-            (last * (1 + (i < kFall ? 0.034 : 0) + 0.002 * Math.sin(i / 9))).toFixed(2),
-          ),
-        }),
-    sides,
-  };
-}
-
-const kFloorNews = {
-  type: 'floor.news',
-  v: 1,
-  moving: {
-    symbol: 'KORVI',
-    change_percent: '-3.40',
-    moved_at: '2026-12-02T14:28:01.000000Z',
-    moved_percent: '-3.40',
-  },
-  events: [
-    {
-      time: '2026-12-02T14:29:51.000000Z',
-      firm: 'quickfall-trading',
-      kind: 'large',
-      symbol: 'ZEPHA',
-      side: 'sell',
-      dollars: 168420,
-    },
-    {
-      time: '2026-12-02T14:28:41.000000Z',
-      firm: 'twinmarsh-research',
-      kind: 'paired',
-      symbol: 'QUILO',
-      side: 'buy',
-      sold: 'ZEPHA',
-    },
-    {
-      time: '2026-12-02T14:28:06.000000Z',
-      firm: 'counterwick-capital',
-      kind: 'began',
-      symbol: 'KORVI',
-      side: 'buy',
-    },
-    {
-      time: '2026-12-02T14:28:02.000000Z',
-      firm: 'trendrow-partners',
-      kind: 'began',
-      symbol: 'KORVI',
-      side: 'sell',
-    },
-    {
-      time: '2026-12-02T14:26:12.000000Z',
-      firm: 'tallowmere-pensions',
-      kind: 'began',
-      symbol: 'YARRO',
-      side: 'buy',
-    },
-    { time: '2026-12-02T14:20:00.000000Z', firm: 'twobell-brothers', kind: 'crossed', symbols: 8 },
-  ],
-};
 
 /** An order as `GET /orders` has it: the report without what says it is a message. */
 function withoutType(report) {
@@ -519,6 +439,7 @@ export function start(directory, port = 0) {
       v: 1,
       cash: account.cash,
       buying_power: (Number(account.cash) - reserved).toFixed(2),
+      borrowing_power: (2 * (Number(account.cash) - reserved)).toFixed(2),
       positions: account.positions,
     };
   };
@@ -659,6 +580,45 @@ export function start(directory, port = 0) {
         200,
         simulated ? firmsBody() : { v: 1, trades: 0, with_people: 0, firms: [] },
       );
+    }
+    const firms = simulated ? kFirms : [];
+    if (path === '/traders') {
+      return json(response, 200, tradersOf(kNow, firms));
+    }
+    if (path === '/traders/one') {
+      const page = traderOf(kNow, firms, url.searchParams.get('id'));
+      return page === undefined
+        ? json(response, 404, { v: 1, type: 'error', error: 'not found' })
+        : json(response, 200, page);
+    }
+    if (path === '/news') {
+      return json(response, 200, newsOf(kNow, kListed, simulated));
+    }
+    if (path === '/movers') {
+      return json(
+        response,
+        200,
+        moversOf(url.searchParams.get('symbol'), Number(url.searchParams.get('seconds')), firms),
+      );
+    }
+    if (path === '/exchange/history') {
+      return json(response, 200, exchangeHistoryOf(kNow, firms));
+    }
+    if (path === '/account/history') {
+      return signedIn(request)
+        ? json(response, 200, accountHistoryOf(kNow))
+        : json(response, 401, { v: 1, type: 'error', error: 'not signed in' });
+    }
+    if (path === '/stories') {
+      return account.owner === true
+        ? json(response, 200, storiesOf())
+        : json(response, 404, { v: 1, type: 'error', error: 'not found' });
+    }
+    if (path === '/headlines' && request.method === 'POST') {
+      return readBody(request, (said) => {
+        heard.push({ type: 'headline', ...said });
+        json(response, 200, { v: 1 });
+      });
     }
     if (path === '/firms/results') {
       return json(
@@ -806,6 +766,9 @@ export function start(directory, port = 0) {
         silent = said.silent ?? silent;
         sessions = said.sessions ?? sessions;
         account = said.account ?? account;
+        if (said.owner !== undefined) {
+          account = { ...account, owner: said.owner };
+        }
       } else if (url.pathname === '/__fake/stream') {
         // A busy book: `rate` updates a second of one symbol for `seconds`, each moving a few
         // levels on both sides, numbered on from the snapshot (40), and a print every tenth.
@@ -875,11 +838,12 @@ export function start(directory, port = 0) {
         return `candles:${message.symbol}:${message.interval}`;
       case 'phase':
         return `market:${message.market}`;
-      case 'floor.snapshot':
-      case 'floor.update':
-        return `floor:${message.symbol ?? '*'}`;
-      case 'floor.news':
-        return 'floor';
+      case 'world.snapshot':
+      case 'world.update':
+      case 'world.headline':
+        return 'world';
+      case 'world.trades':
+        return 'world:trades';
       case 'exec':
       case 'account':
         return 'account';
@@ -934,8 +898,10 @@ export function start(directory, port = 0) {
             ...(market.until === undefined ? {} : { until: market.until }),
           });
         }
-      } else if (kind === 'floor') {
-        send(of === undefined ? kFloorNews : floorOf(row));
+      } else if (channel === 'world') {
+        send(worldOf(kNow, simulated));
+      } else if (channel === 'world:trades') {
+        send(tradesOf(kNow, simulated));
       } else if (kind === 'account') {
         send(accountMessage());
       }

@@ -181,7 +181,8 @@ class Person(threading.Thread):
         if Decimal(account["cash"]) != cash or have != {symbol: held for symbol, held in shares.items() if held}:
             problems.append(f"person {self.number} has {account['cash']} and {have}, not {cash} and {dict(shares)}")
         if self.away_since is not None and time.monotonic() - self.away_since > LONGEST or self.longest_away > LONGEST:
-            problems.append(f"person {self.number} could not trade for {self.longest_away:.0f} s")
+            still = time.monotonic() - self.away_since if self.away_since is not None else 0
+            problems.append(f"could not trade for {max(still, self.longest_away):.0f} s, person {self.standing()}")
         web.close()
 
 
