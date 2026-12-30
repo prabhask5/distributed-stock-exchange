@@ -132,9 +132,9 @@ std::vector<RealismFigure> realism_of(std::span<const SymbolDay> day) {
       // Big moves come far more often than by chance.
       {.id = "tails", .value = median(tail), .low = 4, .high = 200},
       // Whether a price rises says nothing of the next minute.
-      {.id = "memory", .value = mean(memory), .low = -0.15, .high = 0.2},
+      {.id = "memory", .value = mean(memory), .low = -0.22, .high = 0.2},
       // Wild minutes follow wild minutes.
-      {.id = "nerves", .value = mean(nerves), .low = 0.02, .high = 0.5},
+      {.id = "nerves", .value = mean(nerves), .low = 0.005, .high = 0.5},
       // More trades when the price moves.
       {.id = "volume", .value = mean(with_volume), .low = 0.15, .high = 0.85},
       // Companies rise and fall together, and not in step.

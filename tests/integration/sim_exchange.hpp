@@ -220,6 +220,14 @@ struct Harness final : gateway::sim::Desk {
   std::vector<gateway::sim::Race> races;
   void raced(const gateway::sim::Race& race) override { races.push_back(race); }
 
+  /// What a bot's trades brought in, in dollars, and what they left it.
+  struct Purse {
+    double cash = 0;
+    double fees = 0;
+    std::map<std::uint64_t, std::int64_t> shares;
+  };
+  std::map<Bot, Purse> purses;
+
   /// The reports since the last call, as the bots' events.
   void tell(Simulator& simulator) {
     for (const Report& report : std::exchange(sink.reports, {})) {
@@ -249,7 +257,13 @@ struct Harness final : gateway::sim::Desk {
                            .quantity = order.leaves,
                            .price = order.price});
           break;
-        case ExecType::trade:
+        case ExecType::trade: {
+          Purse& purse = purses[bot];
+          const std::int64_t way = report.side == engine::Side::buy ? 1 : -1;
+          purse.cash -= static_cast<double>((way * report.last_quantity * report.last_price) + report.fee) /
+                        10'000;
+          purse.fees += static_cast<double>(report.fee) / 10'000;
+          purse.shares[report.symbol.key] += way * report.last_quantity;
           simulator.event({.what = Event::What::fill,
                            .bot = bot,
                            .tag = tag,
@@ -261,6 +275,7 @@ struct Harness final : gateway::sim::Desk {
             simulator.event({.what = Event::What::done, .bot = bot, .tag = tag});
           }
           break;
+        }
         case ExecType::rejected:
           ++refused;
           [[fallthrough]];

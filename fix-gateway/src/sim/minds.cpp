@@ -442,7 +442,7 @@ void Minds::at_the_close(double day_seconds, std::span<const Seen> seen, const A
     const bool call = seen[i].shown.phase == Phase::closing_call;
     if (call && !closed_out_.at(i) && seen[i].shown.last > 0) {
       const double usual = seen[i].flow * day_seconds;
-      const double lots = usual * random_.between(0.05, 0.14);
+      const double lots = usual * random_.between(0.015, 0.04);
       const Side side = random_.chance(0.55 + (0.1 * mood_)) ? Side::buy : Side::sell;
       wish({.bot = Bot::index_fund,
             .symbol = i,

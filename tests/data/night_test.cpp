@@ -250,9 +250,30 @@ TEST(Night, AFirmThatHasLostNearlyEverythingIsFollowedByAnother) {
   EXPECT_EQ(ledger_is_consistent(exchange.database), true);
 }
 
-// Two years of nights, with prices that wander and people who trade: money and shares add up on
-// every one, the index does not move for a company that comes or leaves, and there are never more
-// companies than there may be.
+TEST(Night, CustomersBringMoneyToWhoTradesForThemAndOwnersTakeSomeOfPlenty) {
+  Exchange exchange;
+  exchange.night();
+  const std::int64_t taker = exchange.bots[1];
+  const std::int64_t maker = exchange.bots[0];
+  constexpr std::int64_t kMillion = 1'000'000 * kDollar;
+  // The one that trades for others loses 100 of its 600 million, the maker as much of its 900.
+  exchange.trade(taker, code::kBuy, "QUILO", 2'000'000, 50 * kDollar);
+  exchange.trade(maker, code::kBuy, "MIRRW", 2'000'000, 50 * kDollar);
+  exchange.price("QUILO", kDollar / 100);
+  exchange.price("MIRRW", kDollar / 100);
+  const std::int64_t lost = exchange.made(taker);
+  exchange.night();
+  EXPECT_NEAR(static_cast<double>(exchange.cash(taker)) / kMillion, 525, 1);
+  EXPECT_EQ(exchange.made(taker), lost) << "what is brought is not made";
+  EXPECT_NEAR(static_cast<double>(exchange.cash(maker)) / kMillion, 800, 1);
+  // Three times what it began with is more than its owners leave in it.
+  exchange.trade(maker, kSell, "MIRRW", 2'000'000, 1'000 * kDollar);
+  exchange.night();
+  EXPECT_LT(static_cast<double>(exchange.cash(maker)) / kMillion, 2'750);
+  EXPECT_GT(static_cast<double>(exchange.cash(maker)) / kMillion, 2'650);
+  EXPECT_EQ(ledger_is_consistent(exchange.database), true);
+}
+
 TEST(Night, ACompanyHasABusinessBeforeTheFirstNightAndKeepsItInIt) {
   Exchange exchange;
   const auto about = [&](std::string_view symbol) {
@@ -274,6 +295,9 @@ TEST(Night, ACompanyHasABusinessBeforeTheFirstNightAndKeepsItInIt) {
   EXPECT_EQ(about("QUILO"), begun);
 }
 
+// Two years of nights, with prices that wander and people who trade: money and shares add up on
+// every one, the index does not move for a company that comes or leaves, and there are never more
+// companies than there may be.
 TEST(Night, HundredsOfThemKeepTheBooks) {
   Exchange exchange;
   std::mt19937_64 random(5);

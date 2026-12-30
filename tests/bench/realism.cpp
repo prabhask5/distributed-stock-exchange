@@ -60,6 +60,22 @@ int main(int argc, char** argv) {
       pulled += race.runners.front().pulls ? 1 : 0;
     }
     const std::size_t races = days.exchange().races.size();
+    std::print("  made, in thousands:");
+    for (std::size_t bot = 0; bot < gateway::sim::kFirms.size(); ++bot) {
+      const auto who = static_cast<gateway::sim::Bot>(bot);
+      std::print(" {} {:.0f}", gateway::sim::bot_name(who), days.made(who) / 1'000);
+    }
+    if (number(7, 0) > 1) {
+      const auto& purse = days.exchange().purses[gateway::sim::Bot::index_fund];
+      std::println("index cash {}", purse.cash);
+      for (std::size_t i = 0; i < companies.size(); ++i) {
+        const auto held = purse.shares.find(engine::Symbol(companies[i].symbol).key);
+        if (held != purse.shares.end()) {
+          std::println("{} {} {}", companies[i].symbol, held->second, days.exchange().shown(i).last);
+        }
+      }
+    }
+    std::println("");
     std::println("  five minutes after a headline a price has gone {:.0f} % of the way",
                  100 * days.answered());
     std::println("  {} races, {:.1f} runners each, the maker first in {:.0f} %", races,

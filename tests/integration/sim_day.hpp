@@ -74,6 +74,20 @@ class SimulatedDays {
   [[nodiscard]] Simulator& simulator() { return simulator_; }
   [[nodiscard]] Harness& exchange() { return exchange_; }
 
+  /// What a bot has made since the day began, in dollars, at the last prices.
+  [[nodiscard]] double made(gateway::sim::Bot bot) {
+    const Harness::Purse& purse = exchange_.purses[bot];
+    double all = purse.cash;
+    for (std::size_t i = 0; i < companies_.size(); ++i) {
+      if (const auto held = purse.shares.find(Symbol(companies_[i].symbol).key);
+          held != purse.shares.end()) {
+        all += static_cast<double>(held->second) *
+               static_cast<double>(exchange_.shown(i).last) / 10'000;
+      }
+    }
+    return all;
+  }
+
   /// Whether anything happens in the world.
   bool with_news = true;
   /// The headlines of the day, and the second of its trading at which each came.
@@ -99,6 +113,7 @@ class SimulatedDays {
     followed_ = shifts_ = 0;
     simulator_.day(first_day_ + day_number_++);
     exchange_.races.clear();
+    exchange_.purses.clear();
     const std::int64_t end = now_ + (cycle() * kSecond);
     for (; now_ < end; now_ += kStep) {
       exchange_.advance(now_);

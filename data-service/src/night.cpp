@@ -124,6 +124,42 @@ struct Row {
   std::int64_t status = 0;
 };
 
+/// The kinds of firm behind the simulator's large accounts.
+struct FirmKind {
+  std::string_view bot;
+  /// What it has to work with, in millions of dollars.
+  std::int64_t millions = 0;
+  std::string_view second_word;
+  /// It trades for others: what that costs is theirs, and they bring more.
+  bool customers = false;
+};
+constexpr std::array<FirmKind, 24> kKinds{{
+    {.bot = "maker-1", .millions = 900, .second_word = "Markets"},
+    {.bot = "maker-2", .millions = 700, .second_word = "Securities"},
+    {.bot = "maker-3", .millions = 500, .second_word = "Trading"},
+    {.bot = "noise", .millions = 400, .second_word = "Trust", .customers = true},
+    {.bot = "taker", .millions = 600, .second_word = "Brokerage", .customers = true},
+    {.bot = "momentum", .millions = 160, .second_word = "Trend"},
+    {.bot = "contrarian", .millions = 140, .second_word = "Contrary"},
+    {.bot = "auctions", .millions = 120, .second_word = "Brothers", .customers = true},
+    {.bot = "steady", .millions = 2'500, .second_word = "Pensions", .customers = true},
+    {.bot = "pairs", .millions = 150, .second_word = "Research"},
+    {.bot = "fund-speed", .millions = 800, .second_word = "Signal"},
+    {.bot = "fund-news", .millions = 1'200, .second_word = "Partners"},
+    {.bot = "fund-index", .millions = 1'500, .second_word = "Index", .customers = true},
+    {.bot = "fund-short", .millions = 500, .second_word = "Shorts"},
+    {.bot = "fund-activist", .millions = 1'600, .second_word = "Activists"},
+    {.bot = "fund-macro", .millions = 3'000, .second_word = "Macro"},
+    {.bot = "fund-value", .millions = 2'200, .second_word = "Value"},
+    {.bot = "fund-growth", .millions = 1'900, .second_word = "Growth"},
+    {.bot = "fund-blocks", .millions = 6'000, .second_word = "Bank", .customers = true},
+    {.bot = "fund-cautious", .millions = 4'000, .second_word = "Insurance", .customers = true},
+    {.bot = "fund-takeovers", .millions = 1'800, .second_word = "Arbitrage"},
+    {.bot = "fund-leveraged", .millions = 60, .second_word = "Capital"},
+    {.bot = "fund-machine", .millions = 1'100, .second_word = "Quant"},
+    {.bot = "fund-giant", .millions = 20'000, .second_word = "State Fund"},
+}};
+
 class Settling {
  public:
   Settling(Database& database, std::int64_t day, std::int64_t now)
@@ -864,39 +900,6 @@ class Settling {
 
   // --- the firms ---------------------------------------------------------------------------------
 
-  struct FirmKind {
-    std::string_view bot;
-    /// What it has to work with, in millions of dollars.
-    std::int64_t millions = 0;
-    std::string_view second_word;
-  };
-  static constexpr std::array<FirmKind, 24> kKinds{{
-      {.bot = "maker-1", .millions = 900, .second_word = "Markets"},
-      {.bot = "maker-2", .millions = 700, .second_word = "Securities"},
-      {.bot = "maker-3", .millions = 500, .second_word = "Trading"},
-      {.bot = "noise", .millions = 400, .second_word = "Trust"},
-      {.bot = "taker", .millions = 600, .second_word = "Brokerage"},
-      {.bot = "momentum", .millions = 160, .second_word = "Trend"},
-      {.bot = "contrarian", .millions = 140, .second_word = "Contrary"},
-      {.bot = "auctions", .millions = 120, .second_word = "Brothers"},
-      {.bot = "steady", .millions = 2'500, .second_word = "Pensions"},
-      {.bot = "pairs", .millions = 150, .second_word = "Research"},
-      {.bot = "fund-speed", .millions = 800, .second_word = "Signal"},
-      {.bot = "fund-news", .millions = 1'200, .second_word = "Partners"},
-      {.bot = "fund-index", .millions = 1'500, .second_word = "Index"},
-      {.bot = "fund-short", .millions = 500, .second_word = "Shorts"},
-      {.bot = "fund-activist", .millions = 1'600, .second_word = "Activists"},
-      {.bot = "fund-macro", .millions = 3'000, .second_word = "Macro"},
-      {.bot = "fund-value", .millions = 2'200, .second_word = "Value"},
-      {.bot = "fund-growth", .millions = 1'900, .second_word = "Growth"},
-      {.bot = "fund-blocks", .millions = 6'000, .second_word = "Bank"},
-      {.bot = "fund-cautious", .millions = 4'000, .second_word = "Insurance"},
-      {.bot = "fund-takeovers", .millions = 1'800, .second_word = "Arbitrage"},
-      {.bot = "fund-leveraged", .millions = 60, .second_word = "Capital"},
-      {.bot = "fund-machine", .millions = 1'100, .second_word = "Quant"},
-      {.bot = "fund-giant", .millions = 20'000, .second_word = "State Fund"},
-  }};
-
   /// Everything a firm has is sold at the last prices, and it has `cash` afterwards.
   Done wind_up(std::int64_t account_id, std::int64_t cash) {
     struct Held {
@@ -1021,15 +1024,41 @@ class Settling {
       }
       constexpr std::int64_t kGone = 8;
       if (firm.equity * kGone >= firm.capital) {
+        if (auto done = owners(*kind, firm.account_id, firm.equity, firm.capital); !done) {
+          return done;
+        }
         continue;
       }
-      if (auto done = succeed(firm.account_id, *kind, firm.life, firm.equity - firm.capital,
+      // Without what others brought it or took out of it since it began.
+      const auto brought = number(*database_,
+                                  "SELECT COALESCE(SUM(cash), 0) FROM adjustments WHERE"
+                                  " account_id = ?1 AND reason = 'capital' AND time > ?2 + 1",
+                                  {firm.account_id, firm.began});
+      if (!brought) {
+        return Error(brought.error());
+      }
+      if (auto done = succeed(firm.account_id, *kind, firm.life,
+                              firm.equity - firm.capital - *brought,
                               firm.name, capital);
           !done) {
         return done;
       }
     }
     return {};
+  }
+
+  /// Whose money a firm trades with: customers bring some when it has less than it began with, and
+  /// its owners take out a part of what it has far more than that. Neither is made or lost.
+  Done owners(const FirmKind& kind, std::int64_t account_id, std::int64_t equity,
+              std::int64_t capital) {
+    constexpr std::int64_t kBring = 4;
+    constexpr std::int64_t kPlenty = 2;
+    constexpr std::int64_t kTake = 10;
+    const std::int64_t brought = kind.customers && equity < capital ? (capital - equity) / kBring
+                                 : equity > kPlenty * capital
+                                     ? -((equity - (kPlenty * capital)) / kTake)
+                                     : 0;
+    return adjust(account_id, "capital", brought);
   }
 
   /// The firm has lost what it had: it is wound up, and another of its kind begins.
