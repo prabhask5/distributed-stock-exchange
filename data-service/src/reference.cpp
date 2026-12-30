@@ -43,6 +43,7 @@ wire::ReferenceRecord to_wire(const SeedInstrument& instrument) {
   made.round_lot(static_cast<std::uint32_t>(instrument.round_lot));
   made.reference_price(instrument.reference_price);
   made.volatility(static_cast<std::uint32_t>(instrument.volatility));
+  made.gone(instrument.gone);
   const auto add_rule = [&made](std::int64_t from_price, std::int64_t tick) {
     wire::TickRule rule;
     rule.from_price(from_price);

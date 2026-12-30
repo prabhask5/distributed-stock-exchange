@@ -51,6 +51,9 @@ Execution from_wire(const wire::ExecutionReport& report) {
   e.aggressor = report.aggressor() ? 1 : 0;
   e.trade_condition = number(report.trade_condition());
   e.affected_orders = report.affected_orders();
+  e.fee = report.fee();
+  e.display = static_cast<std::int64_t>(report.display());
+  e.display_quantity = report.display_quantity();
   return e;
 }
 

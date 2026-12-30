@@ -6,7 +6,7 @@
 /// What the whole market is like for days on end (§ Simulator, "The weather"), and what the
 /// invented central bank makes of it (§ News, "The central bank"). A function of the trading day:
 /// every gateway works out the same, and one that begins in the middle goes on where it was.
-namespace dse::gateway::sim {
+namespace dse::world {
 
 enum class Climate : std::uint8_t { calm, lively, boom, slump, crash };
 
@@ -39,4 +39,4 @@ struct Economy {
 /// work, and it goes there in steps of a quarter percent, at most three at once.
 [[nodiscard]] Economy economy_of(std::int64_t trading_day) noexcept;
 
-}  // namespace dse::gateway::sim
+}  // namespace dse::world

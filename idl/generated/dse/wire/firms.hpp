@@ -535,6 +535,12 @@ public:
 
                     m_last_day_largest = x.m_last_day_largest;
 
+                    m_firm_name = x.m_firm_name;
+
+                    m_firm_id = x.m_firm_id;
+
+                    m_since = x.m_since;
+
     }
 
     /*!
@@ -558,6 +564,9 @@ public:
         m_minutes = std::move(x.m_minutes);
         m_last_day_shares = std::move(x.m_last_day_shares);
         m_last_day_largest = std::move(x.m_last_day_largest);
+        m_firm_name = std::move(x.m_firm_name);
+        m_firm_id = std::move(x.m_firm_id);
+        m_since = x.m_since;
     }
 
     /*!
@@ -596,6 +605,12 @@ public:
 
                     m_last_day_largest = x.m_last_day_largest;
 
+                    m_firm_name = x.m_firm_name;
+
+                    m_firm_id = x.m_firm_id;
+
+                    m_since = x.m_since;
+
         return *this;
     }
 
@@ -621,6 +636,9 @@ public:
         m_minutes = std::move(x.m_minutes);
         m_last_day_shares = std::move(x.m_last_day_shares);
         m_last_day_largest = std::move(x.m_last_day_largest);
+        m_firm_name = std::move(x.m_firm_name);
+        m_firm_id = std::move(x.m_firm_id);
+        m_since = x.m_since;
         return *this;
     }
 
@@ -644,7 +662,10 @@ public:
            m_last_minute == x.m_last_minute &&
            m_minutes == x.m_minutes &&
            m_last_day_shares == x.m_last_day_shares &&
-           m_last_day_largest == x.m_last_day_largest);
+           m_last_day_largest == x.m_last_day_largest &&
+           m_firm_name == x.m_firm_name &&
+           m_firm_id == x.m_firm_id &&
+           m_since == x.m_since);
     }
 
     /*!
@@ -1103,6 +1124,113 @@ public:
     }
 
 
+    /*!
+     * @brief This function copies the value in member firm_name
+     * @param _firm_name New value to be copied in member firm_name
+     */
+    eProsima_user_DllExport void firm_name(
+            const eprosima::fastcdr::fixed_string<48>& _firm_name)
+    {
+        m_firm_name = _firm_name;
+    }
+
+    /*!
+     * @brief This function moves the value in member firm_name
+     * @param _firm_name New value to be moved in member firm_name
+     */
+    eProsima_user_DllExport void firm_name(
+            eprosima::fastcdr::fixed_string<48>&& _firm_name)
+    {
+        m_firm_name = std::move(_firm_name);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member firm_name
+     * @return Constant reference to member firm_name
+     */
+    eProsima_user_DllExport const eprosima::fastcdr::fixed_string<48>& firm_name() const
+    {
+        return m_firm_name;
+    }
+
+    /*!
+     * @brief This function returns a reference to member firm_name
+     * @return Reference to member firm_name
+     */
+    eProsima_user_DllExport eprosima::fastcdr::fixed_string<48>& firm_name()
+    {
+        return m_firm_name;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member firm_id
+     * @param _firm_id New value to be copied in member firm_id
+     */
+    eProsima_user_DllExport void firm_id(
+            const eprosima::fastcdr::fixed_string<48>& _firm_id)
+    {
+        m_firm_id = _firm_id;
+    }
+
+    /*!
+     * @brief This function moves the value in member firm_id
+     * @param _firm_id New value to be moved in member firm_id
+     */
+    eProsima_user_DllExport void firm_id(
+            eprosima::fastcdr::fixed_string<48>&& _firm_id)
+    {
+        m_firm_id = std::move(_firm_id);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member firm_id
+     * @return Constant reference to member firm_id
+     */
+    eProsima_user_DllExport const eprosima::fastcdr::fixed_string<48>& firm_id() const
+    {
+        return m_firm_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member firm_id
+     * @return Reference to member firm_id
+     */
+    eProsima_user_DllExport eprosima::fastcdr::fixed_string<48>& firm_id()
+    {
+        return m_firm_id;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member since
+     * @param _since New value for member since
+     */
+    eProsima_user_DllExport void since(
+            int64_t _since)
+    {
+        m_since = _since;
+    }
+
+    /*!
+     * @brief This function returns the value of member since
+     * @return Value of member since
+     */
+    eProsima_user_DllExport int64_t since() const
+    {
+        return m_since;
+    }
+
+    /*!
+     * @brief This function returns a reference to member since
+     * @return Reference to member since
+     */
+    eProsima_user_DllExport int64_t& since()
+    {
+        return m_since;
+    }
+
+
 
 private:
 
@@ -1120,6 +1248,555 @@ private:
     std::vector<uint32_t> m_minutes;
     std::vector<FirmShares> m_last_day_shares;
     std::vector<FirmTrade> m_last_day_largest;
+    eprosima::fastcdr::fixed_string<48> m_firm_name;
+    eprosima::fastcdr::fixed_string<48> m_firm_id;
+    int64_t m_since{0};
+
+};
+/*!
+ * @brief This class represents the structure ClosedFirm defined by the user in the IDL file.
+ * @ingroup firms
+ */
+class ClosedFirm
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport ClosedFirm()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~ClosedFirm()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object ClosedFirm that will be copied.
+     */
+    eProsima_user_DllExport ClosedFirm(
+            const ClosedFirm& x)
+    {
+                    m_name = x.m_name;
+
+                    m_firm_name = x.m_firm_name;
+
+                    m_firm_id = x.m_firm_id;
+
+                    m_began = x.m_began;
+
+                    m_ended = x.m_ended;
+
+                    m_made = x.m_made;
+
+                    m_capital = x.m_capital;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object ClosedFirm that will be copied.
+     */
+    eProsima_user_DllExport ClosedFirm(
+            ClosedFirm&& x) noexcept
+    {
+        m_name = std::move(x.m_name);
+        m_firm_name = std::move(x.m_firm_name);
+        m_firm_id = std::move(x.m_firm_id);
+        m_began = x.m_began;
+        m_ended = x.m_ended;
+        m_made = x.m_made;
+        m_capital = x.m_capital;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object ClosedFirm that will be copied.
+     */
+    eProsima_user_DllExport ClosedFirm& operator =(
+            const ClosedFirm& x)
+    {
+
+                    m_name = x.m_name;
+
+                    m_firm_name = x.m_firm_name;
+
+                    m_firm_id = x.m_firm_id;
+
+                    m_began = x.m_began;
+
+                    m_ended = x.m_ended;
+
+                    m_made = x.m_made;
+
+                    m_capital = x.m_capital;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object ClosedFirm that will be copied.
+     */
+    eProsima_user_DllExport ClosedFirm& operator =(
+            ClosedFirm&& x) noexcept
+    {
+
+        m_name = std::move(x.m_name);
+        m_firm_name = std::move(x.m_firm_name);
+        m_firm_id = std::move(x.m_firm_id);
+        m_began = x.m_began;
+        m_ended = x.m_ended;
+        m_made = x.m_made;
+        m_capital = x.m_capital;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x ClosedFirm object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const ClosedFirm& x) const
+    {
+        return (m_name == x.m_name &&
+           m_firm_name == x.m_firm_name &&
+           m_firm_id == x.m_firm_id &&
+           m_began == x.m_began &&
+           m_ended == x.m_ended &&
+           m_made == x.m_made &&
+           m_capital == x.m_capital);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x ClosedFirm object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const ClosedFirm& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function copies the value in member name
+     * @param _name New value to be copied in member name
+     */
+    eProsima_user_DllExport void name(
+            const eprosima::fastcdr::fixed_string<32>& _name)
+    {
+        m_name = _name;
+    }
+
+    /*!
+     * @brief This function moves the value in member name
+     * @param _name New value to be moved in member name
+     */
+    eProsima_user_DllExport void name(
+            eprosima::fastcdr::fixed_string<32>&& _name)
+    {
+        m_name = std::move(_name);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member name
+     * @return Constant reference to member name
+     */
+    eProsima_user_DllExport const eprosima::fastcdr::fixed_string<32>& name() const
+    {
+        return m_name;
+    }
+
+    /*!
+     * @brief This function returns a reference to member name
+     * @return Reference to member name
+     */
+    eProsima_user_DllExport eprosima::fastcdr::fixed_string<32>& name()
+    {
+        return m_name;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member firm_name
+     * @param _firm_name New value to be copied in member firm_name
+     */
+    eProsima_user_DllExport void firm_name(
+            const eprosima::fastcdr::fixed_string<48>& _firm_name)
+    {
+        m_firm_name = _firm_name;
+    }
+
+    /*!
+     * @brief This function moves the value in member firm_name
+     * @param _firm_name New value to be moved in member firm_name
+     */
+    eProsima_user_DllExport void firm_name(
+            eprosima::fastcdr::fixed_string<48>&& _firm_name)
+    {
+        m_firm_name = std::move(_firm_name);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member firm_name
+     * @return Constant reference to member firm_name
+     */
+    eProsima_user_DllExport const eprosima::fastcdr::fixed_string<48>& firm_name() const
+    {
+        return m_firm_name;
+    }
+
+    /*!
+     * @brief This function returns a reference to member firm_name
+     * @return Reference to member firm_name
+     */
+    eProsima_user_DllExport eprosima::fastcdr::fixed_string<48>& firm_name()
+    {
+        return m_firm_name;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member firm_id
+     * @param _firm_id New value to be copied in member firm_id
+     */
+    eProsima_user_DllExport void firm_id(
+            const eprosima::fastcdr::fixed_string<48>& _firm_id)
+    {
+        m_firm_id = _firm_id;
+    }
+
+    /*!
+     * @brief This function moves the value in member firm_id
+     * @param _firm_id New value to be moved in member firm_id
+     */
+    eProsima_user_DllExport void firm_id(
+            eprosima::fastcdr::fixed_string<48>&& _firm_id)
+    {
+        m_firm_id = std::move(_firm_id);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member firm_id
+     * @return Constant reference to member firm_id
+     */
+    eProsima_user_DllExport const eprosima::fastcdr::fixed_string<48>& firm_id() const
+    {
+        return m_firm_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member firm_id
+     * @return Reference to member firm_id
+     */
+    eProsima_user_DllExport eprosima::fastcdr::fixed_string<48>& firm_id()
+    {
+        return m_firm_id;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member began
+     * @param _began New value for member began
+     */
+    eProsima_user_DllExport void began(
+            int64_t _began)
+    {
+        m_began = _began;
+    }
+
+    /*!
+     * @brief This function returns the value of member began
+     * @return Value of member began
+     */
+    eProsima_user_DllExport int64_t began() const
+    {
+        return m_began;
+    }
+
+    /*!
+     * @brief This function returns a reference to member began
+     * @return Reference to member began
+     */
+    eProsima_user_DllExport int64_t& began()
+    {
+        return m_began;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member ended
+     * @param _ended New value for member ended
+     */
+    eProsima_user_DllExport void ended(
+            int64_t _ended)
+    {
+        m_ended = _ended;
+    }
+
+    /*!
+     * @brief This function returns the value of member ended
+     * @return Value of member ended
+     */
+    eProsima_user_DllExport int64_t ended() const
+    {
+        return m_ended;
+    }
+
+    /*!
+     * @brief This function returns a reference to member ended
+     * @return Reference to member ended
+     */
+    eProsima_user_DllExport int64_t& ended()
+    {
+        return m_ended;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member made
+     * @param _made New value for member made
+     */
+    eProsima_user_DllExport void made(
+            int64_t _made)
+    {
+        m_made = _made;
+    }
+
+    /*!
+     * @brief This function returns the value of member made
+     * @return Value of member made
+     */
+    eProsima_user_DllExport int64_t made() const
+    {
+        return m_made;
+    }
+
+    /*!
+     * @brief This function returns a reference to member made
+     * @return Reference to member made
+     */
+    eProsima_user_DllExport int64_t& made()
+    {
+        return m_made;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member capital
+     * @param _capital New value for member capital
+     */
+    eProsima_user_DllExport void capital(
+            int64_t _capital)
+    {
+        m_capital = _capital;
+    }
+
+    /*!
+     * @brief This function returns the value of member capital
+     * @return Value of member capital
+     */
+    eProsima_user_DllExport int64_t capital() const
+    {
+        return m_capital;
+    }
+
+    /*!
+     * @brief This function returns a reference to member capital
+     * @return Reference to member capital
+     */
+    eProsima_user_DllExport int64_t& capital()
+    {
+        return m_capital;
+    }
+
+
+
+private:
+
+    eprosima::fastcdr::fixed_string<32> m_name;
+    eprosima::fastcdr::fixed_string<48> m_firm_name;
+    eprosima::fastcdr::fixed_string<48> m_firm_id;
+    int64_t m_began{0};
+    int64_t m_ended{0};
+    int64_t m_made{0};
+    int64_t m_capital{0};
+
+};
+const uint32_t CLOSED_FIRMS = 64;
+/*!
+ * @brief This class represents the structure ClosedFirms defined by the user in the IDL file.
+ * @ingroup firms
+ */
+class ClosedFirms
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport ClosedFirms()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~ClosedFirms()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object ClosedFirms that will be copied.
+     */
+    eProsima_user_DllExport ClosedFirms(
+            const ClosedFirms& x)
+    {
+                    m_at = x.m_at;
+
+                    m_firms = x.m_firms;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object ClosedFirms that will be copied.
+     */
+    eProsima_user_DllExport ClosedFirms(
+            ClosedFirms&& x) noexcept
+    {
+        m_at = x.m_at;
+        m_firms = std::move(x.m_firms);
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object ClosedFirms that will be copied.
+     */
+    eProsima_user_DllExport ClosedFirms& operator =(
+            const ClosedFirms& x)
+    {
+
+                    m_at = x.m_at;
+
+                    m_firms = x.m_firms;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object ClosedFirms that will be copied.
+     */
+    eProsima_user_DllExport ClosedFirms& operator =(
+            ClosedFirms&& x) noexcept
+    {
+
+        m_at = x.m_at;
+        m_firms = std::move(x.m_firms);
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x ClosedFirms object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const ClosedFirms& x) const
+    {
+        return (m_at == x.m_at &&
+           m_firms == x.m_firms);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x ClosedFirms object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const ClosedFirms& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function sets a value in member at
+     * @param _at New value for member at
+     */
+    eProsima_user_DllExport void at(
+            int64_t _at)
+    {
+        m_at = _at;
+    }
+
+    /*!
+     * @brief This function returns the value of member at
+     * @return Value of member at
+     */
+    eProsima_user_DllExport int64_t at() const
+    {
+        return m_at;
+    }
+
+    /*!
+     * @brief This function returns a reference to member at
+     * @return Reference to member at
+     */
+    eProsima_user_DllExport int64_t& at()
+    {
+        return m_at;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member firms
+     * @param _firms New value to be copied in member firms
+     */
+    eProsima_user_DllExport void firms(
+            const std::vector<ClosedFirm>& _firms)
+    {
+        m_firms = _firms;
+    }
+
+    /*!
+     * @brief This function moves the value in member firms
+     * @param _firms New value to be moved in member firms
+     */
+    eProsima_user_DllExport void firms(
+            std::vector<ClosedFirm>&& _firms)
+    {
+        m_firms = std::move(_firms);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member firms
+     * @return Constant reference to member firms
+     */
+    eProsima_user_DllExport const std::vector<ClosedFirm>& firms() const
+    {
+        return m_firms;
+    }
+
+    /*!
+     * @brief This function returns a reference to member firms
+     * @return Reference to member firms
+     */
+    eProsima_user_DllExport std::vector<ClosedFirm>& firms()
+    {
+        return m_firms;
+    }
+
+
+
+private:
+
+    int64_t m_at{0};
+    std::vector<ClosedFirm> m_firms;
 
 };
 /*!

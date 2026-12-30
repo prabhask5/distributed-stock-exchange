@@ -16,7 +16,8 @@ struct SymbolDay {
   /// The last price of each minute, and the shares that traded in it.
   std::vector<double> closes;
   std::vector<double> volumes;
-  std::int64_t trades = 0;
+  /// Dollars that changed hands.
+  double dollars = 0;
   /// The fund that holds the others: in no figure about companies.
   bool fund = false;
 };

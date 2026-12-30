@@ -11,7 +11,7 @@
 
 #include "dse/gateway/sim/minds.hpp"
 #include "dse/gateway/sim/random.hpp"
-#include "dse/gateway/sim/weather.hpp"
+#include "dse/world/weather.hpp"
 
 namespace dse::gateway::sim {
 
@@ -374,7 +374,7 @@ struct Simulator::State {
   std::vector<Running> races;
 
   std::optional<std::int64_t> trading_day;
-  Weather weather;
+  world::Weather weather;
   /// While the market breaks, from 0 to 1; and after it, how much it has come back from.
   double breaking = 0;
   Drift lean;
@@ -1326,7 +1326,7 @@ void Simulator::day(std::int64_t trading_day) {
   State& s = *state_;
   if (s.trading_day != trading_day) {
     s.trading_day = trading_day;
-    s.weather = weather_of(trading_day);
+    s.weather = world::weather_of(trading_day);
     s.weigh();
   }
 }

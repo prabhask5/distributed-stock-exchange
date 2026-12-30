@@ -220,6 +220,28 @@ inline constexpr Topic<wire::SaidPubSubType> kSaid{{
     .history_depth = 512,
 }};
 
+/// Races for a stale quote, from the gateway that runs the simulated traders.
+inline constexpr Topic<wire::RaceRunPubSubType> kRaces{{
+    .name = "dse.race.v1",
+    .durability = Durability::transient_local,
+    .history_depth = 128,
+}};
+
+/// How the lead market makers keep to their duties, from the same gateway: the last of each symbol.
+inline constexpr Topic<wire::QuotingPubSubType> kQuoting{{
+    .name = "dse.quoting.v1",
+    .durability = Durability::transient_local,
+    .history_depth = 1,
+    .keyed = true,
+}};
+
+/// The firms that have gone under: the last message is all of them.
+inline constexpr Topic<wire::ClosedFirmsPubSubType> kClosedFirms{{
+    .name = "dse.closed.v1",
+    .durability = Durability::transient_local,
+    .history_depth = 1,
+}};
+
 inline constexpr Topic<wire::CompanyPubSubType> kCompanies{{
     .name = "dse.company.v1",
     .durability = Durability::transient_local,
@@ -265,7 +287,7 @@ inline constexpr Topic<wire::MarginCallPubSubType> kMarginCalls{{
 }};
 
 /// Every topic, in the order of the table in § Messaging.
-inline constexpr std::array<const TopicDescription*, 28> kAllTopics{{
+inline constexpr std::array<const TopicDescription*, 31> kAllTopics{{
     &kOrders.description,
     &kExecutionReports.description,
     &kMarketData.description,
@@ -288,6 +310,9 @@ inline constexpr std::array<const TopicDescription*, 28> kAllTopics{{
     &kNews.description,
     &kSaid.description,
     &kCompanies.description,
+    &kRaces.description,
+    &kQuoting.description,
+    &kClosedFirms.description,
     &kRecords.description,
     &kDays.description,
     &kWholePause.description,

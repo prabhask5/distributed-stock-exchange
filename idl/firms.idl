@@ -59,6 +59,31 @@ struct FirmFigures {
   /// Of the last trading day that is over, never of this one: what it holds now is its own.
   sequence<FirmShares, FIRM_SYMBOLS> last_day_shares;
   sequence<FirmTrade, FIRM_LARGEST> last_day_largest;
+  /// The firm behind the bot now, when the first of them has gone under (§ Simulator, "Firms come
+  /// and go"): what it is called, and what its page's address has. Empty for the first.
+  string<48> firm_name;
+  string<48> firm_id;
+  int64 since;
+};
+
+/// A firm that has gone under.
+@appendable
+struct ClosedFirm {
+  string<32> name;
+  string<48> firm_name;
+  string<48> firm_id;
+  int64 began;
+  int64 ended;
+  /// What it made in all, and what it had to begin with.
+  int64 made;
+  int64 capital;
+};
+const uint32 CLOSED_FIRMS = 64;
+/// The last of them, the newest first.
+@appendable
+struct ClosedFirms {
+  int64 at;
+  sequence<ClosedFirm, CLOSED_FIRMS> firms;
 };
 
 /// How a person stands against a firm today.

@@ -986,6 +986,36 @@ void register_Instrument_type_identifier(
             CompleteStructMember member_volatility = TypeObjectUtils::build_complete_struct_member(common_volatility, detail_volatility);
             TypeObjectUtils::add_complete_struct_member(member_seq_Instrument, member_volatility);
         }
+        {
+            TypeIdentifierPair type_ids_gone;
+            ReturnCode_t return_code_gone {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_gone =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_bool", type_ids_gone);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_gone)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "gone Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_gone = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_gone = 0x00000009;
+            bool common_gone_ec {false};
+            CommonStructMember common_gone {TypeObjectUtils::build_common_struct_member(member_id_gone, member_flags_gone, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_gone, common_gone_ec))};
+            if (!common_gone_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure gone member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_gone = "gone";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_gone;
+            ann_custom_Instrument.reset();
+            CompleteMemberDetail detail_gone = TypeObjectUtils::build_complete_member_detail(name_gone, member_ann_builtin_gone, ann_custom_Instrument);
+            CompleteStructMember member_gone = TypeObjectUtils::build_complete_struct_member(common_gone, detail_gone);
+            TypeObjectUtils::add_complete_struct_member(member_seq_Instrument, member_gone);
+        }
         CompleteStructType struct_type_Instrument = TypeObjectUtils::build_complete_struct_type(struct_flags_Instrument, header_Instrument, member_seq_Instrument);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
                 TypeObjectUtils::build_and_register_struct_type_object(struct_type_Instrument, type_name_Instrument.to_string(), type_ids_Instrument))

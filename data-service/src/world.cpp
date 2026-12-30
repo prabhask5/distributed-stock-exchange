@@ -360,6 +360,27 @@ std::expected<std::optional<wire::DayReport>, std::string> last_day_report(Datab
   if (!read) {
     return Error(std::move(read.error()));
   }
+  auto realism = database.prepare(
+      "SELECT id, value, low, high FROM realism WHERE trading_day = ? ORDER BY place");
+  if (!realism) {
+    return Error(std::move(realism.error()));
+  }
+  realism->bind(1, day);
+  while (true) {
+    const auto more = realism->step();
+    if (!more) {
+      return Error(more.error());
+    }
+    if (!*more) {
+      break;
+    }
+    wire::RealismFigure figure;
+    figure.id(realism->text(0).c_str());
+    figure.value(realism->integer(1));
+    figure.low(realism->integer(2));
+    figure.high(realism->integer(3));
+    report.realism().push_back(figure);
+  }
   return report;
 }
 

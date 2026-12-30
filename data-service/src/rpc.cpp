@@ -187,6 +187,9 @@ wire::ExecutionReport to_wire(const Execution& e) {
   report.aggressor(e.aggressor != 0);
   report.trade_condition(static_cast<wire::TradeCondition>(small(e.trade_condition)));
   report.affected_orders(small(e.affected_orders));
+  report.fee(e.fee);
+  report.display(static_cast<wire::OrderDisplay>(small(e.display)));
+  report.display_quantity(e.display_quantity);
   return report;
 }
 

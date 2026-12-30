@@ -28,6 +28,12 @@ add_library(dse_schedule STATIC src/schedule.cpp)
 target_include_directories(dse_schedule PUBLIC include)
 target_link_libraries(dse_schedule PRIVATE dse_warnings)
 
+# What the invented world is like on a trading day (§ Simulator, "The weather"; § News, "The central
+# bank"): the same for whoever works it out.
+add_library(dse_world STATIC src/weather.cpp)
+target_include_directories(dse_world PUBLIC include)
+target_link_libraries(dse_world PRIVATE dse_warnings)
+
 # The exchange's use of Fast DDS (§ Messaging), apart so that what needs no messaging does not link
 # it.
 add_library(dse_dds STATIC src/dds/node.cpp src/dds/participant.cpp)

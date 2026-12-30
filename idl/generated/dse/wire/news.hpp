@@ -1217,6 +1217,40 @@ public:
 
                     m_fund = x.m_fund;
 
+                    m_earned = x.m_earned;
+
+                    m_expected = x.m_expected;
+
+                    m_sales = x.m_sales;
+
+                    m_results_day = x.m_results_day;
+
+                    m_results_at_bp = x.m_results_at_bp;
+
+                    m_will_say = x.m_will_say;
+
+                    m_will_expect = x.m_will_expect;
+
+                    m_dividend = x.m_dividend;
+
+                    m_dividend_day = x.m_dividend_day;
+
+                    m_split_into = x.m_split_into;
+
+                    m_split_from = x.m_split_from;
+
+                    m_split_day = x.m_split_day;
+
+                    m_lendable = x.m_lendable;
+
+                    m_lent = x.m_lent;
+
+                    m_lending_bp = x.m_lending_bp;
+
+                    m_last_day = x.m_last_day;
+
+                    m_since_day = x.m_since_day;
+
     }
 
     /*!
@@ -1230,6 +1264,23 @@ public:
         m_shares = x.m_shares;
         m_base = x.m_base;
         m_fund = x.m_fund;
+        m_earned = x.m_earned;
+        m_expected = x.m_expected;
+        m_sales = x.m_sales;
+        m_results_day = x.m_results_day;
+        m_results_at_bp = x.m_results_at_bp;
+        m_will_say = x.m_will_say;
+        m_will_expect = x.m_will_expect;
+        m_dividend = x.m_dividend;
+        m_dividend_day = x.m_dividend_day;
+        m_split_into = x.m_split_into;
+        m_split_from = x.m_split_from;
+        m_split_day = x.m_split_day;
+        m_lendable = x.m_lendable;
+        m_lent = x.m_lent;
+        m_lending_bp = x.m_lending_bp;
+        m_last_day = x.m_last_day;
+        m_since_day = x.m_since_day;
     }
 
     /*!
@@ -1248,6 +1299,40 @@ public:
 
                     m_fund = x.m_fund;
 
+                    m_earned = x.m_earned;
+
+                    m_expected = x.m_expected;
+
+                    m_sales = x.m_sales;
+
+                    m_results_day = x.m_results_day;
+
+                    m_results_at_bp = x.m_results_at_bp;
+
+                    m_will_say = x.m_will_say;
+
+                    m_will_expect = x.m_will_expect;
+
+                    m_dividend = x.m_dividend;
+
+                    m_dividend_day = x.m_dividend_day;
+
+                    m_split_into = x.m_split_into;
+
+                    m_split_from = x.m_split_from;
+
+                    m_split_day = x.m_split_day;
+
+                    m_lendable = x.m_lendable;
+
+                    m_lent = x.m_lent;
+
+                    m_lending_bp = x.m_lending_bp;
+
+                    m_last_day = x.m_last_day;
+
+                    m_since_day = x.m_since_day;
+
         return *this;
     }
 
@@ -1263,6 +1348,23 @@ public:
         m_shares = x.m_shares;
         m_base = x.m_base;
         m_fund = x.m_fund;
+        m_earned = x.m_earned;
+        m_expected = x.m_expected;
+        m_sales = x.m_sales;
+        m_results_day = x.m_results_day;
+        m_results_at_bp = x.m_results_at_bp;
+        m_will_say = x.m_will_say;
+        m_will_expect = x.m_will_expect;
+        m_dividend = x.m_dividend;
+        m_dividend_day = x.m_dividend_day;
+        m_split_into = x.m_split_into;
+        m_split_from = x.m_split_from;
+        m_split_day = x.m_split_day;
+        m_lendable = x.m_lendable;
+        m_lent = x.m_lent;
+        m_lending_bp = x.m_lending_bp;
+        m_last_day = x.m_last_day;
+        m_since_day = x.m_since_day;
         return *this;
     }
 
@@ -1276,7 +1378,24 @@ public:
         return (m_symbol == x.m_symbol &&
            m_shares == x.m_shares &&
            m_base == x.m_base &&
-           m_fund == x.m_fund);
+           m_fund == x.m_fund &&
+           m_earned == x.m_earned &&
+           m_expected == x.m_expected &&
+           m_sales == x.m_sales &&
+           m_results_day == x.m_results_day &&
+           m_results_at_bp == x.m_results_at_bp &&
+           m_will_say == x.m_will_say &&
+           m_will_expect == x.m_will_expect &&
+           m_dividend == x.m_dividend &&
+           m_dividend_day == x.m_dividend_day &&
+           m_split_into == x.m_split_into &&
+           m_split_from == x.m_split_from &&
+           m_split_day == x.m_split_day &&
+           m_lendable == x.m_lendable &&
+           m_lent == x.m_lent &&
+           m_lending_bp == x.m_lending_bp &&
+           m_last_day == x.m_last_day &&
+           m_since_day == x.m_since_day);
     }
 
     /*!
@@ -1415,6 +1534,499 @@ public:
     }
 
 
+    /*!
+     * @brief This function sets a value in member earned
+     * @param _earned New value for member earned
+     */
+    eProsima_user_DllExport void earned(
+            int64_t _earned)
+    {
+        m_earned = _earned;
+    }
+
+    /*!
+     * @brief This function returns the value of member earned
+     * @return Value of member earned
+     */
+    eProsima_user_DllExport int64_t earned() const
+    {
+        return m_earned;
+    }
+
+    /*!
+     * @brief This function returns a reference to member earned
+     * @return Reference to member earned
+     */
+    eProsima_user_DllExport int64_t& earned()
+    {
+        return m_earned;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member expected
+     * @param _expected New value for member expected
+     */
+    eProsima_user_DllExport void expected(
+            int64_t _expected)
+    {
+        m_expected = _expected;
+    }
+
+    /*!
+     * @brief This function returns the value of member expected
+     * @return Value of member expected
+     */
+    eProsima_user_DllExport int64_t expected() const
+    {
+        return m_expected;
+    }
+
+    /*!
+     * @brief This function returns a reference to member expected
+     * @return Reference to member expected
+     */
+    eProsima_user_DllExport int64_t& expected()
+    {
+        return m_expected;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member sales
+     * @param _sales New value for member sales
+     */
+    eProsima_user_DllExport void sales(
+            int64_t _sales)
+    {
+        m_sales = _sales;
+    }
+
+    /*!
+     * @brief This function returns the value of member sales
+     * @return Value of member sales
+     */
+    eProsima_user_DllExport int64_t sales() const
+    {
+        return m_sales;
+    }
+
+    /*!
+     * @brief This function returns a reference to member sales
+     * @return Reference to member sales
+     */
+    eProsima_user_DllExport int64_t& sales()
+    {
+        return m_sales;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member results_day
+     * @param _results_day New value for member results_day
+     */
+    eProsima_user_DllExport void results_day(
+            int64_t _results_day)
+    {
+        m_results_day = _results_day;
+    }
+
+    /*!
+     * @brief This function returns the value of member results_day
+     * @return Value of member results_day
+     */
+    eProsima_user_DllExport int64_t results_day() const
+    {
+        return m_results_day;
+    }
+
+    /*!
+     * @brief This function returns a reference to member results_day
+     * @return Reference to member results_day
+     */
+    eProsima_user_DllExport int64_t& results_day()
+    {
+        return m_results_day;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member results_at_bp
+     * @param _results_at_bp New value for member results_at_bp
+     */
+    eProsima_user_DllExport void results_at_bp(
+            uint32_t _results_at_bp)
+    {
+        m_results_at_bp = _results_at_bp;
+    }
+
+    /*!
+     * @brief This function returns the value of member results_at_bp
+     * @return Value of member results_at_bp
+     */
+    eProsima_user_DllExport uint32_t results_at_bp() const
+    {
+        return m_results_at_bp;
+    }
+
+    /*!
+     * @brief This function returns a reference to member results_at_bp
+     * @return Reference to member results_at_bp
+     */
+    eProsima_user_DllExport uint32_t& results_at_bp()
+    {
+        return m_results_at_bp;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member will_say
+     * @param _will_say New value for member will_say
+     */
+    eProsima_user_DllExport void will_say(
+            int64_t _will_say)
+    {
+        m_will_say = _will_say;
+    }
+
+    /*!
+     * @brief This function returns the value of member will_say
+     * @return Value of member will_say
+     */
+    eProsima_user_DllExport int64_t will_say() const
+    {
+        return m_will_say;
+    }
+
+    /*!
+     * @brief This function returns a reference to member will_say
+     * @return Reference to member will_say
+     */
+    eProsima_user_DllExport int64_t& will_say()
+    {
+        return m_will_say;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member will_expect
+     * @param _will_expect New value for member will_expect
+     */
+    eProsima_user_DllExport void will_expect(
+            int64_t _will_expect)
+    {
+        m_will_expect = _will_expect;
+    }
+
+    /*!
+     * @brief This function returns the value of member will_expect
+     * @return Value of member will_expect
+     */
+    eProsima_user_DllExport int64_t will_expect() const
+    {
+        return m_will_expect;
+    }
+
+    /*!
+     * @brief This function returns a reference to member will_expect
+     * @return Reference to member will_expect
+     */
+    eProsima_user_DllExport int64_t& will_expect()
+    {
+        return m_will_expect;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member dividend
+     * @param _dividend New value for member dividend
+     */
+    eProsima_user_DllExport void dividend(
+            int64_t _dividend)
+    {
+        m_dividend = _dividend;
+    }
+
+    /*!
+     * @brief This function returns the value of member dividend
+     * @return Value of member dividend
+     */
+    eProsima_user_DllExport int64_t dividend() const
+    {
+        return m_dividend;
+    }
+
+    /*!
+     * @brief This function returns a reference to member dividend
+     * @return Reference to member dividend
+     */
+    eProsima_user_DllExport int64_t& dividend()
+    {
+        return m_dividend;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member dividend_day
+     * @param _dividend_day New value for member dividend_day
+     */
+    eProsima_user_DllExport void dividend_day(
+            int64_t _dividend_day)
+    {
+        m_dividend_day = _dividend_day;
+    }
+
+    /*!
+     * @brief This function returns the value of member dividend_day
+     * @return Value of member dividend_day
+     */
+    eProsima_user_DllExport int64_t dividend_day() const
+    {
+        return m_dividend_day;
+    }
+
+    /*!
+     * @brief This function returns a reference to member dividend_day
+     * @return Reference to member dividend_day
+     */
+    eProsima_user_DllExport int64_t& dividend_day()
+    {
+        return m_dividend_day;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member split_into
+     * @param _split_into New value for member split_into
+     */
+    eProsima_user_DllExport void split_into(
+            uint32_t _split_into)
+    {
+        m_split_into = _split_into;
+    }
+
+    /*!
+     * @brief This function returns the value of member split_into
+     * @return Value of member split_into
+     */
+    eProsima_user_DllExport uint32_t split_into() const
+    {
+        return m_split_into;
+    }
+
+    /*!
+     * @brief This function returns a reference to member split_into
+     * @return Reference to member split_into
+     */
+    eProsima_user_DllExport uint32_t& split_into()
+    {
+        return m_split_into;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member split_from
+     * @param _split_from New value for member split_from
+     */
+    eProsima_user_DllExport void split_from(
+            uint32_t _split_from)
+    {
+        m_split_from = _split_from;
+    }
+
+    /*!
+     * @brief This function returns the value of member split_from
+     * @return Value of member split_from
+     */
+    eProsima_user_DllExport uint32_t split_from() const
+    {
+        return m_split_from;
+    }
+
+    /*!
+     * @brief This function returns a reference to member split_from
+     * @return Reference to member split_from
+     */
+    eProsima_user_DllExport uint32_t& split_from()
+    {
+        return m_split_from;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member split_day
+     * @param _split_day New value for member split_day
+     */
+    eProsima_user_DllExport void split_day(
+            int64_t _split_day)
+    {
+        m_split_day = _split_day;
+    }
+
+    /*!
+     * @brief This function returns the value of member split_day
+     * @return Value of member split_day
+     */
+    eProsima_user_DllExport int64_t split_day() const
+    {
+        return m_split_day;
+    }
+
+    /*!
+     * @brief This function returns a reference to member split_day
+     * @return Reference to member split_day
+     */
+    eProsima_user_DllExport int64_t& split_day()
+    {
+        return m_split_day;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member lendable
+     * @param _lendable New value for member lendable
+     */
+    eProsima_user_DllExport void lendable(
+            int64_t _lendable)
+    {
+        m_lendable = _lendable;
+    }
+
+    /*!
+     * @brief This function returns the value of member lendable
+     * @return Value of member lendable
+     */
+    eProsima_user_DllExport int64_t lendable() const
+    {
+        return m_lendable;
+    }
+
+    /*!
+     * @brief This function returns a reference to member lendable
+     * @return Reference to member lendable
+     */
+    eProsima_user_DllExport int64_t& lendable()
+    {
+        return m_lendable;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member lent
+     * @param _lent New value for member lent
+     */
+    eProsima_user_DllExport void lent(
+            int64_t _lent)
+    {
+        m_lent = _lent;
+    }
+
+    /*!
+     * @brief This function returns the value of member lent
+     * @return Value of member lent
+     */
+    eProsima_user_DllExport int64_t lent() const
+    {
+        return m_lent;
+    }
+
+    /*!
+     * @brief This function returns a reference to member lent
+     * @return Reference to member lent
+     */
+    eProsima_user_DllExport int64_t& lent()
+    {
+        return m_lent;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member lending_bp
+     * @param _lending_bp New value for member lending_bp
+     */
+    eProsima_user_DllExport void lending_bp(
+            uint32_t _lending_bp)
+    {
+        m_lending_bp = _lending_bp;
+    }
+
+    /*!
+     * @brief This function returns the value of member lending_bp
+     * @return Value of member lending_bp
+     */
+    eProsima_user_DllExport uint32_t lending_bp() const
+    {
+        return m_lending_bp;
+    }
+
+    /*!
+     * @brief This function returns a reference to member lending_bp
+     * @return Reference to member lending_bp
+     */
+    eProsima_user_DllExport uint32_t& lending_bp()
+    {
+        return m_lending_bp;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member last_day
+     * @param _last_day New value for member last_day
+     */
+    eProsima_user_DllExport void last_day(
+            int64_t _last_day)
+    {
+        m_last_day = _last_day;
+    }
+
+    /*!
+     * @brief This function returns the value of member last_day
+     * @return Value of member last_day
+     */
+    eProsima_user_DllExport int64_t last_day() const
+    {
+        return m_last_day;
+    }
+
+    /*!
+     * @brief This function returns a reference to member last_day
+     * @return Reference to member last_day
+     */
+    eProsima_user_DllExport int64_t& last_day()
+    {
+        return m_last_day;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member since_day
+     * @param _since_day New value for member since_day
+     */
+    eProsima_user_DllExport void since_day(
+            int64_t _since_day)
+    {
+        m_since_day = _since_day;
+    }
+
+    /*!
+     * @brief This function returns the value of member since_day
+     * @return Value of member since_day
+     */
+    eProsima_user_DllExport int64_t since_day() const
+    {
+        return m_since_day;
+    }
+
+    /*!
+     * @brief This function returns a reference to member since_day
+     * @return Reference to member since_day
+     */
+    eProsima_user_DllExport int64_t& since_day()
+    {
+        return m_since_day;
+    }
+
+
 
 private:
 
@@ -1422,6 +2034,924 @@ private:
     int64_t m_shares{0};
     int64_t m_base{0};
     bool m_fund{false};
+    int64_t m_earned{0};
+    int64_t m_expected{0};
+    int64_t m_sales{0};
+    int64_t m_results_day{0};
+    uint32_t m_results_at_bp{0};
+    int64_t m_will_say{0};
+    int64_t m_will_expect{0};
+    int64_t m_dividend{0};
+    int64_t m_dividend_day{0};
+    uint32_t m_split_into{0};
+    uint32_t m_split_from{0};
+    int64_t m_split_day{0};
+    int64_t m_lendable{0};
+    int64_t m_lent{0};
+    uint32_t m_lending_bp{0};
+    int64_t m_last_day{0};
+    int64_t m_since_day{0};
+
+};
+/*!
+ * @brief This class represents the structure Quoting defined by the user in the IDL file.
+ * @ingroup news
+ */
+class Quoting
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport Quoting()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~Quoting()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object Quoting that will be copied.
+     */
+    eProsima_user_DllExport Quoting(
+            const Quoting& x)
+    {
+                    m_symbol = x.m_symbol;
+
+                    m_lead = x.m_lead;
+
+                    m_present_bp = x.m_present_bp;
+
+                    m_at_best_bp = x.m_at_best_bp;
+
+                    m_apart_bp = x.m_apart_bp;
+
+                    m_at = x.m_at;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object Quoting that will be copied.
+     */
+    eProsima_user_DllExport Quoting(
+            Quoting&& x) noexcept
+    {
+        m_symbol = std::move(x.m_symbol);
+        m_lead = std::move(x.m_lead);
+        m_present_bp = x.m_present_bp;
+        m_at_best_bp = x.m_at_best_bp;
+        m_apart_bp = x.m_apart_bp;
+        m_at = x.m_at;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object Quoting that will be copied.
+     */
+    eProsima_user_DllExport Quoting& operator =(
+            const Quoting& x)
+    {
+
+                    m_symbol = x.m_symbol;
+
+                    m_lead = x.m_lead;
+
+                    m_present_bp = x.m_present_bp;
+
+                    m_at_best_bp = x.m_at_best_bp;
+
+                    m_apart_bp = x.m_apart_bp;
+
+                    m_at = x.m_at;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object Quoting that will be copied.
+     */
+    eProsima_user_DllExport Quoting& operator =(
+            Quoting&& x) noexcept
+    {
+
+        m_symbol = std::move(x.m_symbol);
+        m_lead = std::move(x.m_lead);
+        m_present_bp = x.m_present_bp;
+        m_at_best_bp = x.m_at_best_bp;
+        m_apart_bp = x.m_apart_bp;
+        m_at = x.m_at;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x Quoting object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const Quoting& x) const
+    {
+        return (m_symbol == x.m_symbol &&
+           m_lead == x.m_lead &&
+           m_present_bp == x.m_present_bp &&
+           m_at_best_bp == x.m_at_best_bp &&
+           m_apart_bp == x.m_apart_bp &&
+           m_at == x.m_at);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x Quoting object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const Quoting& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function copies the value in member symbol
+     * @param _symbol New value to be copied in member symbol
+     */
+    eProsima_user_DllExport void symbol(
+            const Symbol& _symbol)
+    {
+        m_symbol = _symbol;
+    }
+
+    /*!
+     * @brief This function moves the value in member symbol
+     * @param _symbol New value to be moved in member symbol
+     */
+    eProsima_user_DllExport void symbol(
+            Symbol&& _symbol)
+    {
+        m_symbol = std::move(_symbol);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member symbol
+     * @return Constant reference to member symbol
+     */
+    eProsima_user_DllExport const Symbol& symbol() const
+    {
+        return m_symbol;
+    }
+
+    /*!
+     * @brief This function returns a reference to member symbol
+     * @return Reference to member symbol
+     */
+    eProsima_user_DllExport Symbol& symbol()
+    {
+        return m_symbol;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member lead
+     * @param _lead New value to be copied in member lead
+     */
+    eProsima_user_DllExport void lead(
+            const eprosima::fastcdr::fixed_string<32>& _lead)
+    {
+        m_lead = _lead;
+    }
+
+    /*!
+     * @brief This function moves the value in member lead
+     * @param _lead New value to be moved in member lead
+     */
+    eProsima_user_DllExport void lead(
+            eprosima::fastcdr::fixed_string<32>&& _lead)
+    {
+        m_lead = std::move(_lead);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member lead
+     * @return Constant reference to member lead
+     */
+    eProsima_user_DllExport const eprosima::fastcdr::fixed_string<32>& lead() const
+    {
+        return m_lead;
+    }
+
+    /*!
+     * @brief This function returns a reference to member lead
+     * @return Reference to member lead
+     */
+    eProsima_user_DllExport eprosima::fastcdr::fixed_string<32>& lead()
+    {
+        return m_lead;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member present_bp
+     * @param _present_bp New value for member present_bp
+     */
+    eProsima_user_DllExport void present_bp(
+            uint32_t _present_bp)
+    {
+        m_present_bp = _present_bp;
+    }
+
+    /*!
+     * @brief This function returns the value of member present_bp
+     * @return Value of member present_bp
+     */
+    eProsima_user_DllExport uint32_t present_bp() const
+    {
+        return m_present_bp;
+    }
+
+    /*!
+     * @brief This function returns a reference to member present_bp
+     * @return Reference to member present_bp
+     */
+    eProsima_user_DllExport uint32_t& present_bp()
+    {
+        return m_present_bp;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member at_best_bp
+     * @param _at_best_bp New value for member at_best_bp
+     */
+    eProsima_user_DllExport void at_best_bp(
+            uint32_t _at_best_bp)
+    {
+        m_at_best_bp = _at_best_bp;
+    }
+
+    /*!
+     * @brief This function returns the value of member at_best_bp
+     * @return Value of member at_best_bp
+     */
+    eProsima_user_DllExport uint32_t at_best_bp() const
+    {
+        return m_at_best_bp;
+    }
+
+    /*!
+     * @brief This function returns a reference to member at_best_bp
+     * @return Reference to member at_best_bp
+     */
+    eProsima_user_DllExport uint32_t& at_best_bp()
+    {
+        return m_at_best_bp;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member apart_bp
+     * @param _apart_bp New value for member apart_bp
+     */
+    eProsima_user_DllExport void apart_bp(
+            uint32_t _apart_bp)
+    {
+        m_apart_bp = _apart_bp;
+    }
+
+    /*!
+     * @brief This function returns the value of member apart_bp
+     * @return Value of member apart_bp
+     */
+    eProsima_user_DllExport uint32_t apart_bp() const
+    {
+        return m_apart_bp;
+    }
+
+    /*!
+     * @brief This function returns a reference to member apart_bp
+     * @return Reference to member apart_bp
+     */
+    eProsima_user_DllExport uint32_t& apart_bp()
+    {
+        return m_apart_bp;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member at
+     * @param _at New value for member at
+     */
+    eProsima_user_DllExport void at(
+            int64_t _at)
+    {
+        m_at = _at;
+    }
+
+    /*!
+     * @brief This function returns the value of member at
+     * @return Value of member at
+     */
+    eProsima_user_DllExport int64_t at() const
+    {
+        return m_at;
+    }
+
+    /*!
+     * @brief This function returns a reference to member at
+     * @return Reference to member at
+     */
+    eProsima_user_DllExport int64_t& at()
+    {
+        return m_at;
+    }
+
+
+
+private:
+
+    Symbol m_symbol;
+    eprosima::fastcdr::fixed_string<32> m_lead;
+    uint32_t m_present_bp{0};
+    uint32_t m_at_best_bp{0};
+    uint32_t m_apart_bp{0};
+    int64_t m_at{0};
+
+};
+const uint32_t RACE_RUNNERS = 16;
+/*!
+ * @brief This class represents the structure RaceRunner defined by the user in the IDL file.
+ * @ingroup news
+ */
+class RaceRunner
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport RaceRunner()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~RaceRunner()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object RaceRunner that will be copied.
+     */
+    eProsima_user_DllExport RaceRunner(
+            const RaceRunner& x)
+    {
+                    m_trader = x.m_trader;
+
+                    m_pulls = x.m_pulls;
+
+                    m_nanoseconds = x.m_nanoseconds;
+
+                    m_won = x.m_won;
+
+                    m_quantity = x.m_quantity;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object RaceRunner that will be copied.
+     */
+    eProsima_user_DllExport RaceRunner(
+            RaceRunner&& x) noexcept
+    {
+        m_trader = std::move(x.m_trader);
+        m_pulls = x.m_pulls;
+        m_nanoseconds = x.m_nanoseconds;
+        m_won = x.m_won;
+        m_quantity = x.m_quantity;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object RaceRunner that will be copied.
+     */
+    eProsima_user_DllExport RaceRunner& operator =(
+            const RaceRunner& x)
+    {
+
+                    m_trader = x.m_trader;
+
+                    m_pulls = x.m_pulls;
+
+                    m_nanoseconds = x.m_nanoseconds;
+
+                    m_won = x.m_won;
+
+                    m_quantity = x.m_quantity;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object RaceRunner that will be copied.
+     */
+    eProsima_user_DllExport RaceRunner& operator =(
+            RaceRunner&& x) noexcept
+    {
+
+        m_trader = std::move(x.m_trader);
+        m_pulls = x.m_pulls;
+        m_nanoseconds = x.m_nanoseconds;
+        m_won = x.m_won;
+        m_quantity = x.m_quantity;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x RaceRunner object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const RaceRunner& x) const
+    {
+        return (m_trader == x.m_trader &&
+           m_pulls == x.m_pulls &&
+           m_nanoseconds == x.m_nanoseconds &&
+           m_won == x.m_won &&
+           m_quantity == x.m_quantity);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x RaceRunner object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const RaceRunner& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function copies the value in member trader
+     * @param _trader New value to be copied in member trader
+     */
+    eProsima_user_DllExport void trader(
+            const eprosima::fastcdr::fixed_string<32>& _trader)
+    {
+        m_trader = _trader;
+    }
+
+    /*!
+     * @brief This function moves the value in member trader
+     * @param _trader New value to be moved in member trader
+     */
+    eProsima_user_DllExport void trader(
+            eprosima::fastcdr::fixed_string<32>&& _trader)
+    {
+        m_trader = std::move(_trader);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member trader
+     * @return Constant reference to member trader
+     */
+    eProsima_user_DllExport const eprosima::fastcdr::fixed_string<32>& trader() const
+    {
+        return m_trader;
+    }
+
+    /*!
+     * @brief This function returns a reference to member trader
+     * @return Reference to member trader
+     */
+    eProsima_user_DllExport eprosima::fastcdr::fixed_string<32>& trader()
+    {
+        return m_trader;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member pulls
+     * @param _pulls New value for member pulls
+     */
+    eProsima_user_DllExport void pulls(
+            bool _pulls)
+    {
+        m_pulls = _pulls;
+    }
+
+    /*!
+     * @brief This function returns the value of member pulls
+     * @return Value of member pulls
+     */
+    eProsima_user_DllExport bool pulls() const
+    {
+        return m_pulls;
+    }
+
+    /*!
+     * @brief This function returns a reference to member pulls
+     * @return Reference to member pulls
+     */
+    eProsima_user_DllExport bool& pulls()
+    {
+        return m_pulls;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member nanoseconds
+     * @param _nanoseconds New value for member nanoseconds
+     */
+    eProsima_user_DllExport void nanoseconds(
+            int64_t _nanoseconds)
+    {
+        m_nanoseconds = _nanoseconds;
+    }
+
+    /*!
+     * @brief This function returns the value of member nanoseconds
+     * @return Value of member nanoseconds
+     */
+    eProsima_user_DllExport int64_t nanoseconds() const
+    {
+        return m_nanoseconds;
+    }
+
+    /*!
+     * @brief This function returns a reference to member nanoseconds
+     * @return Reference to member nanoseconds
+     */
+    eProsima_user_DllExport int64_t& nanoseconds()
+    {
+        return m_nanoseconds;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member won
+     * @param _won New value for member won
+     */
+    eProsima_user_DllExport void won(
+            bool _won)
+    {
+        m_won = _won;
+    }
+
+    /*!
+     * @brief This function returns the value of member won
+     * @return Value of member won
+     */
+    eProsima_user_DllExport bool won() const
+    {
+        return m_won;
+    }
+
+    /*!
+     * @brief This function returns a reference to member won
+     * @return Reference to member won
+     */
+    eProsima_user_DllExport bool& won()
+    {
+        return m_won;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member quantity
+     * @param _quantity New value for member quantity
+     */
+    eProsima_user_DllExport void quantity(
+            int64_t _quantity)
+    {
+        m_quantity = _quantity;
+    }
+
+    /*!
+     * @brief This function returns the value of member quantity
+     * @return Value of member quantity
+     */
+    eProsima_user_DllExport int64_t quantity() const
+    {
+        return m_quantity;
+    }
+
+    /*!
+     * @brief This function returns a reference to member quantity
+     * @return Reference to member quantity
+     */
+    eProsima_user_DllExport int64_t& quantity()
+    {
+        return m_quantity;
+    }
+
+
+
+private:
+
+    eprosima::fastcdr::fixed_string<32> m_trader;
+    bool m_pulls{false};
+    int64_t m_nanoseconds{0};
+    bool m_won{false};
+    int64_t m_quantity{0};
+
+};
+/*!
+ * @brief This class represents the structure RaceRun defined by the user in the IDL file.
+ * @ingroup news
+ */
+class RaceRun
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport RaceRun()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~RaceRun()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object RaceRun that will be copied.
+     */
+    eProsima_user_DllExport RaceRun(
+            const RaceRun& x)
+    {
+                    m_symbol = x.m_symbol;
+
+                    m_at = x.m_at;
+
+                    m_side = x.m_side;
+
+                    m_price = x.m_price;
+
+                    m_runners = x.m_runners;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object RaceRun that will be copied.
+     */
+    eProsima_user_DllExport RaceRun(
+            RaceRun&& x) noexcept
+    {
+        m_symbol = std::move(x.m_symbol);
+        m_at = x.m_at;
+        m_side = x.m_side;
+        m_price = x.m_price;
+        m_runners = std::move(x.m_runners);
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object RaceRun that will be copied.
+     */
+    eProsima_user_DllExport RaceRun& operator =(
+            const RaceRun& x)
+    {
+
+                    m_symbol = x.m_symbol;
+
+                    m_at = x.m_at;
+
+                    m_side = x.m_side;
+
+                    m_price = x.m_price;
+
+                    m_runners = x.m_runners;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object RaceRun that will be copied.
+     */
+    eProsima_user_DllExport RaceRun& operator =(
+            RaceRun&& x) noexcept
+    {
+
+        m_symbol = std::move(x.m_symbol);
+        m_at = x.m_at;
+        m_side = x.m_side;
+        m_price = x.m_price;
+        m_runners = std::move(x.m_runners);
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x RaceRun object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const RaceRun& x) const
+    {
+        return (m_symbol == x.m_symbol &&
+           m_at == x.m_at &&
+           m_side == x.m_side &&
+           m_price == x.m_price &&
+           m_runners == x.m_runners);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x RaceRun object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const RaceRun& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function copies the value in member symbol
+     * @param _symbol New value to be copied in member symbol
+     */
+    eProsima_user_DllExport void symbol(
+            const Symbol& _symbol)
+    {
+        m_symbol = _symbol;
+    }
+
+    /*!
+     * @brief This function moves the value in member symbol
+     * @param _symbol New value to be moved in member symbol
+     */
+    eProsima_user_DllExport void symbol(
+            Symbol&& _symbol)
+    {
+        m_symbol = std::move(_symbol);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member symbol
+     * @return Constant reference to member symbol
+     */
+    eProsima_user_DllExport const Symbol& symbol() const
+    {
+        return m_symbol;
+    }
+
+    /*!
+     * @brief This function returns a reference to member symbol
+     * @return Reference to member symbol
+     */
+    eProsima_user_DllExport Symbol& symbol()
+    {
+        return m_symbol;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member at
+     * @param _at New value for member at
+     */
+    eProsima_user_DllExport void at(
+            int64_t _at)
+    {
+        m_at = _at;
+    }
+
+    /*!
+     * @brief This function returns the value of member at
+     * @return Value of member at
+     */
+    eProsima_user_DllExport int64_t at() const
+    {
+        return m_at;
+    }
+
+    /*!
+     * @brief This function returns a reference to member at
+     * @return Reference to member at
+     */
+    eProsima_user_DllExport int64_t& at()
+    {
+        return m_at;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member side
+     * @param _side New value for member side
+     */
+    eProsima_user_DllExport void side(
+            Side _side)
+    {
+        m_side = _side;
+    }
+
+    /*!
+     * @brief This function returns the value of member side
+     * @return Value of member side
+     */
+    eProsima_user_DllExport Side side() const
+    {
+        return m_side;
+    }
+
+    /*!
+     * @brief This function returns a reference to member side
+     * @return Reference to member side
+     */
+    eProsima_user_DllExport Side& side()
+    {
+        return m_side;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member price
+     * @param _price New value for member price
+     */
+    eProsima_user_DllExport void price(
+            int64_t _price)
+    {
+        m_price = _price;
+    }
+
+    /*!
+     * @brief This function returns the value of member price
+     * @return Value of member price
+     */
+    eProsima_user_DllExport int64_t price() const
+    {
+        return m_price;
+    }
+
+    /*!
+     * @brief This function returns a reference to member price
+     * @return Reference to member price
+     */
+    eProsima_user_DllExport int64_t& price()
+    {
+        return m_price;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member runners
+     * @param _runners New value to be copied in member runners
+     */
+    eProsima_user_DllExport void runners(
+            const std::vector<RaceRunner>& _runners)
+    {
+        m_runners = _runners;
+    }
+
+    /*!
+     * @brief This function moves the value in member runners
+     * @param _runners New value to be moved in member runners
+     */
+    eProsima_user_DllExport void runners(
+            std::vector<RaceRunner>&& _runners)
+    {
+        m_runners = std::move(_runners);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member runners
+     * @return Constant reference to member runners
+     */
+    eProsima_user_DllExport const std::vector<RaceRunner>& runners() const
+    {
+        return m_runners;
+    }
+
+    /*!
+     * @brief This function returns a reference to member runners
+     * @return Reference to member runners
+     */
+    eProsima_user_DllExport std::vector<RaceRunner>& runners()
+    {
+        return m_runners;
+    }
+
+
+
+private:
+
+    Symbol m_symbol;
+    int64_t m_at{0};
+    Side m_side{Side::BUY};
+    int64_t m_price{0};
+    std::vector<RaceRunner> m_runners;
 
 };
 /*!
@@ -1960,6 +3490,250 @@ private:
 
 };
 /*!
+ * @brief This class represents the structure RealismFigure defined by the user in the IDL file.
+ * @ingroup news
+ */
+class RealismFigure
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport RealismFigure()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~RealismFigure()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object RealismFigure that will be copied.
+     */
+    eProsima_user_DllExport RealismFigure(
+            const RealismFigure& x)
+    {
+                    m_id = x.m_id;
+
+                    m_value = x.m_value;
+
+                    m_low = x.m_low;
+
+                    m_high = x.m_high;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object RealismFigure that will be copied.
+     */
+    eProsima_user_DllExport RealismFigure(
+            RealismFigure&& x) noexcept
+    {
+        m_id = std::move(x.m_id);
+        m_value = x.m_value;
+        m_low = x.m_low;
+        m_high = x.m_high;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object RealismFigure that will be copied.
+     */
+    eProsima_user_DllExport RealismFigure& operator =(
+            const RealismFigure& x)
+    {
+
+                    m_id = x.m_id;
+
+                    m_value = x.m_value;
+
+                    m_low = x.m_low;
+
+                    m_high = x.m_high;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object RealismFigure that will be copied.
+     */
+    eProsima_user_DllExport RealismFigure& operator =(
+            RealismFigure&& x) noexcept
+    {
+
+        m_id = std::move(x.m_id);
+        m_value = x.m_value;
+        m_low = x.m_low;
+        m_high = x.m_high;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x RealismFigure object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const RealismFigure& x) const
+    {
+        return (m_id == x.m_id &&
+           m_value == x.m_value &&
+           m_low == x.m_low &&
+           m_high == x.m_high);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x RealismFigure object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const RealismFigure& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function copies the value in member id
+     * @param _id New value to be copied in member id
+     */
+    eProsima_user_DllExport void id(
+            const eprosima::fastcdr::fixed_string<16>& _id)
+    {
+        m_id = _id;
+    }
+
+    /*!
+     * @brief This function moves the value in member id
+     * @param _id New value to be moved in member id
+     */
+    eProsima_user_DllExport void id(
+            eprosima::fastcdr::fixed_string<16>&& _id)
+    {
+        m_id = std::move(_id);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member id
+     * @return Constant reference to member id
+     */
+    eProsima_user_DllExport const eprosima::fastcdr::fixed_string<16>& id() const
+    {
+        return m_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member id
+     * @return Reference to member id
+     */
+    eProsima_user_DllExport eprosima::fastcdr::fixed_string<16>& id()
+    {
+        return m_id;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member value
+     * @param _value New value for member value
+     */
+    eProsima_user_DllExport void value(
+            int64_t _value)
+    {
+        m_value = _value;
+    }
+
+    /*!
+     * @brief This function returns the value of member value
+     * @return Value of member value
+     */
+    eProsima_user_DllExport int64_t value() const
+    {
+        return m_value;
+    }
+
+    /*!
+     * @brief This function returns a reference to member value
+     * @return Reference to member value
+     */
+    eProsima_user_DllExport int64_t& value()
+    {
+        return m_value;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member low
+     * @param _low New value for member low
+     */
+    eProsima_user_DllExport void low(
+            int64_t _low)
+    {
+        m_low = _low;
+    }
+
+    /*!
+     * @brief This function returns the value of member low
+     * @return Value of member low
+     */
+    eProsima_user_DllExport int64_t low() const
+    {
+        return m_low;
+    }
+
+    /*!
+     * @brief This function returns a reference to member low
+     * @return Reference to member low
+     */
+    eProsima_user_DllExport int64_t& low()
+    {
+        return m_low;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member high
+     * @param _high New value for member high
+     */
+    eProsima_user_DllExport void high(
+            int64_t _high)
+    {
+        m_high = _high;
+    }
+
+    /*!
+     * @brief This function returns the value of member high
+     * @return Value of member high
+     */
+    eProsima_user_DllExport int64_t high() const
+    {
+        return m_high;
+    }
+
+    /*!
+     * @brief This function returns a reference to member high
+     * @return Reference to member high
+     */
+    eProsima_user_DllExport int64_t& high()
+    {
+        return m_high;
+    }
+
+
+
+private:
+
+    eprosima::fastcdr::fixed_string<16> m_id;
+    int64_t m_value{0};
+    int64_t m_low{0};
+    int64_t m_high{0};
+
+};
+/*!
  * @brief This class represents the structure DayMove defined by the user in the IDL file.
  * @ingroup news
  */
@@ -2229,6 +4003,8 @@ public:
 
                     m_headline_title = x.m_headline_title;
 
+                    m_realism = x.m_realism;
+
     }
 
     /*!
@@ -2255,6 +4031,7 @@ public:
         m_largest_notional = x.m_largest_notional;
         m_headline = x.m_headline;
         m_headline_title = std::move(x.m_headline_title);
+        m_realism = std::move(x.m_realism);
     }
 
     /*!
@@ -2299,6 +4076,8 @@ public:
 
                     m_headline_title = x.m_headline_title;
 
+                    m_realism = x.m_realism;
+
         return *this;
     }
 
@@ -2327,6 +4106,7 @@ public:
         m_largest_notional = x.m_largest_notional;
         m_headline = x.m_headline;
         m_headline_title = std::move(x.m_headline_title);
+        m_realism = std::move(x.m_realism);
         return *this;
     }
 
@@ -2353,7 +4133,8 @@ public:
            m_largest_quantity == x.m_largest_quantity &&
            m_largest_notional == x.m_largest_notional &&
            m_headline == x.m_headline &&
-           m_headline_title == x.m_headline_title);
+           m_headline_title == x.m_headline_title &&
+           m_realism == x.m_realism);
     }
 
     /*!
@@ -2949,6 +4730,45 @@ public:
     }
 
 
+    /*!
+     * @brief This function copies the value in member realism
+     * @param _realism New value to be copied in member realism
+     */
+    eProsima_user_DllExport void realism(
+            const std::vector<RealismFigure>& _realism)
+    {
+        m_realism = _realism;
+    }
+
+    /*!
+     * @brief This function moves the value in member realism
+     * @param _realism New value to be moved in member realism
+     */
+    eProsima_user_DllExport void realism(
+            std::vector<RealismFigure>&& _realism)
+    {
+        m_realism = std::move(_realism);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member realism
+     * @return Constant reference to member realism
+     */
+    eProsima_user_DllExport const std::vector<RealismFigure>& realism() const
+    {
+        return m_realism;
+    }
+
+    /*!
+     * @brief This function returns a reference to member realism
+     * @return Reference to member realism
+     */
+    eProsima_user_DllExport std::vector<RealismFigure>& realism()
+    {
+        return m_realism;
+    }
+
+
 
 private:
 
@@ -2969,6 +4789,7 @@ private:
     int64_t m_largest_notional{0};
     uint64_t m_headline{0};
     eprosima::fastcdr::fixed_string<160> m_headline_title;
+    std::vector<RealismFigure> m_realism;
 
 };
 /*!

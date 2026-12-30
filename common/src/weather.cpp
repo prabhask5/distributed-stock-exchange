@@ -1,10 +1,10 @@
-#include "dse/gateway/sim/weather.hpp"
+#include "dse/world/weather.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 
-namespace dse::gateway::sim {
+namespace dse::world {
 namespace {
 
 /// The trading day from which the days are gone through to know what one is like. Fixed, so that a
@@ -121,4 +121,4 @@ Economy economy_of(std::int64_t trading_day) noexcept {
   return known;
 }
 
-}  // namespace dse::gateway::sim
+}  // namespace dse::world

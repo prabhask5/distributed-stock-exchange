@@ -842,12 +842,510 @@ void register_FirmFigures_type_identifier(
             CompleteStructMember member_last_day_largest = TypeObjectUtils::build_complete_struct_member(common_last_day_largest, detail_last_day_largest);
             TypeObjectUtils::add_complete_struct_member(member_seq_FirmFigures, member_last_day_largest);
         }
+        {
+            TypeIdentifierPair type_ids_firm_name;
+            ReturnCode_t return_code_firm_name {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_firm_name =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "anonymous_string_48", type_ids_firm_name);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_firm_name)
+            {
+                {
+                    SBound bound = static_cast<SBound>(48);
+                    StringSTypeDefn string_sdefn = TypeObjectUtils::build_string_s_type_defn(bound);
+                    if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                            TypeObjectUtils::build_and_register_s_string_type_identifier(string_sdefn,
+                            "anonymous_string_48", type_ids_firm_name))
+                    {
+                        EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                            "anonymous_string_48 already registered in TypeObjectRegistry for a different type.");
+                    }
+                }
+            }
+            StructMemberFlag member_flags_firm_name = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_firm_name = 0x0000000e;
+            bool common_firm_name_ec {false};
+            CommonStructMember common_firm_name {TypeObjectUtils::build_common_struct_member(member_id_firm_name, member_flags_firm_name, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_firm_name, common_firm_name_ec))};
+            if (!common_firm_name_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure firm_name member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_firm_name = "firm_name";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_firm_name;
+            ann_custom_FirmFigures.reset();
+            CompleteMemberDetail detail_firm_name = TypeObjectUtils::build_complete_member_detail(name_firm_name, member_ann_builtin_firm_name, ann_custom_FirmFigures);
+            CompleteStructMember member_firm_name = TypeObjectUtils::build_complete_struct_member(common_firm_name, detail_firm_name);
+            TypeObjectUtils::add_complete_struct_member(member_seq_FirmFigures, member_firm_name);
+        }
+        {
+            TypeIdentifierPair type_ids_firm_id;
+            ReturnCode_t return_code_firm_id {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_firm_id =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "anonymous_string_48", type_ids_firm_id);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_firm_id)
+            {
+                {
+                    SBound bound = static_cast<SBound>(48);
+                    StringSTypeDefn string_sdefn = TypeObjectUtils::build_string_s_type_defn(bound);
+                    if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                            TypeObjectUtils::build_and_register_s_string_type_identifier(string_sdefn,
+                            "anonymous_string_48", type_ids_firm_id))
+                    {
+                        EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                            "anonymous_string_48 already registered in TypeObjectRegistry for a different type.");
+                    }
+                }
+            }
+            StructMemberFlag member_flags_firm_id = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_firm_id = 0x0000000f;
+            bool common_firm_id_ec {false};
+            CommonStructMember common_firm_id {TypeObjectUtils::build_common_struct_member(member_id_firm_id, member_flags_firm_id, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_firm_id, common_firm_id_ec))};
+            if (!common_firm_id_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure firm_id member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_firm_id = "firm_id";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_firm_id;
+            ann_custom_FirmFigures.reset();
+            CompleteMemberDetail detail_firm_id = TypeObjectUtils::build_complete_member_detail(name_firm_id, member_ann_builtin_firm_id, ann_custom_FirmFigures);
+            CompleteStructMember member_firm_id = TypeObjectUtils::build_complete_struct_member(common_firm_id, detail_firm_id);
+            TypeObjectUtils::add_complete_struct_member(member_seq_FirmFigures, member_firm_id);
+        }
+        {
+            TypeIdentifierPair type_ids_since;
+            ReturnCode_t return_code_since {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_since =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_int64_t", type_ids_since);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_since)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "since Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_since = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_since = 0x00000010;
+            bool common_since_ec {false};
+            CommonStructMember common_since {TypeObjectUtils::build_common_struct_member(member_id_since, member_flags_since, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_since, common_since_ec))};
+            if (!common_since_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure since member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_since = "since";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_since;
+            ann_custom_FirmFigures.reset();
+            CompleteMemberDetail detail_since = TypeObjectUtils::build_complete_member_detail(name_since, member_ann_builtin_since, ann_custom_FirmFigures);
+            CompleteStructMember member_since = TypeObjectUtils::build_complete_struct_member(common_since, detail_since);
+            TypeObjectUtils::add_complete_struct_member(member_seq_FirmFigures, member_since);
+        }
         CompleteStructType struct_type_FirmFigures = TypeObjectUtils::build_complete_struct_type(struct_flags_FirmFigures, header_FirmFigures, member_seq_FirmFigures);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
                 TypeObjectUtils::build_and_register_struct_type_object(struct_type_FirmFigures, type_name_FirmFigures.to_string(), type_ids_FirmFigures))
         {
             EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
                     "dse::wire::FirmFigures already registered in TypeObjectRegistry for a different type.");
+        }
+    }
+}// TypeIdentifier is returned by reference: dependent structures/unions are registered in this same method
+void register_ClosedFirm_type_identifier(
+        TypeIdentifierPair& type_ids_ClosedFirm)
+{
+
+    ReturnCode_t return_code_ClosedFirm {eprosima::fastdds::dds::RETCODE_OK};
+    return_code_ClosedFirm =
+        eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+        "dse::wire::ClosedFirm", type_ids_ClosedFirm);
+    if (eprosima::fastdds::dds::RETCODE_OK != return_code_ClosedFirm)
+    {
+        StructTypeFlag struct_flags_ClosedFirm = TypeObjectUtils::build_struct_type_flag(eprosima::fastdds::dds::xtypes::ExtensibilityKind::APPENDABLE,
+                false, false);
+        QualifiedTypeName type_name_ClosedFirm = "dse::wire::ClosedFirm";
+        eprosima::fastcdr::optional<AppliedBuiltinTypeAnnotations> type_ann_builtin_ClosedFirm;
+        eprosima::fastcdr::optional<AppliedAnnotationSeq> ann_custom_ClosedFirm;
+        AppliedAnnotationSeq tmp_ann_custom_ClosedFirm;
+        if (!tmp_ann_custom_ClosedFirm.empty())
+        {
+            ann_custom_ClosedFirm = tmp_ann_custom_ClosedFirm;
+        }
+
+        CompleteTypeDetail detail_ClosedFirm = TypeObjectUtils::build_complete_type_detail(type_ann_builtin_ClosedFirm, ann_custom_ClosedFirm, type_name_ClosedFirm.to_string());
+        CompleteStructHeader header_ClosedFirm;
+        header_ClosedFirm = TypeObjectUtils::build_complete_struct_header(TypeIdentifier(), detail_ClosedFirm);
+        CompleteStructMemberSeq member_seq_ClosedFirm;
+        {
+            TypeIdentifierPair type_ids_name;
+            ReturnCode_t return_code_name {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_name =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "anonymous_string_32", type_ids_name);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_name)
+            {
+                {
+                    SBound bound = static_cast<SBound>(32);
+                    StringSTypeDefn string_sdefn = TypeObjectUtils::build_string_s_type_defn(bound);
+                    if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                            TypeObjectUtils::build_and_register_s_string_type_identifier(string_sdefn,
+                            "anonymous_string_32", type_ids_name))
+                    {
+                        EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                            "anonymous_string_32 already registered in TypeObjectRegistry for a different type.");
+                    }
+                }
+            }
+            StructMemberFlag member_flags_name = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_name = 0x00000000;
+            bool common_name_ec {false};
+            CommonStructMember common_name {TypeObjectUtils::build_common_struct_member(member_id_name, member_flags_name, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_name, common_name_ec))};
+            if (!common_name_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure name member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_name = "name";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_name;
+            ann_custom_ClosedFirm.reset();
+            CompleteMemberDetail detail_name = TypeObjectUtils::build_complete_member_detail(name_name, member_ann_builtin_name, ann_custom_ClosedFirm);
+            CompleteStructMember member_name = TypeObjectUtils::build_complete_struct_member(common_name, detail_name);
+            TypeObjectUtils::add_complete_struct_member(member_seq_ClosedFirm, member_name);
+        }
+        {
+            TypeIdentifierPair type_ids_firm_name;
+            ReturnCode_t return_code_firm_name {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_firm_name =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "anonymous_string_48", type_ids_firm_name);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_firm_name)
+            {
+                {
+                    SBound bound = static_cast<SBound>(48);
+                    StringSTypeDefn string_sdefn = TypeObjectUtils::build_string_s_type_defn(bound);
+                    if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                            TypeObjectUtils::build_and_register_s_string_type_identifier(string_sdefn,
+                            "anonymous_string_48", type_ids_firm_name))
+                    {
+                        EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                            "anonymous_string_48 already registered in TypeObjectRegistry for a different type.");
+                    }
+                }
+            }
+            StructMemberFlag member_flags_firm_name = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_firm_name = 0x00000001;
+            bool common_firm_name_ec {false};
+            CommonStructMember common_firm_name {TypeObjectUtils::build_common_struct_member(member_id_firm_name, member_flags_firm_name, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_firm_name, common_firm_name_ec))};
+            if (!common_firm_name_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure firm_name member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_firm_name = "firm_name";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_firm_name;
+            ann_custom_ClosedFirm.reset();
+            CompleteMemberDetail detail_firm_name = TypeObjectUtils::build_complete_member_detail(name_firm_name, member_ann_builtin_firm_name, ann_custom_ClosedFirm);
+            CompleteStructMember member_firm_name = TypeObjectUtils::build_complete_struct_member(common_firm_name, detail_firm_name);
+            TypeObjectUtils::add_complete_struct_member(member_seq_ClosedFirm, member_firm_name);
+        }
+        {
+            TypeIdentifierPair type_ids_firm_id;
+            ReturnCode_t return_code_firm_id {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_firm_id =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "anonymous_string_48", type_ids_firm_id);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_firm_id)
+            {
+                {
+                    SBound bound = static_cast<SBound>(48);
+                    StringSTypeDefn string_sdefn = TypeObjectUtils::build_string_s_type_defn(bound);
+                    if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                            TypeObjectUtils::build_and_register_s_string_type_identifier(string_sdefn,
+                            "anonymous_string_48", type_ids_firm_id))
+                    {
+                        EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                            "anonymous_string_48 already registered in TypeObjectRegistry for a different type.");
+                    }
+                }
+            }
+            StructMemberFlag member_flags_firm_id = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_firm_id = 0x00000002;
+            bool common_firm_id_ec {false};
+            CommonStructMember common_firm_id {TypeObjectUtils::build_common_struct_member(member_id_firm_id, member_flags_firm_id, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_firm_id, common_firm_id_ec))};
+            if (!common_firm_id_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure firm_id member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_firm_id = "firm_id";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_firm_id;
+            ann_custom_ClosedFirm.reset();
+            CompleteMemberDetail detail_firm_id = TypeObjectUtils::build_complete_member_detail(name_firm_id, member_ann_builtin_firm_id, ann_custom_ClosedFirm);
+            CompleteStructMember member_firm_id = TypeObjectUtils::build_complete_struct_member(common_firm_id, detail_firm_id);
+            TypeObjectUtils::add_complete_struct_member(member_seq_ClosedFirm, member_firm_id);
+        }
+        {
+            TypeIdentifierPair type_ids_began;
+            ReturnCode_t return_code_began {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_began =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_int64_t", type_ids_began);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_began)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "began Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_began = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_began = 0x00000003;
+            bool common_began_ec {false};
+            CommonStructMember common_began {TypeObjectUtils::build_common_struct_member(member_id_began, member_flags_began, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_began, common_began_ec))};
+            if (!common_began_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure began member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_began = "began";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_began;
+            ann_custom_ClosedFirm.reset();
+            CompleteMemberDetail detail_began = TypeObjectUtils::build_complete_member_detail(name_began, member_ann_builtin_began, ann_custom_ClosedFirm);
+            CompleteStructMember member_began = TypeObjectUtils::build_complete_struct_member(common_began, detail_began);
+            TypeObjectUtils::add_complete_struct_member(member_seq_ClosedFirm, member_began);
+        }
+        {
+            TypeIdentifierPair type_ids_ended;
+            ReturnCode_t return_code_ended {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_ended =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_int64_t", type_ids_ended);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_ended)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "ended Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_ended = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_ended = 0x00000004;
+            bool common_ended_ec {false};
+            CommonStructMember common_ended {TypeObjectUtils::build_common_struct_member(member_id_ended, member_flags_ended, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_ended, common_ended_ec))};
+            if (!common_ended_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure ended member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_ended = "ended";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_ended;
+            ann_custom_ClosedFirm.reset();
+            CompleteMemberDetail detail_ended = TypeObjectUtils::build_complete_member_detail(name_ended, member_ann_builtin_ended, ann_custom_ClosedFirm);
+            CompleteStructMember member_ended = TypeObjectUtils::build_complete_struct_member(common_ended, detail_ended);
+            TypeObjectUtils::add_complete_struct_member(member_seq_ClosedFirm, member_ended);
+        }
+        {
+            TypeIdentifierPair type_ids_made;
+            ReturnCode_t return_code_made {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_made =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_int64_t", type_ids_made);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_made)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "made Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_made = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_made = 0x00000005;
+            bool common_made_ec {false};
+            CommonStructMember common_made {TypeObjectUtils::build_common_struct_member(member_id_made, member_flags_made, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_made, common_made_ec))};
+            if (!common_made_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure made member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_made = "made";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_made;
+            ann_custom_ClosedFirm.reset();
+            CompleteMemberDetail detail_made = TypeObjectUtils::build_complete_member_detail(name_made, member_ann_builtin_made, ann_custom_ClosedFirm);
+            CompleteStructMember member_made = TypeObjectUtils::build_complete_struct_member(common_made, detail_made);
+            TypeObjectUtils::add_complete_struct_member(member_seq_ClosedFirm, member_made);
+        }
+        {
+            TypeIdentifierPair type_ids_capital;
+            ReturnCode_t return_code_capital {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_capital =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_int64_t", type_ids_capital);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_capital)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "capital Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_capital = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_capital = 0x00000006;
+            bool common_capital_ec {false};
+            CommonStructMember common_capital {TypeObjectUtils::build_common_struct_member(member_id_capital, member_flags_capital, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_capital, common_capital_ec))};
+            if (!common_capital_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure capital member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_capital = "capital";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_capital;
+            ann_custom_ClosedFirm.reset();
+            CompleteMemberDetail detail_capital = TypeObjectUtils::build_complete_member_detail(name_capital, member_ann_builtin_capital, ann_custom_ClosedFirm);
+            CompleteStructMember member_capital = TypeObjectUtils::build_complete_struct_member(common_capital, detail_capital);
+            TypeObjectUtils::add_complete_struct_member(member_seq_ClosedFirm, member_capital);
+        }
+        CompleteStructType struct_type_ClosedFirm = TypeObjectUtils::build_complete_struct_type(struct_flags_ClosedFirm, header_ClosedFirm, member_seq_ClosedFirm);
+        if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                TypeObjectUtils::build_and_register_struct_type_object(struct_type_ClosedFirm, type_name_ClosedFirm.to_string(), type_ids_ClosedFirm))
+        {
+            EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                    "dse::wire::ClosedFirm already registered in TypeObjectRegistry for a different type.");
+        }
+    }
+}// TypeIdentifier is returned by reference: dependent structures/unions are registered in this same method
+void register_ClosedFirms_type_identifier(
+        TypeIdentifierPair& type_ids_ClosedFirms)
+{
+
+    ReturnCode_t return_code_ClosedFirms {eprosima::fastdds::dds::RETCODE_OK};
+    return_code_ClosedFirms =
+        eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+        "dse::wire::ClosedFirms", type_ids_ClosedFirms);
+    if (eprosima::fastdds::dds::RETCODE_OK != return_code_ClosedFirms)
+    {
+        StructTypeFlag struct_flags_ClosedFirms = TypeObjectUtils::build_struct_type_flag(eprosima::fastdds::dds::xtypes::ExtensibilityKind::APPENDABLE,
+                false, false);
+        QualifiedTypeName type_name_ClosedFirms = "dse::wire::ClosedFirms";
+        eprosima::fastcdr::optional<AppliedBuiltinTypeAnnotations> type_ann_builtin_ClosedFirms;
+        eprosima::fastcdr::optional<AppliedAnnotationSeq> ann_custom_ClosedFirms;
+        AppliedAnnotationSeq tmp_ann_custom_ClosedFirms;
+        if (!tmp_ann_custom_ClosedFirms.empty())
+        {
+            ann_custom_ClosedFirms = tmp_ann_custom_ClosedFirms;
+        }
+
+        CompleteTypeDetail detail_ClosedFirms = TypeObjectUtils::build_complete_type_detail(type_ann_builtin_ClosedFirms, ann_custom_ClosedFirms, type_name_ClosedFirms.to_string());
+        CompleteStructHeader header_ClosedFirms;
+        header_ClosedFirms = TypeObjectUtils::build_complete_struct_header(TypeIdentifier(), detail_ClosedFirms);
+        CompleteStructMemberSeq member_seq_ClosedFirms;
+        {
+            TypeIdentifierPair type_ids_at;
+            ReturnCode_t return_code_at {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_at =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_int64_t", type_ids_at);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_at)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "at Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_at = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_at = 0x00000000;
+            bool common_at_ec {false};
+            CommonStructMember common_at {TypeObjectUtils::build_common_struct_member(member_id_at, member_flags_at, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_at, common_at_ec))};
+            if (!common_at_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure at member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_at = "at";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_at;
+            ann_custom_ClosedFirms.reset();
+            CompleteMemberDetail detail_at = TypeObjectUtils::build_complete_member_detail(name_at, member_ann_builtin_at, ann_custom_ClosedFirms);
+            CompleteStructMember member_at = TypeObjectUtils::build_complete_struct_member(common_at, detail_at);
+            TypeObjectUtils::add_complete_struct_member(member_seq_ClosedFirms, member_at);
+        }
+        {
+            TypeIdentifierPair type_ids_firms;
+            ReturnCode_t return_code_firms {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_firms =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "anonymous_sequence_dse_wire_ClosedFirm_64", type_ids_firms);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_firms)
+            {
+                return_code_firms =
+                    eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                    "dse::wire::ClosedFirm", type_ids_firms);
+
+                if (eprosima::fastdds::dds::RETCODE_OK != return_code_firms)
+                {
+                    ::dse::wire::register_ClosedFirm_type_identifier(type_ids_firms);
+                }
+                bool element_identifier_anonymous_sequence_dse_wire_ClosedFirm_64_ec {false};
+                TypeIdentifier* element_identifier_anonymous_sequence_dse_wire_ClosedFirm_64 {new TypeIdentifier(TypeObjectUtils::retrieve_complete_type_identifier(type_ids_firms, element_identifier_anonymous_sequence_dse_wire_ClosedFirm_64_ec))};
+                if (!element_identifier_anonymous_sequence_dse_wire_ClosedFirm_64_ec)
+                {
+                    EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Sequence element TypeIdentifier inconsistent.");
+                    return;
+                }
+                EquivalenceKind equiv_kind_anonymous_sequence_dse_wire_ClosedFirm_64 = EK_COMPLETE;
+                if (TK_NONE == type_ids_firms.type_identifier2()._d())
+                {
+                    equiv_kind_anonymous_sequence_dse_wire_ClosedFirm_64 = EK_BOTH;
+                }
+                CollectionElementFlag element_flags_anonymous_sequence_dse_wire_ClosedFirm_64 = 0;
+                PlainCollectionHeader header_anonymous_sequence_dse_wire_ClosedFirm_64 = TypeObjectUtils::build_plain_collection_header(equiv_kind_anonymous_sequence_dse_wire_ClosedFirm_64, element_flags_anonymous_sequence_dse_wire_ClosedFirm_64);
+                {
+                    SBound bound = static_cast<SBound>(64);
+                    PlainSequenceSElemDefn seq_sdefn = TypeObjectUtils::build_plain_sequence_s_elem_defn(header_anonymous_sequence_dse_wire_ClosedFirm_64, bound,
+                                eprosima::fastcdr::external<TypeIdentifier>(element_identifier_anonymous_sequence_dse_wire_ClosedFirm_64));
+                    if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                            TypeObjectUtils::build_and_register_s_sequence_type_identifier(seq_sdefn, "anonymous_sequence_dse_wire_ClosedFirm_64", type_ids_firms))
+                    {
+                        EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                            "anonymous_sequence_dse_wire_ClosedFirm_64 already registered in TypeObjectRegistry for a different type.");
+                    }
+                }
+            }
+            StructMemberFlag member_flags_firms = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_firms = 0x00000001;
+            bool common_firms_ec {false};
+            CommonStructMember common_firms {TypeObjectUtils::build_common_struct_member(member_id_firms, member_flags_firms, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_firms, common_firms_ec))};
+            if (!common_firms_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure firms member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_firms = "firms";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_firms;
+            ann_custom_ClosedFirms.reset();
+            CompleteMemberDetail detail_firms = TypeObjectUtils::build_complete_member_detail(name_firms, member_ann_builtin_firms, ann_custom_ClosedFirms);
+            CompleteStructMember member_firms = TypeObjectUtils::build_complete_struct_member(common_firms, detail_firms);
+            TypeObjectUtils::add_complete_struct_member(member_seq_ClosedFirms, member_firms);
+        }
+        CompleteStructType struct_type_ClosedFirms = TypeObjectUtils::build_complete_struct_type(struct_flags_ClosedFirms, header_ClosedFirms, member_seq_ClosedFirms);
+        if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                TypeObjectUtils::build_and_register_struct_type_object(struct_type_ClosedFirms, type_name_ClosedFirms.to_string(), type_ids_ClosedFirms))
+        {
+            EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                    "dse::wire::ClosedFirms already registered in TypeObjectRegistry for a different type.");
         }
     }
 }// TypeIdentifier is returned by reference: dependent structures/unions are registered in this same method

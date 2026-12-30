@@ -30,6 +30,7 @@ enum Sql : std::uint8_t {
   kInsertBalance,
   kAddToCandle,
   kAddToDay,
+  kAddToFees,
   kStatements,
 };
 
@@ -44,13 +45,14 @@ constexpr std::array<std::string_view, kStatements> kSql{
     " client_order_id, original_client_order_id, order_id, exec_id, exec_type, order_status,"
     " reject_reason, symbol, side, type, time_in_force, price, stop_price, quantity, last_price,"
     " last_quantity, cumulative_quantity, leaves_quantity, cumulative_notional, trade_id,"
-    " aggressor, trade_condition, affected_orders) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,"
-    " ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    " aggressor, trade_condition, affected_orders, fee, display, display_quantity) VALUES (?, ?, ?,"
+    " ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     // The order as the report describes it; the first report of an order is when it was made.
     "INSERT INTO orders (order_id, market_id, account_id, gateway_id, client_order_id, symbol,"
     " side, type, time_in_force, price, stop_price, quantity, cumulative_quantity,"
-    " leaves_quantity, cumulative_notional, status, created_time, updated_time, updated_seq)"
-    " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?17, ?18)"
+    " leaves_quantity, cumulative_notional, status, created_time, updated_time, updated_seq,"
+    " display, display_quantity) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,"
+    " ?14, ?15, ?16, ?17, ?17, ?18, ?19, ?20)"
     " ON CONFLICT (order_id) DO UPDATE SET gateway_id = ?4, client_order_id = ?5, price = ?10,"
     " stop_price = ?11, quantity = ?12, cumulative_quantity = ?13, leaves_quantity = ?14,"
     " cumulative_notional = ?15, status = ?16, updated_time = ?17, updated_seq = ?18",
@@ -90,6 +92,8 @@ constexpr std::array<std::string_view, kStatements> kSql{
     " notional) VALUES (?1, ?2, ?3, ?4, ?4, ?4, ?4, ?5, ?4 * ?5)"
     " ON CONFLICT (symbol, trading_day) DO UPDATE SET high = MAX(high, ?4),"
     " low = MIN(low, ?4), close = ?4, volume = volume + ?5, notional = notional + ?4 * ?5",
+    "INSERT INTO fees_due (account_id, amount) VALUES (?1, ?2)"
+    " ON CONFLICT (account_id) DO UPDATE SET amount = amount + ?2",
 };
 
 constexpr std::int64_t kNanoseconds = 1'000'000'000;
@@ -308,7 +312,8 @@ std::expected<bool, std::string> Ledger::apply(const Execution& e) {
   for (const std::int64_t value :
        {e.side, e.type, e.time_in_force, e.price, e.stop_price, e.quantity, e.last_price,
         e.last_quantity, e.cumulative_quantity, e.leaves_quantity, e.cumulative_notional,
-        e.trade_id, e.aggressor, e.trade_condition, e.affected_orders}) {
+        e.trade_id, e.aggressor, e.trade_condition, e.affected_orders, e.fee,
+        e.display, e.display_quantity}) {
     insert.bind(++parameter, value);
   }
   if (auto inserted = insert.run(); !inserted) {
@@ -344,7 +349,9 @@ std::expected<bool, std::string> Ledger::apply(const Execution& e) {
         .bind(15, e.cumulative_notional)
         .bind(16, e.order_status)
         .bind(17, e.time)
-        .bind(18, e.report_seq);
+        .bind(18, e.report_seq)
+        .bind(19, e.display)
+        .bind(20, e.display_quantity);
     if (auto upserted = order.run(); !upserted) {
       return std::unexpected(std::move(upserted.error()));
     }
@@ -366,6 +373,16 @@ std::expected<bool, std::string> Ledger::apply(const Execution& e) {
                          .run();
         !moved) {
       return std::unexpected(std::move(moved.error()));
+    }
+    if (e.fee != 0) {
+      // Paid in the night (§ Data service, "The night").
+      if (auto due = statements_[kAddToFees]
+                         .bind(1, *owner)
+                         .bind(2, e.exec_type == code::kTradeBreak ? -e.fee : e.fee)
+                         .run();
+          !due) {
+        return std::unexpected(std::move(due.error()));
+      }
     }
     // Whether the position comes to nothing has to be known before it is written.
     statements_[kGetPosition].bind(1, *owner).bind(2, e.symbol);

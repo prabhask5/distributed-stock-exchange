@@ -184,6 +184,7 @@ add_executable(
   data/seed_test.cpp
   data/store_copy_test.cpp
   data/store_test.cpp
+  data/night_test.cpp
   data/world_test.cpp)
 target_compile_definitions(dse_data_tests PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(dse_data_tests PRIVATE dse_data_service dse_warnings GTest::gmock

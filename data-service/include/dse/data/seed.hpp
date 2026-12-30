@@ -55,6 +55,8 @@ struct SeedInstrument {
   /// Its price when it came into the index; 0 in a seed.
   std::int64_t base = 0;
   bool fund = false;
+  /// It has left the exchange (§ News, "Companies come and go").
+  bool gone = false;
   /// Empty for the exchange's tick table.
   std::vector<SeedTickRule> tick_table;
   /// Counts the changes to the record; 1 as seeded.

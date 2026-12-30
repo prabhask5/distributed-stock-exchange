@@ -36,7 +36,7 @@ add_library(
 target_include_directories(dse_data PUBLIC include)
 target_link_libraries(
   dse_data
-  PUBLIC dse_common dse_schedule
+  PUBLIC dse_common dse_schedule dse_world
   PRIVATE unofficial::sqlite3::sqlite3 tomlplusplus::tomlplusplus unofficial-sodium::sodium
           dse_warnings)
 
@@ -45,6 +45,7 @@ add_library(
   dse_data_service STATIC
   src/copies.cpp
   src/firms_told.cpp
+  src/night.cpp
   src/recorder.cpp
   src/world.cpp
   src/world_told.cpp

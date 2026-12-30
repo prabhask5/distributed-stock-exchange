@@ -44,7 +44,7 @@ constexpr std::string_view kWorth =
     " FROM adjustments j JOIN accounts a ON a.account_id = j.account_id AND a.kind = 'bot'"
     " LEFT JOIN prices pr ON pr.symbol = j.symbol"
     " LEFT JOIN made_before m ON m.account_id = j.account_id"
-    " WHERE j.reason = 'credit' AND j.time > COALESCE(m.at, 0) GROUP BY 1),"
+    " WHERE j.reason IN ('credit', 'capital') AND j.time > COALESCE(m.at, 0) GROUP BY 1),"
     " worth AS MATERIALIZED ("
     " SELECT a.account_id, a.kind, a.display_name, a.last_seen_at,"
     "  COALESCE(b.cash, 0) + COALESCE(h.value, 0) AS equity,"

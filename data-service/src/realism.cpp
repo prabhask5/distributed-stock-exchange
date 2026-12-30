@@ -85,7 +85,7 @@ std::vector<RealismFigure> realism_of(std::span<const SymbolDay> day) {
   std::vector<double> nerves;
   std::vector<double> with_volume;
   std::vector<double> edges;
-  std::vector<double> trades;
+  std::vector<double> dollars;
   for (const SymbolDay& symbol : day) {
     if (symbol.fund || symbol.closes.size() < kFewest ||
         symbol.volumes.size() != symbol.closes.size()) {
@@ -110,7 +110,7 @@ std::vector<RealismFigure> realism_of(std::span<const SymbolDay> day) {
     if (middle > 0) {
       edges.push_back((mean(volumes.first(tenth)) + mean(volumes.last(tenth))) / 2 / middle);
     }
-    trades.push_back(static_cast<double>(symbol.trades));
+    dollars.push_back(symbol.dollars);
     fives.push_back(changes(symbol.closes, 5));
     minutes.push_back(std::move(one));
   }
@@ -123,11 +123,11 @@ std::vector<RealismFigure> realism_of(std::span<const SymbolDay> day) {
       together.push_back(correlation(fives[a], fives[b]));
     }
   }
-  std::ranges::sort(trades, std::greater{});
-  const double all = std::accumulate(trades.begin(), trades.end(), 0.0);
-  const std::size_t fifth = std::max<std::size_t>(1, trades.size() / 5);
+  std::ranges::sort(dollars, std::greater{});
+  const double all = std::accumulate(dollars.begin(), dollars.end(), 0.0);
+  const std::size_t fifth = std::max<std::size_t>(1, dollars.size() / 5);
   const double most = std::accumulate(
-      trades.begin(), trades.begin() + static_cast<std::ptrdiff_t>(fifth), 0.0);
+      dollars.begin(), dollars.begin() + static_cast<std::ptrdiff_t>(fifth), 0.0);
   return {
       // Big moves come far more often than by chance.
       {.id = "tails", .value = median(tail), .low = 4, .high = 100},
@@ -141,8 +141,8 @@ std::vector<RealismFigure> realism_of(std::span<const SymbolDay> day) {
       {.id = "together", .value = mean(together), .low = 0.08, .high = 0.8},
       // The day begins and ends busy.
       {.id = "edges", .value = median(edges), .low = 1.4, .high = 6},
-      // A fifth of the companies have most of the trading.
-      {.id = "giants", .value = all > 0 ? most / all : 0, .low = 0.35, .high = 0.9},
+      // A fifth of the companies have most of the money that is traded.
+      {.id = "giants", .value = all > 0 ? most / all : 0, .low = 0.45, .high = 0.97},
   };
 }
 

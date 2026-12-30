@@ -12,7 +12,8 @@ std::expected<Index, std::string> index_of(Database& database) {
       "SELECT SUM(c.shares * CASE WHEN COALESCE(p.last, 0) > 0 THEN p.last"
       "  ELSE COALESCE(p.previous_close, c.base) END),"
       " SUM(c.shares * COALESCE(p.previous_close, c.base)), SUM(c.shares * c.base)"
-      " FROM companies c LEFT JOIN last_prices p ON p.symbol = c.symbol WHERE c.fund = 0");
+      " FROM companies c LEFT JOIN last_prices p ON p.symbol = c.symbol WHERE c.fund = 0"
+      " AND c.status != 2");
   if (!worth) {
     return Error(std::move(worth.error()));
   }

@@ -515,6 +515,8 @@ std::expected<AccountChanged, std::string> create_bot(Database& database,
                       " SELECT ?1, i.symbol, ?2, ?2 * i.reference_price FROM instruments i"
                       " WHERE NOT EXISTS (SELECT 1 FROM adjustments j WHERE j.account_id = ?1"
                       "  AND j.reason = 'credit' AND j.symbol = i.symbol)"
+                      " AND NOT EXISTS (SELECT 1 FROM companies c WHERE c.symbol = i.symbol"
+                      "  AND c.status = 2)"
                       " ON CONFLICT (account_id, symbol) DO UPDATE"
                       " SET quantity = quantity + excluded.quantity, cost = cost + excluded.cost",
                       {account_id, begins.shares});
@@ -526,7 +528,9 @@ std::expected<AccountChanged, std::string> create_bot(Database& database,
               "INSERT INTO adjustments (account_id, time, reason, cash, symbol, quantity)"
               " SELECT ?1, ?2, 'credit', 0, i.symbol, ?3 FROM instruments i"
               " WHERE NOT EXISTS (SELECT 1 FROM adjustments j WHERE j.account_id = ?1"
-              "  AND j.reason = 'credit' AND j.symbol = i.symbol)",
+              "  AND j.reason = 'credit' AND j.symbol = i.symbol)"
+              " AND NOT EXISTS (SELECT 1 FROM companies c WHERE c.symbol = i.symbol"
+              "  AND c.status = 2)",
               {account_id, now, begins.shares});
       !credited) {
     return Error(std::move(credited.error()));
@@ -646,7 +650,18 @@ Beginnings beginnings_of(std::string_view bot_name) noexcept {
     std::int64_t millions = 0;
     std::int64_t thousands = 0;
   };
-  constexpr std::array<Fund, 14> kFunds{{
+  constexpr std::array<Fund, 24> kFunds{{
+      // The first ten borrow what they need of shares, for as long as they need it.
+      {.name = "maker-1", .millions = 900, .thousands = 0},
+      {.name = "maker-2", .millions = 700, .thousands = 0},
+      {.name = "maker-3", .millions = 500, .thousands = 0},
+      {.name = "noise", .millions = 400, .thousands = 0},
+      {.name = "taker", .millions = 600, .thousands = 0},
+      {.name = "momentum", .millions = 160, .thousands = 0},
+      {.name = "contrarian", .millions = 140, .thousands = 0},
+      {.name = "auctions", .millions = 120, .thousands = 0},
+      {.name = "steady", .millions = 2'500, .thousands = 0},
+      {.name = "pairs", .millions = 150, .thousands = 0},
       {.name = "fund-speed", .millions = 800, .thousands = 600},
       {.name = "fund-news", .millions = 1'200, .thousands = 400},
       {.name = "fund-index", .millions = 1'500, .thousands = 9'000},

@@ -17,10 +17,12 @@ target_link_libraries(
 
 # The simulator (§ Simulator): the fair values and the bots, which know nothing of DDS or sessions:
 # the gateway gives them its sessions, and a test the engine itself.
-add_library(dse_gateway_sim STATIC src/sim/firms.cpp src/sim/minds.cpp src/sim/simulator.cpp
-            src/sim/weather.cpp)
+add_library(dse_gateway_sim STATIC src/sim/firms.cpp src/sim/minds.cpp src/sim/simulator.cpp)
 target_include_directories(dse_gateway_sim PUBLIC include)
-target_link_libraries(dse_gateway_sim PRIVATE dse_warnings)
+target_link_libraries(
+  dse_gateway_sim
+  PUBLIC dse_world
+  PRIVATE dse_warnings)
 
 # The simulator in a gateway: the bots' accounts and sessions, and the books they see.
 add_library(dse_gateway_bots STATIC src/sim/bots.cpp src/sim/stories.cpp)

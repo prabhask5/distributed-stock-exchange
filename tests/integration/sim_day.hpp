@@ -113,6 +113,8 @@ class SimulatedDays {
             const std::int64_t shares = counted(i).shares;
             result.symbols[i].closes.push_back(static_cast<double>(shown.last));
             result.symbols[i].volumes.push_back(static_cast<double>(shares - traded[i]));
+            result.symbols[i].dollars += static_cast<double>(shares - traded[i]) *
+                                         static_cast<double>(shown.last) / 10'000;
             traded[i] = shares;
           }
           if (before[i] == 0) {
@@ -130,7 +132,6 @@ class SimulatedDays {
     for (std::size_t i = 0; i < count; ++i) {
       const Sink::Count& counted_ = counted(i);
       data::SymbolDay& day = result.symbols[i];
-      day.trades = counted_.trades;
       day.fund = companies_[i].fund;
       result.trades += counted_.trades;
       SymbolResult& about = result.about[i];

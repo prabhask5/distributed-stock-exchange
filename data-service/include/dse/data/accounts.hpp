@@ -18,15 +18,13 @@ inline constexpr std::int64_t kStartingBalance = 100'000 * 10'000LL;
 inline constexpr std::int64_t kFirstAccountId = 1'000'000;
 /// How far apart the first accounts of two terms are (`Copies`).
 inline constexpr std::int64_t kAccountsOfATerm = 1'000'000;
-/// What a bot of the simulator starts with (§ Simulator): cash, and shares of each instrument for
-/// its market makers to quote from. More than it can run out of: what a bot holds wanders by tens
-/// of thousands of shares a symbol and millions of dollars a day, and one that can no longer buy or
-/// sell leaves a book with one side.
+/// What a bot that is none of the simulator's firms starts with: cash, and shares of each
+/// instrument. More than it can run out of.
 inline constexpr std::int64_t kBotCash = 1'000'000'000'000 * 10'000LL;
 inline constexpr std::int64_t kBotShares = 100'000'000;
 
-/// What a simulated trader begins with, by its name: a market maker (and any other) as above; a
-/// fund (`fund-…`) with a fund's money and a stake in every company, but for the one that sells
+/// What a simulated trader begins with, by its name: a firm with a
+/// firm's money, and a fund (`fund-…`) with a stake in every company too, but for the one that sells
 /// what it does not have and the one that lives on borrowed money; a small trader (`small-001`)
 /// with a few thousand dollars and nothing else.
 struct Beginnings {

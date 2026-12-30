@@ -721,6 +721,14 @@ class DataService final : public RunningService {
     }
     firms_told_->floor(now);
     world_told_->turn(now);
+    if (world_told_->listing_changed()) {
+      // While the market is closed: everybody has the companies as they are now, and the engines
+      // take them up.
+      if (const auto again = lead(); !again) {
+        LOG_ERROR(log::logger(), "the new listing was not told: {}", again.error());
+      }
+      return;
+    }
     // What comes in all day long goes a little at a time, and sooner while there is more.
     if (now >= trim_due_) {
       trim_due_ = now + (trim_on_.exchange(false) ? kTrimOnAfter : kTrimEvery);
