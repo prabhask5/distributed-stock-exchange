@@ -285,7 +285,7 @@ TEST(Retention, PrintsAndCandlesAreLetGoOfWhenTheyAreOlderThanTheyAreKeptFor) {
 }
 
 // The simulated traders trade all day long: gigabytes a day of executions nobody asks for.
-TEST(Retention, ABotsOldExecutionsAndTheOrdersTheyEndedGoAndItsBalancesStillAddUp) {
+TEST(Retention, ABotsOldTradesGoAndItsBalancesStillAddUp) {
   Books books;
   const std::int64_t bot = books.bot(kNow);
   const std::int64_t person = books.guest(kNow);
@@ -303,7 +303,7 @@ TEST(Retention, ABotsOldExecutionsAndTheOrdersTheyEndedGoAndItsBalancesStillAddU
   // Ten hours on, what is older than six goes: of hours 0 to 3, and the open order's trade.
   const Trimmed trimmed = books.trim(kNow + (10 * kHour) - 1);
   EXPECT_EQ(trimmed.executions, 5);
-  EXPECT_EQ(trimmed.orders, 4);
+  EXPECT_EQ(trimmed.orders, 0) << "of a simulated trader only open ones are there";
   EXPECT_FALSE(trimmed.more);
   EXPECT_EQ(books.number("SELECT COUNT(*) FROM orders WHERE status = 1"), 1);
   EXPECT_EQ(books.rows_of(person), persons_rows) << "a person's are never let go of";
@@ -387,10 +387,10 @@ TEST(Retention, ATrimLetsGoOfNoMoreThanItIsToldToTheOldestFirst) {
     books.trade(bot, kNow + (24 - i));
   }
   const RetentionOptions ten{.rows_at_once = 10};
-  EXPECT_EQ(books.trim(kNow + kDay, ten), (Trimmed{.executions = 10, .orders = 10, .more = true}));
+  EXPECT_EQ(books.trim(kNow + kDay, ten), (Trimmed{.executions = 10, .more = true}));
   EXPECT_EQ(books.number("SELECT MIN(time) FROM executions"), kNow + 10);
   EXPECT_TRUE(books.trim(kNow + kDay, ten).more);
-  EXPECT_EQ(books.trim(kNow + kDay, ten), (Trimmed{.executions = 5, .orders = 5}));
+  EXPECT_EQ(books.trim(kNow + kDay, ten), (Trimmed{.executions = 5}));
   EXPECT_EQ(books.trim(kNow + kDay, ten), Trimmed{});
   EXPECT_EQ(ledger_is_consistent(books.database), true);
 }

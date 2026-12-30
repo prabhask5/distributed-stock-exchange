@@ -41,6 +41,10 @@ constexpr std::string_view kNumberFile = "copy-number";
 constexpr std::chrono::nanoseconds kUnheardFor = std::chrono::seconds(15);
 /// Joining anew interrupts the gateways for a moment: not more often than this.
 constexpr std::int64_t kRejoinEvery = 60'000'000'000;
+/// What the engines put out is committed this often. Each commit writes the whole of every page it
+/// touches, the same few hundred time after time: twenty a second kept a disk busy with terabytes
+/// a day. Whoever asks for more recent data has it committed first (`RpcServer`).
+constexpr std::chrono::milliseconds kRecordedEvery{1'000};
 /// A process that stood still for this long may have been let go of by the others: its lease is 5
 /// s, and it says a fifth of that before the next that it is there (§ Messaging).
 constexpr std::chrono::milliseconds kStoodStillFor{3'500};
@@ -209,8 +213,9 @@ class DataService final : public RunningService {
   [[nodiscard]] std::expected<void, std::string> open_store() {
     // What a copy that was away for a while is sent again, rather than the whole database.
     constexpr std::size_t kKeptCommits = std::size_t{128} << 20U;
-    auto store = Store::open(
-        file_, {.now = unix_now() / 1'000'000'000, .kept_commits = copied_ ? kKeptCommits : 0});
+    auto store = Store::open(file_, {.batch_interval = kRecordedEvery,
+                                     .now = unix_now() / 1'000'000'000,
+                                     .kept_commits = copied_ ? kKeptCommits : 0});
     if (!store) {
       return std::unexpected(std::move(store.error()));
     }

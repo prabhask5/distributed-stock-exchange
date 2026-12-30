@@ -27,7 +27,7 @@ struct Written {
 };
 
 /// How often what was committed is moved from the log into the file.
-constexpr std::chrono::milliseconds kMoveEvery{1'000};
+constexpr std::chrono::milliseconds kMoveEvery{5'000};
 
 /// The point a database is at.
 std::expected<Point, std::string> point_of(Database& database) {

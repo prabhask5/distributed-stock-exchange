@@ -766,6 +766,20 @@ struct RpcServer::State {
   /// Taken and not answered yet, in the order they came.
   std::deque<wire::ServiceRequest> waiting;
 
+  std::chrono::steady_clock::time_point committed_at;
+
+  /// Before what is read of an account or of the market's history is read: what was recorded up to
+  /// now is committed for it, unless that was done just before.
+  void bring_up_to_date(wire::RpcKind kind) {
+    constexpr std::chrono::milliseconds kFreshFor{50};
+    const bool read = kind == wire::RpcKind::ACCOUNT_LOAD || kind == wire::RpcKind::ORDER_STATUS ||
+                      kind == wire::RpcKind::HISTORY || kind == wire::RpcKind::LAST_PRICES;
+    if (leads && read && std::chrono::steady_clock::now() - committed_at >= kFreshFor) {
+      store->flush();
+      committed_at = std::chrono::steady_clock::now();
+    }
+  }
+
   void reply_with(const wire::ServiceReply& reply) {
     refused += replies.write(reply) ? 0 : 1;
     ++answered;
@@ -852,6 +866,7 @@ std::size_t RpcServer::poll(std::chrono::milliseconds longest) {
     } else {
       const wire::ServiceRequest request = std::move(waiting.front());
       waiting.pop_front();
+      state_->bring_up_to_date(request.body()._d());
       state_->reply_with(answer(*state_->store, request, now, &state_->checker));
       ++taken;
       // A change of an account may have something to tell, as a lease that is asked for has.

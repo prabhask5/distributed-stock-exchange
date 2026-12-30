@@ -355,6 +355,14 @@ struct Sessions::State {
     ports->to_data_service(request);
   }
 
+  /// Leases are renewed at full seconds, so that all that are due in one go to the data service
+  /// together, which makes one commit of them.
+  [[nodiscard]] std::int64_t next_renewal(std::int64_t now) const {
+    constexpr std::int64_t kSecond = 1'000'000'000;
+    const std::int64_t due = now + options.lease_renewal;
+    return options.lease_renewal > kSecond ? due - (due % kSecond) : due;
+  }
+
   void ask_lease(Account& account, wire::LeaseAction action, std::int64_t now) {
     wire::LeaseRequest body;
     body.action(action);
@@ -1112,7 +1120,7 @@ struct Sessions::State {
     }
     account.step = Step::active;
     account.asking = false;
-    account.renew_at = now + options.lease_renewal;
+    account.renew_at = next_renewal(now);
     account.taken_at = now;
     for (const SessionId id : account.sessions) {
       if (const auto session = sessions.find(id);
@@ -2286,7 +2294,7 @@ void Sessions::tick(std::int64_t now) {
     }
     if ((account.step == Step::active || account.step == Step::reloading) &&
         now >= account.renew_at) {
-      account.renew_at = now + state.options.lease_renewal;
+      account.renew_at = state.next_renewal(now);
       state.ask_lease(account, wire::LeaseAction::RENEW, now);
       if (account.step == Step::active && now - account.taken_at >= kTakenAgainAfter) {
         // The engines are told now and then whose the orders are. Usually they know; one that was

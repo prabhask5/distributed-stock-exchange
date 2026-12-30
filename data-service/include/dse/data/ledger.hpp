@@ -5,6 +5,7 @@
 #include <expected>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "dse/common/schedule.hpp"
@@ -138,6 +139,9 @@ class Ledger {
   /// Applies one report: keeps it, brings its order up to date, and for a
   /// trade moves cash and shares. False, changing nothing, when the market's
   /// reports have already been applied that far.
+  ///
+  /// Of a simulated trader only its trades are kept, and its orders while they are open: it puts
+  /// a quote, moves it and pulls it a thousand times a second, which nobody asks about.
   [[nodiscard]] std::expected<bool, std::string> apply(const Execution& execution);
 
   /// Keeps a print; one that is already there is left as it is.
@@ -156,12 +160,18 @@ class Ledger {
   [[nodiscard]] std::expected<void, std::string> market_data_read_to(std::int64_t market_id,
                                                                      std::int64_t stream_seq);
 
+  [[nodiscard]] std::expected<bool, std::string> is_bot(std::int64_t account_id);
+  [[nodiscard]] std::expected<void, std::string> keep(const Execution& execution);
+  [[nodiscard]] std::expected<void, std::string> bring_order_up_to_date(const Execution& execution,
+                                                                        bool bot);
   [[nodiscard]] std::expected<bool, std::string> keep(const Print& print);
   [[nodiscard]] std::expected<void, std::string> add_to_candles(const Print& print);
 
   std::vector<Statement> statements_;
   /// Each market's trading day, for telling which day a print belongs to.
   std::vector<std::pair<std::int64_t, trading::Schedule>> schedules_;
+  /// Whether an account is a simulated trader's, which it is for good.
+  std::unordered_map<std::int64_t, bool> bots_;
   Database* database_ = nullptr;
 };
 
