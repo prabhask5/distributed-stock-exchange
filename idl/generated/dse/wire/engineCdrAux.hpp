@@ -33,6 +33,7 @@ constexpr uint32_t dse_wire_EngineStatus_max_key_cdr_typesize {8UL};
 
 
 
+
 constexpr uint32_t dse_wire_MarketStatus_max_cdr_typesize {32UL};
 constexpr uint32_t dse_wire_MarketStatus_max_key_cdr_typesize {0UL};
 

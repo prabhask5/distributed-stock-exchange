@@ -12,6 +12,15 @@
 /// the other in their order, each once, and whether the other is still there.
 namespace dse::gateway {
 
+/// A client's request as it is passed on, with what of a new order goes at the end of the message;
+/// and the request that such a message has.
+struct PassedOn {
+  wire::RelayOrder order;
+  wire::ReportMore more;
+};
+[[nodiscard]] PassedOn relayed(const wire::OrderRequestBody& request);
+[[nodiscard]] wire::OrderRequestBody request_of(const wire::RelayMessage& message);
+
 class RelayLinks {
  public:
   /// Gives a message to the gateway it is for. False when that cannot be reached.
@@ -22,7 +31,7 @@ class RelayLinks {
 
   /// False when the message has not gone: then the other has missed nothing.
   bool send(std::uint64_t peer, std::uint64_t session, const wire::RelayBody& body,
-            std::int64_t now, bool borrow = false);
+            std::int64_t now, bool borrow = false, const wire::ReportMore& more = {});
 
   enum class Heard : std::uint8_t {
     /// The next of what the other gateway sends: to be acted on.

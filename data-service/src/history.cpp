@@ -18,8 +18,8 @@ constexpr std::string_view kExecutionColumns =
     " e.order_status, e.reject_reason, e.symbol, e.side, e.type, e.time_in_force, e.price,"
     " e.stop_price, e.quantity, e.last_price, e.last_quantity, e.cumulative_quantity,"
     " e.leaves_quantity, e.cumulative_notional, e.trade_id, e.aggressor, e.trade_condition,"
-    " e.affected_orders";
-constexpr int kExecutionColumnCount = 30;
+    " e.affected_orders, e.fee, e.display, e.display_quantity";
+constexpr int kExecutionColumnCount = 33;
 
 /// The account and the guests merged into it.
 constexpr std::string_view kMembers =
@@ -38,7 +38,8 @@ Execution execution_of(const Statement& row) {
   for (std::int64_t* const field :
        {&e.side, &e.type, &e.time_in_force, &e.price, &e.stop_price, &e.quantity, &e.last_price,
         &e.last_quantity, &e.cumulative_quantity, &e.leaves_quantity, &e.cumulative_notional,
-        &e.trade_id, &e.aggressor, &e.trade_condition, &e.affected_orders}) {
+        &e.trade_id, &e.aggressor, &e.trade_condition, &e.affected_orders, &e.fee, &e.display,
+        &e.display_quantity}) {
     *field = row.integer(column++);
   }
   return e;

@@ -14,6 +14,7 @@ import css from './trade.module.css';
 
 type Side = OrderNew['side'];
 type Meets = NonNullable<OrderNew['self_trade']>;
+type Seen = 'all' | NonNullable<OrderNew['display']>;
 
 const kLots = [1, 5, 10];
 
@@ -41,6 +42,20 @@ const kMeets: readonly { id: Meets; name: string }[] = [
   { id: 'decrement_and_cancel', name: 'Reduce both' },
 ];
 
+const kSeen: readonly { id: Seen; name: string }[] = [
+  { id: 'all', name: 'All of it' },
+  { id: 'iceberg', name: 'A piece at a time' },
+  { id: 'hidden', name: 'Nothing' },
+  { id: 'midpoint', name: 'Nothing: halfway between bid and offer' },
+];
+
+const kSeenMeans: Readonly<Record<Exclude<Seen, 'all'>, string>> = {
+  iceberg: 'When a piece has traded the next one goes to the back of the queue at its price.',
+  hidden: 'Everybody whose order is seen at the same price trades before it.',
+  midpoint:
+    'It trades in the middle between the best bid and the best offer, wherever that is, and never beyond your limit.',
+};
+
 export function Ticket() {
   const one = instrument.value;
   const [side, setSide] = useState<Side>('buy');
@@ -48,6 +63,8 @@ export function Ticket() {
   const [stands, setStands] = useState<Stands>('day');
   const [meets, setMeets] = useState<Meets>('account');
   const [whole, setWhole] = useState(false);
+  const [seen, setSeen] = useState<Seen>('all');
+  const [piece, setPiece] = useState<string>();
   const [borrow, setBorrow] = useState(false);
   // What was typed, picked or stepped to. Until then the ticket proposes the price that
   // would trade now and one round lot, so that a first order is one press away.
@@ -62,6 +79,7 @@ export function Ticket() {
     setLimit(undefined);
     setStop('');
     setSize(undefined);
+    setPiece(undefined);
     setFault(undefined);
   };
   // Another symbol is another ticket.
@@ -69,7 +87,7 @@ export function Ticket() {
   // What the exchange said was of the order as it was: a change to it is a new order.
   useEffect(
     () => setFault(undefined),
-    [side, kind, stands, meets, whole, borrow, typed, stop, lots],
+    [side, kind, stands, meets, whole, seen, piece, borrow, typed, stop, lots],
   );
   // A price clicked on the book: the ticket takes it, and the side that would trade with it.
   useSignalEffect(() => {
@@ -146,6 +164,12 @@ export function Ticket() {
   const owed = Math.max(0, -(held?.quantity ?? 0));
   const lent = Number(account?.borrowing_power ?? 0);
   const short = side === 'sell' && count > free;
+  // Only a limit order that waits can be hidden, and one that is all or none is not.
+  const hides =
+    kind === 'limit' && !whole && (stands === 'day' || stands === 'gtc' || stands === 'ioc');
+  const shown: Seen =
+    hides && (stands !== 'ioc' || seen === 'midpoint' || seen === 'all') ? seen : 'all';
+  const pieces = Number(piece ?? one.round_lot);
   const missing = short ? (count - Math.max(0, free)) * at : notional;
 
   let blocked: string | undefined;
@@ -171,6 +195,8 @@ export function Ticket() {
       free <= 0
         ? `You have no ${one.symbol} to sell.`
         : `You have ${shares(free)} ${one.symbol} free to sell.`;
+  } else if (shown === 'iceberg' && !(Number.isInteger(pieces) && pieces > 0 && pieces < count)) {
+    blocked = 'The piece that is seen has to be smaller than the order.';
   } else if (kind === 'market' && now === 'halted') {
     blocked = 'Trading in this symbol is halted. A market order is refused until it resumes.';
   }
@@ -194,6 +220,8 @@ export function Ticket() {
       ...(stopped ? { stop_price: stop } : {}),
       ...(meets === 'account' ? {} : { self_trade: meets }),
       ...(whole ? { all_or_none: true } : {}),
+      ...(shown === 'all' ? {} : { display: shown }),
+      ...(shown === 'iceberg' ? { display_quantity: pieces } : {}),
       ...(borrow ? { borrow: true } : {}),
     })
       .catch((error: unknown) =>
@@ -287,20 +315,44 @@ export function Ticket() {
         )}
         <details class={css.more}>
           <summary>More</summary>
-          <label class={css.check}>
-            <input
-              type="checkbox"
-              checked={whole}
-              onChange={(event) => setWhole(event.currentTarget.checked)}
+          <div>
+            <label class={css.check}>
+              <input
+                type="checkbox"
+                checked={whole}
+                onChange={(event) => setWhole(event.currentTarget.checked)}
+              />
+              All or none: never filled in part
+            </label>
+            <Select
+              label="Others see"
+              chosen={shown}
+              onChoose={setSeen}
+              options={kSeen.map((each) => ({
+                ...each,
+                disabled:
+                  each.id !== 'all' && (!hides || (stands === 'ioc' && each.id !== 'midpoint')),
+              }))}
             />
-            All or none: never filled in part
-          </label>
-          <Select
-            label="If it meets your own order"
-            chosen={meets}
-            onChoose={setMeets}
-            options={kMeets}
-          />
+            {shown === 'iceberg' && (
+              <Field
+                label="Shares seen at a time"
+                value={piece ?? String(one.round_lot)}
+                inputMode="numeric"
+                onInput={(text) => setPiece(text.replace(/[^0-9]/g, ''))}
+                onStep={(steps) =>
+                  setPiece(String(Math.max(one.round_lot, pieces + steps * one.round_lot)))
+                }
+              />
+            )}
+            {shown !== 'all' && <p class={css.means}>{kSeenMeans[shown]}</p>}
+            <Select
+              label="If it meets your own order"
+              chosen={meets}
+              onChoose={setMeets}
+              options={kMeets}
+            />
+          </div>
         </details>
         <dl class={css.sums}>
           <div>

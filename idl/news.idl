@@ -86,6 +86,71 @@ struct Company {
   int64 base;
   /// It is the fund that holds all the others.
   boolean fund;
+  /// Its business (§ News, "What a company earns"), in 1/10,000 of a dollar a share for a quarter of
+  /// four trading days: what it earned last, and what everybody expects of the next. Its sales are
+  /// in dollars.
+  int64 earned;
+  int64 expected;
+  int64 sales;
+  /// The trading day on which it says so, when of its continuous trading in hundredths of a
+  /// percent, and what it will say: known to the exchange alone until then.
+  int64 results_day;
+  uint32 results_at_bp;
+  int64 will_say;
+  int64 will_expect;
+  /// Its next dividend a share, and the trading day from which who buys does not get it; 0 for none.
+  int64 dividend;
+  int64 dividend_day;
+  /// A split that has been announced: each share becomes `split_into` of `split_from`; 0 for none.
+  uint32 split_into;
+  uint32 split_from;
+  int64 split_day;
+  /// Shares there are to borrow, how many are, and what that costs in a year, in hundredths of a
+  /// percent.
+  int64 lendable;
+  int64 lent;
+  uint32 lending_bp;
+  /// The trading day of its last trading, once it cannot pay its lenders; 0 for all others.
+  int64 last_day;
+  /// The trading day on which it came to the exchange; 0 for the first ones.
+  int64 since_day;
+};
+
+/// How a company's lead market maker has kept to its duties on this trading day (§ Market rules,
+/// "Lead market makers"), in hundredths of a percent.
+@appendable
+struct Quoting {
+  @key Symbol symbol;
+  /// The maker, by its bot's name.
+  string<32> lead;
+  /// Of the time: that it had a bid and an offer, both within what it owes, and one at the best
+  /// price; and how far apart its best two were, on average, as a share of the price.
+  uint32 present_bp;
+  uint32 at_best_bp;
+  uint32 apart_bp;
+  int64 at;
+};
+
+const uint32 RACE_RUNNERS = 16;
+
+/// Who ran for an offer that was too cheap or a bid that was too high (§ Simulator, "Races").
+@appendable
+struct RaceRunner {
+  string<32> trader;
+  /// It wanted to pull its own quote.
+  boolean pulls;
+  /// When its message arrived, after there was something to see.
+  int64 nanoseconds;
+  boolean won;
+  int64 quantity;
+};
+@appendable
+struct RaceRun {
+  Symbol symbol;
+  int64 at;
+  Side side;
+  int64 price;
+  sequence<RaceRunner, RACE_RUNNERS> runners;
 };
 
 /// The most there has ever been of something, by its number (§ News, records).
@@ -105,6 +170,15 @@ struct DayTrader {
   string<32> name;
   int64 made;
   uint64 trades;
+};
+
+/// One figure of § Realism, in ten-thousandths, with the range of real markets.
+@appendable
+struct RealismFigure {
+  string<16> id;
+  int64 value;
+  int64 low;
+  int64 high;
 };
 
 @appendable
@@ -138,6 +212,8 @@ struct DayReport {
   /// The headline that moved the most; 0 for none.
   uint64 headline;
   string<160> headline_title;
+  /// How much the day was like one of a real exchange (§ Realism).
+  sequence<RealismFigure, 16> realism;
 };
 
 /// What an account had made in all when a trading day began.

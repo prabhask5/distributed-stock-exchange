@@ -76,6 +76,7 @@ const kWide = [
 /** Those that are behind More in any. */
 const kMore = [
   { href: '/control', screen: 'control', name: 'Control room' },
+  { href: '/speed', screen: 'speed', name: 'Speed' },
   { href: '/how-it-works', screen: 'how-it-works', name: 'How it works' },
   { href: '/rules', screen: 'rules', name: 'Rules' },
 ] as const;

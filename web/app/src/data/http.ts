@@ -4,6 +4,7 @@ import type {
   AccountHistory,
   AccountView,
   Candles,
+  Companies,
   ExchangeHistory,
   Executions,
   FirmResults,
@@ -14,7 +15,9 @@ import type {
   Movers,
   News,
   Orders,
+  Races,
   SiteConfig,
+  Speed,
   Stories,
   Topology,
   TraderPage,
@@ -103,6 +106,16 @@ export const api = {
   /** Who bought and who sold a symbol over the last seconds. */
   movers: (symbol: string, seconds: number) =>
     ask<Movers>('GET', `/movers?symbol=${encodeURIComponent(symbol)}&seconds=${seconds}`),
+  /** What the companies do beside their price. */
+  companies: () => ask<Companies>('GET', '/companies'),
+  /** The last races for a price: of a symbol, or of all. */
+  races: (symbol?: string) =>
+    ask<Races>(
+      'GET',
+      symbol === undefined ? '/races' : `/races?symbol=${encodeURIComponent(symbol)}`,
+    ),
+  /** The last hour of the exchange, by the minute. */
+  speed: () => ask<Speed>('GET', '/speed'),
   /** The exchange by the trading day, for as long as days are kept. */
   exchangeHistory: () => ask<ExchangeHistory>('GET', '/exchange/history'),
   accountHistory: () => ask<AccountHistory>('GET', '/account/history'),

@@ -24,9 +24,18 @@
 
 #include "exec.hpp"
 
-constexpr uint32_t dse_wire_ExecutionReport_max_cdr_typesize {216UL};
+constexpr uint32_t dse_wire_ReportMore_max_cdr_typesize {24UL};
+constexpr uint32_t dse_wire_ReportMore_max_key_cdr_typesize {0UL};
+
+
+
+
+
+constexpr uint32_t dse_wire_ExecutionReport_max_cdr_typesize {240UL};
 constexpr uint32_t dse_wire_ExecutionReport_max_key_cdr_typesize {0UL};
 
+constexpr uint32_t dse_wire_ReportRow_max_cdr_typesize {216UL};
+constexpr uint32_t dse_wire_ReportRow_max_key_cdr_typesize {0UL};
 
 
 namespace eprosima {
@@ -38,6 +47,14 @@ class CdrSizeCalculator;
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,
         const dse::wire::ExecutionReport& data);
+
+eProsima_user_DllExport void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::ReportRow& data);
+
+eProsima_user_DllExport void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::ReportMore& data);
 
 
 } // namespace fastcdr

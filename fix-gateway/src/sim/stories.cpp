@@ -6,6 +6,8 @@
 #include <format>
 #include <utility>
 
+#include "dse/gateway/sim/firms.hpp"
+
 namespace dse::gateway::sim {
 namespace {
 
@@ -242,7 +244,8 @@ constexpr std::array kStories{
           .from = -4,
           .to = -2.5,
           .others = "Financials:+4",
-          .mood = -0.3},
+          .mood = -0.3,
+          .due_only = true},
     Story{.id = "rates-down",
           .kind = ECONOMY_NEWS,
           .title = "The Reserve cuts interest rates",
@@ -251,7 +254,8 @@ constexpr std::array kStories{
           .from = 2,
           .to = 3.5,
           .others = "Financials:-1",
-          .mood = 0.3},
+          .mood = 0.3,
+          .due_only = true},
     Story{.id = "jobs",
           .kind = ECONOMY_NEWS,
           .title = "Fewer people are out of work than expected",
@@ -259,7 +263,8 @@ constexpr std::array kStories{
           .sector = kEverything,
           .from = 1,
           .to = 2.5,
-          .mood = 0.2},
+          .mood = 0.2,
+          .due_only = true},
     Story{.id = "prices",
           .kind = ECONOMY_NEWS,
           .title = "Everything costs more again",
@@ -267,7 +272,8 @@ constexpr std::array kStories{
           .sector = kEverything,
           .from = -2.5,
           .to = -1,
-          .mood = -0.2},
+          .mood = -0.2,
+          .due_only = true},
     // The world.
     Story{.id = "border",
           .kind = WORLD_NEWS,
@@ -307,7 +313,7 @@ constexpr std::array kStories{
     // The traders themselves.
     Story{.id = "forced",
           .kind = TRADER_NEWS,
-          .title = "Cindervane Capital is forced to sell",
+          .title = "{trader} is forced to sell",
           .detail = "Its lenders want their money back today.",
           .from = -12,
           .to = -8,
@@ -323,7 +329,7 @@ constexpr std::array kStories{
           .mood = 0.2},
     Story{.id = "short-report",
           .kind = TRADER_NEWS,
-          .title = "Bleakmoor publishes 40 pages about {company}",
+          .title = "{trader} publishes 40 pages about {company}",
           .detail = "The short seller says the numbers cannot be right.",
           .from = -14,
           .to = -8,
@@ -331,7 +337,7 @@ constexpr std::array kStories{
           .trader = "fund-short"},
     Story{.id = "activist",
           .kind = TRADER_NEWS,
-          .title = "Ironpetal wants {company} split in two",
+          .title = "{trader} wants {company} split in two",
           .detail = "It owns enough of it by now to be heard.",
           .from = 3,
           .to = 7,
@@ -370,7 +376,7 @@ constexpr std::array kStories{
 }
 
 [[nodiscard]] std::string filled(std::string_view text, const Subject* company,
-                                 const Subject* other) {
+                                 const Subject* other, std::string_view trader) {
   std::string out{text};
   const auto put = [&out](std::string_view mark, const Subject* subject) {
     if (const std::size_t at = out.find(mark); at != std::string::npos && subject != nullptr) {
@@ -379,6 +385,10 @@ constexpr std::array kStories{
   };
   put("{company}", company);
   put("{other}", other);
+  constexpr std::string_view kTrader = "{trader}";
+  if (const std::size_t at = out.find(kTrader); at != std::string::npos) {
+    out.replace(at, kTrader.size(), trader);
+  }
   return out;
 }
 
@@ -397,14 +407,6 @@ void add(wire::Headline& headline, const Subject& subject, double percent) {
   return static_cast<std::uint64_t>(random.uniform() * kLargest) + 1;
 }
 
-/// A number from others that is the same everywhere, and looks like any.
-[[nodiscard]] std::uint64_t mixed(std::uint64_t value) {
-  value += 0x9E3779B97F4A7C15ULL;
-  value = (value ^ (value >> 30U)) * 0xBF58476D1CE4E5B9ULL;
-  value = (value ^ (value >> 27U)) * 0x94D049BB133111EBULL;
-  return value ^ (value >> 31U);
-}
-
 [[nodiscard]] const Subject* any_of(std::span<const Subject> subjects, Random& random,
                                     std::string_view sector, const Subject* but = nullptr) {
   std::vector<const Subject*> fit;
@@ -418,6 +420,30 @@ void add(wire::Headline& headline, const Subject& subject, double percent) {
              : fit[static_cast<std::size_t>(random.uniform() * static_cast<double>(fit.size()))];
 }
 
+/// Ten-thousandths of a dollar as people write them: `$1.23`, and `-$0.45`.
+[[nodiscard]] std::string dollars_of(std::int64_t amount) {
+  const std::int64_t cents = std::llround(static_cast<double>(std::abs(amount)) / 100);
+  return std::format("{}${}.{:02}", amount < 0 && cents != 0 ? "-" : "", cents / 100, cents % 100);
+}
+/// Hundredths of a percent as percent: `3.25%`.
+[[nodiscard]] std::string percent_of(std::int64_t basis_points) {
+  return std::format("{}{}.{:02}%", basis_points < 0 ? "-" : "", std::abs(basis_points) / 100,
+                     std::abs(basis_points) % 100);
+}
+
+/// What happens to every company: said of the fund that has them all, and of those industries by
+/// themselves for which it is another matter.
+void add_to_all(wire::Headline& headline, std::span<const Subject> subjects, double percent,
+                std::string_view others, Random& random) {
+  for (const Subject& subject : subjects) {
+    if (subject.fund) {
+      add(headline, subject, percent);
+    } else if (const double said = said_of(others, subject.sector); said != 0) {
+      add(headline, subject, said * random.between(0.8, 1.2));
+    }
+  }
+}
+
 }  // namespace
 
 std::span<const Story> stories() noexcept { return kStories; }
@@ -428,8 +454,12 @@ const Story* story(std::string_view id) noexcept {
 }
 
 std::optional<wire::Headline> tell(const Story& story, std::span<const Subject> subjects,
-                                   Random& random, std::string_view symbol) {
+                                   Random& random, std::string_view symbol,
+                                   std::string_view trader) {
   wire::Headline headline;
+  if (trader.empty() && !story.trader.empty()) {
+    trader = std::ranges::find(kFirms, story.trader, &FirmName::bot)->name;
+  }
   const double percent = std::round(random.between(story.from, story.to) * 10) / 10;
   const Subject* company = nullptr;
   const Subject* other = nullptr;
@@ -463,8 +493,11 @@ std::optional<wire::Headline> tell(const Story& story, std::span<const Subject> 
       }
     }
   } else {
+    if (story.sector == kEverything) {
+      add_to_all(headline, subjects, percent, story.others, random);
+    }
     for (const Subject& subject : subjects) {
-      if (subject.fund) {
+      if (subject.fund || story.sector == kEverything) {
         continue;
       }
       const double said = said_of(story.others, subject.sector);
@@ -480,8 +513,8 @@ std::optional<wire::Headline> tell(const Story& story, std::span<const Subject> 
   }
   headline.id(any_id(random));
   headline.kind(story.kind);
-  headline.title(filled(story.title, company, other).c_str());
-  headline.detail(filled(story.detail, company, other).c_str());
+  headline.title(filled(story.title, company, other, trader).c_str());
+  headline.detail(filled(story.detail, company, other, trader).c_str());
   headline.mood_bp(static_cast<std::int32_t>(std::lround(story.mood * 10'000)));
   headline.trader(std::string{story.trader}.c_str());
   headline.forced(story.forced);
@@ -498,55 +531,135 @@ Size size_of(const Story& story) noexcept {
                                                                             : Size::small;
 }
 
-std::vector<Results> results_of(std::int64_t trading_day, std::span<const Subject> subjects) {
-  constexpr std::int64_t kEvery = 4;
-  std::vector<Results> found;
-  std::int64_t number = 0;
-  for (const Subject& subject : subjects) {
-    if (subject.fund) {
-      continue;
-    }
-    const std::int64_t turn = number++;
-    if ((trading_day + turn) % kEvery != 0) {
-      continue;
-    }
-    auto seed = static_cast<std::uint64_t>(trading_day);
-    for (const char letter : subject.symbol) {
-      seed = mixed(seed ^ static_cast<unsigned char>(letter));
-    }
-    const auto part = [&seed] {
-      seed = mixed(seed);
-      return static_cast<double>(seed >> 11U) * 0x1.0p-53;
-    };
-    Results results{.symbol = subject.symbol, .at = 0.06 + (0.86 * part())};
-    // About a sixtieth of its price for three months, and a surprise of a seventh either way.
-    const double price = static_cast<double>(subject.price) / 100;
-    results.expected = std::max<std::int64_t>(2, std::llround(price / 60 * (0.8 + (0.4 * part()))));
-    const double surprise = (part() + part() - 1) * 0.3;
-    results.earned = std::max<std::int64_t>(
-        1, std::llround(static_cast<double>(results.expected) * (1 + surprise)));
-    found.push_back(std::move(results));
-  }
-  std::ranges::sort(found, {}, &Results::at);
-  return found;
-}
-
-wire::Headline tell(const Results& results, const Subject& subject, Random& random) {
-  const double surprise = static_cast<double>(results.earned - results.expected) /
-                          static_cast<double>(results.expected);
+wire::Headline tell_results(const Subject& subject, Random& random) {
+  // How much more or less it is than thought, against what a company of this price usually earns:
+  // about a sixtieth of it in a quarter.
+  const auto cents = [](std::int64_t amount) {
+    return std::llround(static_cast<double>(amount) / 100);
+  };
+  // What is the same in cents is the same to everybody.
+  const bool as_much = cents(subject.will_say) == cents(subject.expected);
+  const auto difference = as_much ? 0.0 : static_cast<double>(subject.will_say - subject.expected);
+  const double usual = std::max(static_cast<double>(std::abs(subject.expected)),
+                                static_cast<double>(subject.price) / 90);
+  const double surprise = usual > 0 ? difference / usual : 0;
+  const double ahead =
+      usual > 0 ? static_cast<double>(subject.will_expect - subject.will_say) / usual : 0;
   wire::Headline headline;
   headline.id(any_id(random));
   headline.kind(COMPANY_RESULTS);
-  const char* const than = results.earned > results.expected   ? "more than expected"
-                           : results.earned < results.expected ? "less than expected"
-                                                               : "as much as expected";
-  headline.title(std::format("{} earns {}", subject.name, than).c_str());
-  headline.detail(std::format("${}.{:02} a share. Everybody expected ${}.{:02}.",
-                              results.earned / 100, results.earned % 100, results.expected / 100,
-                              results.expected % 100)
+  const std::string title =
+      subject.will_say >= 0   ? std::format("{} earns {}", subject.name,
+                                          as_much        ? "as much as expected"
+                                            : surprise > 0 ? "more than expected"
+                                                           : "less than expected")
+      : subject.expected >= 0 ? std::format("{} loses money, which nobody expected", subject.name)
+                              : std::format("{} loses {}", subject.name,
+                                            as_much        ? "as much as expected"
+                                            : surprise > 0 ? "less than feared"
+                                                           : "more than feared");
+  headline.title(title.c_str());
+  headline.detail(
+      std::format("{} a share. Everybody expected {}. It expects {} for the next quarter.",
+                  dollars_of(subject.will_say), dollars_of(subject.expected),
+                  dollars_of(subject.will_expect))
+          .c_str());
+  const double percent =
+      std::clamp((surprise * 40) + (std::clamp(ahead, -0.3, 0.3) * 12), -14.0, 14.0);
+  add(headline, subject, percent);
+  headline.mood_bp(static_cast<std::int32_t>(std::lround(std::clamp(surprise, -0.5, 0.5) * 1'500)));
+  return headline;
+}
+
+wire::Headline tell_bank(const world::Economy& economy, std::span<const Subject> subjects,
+                         Random& random) {
+  wire::Headline headline;
+  headline.id(any_id(random));
+  headline.kind(ECONOMY_NEWS);
+  const std::int64_t change = economy.rate - economy.before;
+  if (change == 0) {
+    headline.title(
+        std::format("The Reserve leaves its rate at {}", percent_of(economy.rate)).c_str());
+    headline.detail(std::format("Prices rise by {} a year, and {} are out of work.",
+                                percent_of(economy.inflation), percent_of(economy.unemployment))
+                        .c_str());
+    headline.mood_bp(500);
+    return headline;
+  }
+  const double steps = static_cast<double>(std::abs(change)) / 25;
+  const double much = 0.7 + (0.3 * steps);
+  headline.title(std::format("The Reserve {} its rate to {}", change > 0 ? "raises" : "cuts",
+                             percent_of(economy.rate))
+                     .c_str());
+  headline.detail(std::format("It was {}. Prices rise by {} a year, and {} are out of work.",
+                              percent_of(economy.before), percent_of(economy.inflation),
+                              percent_of(economy.unemployment))
                       .c_str());
-  add(headline, subject, std::clamp(surprise * 45, -11.0, 11.0));
-  headline.mood_bp(static_cast<std::int32_t>(std::lround(surprise * 2'000)));
+  const Story* const like = story(change > 0 ? "rates-up" : "rates-down");
+  add_to_all(headline, subjects, random.between(like->from, like->to) * much, like->others, random);
+  headline.mood_bp(static_cast<std::int32_t>(std::lround(like->mood * much * 10'000)));
+  return headline;
+}
+
+std::optional<wire::Headline> tell_numbers(std::int64_t trading_day,
+                                           std::span<const Subject> subjects, Random& random) {
+  constexpr std::int64_t kEvery = 6;
+  const std::int64_t turn = trading_day % kEvery;
+  if (turn != 2 && turn != 4) {
+    return std::nullopt;
+  }
+  const world::Economy now = world::economy_of(trading_day);
+  const world::Economy then = world::economy_of(trading_day - kEvery);
+  wire::Headline headline;
+  headline.id(any_id(random));
+  headline.kind(ECONOMY_NEWS);
+  const bool prices = turn == 2;
+  const std::int64_t is = prices ? now.inflation : now.unemployment;
+  const std::int64_t was = prices ? then.inflation : then.unemployment;
+  headline.title((prices ? std::format("Prices rise by {} a year", percent_of(is))
+                         : std::format("{} are out of work", percent_of(is)))
+                     .c_str());
+  headline.detail(std::format("It was {} the time before. The Reserve looks at it when it meets.",
+                              percent_of(was))
+                      .c_str());
+  // More of either is worse: dearer money, or fewer who buy.
+  const double percent =
+      std::clamp(static_cast<double>(was - is) * (prices ? 0.03 : 0.02), -2.0, 2.0);
+  add_to_all(headline, subjects, percent, {}, random);
+  headline.mood_bp(static_cast<std::int32_t>(std::lround(percent * 700)));
+  return headline;
+}
+
+std::optional<wire::Headline> tell_analyst(std::span<const Subject> subjects, Random& random) {
+  constexpr std::array<std::string_view, 6> kHouses{"Merrowby Research", "Haldane & Pyke",
+                                                    "Corvane Research",  "Tillwick Securities",
+                                                    "Oxmere Partners",   "Brindlecote"};
+  const Subject* const company = any_of(subjects, random, {});
+  if (company == nullptr || company->price <= 0) {
+    return std::nullopt;
+  }
+  const std::string_view house =
+      kHouses.at(static_cast<std::size_t>(random.uniform() * static_cast<double>(kHouses.size())));
+  // What it earns in a year, eighteen times or so, against what it costs; and who asks for an
+  // opinion gets one: they like most of what they look at.
+  const auto price = static_cast<double>(company->price);
+  const double worth = company->expected > 0
+                           ? static_cast<double>(company->expected) * 4 * random.between(15, 22)
+                           : price * random.between(0.7, 1.1);
+  const double ratio =
+      std::clamp(0.55 + (0.45 * worth / price), 0.6, 1.6) * random.between(0.95, 1.12);
+  const auto target = static_cast<std::int64_t>(price * ratio / 10'000) * 10'000;
+  if (target <= 0) {
+    return std::nullopt;
+  }
+  wire::Headline headline;
+  headline.id(any_id(random));
+  headline.kind(COMPANY_NEWS);
+  const char* const says = ratio > 1.12 ? "buy" : ratio < 0.94 ? "sell" : "hold";
+  headline.title(std::format("{} says to {} {}", house, says, company->name).c_str());
+  headline.detail(
+      std::format("It thinks that a share is worth ${} in a year.", target / 10'000).c_str());
+  add(headline, *company, std::clamp((ratio - 1.02) * 12, -4.0, 4.0));
   return headline;
 }
 
@@ -558,14 +671,36 @@ std::vector<wire::Headline> NewsDesk::turn(std::int64_t trading_day, double gone
     told_to_ = day_ < 0 ? gone : 0;
     day_ = trading_day;
     quiet_ = 0;
+    economy_ = world::economy_of(trading_day);
+    weather_ = world::weather_of(trading_day);
   }
   quiet_ += seconds;
-  for (const Results& results : results_of(trading_day, subjects)) {
-    if (results.at > told_to_ && results.at <= gone) {
-      const auto subject = std::ranges::find(subjects, results.symbol, &Subject::symbol);
-      out.push_back(tell(results, *subject, random_));
+  const auto due = [&](double at) { return at > told_to_ && at <= gone; };
+  for (const Subject& subject : subjects) {
+    if (!subject.fund && subject.results_day == trading_day && due(subject.results_at)) {
+      out.push_back(tell_results(subject, random_));
       quiet_ = 0;
     }
+  }
+  if (economy_.meets && due(kBankAt)) {
+    out.push_back(tell_bank(economy_, subjects, random_));
+    quiet_ = 0;
+  }
+  if (due(kNumbersAt)) {
+    if (auto numbers = tell_numbers(trading_day, subjects, random_)) {
+      out.push_back(std::move(*numbers));
+      quiet_ = 0;
+    }
+  }
+  if (weather_.breaks_at > 0 && due(std::min(weather_.breaks_at + 0.01, 0.99))) {
+    // Nothing has happened: everybody sells because everybody does (§ Simulator, "The weather").
+    wire::Headline headline;
+    headline.id(any_id(random_));
+    headline.kind(TRADER_NEWS);
+    headline.title("Everybody sells at once");
+    headline.detail("Nobody can say what began it. Buyers have stepped back.");
+    out.push_back(std::move(headline));
+    quiet_ = 0;
   }
   told_to_ = std::max(told_to_, gone);
   constexpr double kApart = 90;
@@ -585,13 +720,33 @@ std::vector<wire::Headline> NewsDesk::turn(std::int64_t trading_day, double gone
     }
     std::vector<const Story*> fit;
     for (const Story& one : kStories) {
-      if (size_of(one) == size) {
+      if (size_of(one) == size && !one.due_only && !std::ranges::contains(lately_, one.id)) {
         fit.push_back(&one);
       }
     }
+    // Of the small things, a quarter is what somebody thinks of a company; and everything, once all
+    // else has been said.
+    if (size == Size::small && (fit.empty() || random_.chance(0.25))) {
+      if (auto opinion = tell_analyst(subjects, random_)) {
+        out.push_back(std::move(*opinion));
+        quiet_ = 0;
+      }
+      break;
+    }
+    if (fit.empty()) {
+      break;
+    }
     const Story& drawn =
         *fit[static_cast<std::size_t>(random_.uniform() * static_cast<double>(fit.size()))];
-    if (auto headline = tell(drawn, subjects, random_)) {
+    const auto called = names_.find(drawn.trader);
+    if (auto headline = tell(drawn, subjects, random_, {},
+                             called != names_.end() ? called->second : std::string{})) {
+      // Not again before a good many others.
+      constexpr std::size_t kOthers = 26;
+      lately_.push_back(drawn.id);
+      if (lately_.size() > kOthers) {
+        lately_.pop_front();
+      }
       out.push_back(std::move(*headline));
       quiet_ = 0;
     }

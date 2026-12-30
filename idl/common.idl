@@ -29,6 +29,14 @@ enum OrderType {
   STOP_LIMIT
 };
 
+/// How an order shows in the book.
+enum OrderDisplay {
+  SHOWN,
+  ICEBERG,
+  HIDDEN,
+  MIDPOINT
+};
+
 enum TimeInForce {
   DAY,
   GOOD_TILL_CANCEL,

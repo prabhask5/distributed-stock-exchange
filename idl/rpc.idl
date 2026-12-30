@@ -86,7 +86,7 @@ union HistoryRows switch (HistoryKind) {
   case TRADES:
     sequence<TradeRecord, RPC_PAGE_ROWS> trades;
   case EXECUTIONS:
-    sequence<ExecutionReport, RPC_PAGE_ROWS> executions;
+    sequence<ReportRow, RPC_PAGE_ROWS> executions;
 };
 
 @appendable
@@ -94,6 +94,8 @@ struct HistoryPage {
   HistoryRows rows;
   /// Pass back to get the next page; 0 when this is the last.
   uint64 next_cursor;
+  /// Of the executions.
+  sequence<ReportMore, RPC_PAGE_ROWS> more;
 };
 
 /// The latest state of an account's orders, as execution reports; or, with an `account_id` of 0,
@@ -116,10 +118,11 @@ struct Counted {
 
 @appendable
 struct OrderStatusPage {
-  sequence<ExecutionReport, RPC_PAGE_ROWS> orders;
+  sequence<ReportRow, RPC_PAGE_ROWS> orders;
   uint64 next_cursor;
   /// The markets this page counts reports of.
   sequence<Counted, RPC_PAGE_ROWS> counted;
+  sequence<ReportMore, RPC_PAGE_ROWS> more;
 };
 
 @appendable

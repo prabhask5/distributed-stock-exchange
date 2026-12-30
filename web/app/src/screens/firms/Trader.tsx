@@ -2,15 +2,16 @@
 // that means for who trades with it, and its diary.
 // What it bought and sold is of the last day that is over; the exchange does not tell today's.
 
-import type { TraderPage } from '@dse/api';
+import type { Firms, TraderPage } from '@dse/api';
 import { useEffect } from 'preact/hooks';
 import { api } from '../../data/http';
 import { usePolled } from '../../data/polled';
-import { money, price, quantity } from '../../format';
+import { duration, money, price, quantity } from '../../format';
 import { follow } from '../../router';
 import { Badge, Empty } from '../../ui';
 import { Logo } from '../../ui/Logo';
 import { RemarkLine, useNow } from '../world/Feed';
+import { since } from '../world/words';
 import css from './firms.module.css';
 import { Fortune } from './Fortune';
 import { FirmMark } from './FirmMark';
@@ -18,6 +19,8 @@ import { characterOf, kindName, shareOf, type Firm } from './firms';
 import { Made } from './Made';
 import { kSmall } from './small';
 import { doesWhat } from './Traders';
+
+type ClosedFirm = Firms['closed'][number];
 
 /** Of what it bought and what it sold, those there is room for. */
 const kBought = 5;
@@ -71,10 +74,21 @@ function Largest({ trades }: { trades: Firm['last_day_largest'] }) {
 }
 
 /** A trader that is there, with what the exchange says of it. */
-function Page({ page, firm, all }: { page: TraderPage; firm: Firm | undefined; all: number }) {
+function Page({
+  page,
+  firm,
+  before,
+  all,
+}: {
+  page: TraderPage;
+  firm: Firm | undefined;
+  /** The firm it came after. */
+  before: ClosedFirm | undefined;
+  all: number;
+}) {
   const { trader } = page;
   const now = useNow();
-  const character = characterOf(trader.id);
+  const character = characterOf(trader.id, trader.kind);
   const small = kSmall[trader.kind];
   const decides = character?.decides ?? small?.decides ?? [];
   return (
@@ -119,7 +133,23 @@ function Page({ page, firm, all }: { page: TraderPage; firm: Firm | undefined; a
             <dd>{quantity(trader.open_orders)}</dd>
           </div>
         )}
+        <div>
+          <dt>From the exchange</dt>
+          <dd>{duration(trader.distance_us)}</dd>
+        </div>
       </dl>
+      {before !== undefined && (
+        <p class={css.note}>
+          It began when{' '}
+          <a
+            href={`/traders/${before.id}`}
+            onClick={(event) => follow(event, `/traders/${before.id}`)}
+          >
+            {before.name}
+          </a>{' '}
+          went under, {since(before.ended, now)}.
+        </p>
+      )}
       {trader.times_broke !== undefined && (
         <p class={css.note}>
           It has lost everything {trader.times_broke === 1 ? 'once' : `${trader.times_broke} times`}{' '}
@@ -183,24 +213,90 @@ function Page({ page, firm, all }: { page: TraderPage; firm: Firm | undefined; a
   );
 }
 
+/** A firm that is no more: when it was, and how it ended. */
+function Closed({ firm }: { firm: ClosedFirm }) {
+  const character = characterOf(firm.id, firm.kind);
+  const day = (time: string) =>
+    new Date(time).toLocaleDateString(undefined, {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+  return (
+    <>
+      <header class={css.title}>
+        <FirmMark id={firm.id} size={56} />
+        <div>
+          <h1>{firm.name}</h1>
+          <p>
+            <Badge tone="alarm">Closed</Badge> <Badge>{kindName(firm.kind)}</Badge>{' '}
+            {character?.does}
+          </p>
+        </div>
+      </header>
+      <dl class={css.figures}>
+        <div>
+          <dt>Began with</dt>
+          <dd>{money(firm.capital).slice(0, -3)}</dd>
+        </div>
+        <div>
+          <dt>Made in all</dt>
+          <dd>
+            <Made value={firm.made} />
+          </dd>
+        </div>
+        <div>
+          <dt>Began</dt>
+          <dd>{day(firm.began)}</dd>
+        </div>
+        <div>
+          <dt>Went under</dt>
+          <dd>{day(firm.ended)}</dd>
+        </div>
+      </dl>
+      <p class={css.note}>
+        It had lost nearly everything, so what it had was sold in a night.{' '}
+        <a
+          href={`/traders/${firm.followed_by}`}
+          onClick={(event) => follow(event, `/traders/${firm.followed_by}`)}
+        >
+          Who came after it
+        </a>
+      </p>
+    </>
+  );
+}
+
 export function Trader({ id }: { id: string }) {
-  const { value: page, failed } = usePolled(() => api.trader(id), id, 5_000);
-  const { value: firms } = usePolled(api.firms);
+  const { value, failed } = usePolled(
+    async () => {
+      // A firm that is no more has no page of its own to ask for: what is left of it is here.
+      const firms = await api.firms();
+      const closed = firms.closed.find((one) => one.id === id);
+      return { firms, closed, page: closed === undefined ? await api.trader(id) : undefined };
+    },
+    id,
+    5_000,
+  );
+  const { firms, closed, page } = value ?? {};
   useEffect(() => {
-    document.title = `DSE - ${page?.trader.name ?? 'Traders'}`;
-  }, [page?.trader.name]);
+    document.title = `DSE - ${page?.trader.name ?? closed?.name ?? 'Traders'}`;
+  }, [page?.trader.name, closed?.name]);
   return (
     <div class={css.page}>
       <a class={css.back} href="/traders" onClick={(event) => follow(event, '/traders')}>
         All traders
       </a>
-      {page === undefined ? (
+      {closed !== undefined ? (
+        <Closed firm={closed} />
+      ) : page === undefined ? (
         <Empty>
           {failed ? 'There is no such trader on this exchange.' : 'Loading the trader…'}
         </Empty>
       ) : (
         <Page
           page={page}
+          before={firms?.closed.find((one) => one.followed_by === id && one.id !== id)}
           firm={firms?.firms.find((one) => one.id === id)}
           all={firms?.trades ?? 0}
         />

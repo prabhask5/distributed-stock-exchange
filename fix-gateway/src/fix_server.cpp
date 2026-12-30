@@ -1,4 +1,5 @@
 #include "dse/gateway/fix_server.hpp"
+#include "dse/dds/report_rows.hpp"
 
 #include <quickfix/Application.h>
 #include <quickfix/DataDictionary.h>
@@ -939,7 +940,7 @@ struct Server::State : FIX::Application, BookEvents {
       return;
     }
     const wire::OrderStatusPage& page = reply.body().order_status();
-    for (const wire::ExecutionReport& order : page.orders()) {
+    for (const wire::ExecutionReport& order : dds::reports_of(page)) {
       if (link.status_symbol.empty() || link.status_symbol == order.symbol().c_str()) {
         link.status_orders.push_back(order);
       }

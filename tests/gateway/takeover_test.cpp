@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "dse/dds/report_rows.hpp"
 #include "dse/gateway/sessions.hpp"
 #include "stand_ins.hpp"
 
@@ -310,7 +311,7 @@ class Exchange {
               page.next_cursor(page.orders().back().order_id());
               break;
             }
-            page.orders().push_back(order);
+            dds::put_report(page.orders(), page.more(), order);
           }
           reply.body().order_status(page);
           break;

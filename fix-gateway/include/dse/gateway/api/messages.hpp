@@ -40,6 +40,9 @@ enum class TimeInForce : std::uint8_t {
   gtd,
   at_the_close,
 };
+/// What others see of an order that waits (§ Market rules): a piece of it at a time, nothing, or
+/// nothing of one that stands in the middle between the best bid and the best offer.
+enum class Display : std::uint8_t { iceberg, hidden, midpoint };
 /// Self-trade prevention (§ Market rules); `account` is the account's own setting.
 enum class SelfTrade : std::uint8_t {
   account,
@@ -207,7 +210,7 @@ enum class KickReason : std::uint8_t {
 /// Channels: `book:SYM` or `book:SYM:DEPTH` (depth 1 to 50, default 10),
 /// `trades:SYM`, `stats:SYM`, `candles:SYM:INTERVAL` (seconds: 1, 60, 300 or
 /// 3600), `market:NAME`, `account`, `floor`, `floor:*`, `floor:SYM`, `world` or `world:trades`. At
-/// most 64 at a time on a connection.
+/// most 256 at a time on a connection.
 struct Subscribe {
   int v = kVersion;
   std::string id;
@@ -242,6 +245,10 @@ struct OrderNew {
   std::optional<SelfTrade> self_trade;
   /// All or none (§ Market rules): never filled in part. Left out, it is not.
   std::optional<bool> all_or_none;
+  /// Of a limit order: how much of it others see. Left out, all of it.
+  std::optional<Display> display;
+  /// Of an `iceberg`: the shares that are shown at a time.
+  std::optional<std::int64_t> display_quantity;
   /// It may take cash and shares that the account does not have (§ Gateway, "Borrowing"): buy with
   /// borrowed money, or sell short. Left out, it may not.
   std::optional<bool> borrow;
@@ -498,6 +505,9 @@ struct Exec {
   std::int64_t quantity = 0;
   std::optional<std::string> price;
   std::optional<std::string> stop_price;
+  /// Left out for an order that everybody sees all of.
+  std::optional<Display> display;
+  std::optional<std::int64_t> display_quantity;
   std::int64_t leaves = 0;
   std::int64_t filled = 0;
   /// The average price of what is filled.
@@ -506,6 +516,9 @@ struct Exec {
   std::optional<std::string> last_price;
   std::optional<std::int64_t> last_quantity;
   std::optional<std::string> trade_id;
+  /// For a trade: what it costs (§ Market rules, "Fees"), in dollars; less than nothing when the
+  /// exchange pays for an order that waited. Left out for one that is free.
+  std::optional<std::string> fee;
   /// For a refusal: the reason of § Market rules, as a code and in words.
   std::optional<std::string> reason;
   std::optional<std::string> text;
@@ -728,6 +741,11 @@ template <>
 struct glz::meta<dse::gateway::api::OrderType> {
   using enum dse::gateway::api::OrderType;
   static constexpr auto value = enumerate(limit, market, stop, stop_limit);
+};
+template <>
+struct glz::meta<dse::gateway::api::Display> {
+  using enum dse::gateway::api::Display;
+  static constexpr auto value = enumerate(iceberg, hidden, midpoint);
 };
 template <>
 struct glz::meta<dse::gateway::api::TimeInForce> {

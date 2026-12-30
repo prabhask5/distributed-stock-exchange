@@ -163,3 +163,14 @@ unit = "us"
 max = 800
 what = "The same: 99th percentile"
 
+[[budget]]
+name = "simulator.outside"
+unit = "figures"
+max = 1
+what = "How real the simulated market is: of the seven figures that real markets have in common, the most that were outside their range on one of two simulated days"
+
+[[budget]]
+name = "simulator.answered"
+unit = "percent"
+min = 35
+what = "How far on its way to what a headline was worth a price is five minutes after it, over a day: on the slower of the two days"

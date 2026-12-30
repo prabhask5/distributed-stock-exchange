@@ -1,5 +1,6 @@
 #include "dse/gateway/api/web.hpp"
 
+#include "dse/dds/report_rows.hpp"
 #include "dse/gateway/api/history.hpp"
 
 #include <gmock/gmock.h>
@@ -796,7 +797,8 @@ TEST(ApiWeb, AnAccountsOrdersAndExecutionsAreItsOwnToRead) {
   EXPECT_EQ(asked.cursor(), 88300U);
   desk.reply(wire::RpcStatus::RPC_OK, [&](wire::RpcReplyBody& body) {
     wire::OrderStatusPage page;
-    page.orders({night, quilo});
+    dds::put_report(page.orders(), page.more(), night);
+    dds::put_report(page.orders(), page.more(), quilo);
     page.next_cursor(88213);
     body.order_status(page);
   });
@@ -822,7 +824,9 @@ TEST(ApiWeb, AnAccountsOrdersAndExecutionsAreItsOwnToRead) {
   EXPECT_EQ(desk.asked[1].body().history().account_id(), kAccount);
   desk.reply(wire::RpcStatus::RPC_OK, [&](wire::RpcReplyBody& body) {
     wire::HistoryPage page;
-    page.rows().executions({quilo});
+    std::vector<wire::ReportRow> rows;
+    dds::put_report(rows, page.more(), quilo);
+    page.rows().executions(rows);
     body.history(page);
   });
   EXPECT_EQ(desk.got().body, R"({"v":1,"executions":[)" + at_half_past + "]}");
@@ -1588,7 +1592,6 @@ TEST(ApiWeb, WithTurnstileAGuestIsMadeOnlyForAVisitorCloudflareSaysItPassed) {
 }
 
 // --- the account's settings, and what a reset does first (§ Market rules and § Data service)
-// -------------
 
 TEST(ApiWeb, TheAccountsSelfTradeSettingIsChangedByItsOwnerAndSaidWithTheAccount) {
   Desk desk;

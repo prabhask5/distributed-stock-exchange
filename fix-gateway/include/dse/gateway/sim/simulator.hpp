@@ -1,11 +1,10 @@
 #pragma once
 
-// The simulator (§ Simulator): bots that give every symbol a live, two-sided market. A hidden
-// fair value per symbol (geometric Brownian motion from the seed's volatility, a factor its
-// sector shares, rare jumps, and a pull toward the last close while the market is closed),
-// market makers who quote ladders around it; noise traders; and traders who go by what the prices
-// do: after a move, against it, at the crosses alone, a little at a time, one symbol against
-// another.
+// The simulator (§ Simulator): bots that give every symbol a live, two-sided market. Nobody sets a
+// price. The market makers know what everybody can see: who buys and who sells, and what the other
+// companies do; they move their quotes with it. The funds each have an opinion of what a company
+// is worth, and work large orders in small pieces toward it. The quickest race each other for a
+// quote that has not moved yet. The price is what is left of it.
 //
 // It knows nothing of DDS, sessions or the engine. It is told the time, what the market
 // shows (`state`), and what became of its orders (`event`); it says what to send through a
@@ -32,20 +31,20 @@ inline constexpr std::int64_t kNanosecondsPerSecond = 1'000'000'000;
 struct Listing {
   std::string symbol;
   std::string sector;
-  /// Where the fair value starts until the market says where the symbol stands (`begin`).
+  /// Where its price is until the market says where the symbol stands (`begin`).
   Price start = 0;
-  /// A year's volatility of the fair value, in hundredths of a percent (§ Simulator).
+  /// A year's volatility on ordinary days, in hundredths of a percent (§ Simulator).
   std::uint32_t volatility = 3000;
   std::int64_t round_lot = 100;
   /// The tick table: (from price, tick), ascending.
   std::vector<std::pair<Price, Price>> ticks;
-  /// How long its market trades continuously in a day, in seconds: the fair value moves a
-  /// day's worth of volatility in that time, whatever the length of the day.
+  /// How long its market trades continuously in a day, in seconds: the price moves a day's worth
+  /// of volatility in that time, whatever the length of the day.
   std::int64_t day_seconds = 23'400;
   /// Shares there are of it, and its price when the index was 1,000 (§ News, the index).
   std::int64_t shares = 0;
   Price base = 0;
-  /// It holds all the others: its value is theirs together.
+  /// It holds all the others: it is worth what they are together.
   bool fund = false;
 };
 
@@ -57,6 +56,9 @@ struct Shown {
   /// 0 when there is none.
   Price best_bid = 0;
   Price best_ask = 0;
+  /// Shares at the best prices.
+  std::int64_t bid_size = 0;
+  std::int64_t ask_size = 0;
   Price last = 0;
   Price lower_band = 0;
   Price upper_band = 0;
@@ -147,6 +149,9 @@ struct News {
   bool forced = false;
   /// One company offers to buy another.
   bool takeover = false;
+  /// It says itself what a share is worth less or more, and nobody has to find that out: a dividend
+  /// that has been paid.
+  bool exact = false;
 };
 
 struct Order {
@@ -167,6 +172,38 @@ struct Order {
   friend bool operator==(const Order&, const Order&) = default;
 };
 
+/// Several traders ran for the same thing (§ Simulator, "Races"): an offer that was too cheap or a
+/// bid that was too high for what everybody could see. Who came first has it.
+struct Race {
+  struct Runner {
+    Bot bot = Bot::high_speed;
+    /// It wanted to pull or move its own quote; the others wanted to trade with it.
+    bool pulls = false;
+    /// Its message arrived this long after there was something to see.
+    std::int64_t nanoseconds = 0;
+    /// It got what it wanted, and how many shares that was.
+    bool won = false;
+    std::int64_t quantity = 0;
+  };
+  std::size_t symbol = 0;
+  std::int64_t at = 0;
+  /// The side the runners traded on.
+  Side side = Side::buy;
+  Price price = 0;
+  /// In the order they arrived.
+  std::vector<Runner> runners;
+};
+
+/// How a company's lead market maker has kept to its duties so far today (§ Market rules, "Lead
+/// market makers"), as parts of the time it was there to keep them.
+struct Duty {
+  Bot lead = Bot::maker_1;
+  double present = 0;
+  double at_best = 0;
+  /// How far apart its best two prices were, on average, as a part of the price.
+  double apart = 0;
+};
+
 /// Where the simulator's orders go: a gateway's sessions, or a test.
 class Desk {
  public:
@@ -182,6 +219,8 @@ class Desk {
   /// rules, priority rules apply to bots as to anyone).
   virtual void replace(Bot bot, std::uint64_t tag, Price price, std::int64_t quantity) = 0;
   virtual void cancel(Bot bot, std::uint64_t tag) = 0;
+  /// A race is over.
+  virtual void raced(const Race& /*race*/) {}
 };
 
 /// What became of an order.
@@ -208,6 +247,9 @@ struct Options {
   /// `DSE_SIM_RATE`: how much goes on. Order messages a second a symbol at most, on average over a
   /// day, by the market makers and those who trade on impulse; the others scale with it.
   double rate = 100;
+  /// Over how long what is decided in one step is sent, in nanoseconds: whoever sets it calls
+  /// `deliver` as time goes by. With 0 a step sends all of its own.
+  std::int64_t spread = 0;
 };
 
 class Simulator {
@@ -219,15 +261,28 @@ class Simulator {
   Simulator& operator=(Simulator&&) = delete;
   ~Simulator();
 
-  /// The time is `now` (Unix nanoseconds, from the one clock the caller has): the fair values
-  /// move to it and the bots act. Called often, ten times a second or more.
+  /// The time is `now` (Unix nanoseconds, from the one clock the caller has): the bots act. Called
+  /// often, ten times a second or more. What they send leaves in the order in which it would
+  /// arrive: each is at its own distance from the exchange.
   void tick(std::int64_t now);
+  /// What has reached the exchange by `now` is sent (`Options::spread`).
+  void deliver(std::int64_t now);
+  /// The trading day it is: what the market is like for days on end depends on it (`weather_of`).
+  void day(std::int64_t trading_day);
   /// What the market shows of symbol `index` now.
   void state(std::size_t index, const Shown& shown);
-  /// Where a symbol stands as the traders come to it: its value goes on from there.
+  /// Where a symbol stands as the traders come to it: its price goes on from there.
   void begin(std::size_t index, Price price);
+  /// What a company earns in a year for each share, in the exchange's units (0: nobody knows), and
+  /// the central bank's rate, in hundredths of a percent: what the patient funds reckon with.
+  void business(std::size_t index, Price earns, std::int64_t rate);
+  /// How the symbol's lead market maker keeps to its duties.
+  [[nodiscard]] Duty duty(std::size_t index) const;
   /// What became of a bot's order.
   void event(const Event& event);
+  /// How much of what a headline says of a company it means to it (from 0 to 1): the same story is
+  /// less to a large, calm company than to a small one.
+  [[nodiscard]] double heard_as(std::size_t index, const News& news) const;
   /// A headline is out.
   void news(const News& news);
   /// What a small trader or one of the funds has now: its cash, in dollars, and its shares by
@@ -238,8 +293,11 @@ class Simulator {
   [[nodiscard]] double mood() const noexcept;
   [[nodiscard]] std::size_t symbols() const noexcept;
   [[nodiscard]] const Listing& listing(std::size_t index) const;
-  /// The hidden fair value: for tests, never for an API.
-  [[nodiscard]] Price fair(std::size_t index) const;
+  /// What the market makers make of what they see of a symbol: the middle of their quotes. For
+  /// tests, never for an API.
+  [[nodiscard]] Price believed(std::size_t index) const;
+  /// How long a bot's messages take to the exchange, usually.
+  [[nodiscard]] static std::int64_t distance(Bot bot) noexcept;
   /// Orders of the bots that are open or on their way.
   [[nodiscard]] std::size_t working() const noexcept;
 

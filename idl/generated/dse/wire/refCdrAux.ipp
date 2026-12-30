@@ -482,6 +482,12 @@ eProsima_user_DllExport size_t calculate_serialized_size(
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(8),
                 data.volatility(), current_alignment);
 
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(9),
+                data.gone(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(10),
+                data.splits(), current_alignment);
+
 
     calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
 
@@ -511,6 +517,8 @@ eProsima_user_DllExport void serialize(
         << eprosima::fastcdr::MemberId(6) << data.reference_price()
         << eprosima::fastcdr::MemberId(7) << data.tick_table()
         << eprosima::fastcdr::MemberId(8) << data.volatility()
+        << eprosima::fastcdr::MemberId(9) << data.gone()
+        << eprosima::fastcdr::MemberId(10) << data.splits()
 ;
     scdr.end_serialize_type(current_state);
 }
@@ -538,6 +546,10 @@ eProsima_user_DllExport void deserialize(
 
 
         data.volatility(0);
+
+        data.gone(false);
+
+        data.splits(0);
 
 
     cdr.deserialize_type(eprosima::fastcdr::CdrVersion::XCDRv2 == cdr.get_cdr_version() ?
@@ -584,6 +596,14 @@ eProsima_user_DllExport void deserialize(
                                                 dcdr >> data.volatility();
                                             break;
 
+                                        case 9:
+                                                dcdr >> data.gone();
+                                            break;
+
+                                        case 10:
+                                                dcdr >> data.splits();
+                                            break;
+
                     default:
                         ret_value = false;
                         break;
@@ -617,6 +637,10 @@ void serialize_key(
                         scdr << data.tick_table();
 
                         scdr << data.volatility();
+
+                        scdr << data.gone();
+
+                        scdr << data.splits();
 
 }
 

@@ -65,7 +65,14 @@ const kPeople = 'M16 7a4.500 4.500 0 1 0 .1 0zM8 25c0-5 3.500-7.500 8-7.500s8 2.
 
 /** The path of a firm's mark, in a box of 32 by 32, for who draws it on a canvas. */
 export function markOf(id: string): string {
-  return kMarks[id] ?? 'M8 14h16v4H8z';
+  return (
+    kMarks[id] ??
+    // One that came after a firm that went under: a pattern of its own, from its name.
+    pixelsOf(`small-${[...id].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 997, 7)}`)
+      .filter(({ eye }) => !eye)
+      .map(({ x, y }) => `M${4 + x * 3} ${4 + y * 3}h3v3h-3z`)
+      .join('')
+  );
 }
 
 function Creature({ id, size }: { id: string; size: number }) {

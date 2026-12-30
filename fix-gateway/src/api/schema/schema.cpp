@@ -56,6 +56,12 @@ std::string schema() {
   document += glz::write_json_schema<News>().value_or("{}");
   document += R"(,"Movers":)";
   document += glz::write_json_schema<Movers>().value_or("{}");
+  document += R"(,"Companies":)";
+  document += glz::write_json_schema<Companies>().value_or("{}");
+  document += R"(,"Races":)";
+  document += glz::write_json_schema<Races>().value_or("{}");
+  document += R"(,"Speed":)";
+  document += glz::write_json_schema<Speed>().value_or("{}");
   document += R"(,"ExchangeHistory":)";
   document += glz::write_json_schema<ExchangeHistory>().value_or("{}");
   document += R"(,"AccountHistory":)";

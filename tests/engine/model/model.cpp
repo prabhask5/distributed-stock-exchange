@@ -1,6 +1,9 @@
 #include "model.hpp"
 
 #include <algorithm>
+#include <optional>
+#include <set>
+#include <tuple>
 
 namespace dse::engine::test {
 
@@ -311,7 +314,7 @@ void Model::admin(const Input& input) {
         const Order order = where->orders.at(order_id);
         emit(describe(*where, order, ExecType::canceled, order.client_order_id, 0));
         where->orders.erase(order_id);
-        if (order.resting) {
+        if (order.resting && order.terms != Terms::hidden && order.terms != Terms::midpoint) {
           emit_level(*where, order.side, order.limit_price);
         }
         finish(*where);
@@ -505,7 +508,7 @@ void Model::end_day() {
     report.leaves_quantity = 0;
     emit(report);
     book->orders.erase(order_id);
-    if (order.resting) {
+    if (order.resting && order.terms != Terms::hidden && order.terms != Terms::midpoint) {
       emit_level(*book, order.side, order.limit_price);
     }
   }
@@ -540,7 +543,8 @@ std::vector<std::uint64_t> Model::participants(const Book& book, Side side, Cros
   };
   std::vector<Ranked> ranked;
   for (const auto& [order_id, order] : book.orders) {
-    if (order.side != side || order.all_or_none || order.leaves == 0) {
+    if (order.side != side || order.terms == Terms::all_or_none || order.terms == Terms::midpoint ||
+        order.leaves == 0) {
       continue;
     }
     if (order.held) {
@@ -555,7 +559,9 @@ std::vector<std::uint64_t> Model::participants(const Book& book, Side side, Cros
                       .worse = at_market           ? 0
                                : side == Side::buy ? -order.limit_price
                                                    : order.limit_price,
-                      .from_book = order.held ? 0 : 1,
+                      .from_book = order.held                     ? 0
+                                   : order.terms == Terms::hidden ? 2
+                                                                  : 1,
                       .queued = order.queued,
                       .order_id = order_id});
   }
@@ -653,7 +659,7 @@ void Model::cross(Book& book, Cross kind) {
       order.leaves -= quantity;
       order.filled += quantity;
       order.notional += plan.price * quantity;
-      if (order.resting) {
+      if (order.resting && order.terms != Terms::hidden) {
         std::vector<Price>& levels = buying ? bid_levels : ask_levels;
         if (levels.empty() || levels.back() != order.limit_price) {
           levels.push_back(order.limit_price);
@@ -706,6 +712,8 @@ void Model::new_order(const Input& input) {
   RejectReason reason = RejectReason::none;
   const bool at_the_open = input.time_in_force == TimeInForce::at_the_open;
   const bool at_the_close = input.time_in_force == TimeInForce::at_the_close;
+  // What is checked first is the rule, so one reason comes at two places.
+  // NOLINTBEGIN(bugprone-branch-clone)
   if (book == nullptr) {
     reason = RejectReason::unknown_symbol;
   } else if (phase_ == Phase::closed) {
@@ -715,6 +723,15 @@ void Model::new_order(const Input& input) {
   } else if ((has_limit(input.type) && !valid_price(book->instrument, input.price)) ||
              (is_stop(input.type) && !valid_price(book->instrument, input.stop_price))) {
     reason = RejectReason::invalid_price_increment;
+  } else if (input.terms >= Terms::iceberg &&
+             (input.type != OrderType::limit || at_the_open || at_the_close ||
+              input.time_in_force == TimeInForce::fill_or_kill ||
+              (input.time_in_force == TimeInForce::immediate_or_cancel &&
+               input.terms != Terms::midpoint))) {
+    reason = RejectReason::tif_not_valid_in_phase;
+  } else if (input.terms == Terms::iceberg &&
+             (input.stop_price < 1 || input.stop_price >= input.quantity)) {
+    reason = RejectReason::invalid_quantity;
   } else if (((at_the_open || at_the_close) && is_stop(input.type)) ||
              (at_the_open && phase_ != Phase::pre_open) || (at_the_close && past_cutoff())) {
     reason = RejectReason::tif_not_valid_in_phase;
@@ -730,6 +747,7 @@ void Model::new_order(const Input& input) {
   } else if (client_id_in_use(input.gateway_id, input.client_order_id, 0)) {
     reason = RejectReason::duplicate_client_order_id;
   }
+  // NOLINTEND(bugprone-branch-clone)
   if (reason != RejectReason::none) {
     Report report = answer(input);
     report.exec_type = ExecType::rejected;
@@ -739,7 +757,9 @@ void Model::new_order(const Input& input) {
     report.type = input.type;
     report.time_in_force = input.time_in_force;
     report.price = input.price;
-    report.stop_price = input.stop_price;
+    report.stop_price = input.terms == Terms::iceberg ? 0 : input.stop_price;
+    report.display_quantity = input.terms == Terms::iceberg ? input.stop_price : 0;
+    report.terms = input.terms;
     report.quantity = input.quantity;
     emit(report);
     return;
@@ -756,7 +776,8 @@ void Model::new_order(const Input& input) {
   order.self_trade_prevention = input.self_trade_prevention == SelfTradePrevention::account_default
                                     ? SelfTradePrevention::cancel_newest
                                     : input.self_trade_prevention;
-  order.all_or_none = input.all_or_none;
+  order.terms = input.terms;
+  order.piece = input.terms == Terms::iceberg ? input.stop_price : 0;
   order.limit_price = has_limit(input.type) ? input.price : 0;
   order.stop_price = is_stop(input.type) ? input.stop_price : 0;
   order.quantity = input.quantity;
@@ -808,7 +829,9 @@ void Model::place(Book& book, std::uint64_t order_id) {
     order.held = true;
   } else {
     order.resting = true;
-    emit_level(book, order.side, order.limit_price);
+    if (order.terms != Terms::hidden && order.terms != Terms::midpoint) {
+      emit_level(book, order.side, order.limit_price);
+    }
   }
 }
 
@@ -875,7 +898,7 @@ void Model::replace(const Input& input) {
   const Quantity leaves = input.quantity - order->filled;
   const bool keeps_priority = limit_price == order->limit_price &&
                               stop_price == order->stop_price && leaves <= order->leaves;
-  const bool smaller = leaves < order->leaves;
+  const Quantity shown_before = shown(*order);
   order->gateway_id = input.gateway_id;
   order->client_order_id = input.client_order_id;
   order->quantity = input.quantity;
@@ -884,7 +907,8 @@ void Model::replace(const Input& input) {
   order->stop_price = stop_price;
   emit(describe(*book, *order, ExecType::replaced, input.client_order_id, replaced_id));
   if (keeps_priority) {
-    if (smaller && order->resting) {
+    if (shown(*order) != shown_before && order->resting && order->terms != Terms::hidden &&
+        order->terms != Terms::midpoint) {
       emit_level(*book, order->side, order->limit_price);
     }
   } else {
@@ -892,7 +916,7 @@ void Model::replace(const Input& input) {
     // first, when it was in the book.
     const bool was_resting = order->resting;
     order->resting = false;
-    if (was_resting) {
+    if (was_resting && order->terms != Terms::hidden && order->terms != Terms::midpoint) {
       emit_level(*book, order->side, old_price);
     }
     place(*book, order->order_id);
@@ -964,7 +988,7 @@ void Model::enter(Book& book, std::uint64_t order_id) {
   const Order entering = book.orders.at(order_id);
   const bool at_market = entering.type == OrderType::market || entering.type == OrderType::stop;
   const bool all_or_nothing =
-      entering.all_or_none || entering.time_in_force == TimeInForce::fill_or_kill;
+      entering.terms == Terms::all_or_none || entering.time_in_force == TimeInForce::fill_or_kill;
 
   Outcome outcome = Outcome::left_over;
   bool goes_ahead = true;
@@ -985,7 +1009,9 @@ void Model::enter(Book& book, std::uint64_t order_id) {
                         entering.time_in_force != TimeInForce::fill_or_kill;
   if (may_rest) {
     book.orders.at(order_id).resting = true;
-    emit_level(book, entering.side, entering.limit_price);
+    if (entering.terms != Terms::hidden && entering.terms != Terms::midpoint) {
+      emit_level(book, entering.side, entering.limit_price);
+    }
   } else {
     const Order& order = book.orders.at(order_id);
     emit(describe(book, order, ExecType::canceled, order.client_order_id, 0));
@@ -998,7 +1024,10 @@ Model::Outcome Model::sweep(Book& book, std::uint64_t order_id) {
   const bool at_market = book.orders.at(order_id).type == OrderType::market ||
                          book.orders.at(order_id).type == OrderType::stop;
   const Side side = book.orders.at(order_id).side;
-  const std::vector<std::uint64_t> others = resting(book, opposite(side));
+  // Where the middle is when the order comes: it stays there for the whole of the sweep.
+  const Price middle = middle_of(book);
+  // Orders that it has passed over: it does not come back to them.
+  std::set<std::uint64_t> passed;
 
   Price level_price = 0;
   bool level_changed = false;
@@ -1009,24 +1038,79 @@ Model::Outcome Model::sweep(Book& book, std::uint64_t order_id) {
     }
   };
 
-  for (const std::uint64_t other_id : others) {
+  while (true) {
     Order& order = book.orders.at(order_id);
-    Order& other = book.orders.at(other_id);
     if (order.leaves == 0) {
       break;
     }
-    if (!at_market && (side == Side::buy ? other.limit_price > order.limit_price
-                                         : other.limit_price < order.limit_price)) {
+    Price limit = order.limit_price;
+    if (order.terms == Terms::midpoint) {
+      if (middle == 0) {
+        break;
+      }
+      limit = side == Side::buy ? std::min(limit, middle) : std::max(limit, middle);
+    }
+    // The next: the best price; at one price first what is shown, then the middle, then what is
+    // hidden; then the earliest.
+    struct Next {
+      Price worse = 0;
+      int kind = 0;
+      std::uint64_t queued = 0;
+      std::uint64_t order_id = 0;
+      auto operator<=>(const Next&) const = default;
+    };
+    std::optional<Next> next;
+    for (const auto& [id, one] : book.orders) {
+      if (one.side == side || !one.resting || passed.contains(id)) {
+        continue;
+      }
+      Price price = one.limit_price;
+      int kind = 0;
+      if (one.terms == Terms::midpoint) {
+        if (middle == 0 ||
+            (one.side == Side::buy ? one.limit_price < middle : one.limit_price > middle)) {
+          continue;
+        }
+        price = middle;
+        kind = 1;
+      } else if (one.terms == Terms::hidden) {
+        price = within_bands(book, one);
+        kind = 2;
+      }
+      const Next found{.worse = side == Side::buy ? price : -price,
+                       .kind = kind,
+                       // Hidden orders beyond the band stand at it, the best limit still first.
+                       .queued = one.queued,
+                       .order_id = id};
+      const auto rank = [&](const Next& entry) {
+        const Order& its = book.orders.at(entry.order_id);
+        const Price own = its.terms == Terms::hidden
+                              ? (side == Side::buy ? its.limit_price : -its.limit_price)
+                              : 0;
+        return std::tuple(entry.worse, entry.kind, own, entry.queued);
+      };
+      if (!next || rank(found) < rank(*next)) {
+        next = found;
+      }
+    }
+    if (!next) {
+      break;
+    }
+    const std::uint64_t other_id = next->order_id;
+    Order& other = book.orders.at(other_id);
+    const Price price = side == Side::buy ? next->worse : -next->worse;
+    const bool in_sight = next->kind == 0;
+    if (!at_market && (side == Side::buy ? price > limit : price < limit)) {
       break;
     }
     // No trade outside the bands: the sweep goes no further.
-    if (side == Side::buy ? other.limit_price > book.statistics.upper_band
-                          : other.limit_price < book.statistics.lower_band) {
+    if (side == Side::buy ? price > book.statistics.upper_band
+                          : price < book.statistics.lower_band) {
       break;
     }
-    if (other.limit_price != level_price) {
+    if (in_sight && price != level_price) {
       leave_level();
-      level_price = other.limit_price;
+      level_price = price;
     }
 
     if (other.account_id == order.account_id) {
@@ -1039,12 +1123,12 @@ Model::Outcome Model::sweep(Book& book, std::uint64_t order_id) {
         case SelfTradePrevention::cancel_oldest:
           emit(describe(book, other, ExecType::canceled, other.client_order_id, 0));
           book.orders.erase(other_id);
-          level_changed = true;
+          level_changed = level_changed || in_sight;
           continue;
         case SelfTradePrevention::cancel_both:
           emit(describe(book, other, ExecType::canceled, other.client_order_id, 0));
           book.orders.erase(other_id);
-          level_changed = true;
+          level_changed = level_changed || in_sight;
           break;
         case SelfTradePrevention::decrement_and_cancel: {
           const Quantity less = std::min(order.leaves, other.leaves);
@@ -1052,7 +1136,7 @@ Model::Outcome Model::sweep(Book& book, std::uint64_t order_id) {
           other.quantity -= less;
           order.leaves -= less;
           order.quantity -= less;
-          level_changed = true;
+          level_changed = level_changed || in_sight;
           if (other.leaves == 0) {
             emit(describe(book, other, ExecType::canceled, other.client_order_id, 0));
             book.orders.erase(other_id);
@@ -1076,28 +1160,31 @@ Model::Outcome Model::sweep(Book& book, std::uint64_t order_id) {
       return Outcome::cancelled;
     }
 
-    if (other.all_or_none && other.leaves > order.leaves) {
+    if (other.terms == Terms::all_or_none && other.leaves > order.leaves) {
+      passed.insert(other_id);
       continue;
     }
 
-    const Quantity quantity = std::min(order.leaves, other.leaves);
-    const Price price = other.limit_price;
+    const Quantity piece = in_sight ? shown(other) : other.leaves;
+    const Quantity quantity = std::min(order.leaves, piece);
     for (Order* const party : {&other, &order}) {
       party->leaves -= quantity;
       party->filled += quantity;
       party->notional += price * quantity;
     }
-    level_changed = true;
+    level_changed = level_changed || in_sight;
     const std::uint64_t trade_id = ++trades_;
     Report passive = describe(book, other, ExecType::trade, other.client_order_id, 0);
     passive.trade_id = trade_id;
     passive.last_price = price;
     passive.last_quantity = quantity;
+    passive.fee = price < 10'000 ? 0 : -20 * quantity;
     emit(passive);
     Report active = describe(book, order, ExecType::trade, order.client_order_id, 0);
     active.trade_id = trade_id;
     active.last_price = price;
     active.last_quantity = quantity;
+    active.fee = price < 10'000 ? price * quantity * 3 / 1'000 : 30 * quantity;
     active.aggressor = true;
     emit(active);
     if (!silent_) {
@@ -1112,6 +1199,9 @@ Model::Outcome Model::sweep(Book& book, std::uint64_t order_id) {
 
     if (other.leaves == 0) {
       book.orders.erase(other_id);
+    } else if (in_sight && quantity == piece) {
+      // The next piece of an iceberg order is behind everybody at its price.
+      other.queued = ++queue_stamp_;
     }
   }
   leave_level();
@@ -1231,10 +1321,34 @@ bool Model::client_id_in_use(std::uint64_t gateway_id, std::uint64_t client_orde
   return false;
 }
 
+Quantity Model::shown(const Order& order) {
+  if (order.terms != Terms::iceberg || order.leaves == 0) {
+    return order.leaves;
+  }
+  // Full pieces from the end: what is over comes first.
+  const Quantity over = order.leaves % order.piece;
+  return over == 0 ? order.piece : over;
+}
+
+Price Model::middle_of(const Book& book) {
+  const std::vector<std::uint64_t> bids = resting(book, Side::buy);
+  const std::vector<std::uint64_t> asks = resting(book, Side::sell);
+  if (bids.empty() || asks.empty()) {
+    return 0;
+  }
+  const Price bid = book.orders.at(bids.front()).limit_price;
+  const Price ask = book.orders.at(asks.front()).limit_price;
+  const Price middle = (bid + ask) / 2;
+  return bid >= ask || middle < book.statistics.lower_band || middle > book.statistics.upper_band
+             ? 0
+             : middle;
+}
+
 std::vector<std::uint64_t> Model::resting(const Book& book, Side side) {
   std::vector<const Order*> found;
   for (const auto& [order_id, order] : book.orders) {
-    if (order.side == side && order.resting) {
+    if (order.side == side && order.resting && order.terms != Terms::hidden &&
+        order.terms != Terms::midpoint) {
       found.push_back(&order);
     }
   }
@@ -1284,7 +1398,7 @@ void Model::emit_level(const Book& book, Side side, Price price) {
   for (const std::uint64_t order_id : resting(book, side)) {
     const Order& order = book.orders.at(order_id);
     if (order.limit_price == price) {
-      level.quantity += order.leaves;
+      level.quantity += shown(order);
       ++level.order_count;
     }
   }
@@ -1299,7 +1413,7 @@ void Model::close(Book& book, std::uint64_t order_id, const Input& request) {
   report.gateway_id = request.gateway_id;
   emit(report);
   book.orders.erase(order_id);
-  if (order.resting) {
+  if (order.resting && order.terms != Terms::hidden && order.terms != Terms::midpoint) {
     emit_level(book, order.side, order.limit_price);
   }
 }
@@ -1315,6 +1429,8 @@ Report Model::describe(const Book& book, const Order& order, ExecType exec_type,
   report.symbol = book.instrument.symbol;
   report.price = order.limit_price;
   report.stop_price = order.stop_price;
+  report.display_quantity = order.piece;
+  report.terms = order.terms;
   report.quantity = order.quantity;
   report.cumulative_quantity = order.filled;
   report.cumulative_notional = order.notional;

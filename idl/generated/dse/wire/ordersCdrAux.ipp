@@ -88,6 +88,12 @@ eProsima_user_DllExport size_t calculate_serialized_size(
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(11),
                 data.expire_time(), current_alignment);
 
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(12),
+                data.display(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(13),
+                data.display_quantity(), current_alignment);
+
 
     calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
 
@@ -120,6 +126,8 @@ eProsima_user_DllExport void serialize(
         << eprosima::fastcdr::MemberId(9) << data.all_or_none()
         << eprosima::fastcdr::MemberId(10) << data.self_trade_prevention()
         << eprosima::fastcdr::MemberId(11) << data.expire_time()
+        << eprosima::fastcdr::MemberId(12) << data.display()
+        << eprosima::fastcdr::MemberId(13) << data.display_quantity()
 ;
     scdr.end_serialize_type(current_state);
 }
@@ -154,6 +162,10 @@ eProsima_user_DllExport void deserialize(
         data.self_trade_prevention(dse::wire::SelfTradePrevention::ACCOUNT_DEFAULT);
 
         data.expire_time(0);
+
+        data.display(dse::wire::OrderDisplay::SHOWN);
+
+        data.display_quantity(0);
 
 
     cdr.deserialize_type(eprosima::fastcdr::CdrVersion::XCDRv2 == cdr.get_cdr_version() ?
@@ -212,6 +224,14 @@ eProsima_user_DllExport void deserialize(
                                                 dcdr >> data.expire_time();
                                             break;
 
+                                        case 12:
+                                                dcdr >> data.display();
+                                            break;
+
+                                        case 13:
+                                                dcdr >> data.display_quantity();
+                                            break;
+
                     default:
                         ret_value = false;
                         break;
@@ -251,6 +271,10 @@ void serialize_key(
                         scdr << data.self_trade_prevention();
 
                         scdr << data.expire_time();
+
+                        scdr << data.display();
+
+                        scdr << data.display_quantity();
 
 }
 

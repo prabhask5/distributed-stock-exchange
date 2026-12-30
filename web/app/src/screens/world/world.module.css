@@ -137,3 +137,118 @@
   white-space: nowrap;
   pointer-events: none;
 }
+
+/* A race in slow motion: each runner's line grows until it arrives. */
+.race header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-3);
+  padding: var(--gap-2) var(--gap-4);
+}
+
+.race ol,
+.races > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.race li {
+  display: grid;
+  grid-template-columns: 20px 8.5rem minmax(3rem, 1fr) 3.5rem 12rem;
+  gap: var(--gap-2);
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0 var(--gap-4);
+}
+
+.race li a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.race li a:hover {
+  text-decoration: underline;
+}
+
+.race li em {
+  font-style: normal;
+  text-align: right;
+}
+
+.race li > span {
+  color: var(--text-dim);
+}
+
+.race li[data-won='true'] > span {
+  color: var(--text);
+  font-weight: var(--weight-strong);
+}
+
+.race li b {
+  display: block;
+  height: 8px;
+  background: var(--text-faint);
+  transform-origin: left;
+  animation: arrive 1s linear both;
+}
+
+.race li[data-won='true'] b {
+  background: var(--text);
+}
+
+@keyframes arrive {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .race li b {
+    animation: none;
+  }
+}
+
+.races > ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-1);
+  padding: var(--gap-3) var(--gap-4) var(--gap-4);
+}
+
+.races > ul button {
+  min-height: var(--control);
+  padding: 0 var(--gap-2);
+  border: 1px solid var(--rule-strong);
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.races > ul button b {
+  color: var(--text);
+}
+
+.races > ul button[aria-pressed='true'] {
+  background: var(--panel-raised);
+  color: var(--text);
+}
+
+@media (width < 700px) {
+  .race li {
+    grid-template-columns: 20px minmax(0, 1fr) 3.5rem;
+    padding-block: var(--gap-1);
+  }
+
+  .race li i {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+
+  .race li > span {
+    grid-column: 2 / -1;
+  }
+}

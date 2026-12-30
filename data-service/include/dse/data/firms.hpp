@@ -46,6 +46,11 @@ struct FirmOrder {
 struct Firm {
   std::int64_t account_id = 0;
   std::string name;
+  /// The firm behind the bot now, what its page's address has, and when it began; empty and 0
+  /// before there has been a night.
+  std::string firm_name;
+  std::string firm_id;
+  std::int64_t since = 0;
   std::int64_t trades = 0;
   std::int64_t shares = 0;
   /// Today's cash flow and what it left at the last prices.

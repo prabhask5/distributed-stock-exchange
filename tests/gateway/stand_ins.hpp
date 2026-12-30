@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "dse/dds/report_rows.hpp"
 #include "dse/gateway/sessions.hpp"
 
 // The engines and the data service as the gateway's tests stand in for
@@ -167,7 +168,9 @@ struct Gateway {
     EXPECT_EQ(asked[0].body()._d(), wire::RpcKind::ORDER_STATUS);
     EXPECT_TRUE(asked[0].body().order_status().open_only());
     wire::OrderStatusPage orders;
-    orders.orders(open_orders);
+    for (const wire::ExecutionReport& order : open_orders) {
+      dds::put_report(orders.orders(), orders.more(), order);
+    }
     reply = reply_to(asked[0]);
     reply.body().order_status(orders);
     sessions.on_reply(reply, now);

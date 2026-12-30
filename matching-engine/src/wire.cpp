@@ -141,13 +141,22 @@ bool from_wire(const wire::OrderRequest& request, Routed& routed) {
       input.price = order.price();
       input.stop_price = order.stop_price();
       input.quantity = order.quantity();
-      input.all_or_none = order.all_or_none();
+      // One of them at most: an all-or-none order is shown.
+      input.terms = order.display() != wire::OrderDisplay::SHOWN
+                        ? as<Terms>(static_cast<std::uint32_t>(order.display()) + 1)
+                    : order.all_or_none() ? Terms::all_or_none
+                                          : Terms::none;
+      if (input.terms == Terms::iceberg) {
+        input.stop_price = order.display_quantity();
+      }
       input.self_trade_prevention = as<SelfTradePrevention>(order.self_trade_prevention());
       input.expire_time = order.expire_time();
       // A value the engine has no enumerator for is not an order it can take.
       return input.side <= Side::sell && input.type <= OrderType::stop_limit &&
              input.time_in_force <= TimeInForce::at_the_close &&
-             input.self_trade_prevention <= SelfTradePrevention::decrement_and_cancel;
+             input.self_trade_prevention <= SelfTradePrevention::decrement_and_cancel &&
+             input.terms <= Terms::midpoint &&
+             (!order.all_or_none() || order.display() == wire::OrderDisplay::SHOWN);
     }
     case wire::OrderRequestKind::CANCEL_ORDER: {
       const wire::OrderCancel& cancel = body.cancel();
@@ -233,6 +242,11 @@ void to_wire(const Numbered& numbered, wire::ExecutionReport& report) {
   report.trade_condition(as<wire::TradeCondition>(made.condition));
   report.affected_orders(made.affected_orders);
   report.report_seq(numbered.report_seq);
+  report.display(made.terms >= Terms::iceberg
+                     ? static_cast<wire::OrderDisplay>(static_cast<std::uint8_t>(made.terms) - 1)
+                     : wire::OrderDisplay::SHOWN);
+  report.display_quantity(made.display_quantity);
+  report.fee(made.fee);
 }
 
 void to_wire(const Numbered& numbered, wire::MarketDataUpdate& update) {

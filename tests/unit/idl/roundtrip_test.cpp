@@ -13,12 +13,14 @@
 #include <fastdds/dds/core/policy/QosPolicies.hpp>
 #include <fastdds/rtps/common/SerializedPayload.hpp>
 
+#include "dse/dds/report_rows.hpp"
 #include "dse/wire/accountPubSubTypes.hpp"
 #include "dse/wire/copyPubSubTypes.hpp"
 #include "dse/wire/enginePubSubTypes.hpp"
 #include "dse/wire/execPubSubTypes.hpp"
 #include "dse/wire/firmsPubSubTypes.hpp"
 #include "dse/wire/mdPubSubTypes.hpp"
+#include "dse/wire/newsPubSubTypes.hpp"
 #include "dse/wire/nodePubSubTypes.hpp"
 #include "dse/wire/ordersPubSubTypes.hpp"
 #include "dse/wire/refPubSubTypes.hpp"
@@ -124,6 +126,9 @@ ExecutionReport sample_report() {
   report.trade_condition(TradeCondition::OPENING_CROSS);
   report.affected_orders(0);
   report.report_seq(4'000'000'123);
+  report.display(OrderDisplay::ICEBERG);
+  report.display_quantity(100);
+  report.fee(-2'000);
   return report;
 }
 
@@ -230,6 +235,8 @@ TEST(WireOrders, NewOrder) {
   order.all_or_none(true);
   order.self_trade_prevention(SelfTradePrevention::DECREMENT_AND_CANCEL);
   order.expire_time(57'600'000'000'000);
+  order.display(OrderDisplay::ICEBERG);
+  order.display_quantity(100);
   OrderRequestBody body;
   body.new_order(order);
   check<OrderRequestPubSubType>("order_request.new", request_with(body));
@@ -492,6 +499,70 @@ TEST(WireNode, GatewayTimes) {
 
 // --- dse.firms.v1, dse.results.v1, dse.floor.v1 ----------------------------------
 
+TEST(WireNews, Company) {
+  Company company;
+  company.symbol("QUILO");
+  company.shares(21'000'000);
+  company.base(482'000);
+  company.earned(-1'200);
+  company.expected(8'000);
+  company.sales(412'000'000);
+  company.results_day(62'003);
+  company.results_at_bp(6'100);
+  company.will_say(8'400);
+  company.will_expect(8'600);
+  company.dividend(2'500);
+  company.dividend_day(62'005);
+  company.split_into(4);
+  company.split_from(1);
+  company.split_day(62'006);
+  company.lendable(2'210'400);
+  company.lent(310'000);
+  company.lending_bp(135);
+  company.last_day(62'010);
+  company.since_day(61'990);
+  check<CompanyPubSubType>("company", company);
+}
+
+TEST(WireNews, RaceAndQuoting) {
+  RaceRunner runner;
+  runner.trader("fund-speed");
+  runner.pulls(true);
+  runner.nanoseconds(7'400);
+  runner.won(true);
+  runner.quantity(300);
+  RaceRun race;
+  race.symbol("QUILO");
+  race.at(1'800'000'000'000'000'000);
+  race.side(Side::SELL);
+  race.price(482'100);
+  race.runners({runner});
+  check<RaceRunPubSubType>("race", race);
+  Quoting quoting;
+  quoting.symbol("QUILO");
+  quoting.lead("maker-1");
+  quoting.present_bp(9'920);
+  quoting.at_best_bp(7'140);
+  quoting.apart_bp(8);
+  quoting.at(1'800'000'000'000'000'000);
+  check<QuotingPubSubType>("quoting", quoting);
+}
+
+TEST(WireFirms, ClosedFirms) {
+  ClosedFirm firm;
+  firm.name("fund-leveraged");
+  firm.firm_name("Cindervane Capital");
+  firm.firm_id("cindervane-capital");
+  firm.began(1'700'000'000'000'000'000);
+  firm.ended(1'800'000'000'000'000'000);
+  firm.made(-552'104'000'000);
+  firm.capital(600'000'000'000);
+  ClosedFirms closed;
+  closed.at(1'800'000'000'000'000'000);
+  closed.firms({firm});
+  check<ClosedFirmsPubSubType>("closed_firms", closed);
+}
+
 TEST(WireFirms, FirmFigures) {
   FirmShares shares;
   shares.symbol("QUILO");
@@ -516,6 +587,9 @@ TEST(WireFirms, FirmFigures) {
   figures.minutes({840, 912});
   figures.last_day_shares({shares});
   figures.last_day_largest({trade});
+  figures.firm_name("Ashlock Markets");
+  figures.firm_id("ashlock-markets");
+  figures.since(1'700'000'000'000'000'000);
   check<FirmFiguresPubSubType>("firm_figures", figures);
 }
 
@@ -593,6 +667,8 @@ TEST(WireReference, Instrument) {
   instrument.reference_price(1'230'000);
   instrument.tick_table({sub_dollar, dollar});
   instrument.volatility(3000);
+  instrument.gone(true);
+  instrument.splits(2);
   ReferenceBody body;
   body.instrument(instrument);
   ReferenceRecord record;
@@ -767,9 +843,11 @@ TEST(WireRpcReply, HistoryTrades) {
 }
 
 TEST(WireRpcReply, HistoryExecutions) {
-  HistoryRows rows;
-  rows.executions({sample_report()});
+  std::vector<ReportRow> reports;
   HistoryPage page;
+  dds::put_report(reports, page.more(), sample_report());
+  HistoryRows rows;
+  rows.executions(reports);
   page.rows(rows);
   page.next_cursor(0);
   RpcReplyBody body;
@@ -780,7 +858,7 @@ TEST(WireRpcReply, HistoryExecutions) {
 
 TEST(WireRpcReply, OrderStatus) {
   OrderStatusPage page;
-  page.orders({sample_report()});
+  dds::put_report(page.orders(), page.more(), sample_report());
   page.next_cursor(0);
   Counted counted;
   counted.market_id(2);
@@ -893,13 +971,18 @@ TEST(WireRpcReply, CredentialCheck) {
 
 TEST(WireRpcReply, FullPageOfExecutionsSurvives) {
   OrderStatusPage page;
-  page.orders(std::vector<ExecutionReport>(RPC_PAGE_ROWS, sample_report()));
+  for (std::uint32_t row = 0; row < RPC_PAGE_ROWS; ++row) {
+    dds::put_report(page.orders(), page.more(), sample_report());
+  }
   RpcReplyBody body;
   body.order_status(page);
   const ServiceReply reply = rpc_reply_with(RpcStatus::RPC_OK, body);
   ServiceReply decoded;
   ASSERT_TRUE(decode<ServiceReplyPubSubType>(encode<ServiceReplyPubSubType>(reply), decoded));
   EXPECT_TRUE(decoded == reply);
+  const std::vector<ExecutionReport> reports = dds::reports_of(decoded.body().order_status());
+  ASSERT_EQ(reports.size(), RPC_PAGE_ROWS);
+  EXPECT_TRUE(reports.back() == sample_report());
 }
 
 // --- dse.account.v1 ------------------------------------------------------------
@@ -1028,7 +1111,7 @@ TEST(WireRelay, Order) {
   cancel.account_id(42);
   cancel.client_order_id(9);
   cancel.order_id(5551);
-  OrderRequestBody order;
+  RelayOrder order;
   order.cancel(cancel);
   RelayBody body;
   body.order(order);
@@ -1037,8 +1120,10 @@ TEST(WireRelay, Order) {
 
 TEST(WireRelay, Report) {
   RelayBody body;
-  body.report(sample_report());
-  check<RelayMessagePubSubType>("relay.report", relay_with(body));
+  body.report(dds::row_of(sample_report()));
+  RelayMessage message = relay_with(body);
+  message.more(dds::more_of(sample_report()));
+  check<RelayMessagePubSubType>("relay.report", message);
 }
 
 TEST(WireRelay, Account) {

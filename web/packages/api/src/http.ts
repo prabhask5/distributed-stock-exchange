@@ -104,6 +104,16 @@ export interface Leaderboard {
 
 export interface Firms {
   v: number;
+  closed: {
+    began: string;
+    capital: string;
+    ended: string;
+    followed_by: string;
+    id: string;
+    kind: 'market_maker' | 'patient' | 'impulsive' | 'momentum' | 'contrarian' | 'auctions' | 'steady' | 'pairs' | 'high_speed' | 'news' | 'index_fund' | 'short_seller' | 'activist' | 'world_events' | 'value' | 'growth' | 'big_blocks' | 'cautious' | 'takeovers' | 'leveraged' | 'machine' | 'giant';
+    made: string;
+    name: string;
+  }[];
   firms: {
     id: string;
     kind: 'market_maker' | 'patient' | 'impulsive' | 'momentum' | 'contrarian' | 'auctions' | 'steady' | 'pairs' | 'high_speed' | 'news' | 'index_fund' | 'short_seller' | 'activist' | 'world_events' | 'value' | 'growth' | 'big_blocks' | 'cautious' | 'takeovers' | 'leveraged' | 'machine' | 'giant';
@@ -122,6 +132,7 @@ export interface Firms {
     name: string;
     open_orders: number;
     shares: number;
+    since?: string;
     trades: number;
   }[];
   spread_percent?: string;
@@ -168,8 +179,11 @@ export interface Orders {
     affected?: number;
     average_price?: string;
     client_id?: string;
+    display?: 'iceberg' | 'hidden' | 'midpoint';
+    display_quantity?: number;
     exec_id: string;
     exec_type: 'accepted' | 'trade' | 'canceled' | 'replaced' | 'rejected' | 'expired' | 'restated' | 'cancel_rejected' | 'mass_cancel_done' | 'trade_break';
+    fee?: string;
     filled: number;
     last_price?: string;
     last_quantity?: number;
@@ -198,8 +212,11 @@ export interface Executions {
     affected?: number;
     average_price?: string;
     client_id?: string;
+    display?: 'iceberg' | 'hidden' | 'midpoint';
+    display_quantity?: number;
     exec_id: string;
     exec_type: 'accepted' | 'trade' | 'canceled' | 'replaced' | 'rejected' | 'expired' | 'restated' | 'cancel_rejected' | 'mass_cancel_done' | 'trade_break';
+    fee?: string;
     filled: number;
     last_price?: string;
     last_quantity?: number;
@@ -275,6 +292,7 @@ export interface SiteConfig {
 export interface Traders {
   v: number;
   traders: {
+    distance_us: number;
     id: string;
     kind: 'market_maker' | 'patient' | 'impulsive' | 'momentum' | 'contrarian' | 'auctions' | 'steady' | 'pairs' | 'high_speed' | 'news' | 'index_fund' | 'short_seller' | 'activist' | 'world_events' | 'value' | 'growth' | 'big_blocks' | 'cautious' | 'takeovers' | 'leveraged' | 'machine' | 'giant' | 'dip_buyer' | 'chaser' | 'panicker' | 'holder' | 'day_trader' | 'rumour_follower' | 'superfan' | 'chart_reader' | 'penny_hunter' | 'copycat' | 'gambler' | 'saver';
     made: {
@@ -285,6 +303,7 @@ export interface Traders {
     };
     name: string;
     open_orders: number;
+    since?: string;
     small: boolean;
     times_broke?: number;
     trades: number;
@@ -314,6 +333,7 @@ export interface TraderPage {
     symbol: string;
   }[];
   trader: {
+    distance_us: number;
     id: string;
     kind: 'market_maker' | 'patient' | 'impulsive' | 'momentum' | 'contrarian' | 'auctions' | 'steady' | 'pairs' | 'high_speed' | 'news' | 'index_fund' | 'short_seller' | 'activist' | 'world_events' | 'value' | 'growth' | 'big_blocks' | 'cautious' | 'takeovers' | 'leveraged' | 'machine' | 'giant' | 'dip_buyer' | 'chaser' | 'panicker' | 'holder' | 'day_trader' | 'rumour_follower' | 'superfan' | 'chart_reader' | 'penny_hunter' | 'copycat' | 'gambler' | 'saver';
     made: {
@@ -324,6 +344,7 @@ export interface TraderPage {
     };
     name: string;
     open_orders: number;
+    since?: string;
     small: boolean;
     times_broke?: number;
     trades: number;
@@ -333,6 +354,13 @@ export interface TraderPage {
 
 export interface News {
   v: number;
+  bank?: {
+    before: string;
+    inflation: string;
+    next_time?: string;
+    rate: string;
+    unemployment: string;
+  };
   calendar: {
     earned?: string;
     expected: string;
@@ -360,6 +388,12 @@ export interface News {
       symbol: string;
       trader: string;
     };
+    realism: {
+      high: number;
+      id: string;
+      low: number;
+      value: number;
+    }[];
     small_best: {
       id: string;
       made: string;
@@ -445,6 +479,69 @@ export interface Movers {
     trades: number;
   }[];
   symbol: string;
+}
+
+export interface Companies {
+  v: number;
+  companies: {
+    borrow?: {
+      available: number;
+      borrowed: number;
+      rate_percent: string;
+    };
+    dividend?: {
+      amount: string;
+      time: string;
+    };
+    earned?: string;
+    expected?: string;
+    is_new?: boolean;
+    last_day?: string;
+    lead?: {
+      at_best_percent: string;
+      id: string;
+      name: string;
+      present_percent: string;
+      spread_percent: string;
+    };
+    results_time?: string;
+    sales?: number;
+    split?: {
+      from: number;
+      into: number;
+      time: string;
+    };
+    symbol: string;
+  }[];
+}
+
+export interface Races {
+  v: number;
+  races: {
+    price: string;
+    runners: {
+      microseconds: number;
+      name: string;
+      pulls: boolean;
+      quantity: number;
+      trader: string;
+      won: boolean;
+    }[];
+    side: 'buy' | 'sell';
+    symbol: string;
+    time: string;
+  }[];
+}
+
+export interface Speed {
+  v: number;
+  minutes: {
+    ack_p50_us?: number;
+    ack_p99_us?: number;
+    messages_per_second: number;
+    races: number;
+    time: string;
+  }[];
 }
 
 export interface ExchangeHistory {

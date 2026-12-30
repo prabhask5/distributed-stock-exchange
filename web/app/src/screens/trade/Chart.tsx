@@ -10,6 +10,7 @@ import { api } from '../../data/http';
 import { candles, returns, stats, tapes } from '../../data/store';
 import { onTheClock } from '../../format';
 import { Choice } from '../../ui';
+import { Depth } from './Depth';
 import { instrument } from './state';
 import css from './trade.module.css';
 
@@ -29,6 +30,12 @@ const kCrosses: Record<string, string> = {
   closing_cross: 'Close',
   reopening_cross: 'Reopen',
 };
+
+const kViews = [
+  { id: 'price', name: 'Price' },
+  { id: 'depth', name: 'Book over time' },
+] as const;
+type View = (typeof kViews)[number]['id'];
 
 export type Interval = (typeof kIntervals)[number]['id'];
 
@@ -149,6 +156,7 @@ export function Chart({
   const symbol = instrument.value?.symbol;
   const box = useRef<HTMLDivElement>(null);
   const drawn = useRef<Drawn | undefined>(undefined);
+  const [view, setView] = useState<View>('price');
   const [state, setState] = useState<'loading' | 'ready' | 'empty' | 'failed'>('loading');
   // The candles made while the connection was away are in the history.
   const connection = returns.value;
@@ -356,23 +364,39 @@ export function Chart({
   return (
     <section class={css.chart} aria-label="Price chart">
       <div class={css.chartBar}>
-        <Choice
-          label="Candle length"
-          chosen={interval}
-          onChoose={onInterval}
-          options={kIntervals}
-        />
-        <a class={css.credit} href="https://www.tradingview.com/" target="_blank" rel="noreferrer">
-          Charts by TradingView
-        </a>
+        <Choice label="Picture" chosen={view} onChoose={setView} options={kViews} />
+        {view === 'price' ? (
+          <>
+            <Choice
+              label="Candle length"
+              chosen={interval}
+              onChoose={onInterval}
+              options={kIntervals}
+            />
+            <a
+              class={css.credit}
+              href="https://www.tradingview.com/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Charts by TradingView
+            </a>
+          </>
+        ) : (
+          <p class={css.legend}>
+            The brighter, the more shares wait. ▲ somebody bought, ▼ somebody sold.
+          </p>
+        )}
       </div>
+      {view === 'depth' && <Depth />}
       <div
+        hidden={view !== 'price'}
         class={css.canvas}
         ref={box}
         role="img"
         aria-label={`Candles of ${symbol ?? 'the symbol'}`}
       />
-      {state !== 'ready' && (
+      {view === 'price' && state !== 'ready' && (
         <p class={css.chartSays}>
           {state === 'loading' && 'Loading the chart…'}
           {state === 'empty' && 'Nothing has traded in this symbol yet.'}

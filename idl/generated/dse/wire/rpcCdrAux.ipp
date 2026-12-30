@@ -954,7 +954,7 @@ eProsima_user_DllExport void deserialize(
 
                                                 case dse::wire::HistoryKind::EXECUTIONS:
                                                     {
-                                                        std::vector<dse::wire::ExecutionReport> executions_value;
+                                                        std::vector<dse::wire::ReportRow> executions_value;
                                                         data.executions(std::move(executions_value));
                                                         data._d(discriminator);
                                                         break;
@@ -1015,6 +1015,9 @@ eProsima_user_DllExport size_t calculate_serialized_size(
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(1),
                 data.next_cursor(), current_alignment);
 
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(2),
+                data.more(), current_alignment);
+
 
     calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
 
@@ -1037,6 +1040,7 @@ eProsima_user_DllExport void serialize(
     scdr
         << eprosima::fastcdr::MemberId(0) << data.rows()
         << eprosima::fastcdr::MemberId(1) << data.next_cursor()
+        << eprosima::fastcdr::MemberId(2) << data.more()
 ;
     scdr.end_serialize_type(current_state);
 }
@@ -1049,6 +1053,7 @@ eProsima_user_DllExport void deserialize(
     using namespace dse::wire;
 
         data.next_cursor(0);
+
 
 
     cdr.deserialize_type(eprosima::fastcdr::CdrVersion::XCDRv2 == cdr.get_cdr_version() ?
@@ -1065,6 +1070,10 @@ eProsima_user_DllExport void deserialize(
 
                                         case 1:
                                                 dcdr >> data.next_cursor();
+                                            break;
+
+                                        case 2:
+                                                dcdr >> data.more();
                                             break;
 
                     default:
@@ -1086,6 +1095,8 @@ void serialize_key(
                         scdr << data.rows();
 
                         scdr << data.next_cursor();
+
+                        scdr << data.more();
 
 }
 
@@ -1343,6 +1354,9 @@ eProsima_user_DllExport size_t calculate_serialized_size(
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(2),
                 data.counted(), current_alignment);
 
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(3),
+                data.more(), current_alignment);
+
 
     calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
 
@@ -1366,6 +1380,7 @@ eProsima_user_DllExport void serialize(
         << eprosima::fastcdr::MemberId(0) << data.orders()
         << eprosima::fastcdr::MemberId(1) << data.next_cursor()
         << eprosima::fastcdr::MemberId(2) << data.counted()
+        << eprosima::fastcdr::MemberId(3) << data.more()
 ;
     scdr.end_serialize_type(current_state);
 }
@@ -1378,6 +1393,7 @@ eProsima_user_DllExport void deserialize(
     using namespace dse::wire;
 
         data.next_cursor(0);
+
 
 
 
@@ -1401,6 +1417,10 @@ eProsima_user_DllExport void deserialize(
                                                 dcdr >> data.counted();
                                             break;
 
+                                        case 3:
+                                                dcdr >> data.more();
+                                            break;
+
                     default:
                         ret_value = false;
                         break;
@@ -1422,6 +1442,8 @@ void serialize_key(
                         scdr << data.next_cursor();
 
                         scdr << data.counted();
+
+                        scdr << data.more();
 
 }
 

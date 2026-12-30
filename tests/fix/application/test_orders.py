@@ -199,3 +199,18 @@ def test_two_clients_trade_and_each_is_told_its_side(exchange, session):
     has(sold, {150: "F", 39: "1", 11: "t-1", 32: "20", 31: "100.00", 14: "20", 151: "10", 6: "100.00", 851: "1"})
     assert sold[880] == bought[880] and sold[17] != bought[17]
     other.close()
+
+
+def test_an_order_says_how_much_of_it_others_see(session):
+    """`111` MaxFloor and `18=M`: § Market rules, "Orders that do not show"."""
+    session.send("D", order("piece-1", quantity=30, extra=[(111, 10)]))
+    has(session.told(), {150: "0", 11: "piece-1", 38: "30", 111: "10"})
+    session.send("D", order("unseen-1", quantity=30, extra=[(111, 0)]))
+    has(session.told(), {150: "0", 11: "unseen-1", 111: "0"})
+    session.send("D", order("middle-1", quantity=30, extra=[(18, "M")]))
+    has(session.told(), {150: "0", 11: "middle-1", 18: "M"})
+    # A piece as large as the order hides nothing; only a limit order that may wait can hide.
+    session.send("D", order("piece-2", quantity=30, extra=[(111, 30)]))
+    has(session.told(), {150: "8", 58: "invalid quantity", 103: "13"})
+    session.send("D", order("unseen-2", quantity=30, extra=[(111, 0), (59, 3)]))
+    has(session.told(), {150: "8", 58: "TIF not valid in this phase"})

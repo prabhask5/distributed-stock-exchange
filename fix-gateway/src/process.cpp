@@ -58,6 +58,8 @@ constexpr std::string_view kFirmsPath = "/api/v1/firms";
 constexpr std::string_view kTradersPath = "/api/v1/traders";
 constexpr std::string_view kNewsPath = "/api/v1/news";
 constexpr std::string_view kHistoryPath = "/api/v1/exchange/history";
+constexpr std::string_view kCompaniesPath = "/api/v1/companies";
+constexpr std::string_view kSpeedPath = "/api/v1/speed";
 
 class Gateway final : public RunningService,
                       private TcpEvents,
@@ -151,7 +153,9 @@ class Gateway final : public RunningService,
           sim::Options{.seed = seed, .rate = static_cast<double>(config_->sim_rate)},
           sim::Voice{.headline =
                          [this](const wire::Headline& headline) { connection_->ask_for(headline); },
-                     .said = [this](const wire::Said& said) { connection_->tell(said); }});
+                     .said = [this](const wire::Said& said) { connection_->tell(said); },
+                     .raced = [this](const wire::RaceRun& race) { connection_->tell(race); },
+                     .quoting = [this](const wire::Quoting& all) { connection_->tell(all); }});
       LOG_INFO(log::logger(), "simulator on: seed {}, {} messages a second a symbol at most", seed,
                config_->sim_rate);
     }
@@ -254,7 +258,8 @@ class Gateway final : public RunningService,
            .documents = {std::string{kMarketsPath}, std::string{kInstrumentsPath},
                          std::string{kConfigPath}, std::string{kTopologyPath},
                          std::string{kFirmsPath}, std::string{kTradersPath}, std::string{kNewsPath},
-                         std::string{kHistoryPath}},
+                         std::string{kHistoryPath}, std::string{kCompaniesPath},
+                         std::string{kSpeedPath}},
            .turnstile = !config_->turnstile_site_key.empty(),
            .address_header = config_->address_header,
            // On a thread of the listener: the request waits for the gateway's own thread,
@@ -481,6 +486,9 @@ class Gateway final : public RunningService,
       publish(kTradersPath, api::write(world.traders()), traders_json_);
       publish(kNewsPath, api::write(world.news(now_, connection_->books())), news_json_);
       publish(kHistoryPath, api::write(world.history()), history_json_);
+      publish(kCompaniesPath, api::write(world.companies(now_)), companies_json_);
+      measure_speed(world);
+      publish(kSpeedPath, api::write(world.speed()), speed_json_);
     }
     body = api::write(topology());
     if (body != topology_json_) {
@@ -505,15 +513,10 @@ class Gateway final : public RunningService,
     if (firm == firm_names_.end()) {
       return;
     }
-    const auto* const named =
-        std::ranges::find(sim::kFirms, std::string_view{firm->second}, &sim::FirmName::bot);
-    if (named == sim::kFirms.end()) {
-      return;
-    }
     wire::Headline headline;
     headline.id(random_id());
     headline.kind(wire::HeadlineKind::TRADER_NEWS);
-    headline.title(std::format("{} has to {}", named->name,
+    headline.title(std::format("{} has to {}", firm->second,
                                sold ? "sell to pay back its loans" : "buy back what it bet against")
                        .c_str());
     headline.detail(
@@ -528,6 +531,21 @@ class Gateway final : public RunningService,
   }
 
   /// The programs of the exchange that this gateway hears of now (§ Web API).
+  /// What all engines do together, and how long the slowest of them takes to answer.
+  void measure_speed(api::World& world) const {
+    std::uint64_t messages = 0;
+    std::uint32_t p50 = 0;
+    std::uint32_t p99 = 0;
+    for (const Connection::Node& node : connection_->nodes(now_)) {
+      if (node.kind == Connection::Node::Kind::engine) {
+        messages += node.rate;
+        p50 = std::max(p50, node.ack_p50_us);
+        p99 = std::max(p99, node.ack_p99_us);
+      }
+    }
+    world.measured(now_, messages, p50, p99);
+  }
+
   [[nodiscard]] api::Topology topology() const {
     api::Topology body;
     for (const Connection::Node& node : connection_->nodes(now_)) {
@@ -685,12 +703,21 @@ class Gateway final : public RunningService,
   // FirmEvents
   void figures(const wire::FirmFigures& figures) override {
     firms_.told(figures);
+    if (bots_) {
+      bots_->named(figures.name().c_str(), figures.firm_name().c_str());
+    }
     if (!stream_) {
       return;
     }
-    stream_->floor().meet(figures.account_id(), figures.name().c_str());
+    stream_->floor().meet(figures.account_id(), figures.name().c_str(), figures.firm_id().c_str());
     stream_->world().told(figures);
-    firm_names_[figures.account_id()] = figures.name().c_str();
+    if (const auto* const first = std::ranges::find(
+            sim::kFirms, std::string_view{figures.name().c_str()}, &sim::FirmName::bot);
+        first != sim::kFirms.end()) {
+      firm_names_[figures.account_id()] = figures.firm_name().size() > 0
+                                              ? std::string{figures.firm_name().c_str()}
+                                              : std::string{first->name};
+    }
   }
   void results(const wire::ResultChunk& chunk) override { firms_.told(chunk); }
   void traded(const wire::FloorSecond& second) override {
@@ -717,6 +744,9 @@ class Gateway final : public RunningService,
     tell_world(company);
   }
   void record(const wire::RecordSet& record) override { tell_world(record); }
+  void race(const wire::RaceRun& race) override { tell_world(race); }
+  void quoting(const wire::Quoting& quoting) override { tell_world(quoting); }
+  void closed(const wire::ClosedFirms& all) override { firms_.told(all); }
   void day(const wire::DayReport& day) override { tell_world(day); }
   void whole_pause(const wire::WholePause& pause) override { tell_world(pause); }
   void fortune(const wire::Fortune& fortune) override { tell_world(fortune); }
@@ -853,6 +883,8 @@ class Gateway final : public RunningService,
   std::int64_t firms_at_ = 0;
   std::string traders_json_;
   std::string news_json_;
+  std::string companies_json_;
+  std::string speed_json_;
   std::string history_json_;
   std::int64_t world_at_ = 0;
   /// This gateway's own place among the nodes, and how much it has done.

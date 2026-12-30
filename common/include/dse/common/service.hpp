@@ -35,12 +35,19 @@ class ServiceStop {
   /// after saying why. The first failure counts.
   void fail(ServiceFailure failure);
 
+  /// Stops the component and starts the program again in the same process: for what is only read
+  /// at the start and has changed. Nothing failed, and whoever runs the process notices nothing.
+  void again(std::string reason);
+
   /// The failure the process is stopping for, if it is.
   [[nodiscard]] std::optional<ServiceFailure> failure() const;
+  /// Why it is to start again, if it is.
+  [[nodiscard]] std::optional<std::string> again() const;
 
  private:
   mutable std::mutex mutex_;
   std::optional<ServiceFailure> failure_;
+  std::optional<std::string> again_;
 };
 
 /// What a component is given to start with: its configuration, where it

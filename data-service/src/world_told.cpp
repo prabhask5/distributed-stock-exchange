@@ -1,6 +1,7 @@
 #include "dse/data/world_told.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <format>
 #include <map>
 #include <random>
@@ -11,6 +12,7 @@
 #include "dse/common/schedule.hpp"
 #include "dse/data/fortunes.hpp"
 #include "dse/data/margin.hpp"
+#include "dse/data/night.hpp"
 #include "dse/data/world.hpp"
 #include "dse/dds/topics.hpp"
 #include "dse/wire/orders.hpp"
@@ -19,6 +21,8 @@ namespace dse::data {
 
 namespace {
 
+/// How often it is looked at what there is of each company to borrow.
+constexpr std::int64_t kCompaniesEvery = 10'000'000'000;
 constexpr std::int64_t kSecond = 1'000'000'000;
 /// A report older than this is history when it is recorded, and sets no record.
 constexpr std::int64_t kNewWithin = 10 * kSecond;
@@ -74,6 +78,7 @@ struct WorldTold::State {
   dds::Reader<wire::Headline> asked;
   dds::Writer<wire::Headline> news;
   dds::Writer<wire::Company> companies;
+  dds::Writer<wire::ClosedFirms> closed;
   dds::Writer<wire::RecordSet> records;
   dds::Writer<wire::DayReport> days;
   dds::Writer<wire::WholePause> pauses;
@@ -90,6 +95,11 @@ struct WorldTold::State {
   std::int64_t slow_due = 0;
   std::int64_t fortunes_due = 0;
   std::int64_t margin_due = 0;
+  std::int64_t companies_due = 0;
+  /// The trading day whose night has been done, as far as is known here.
+  std::int64_t night_of = -1;
+  bool listing_changed = false;
+  std::map<std::string, wire::Company> told_companies;
   std::map<std::int64_t, Fortune> told_fortunes;
   std::int64_t reported_day = -1;
   std::vector<RecordRow> told;
@@ -218,6 +228,91 @@ struct WorldTold::State {
             : std::format("The index is down {}. Trading goes on in {} minutes.", percent(fell),
                           minutes_of(*schedule, kPauseMinutes) / (60 * kSecond)),
         now);
+  }
+
+  /// § Data service, "The night": once the market has been closed for a while, and what it did last
+  /// is recorded.
+  void mind_the_night(std::int64_t now) {
+    if (!schedule) {
+      return;
+    }
+    const trading::PhaseWindow window = trading::phase_at(*schedule, now);
+    const std::int64_t settled =
+        std::min<std::int64_t>(60 * kSecond, (window.end - window.begin) / 10);
+    if (window.phase != trading::Phase::closed || window.trading_day == night_of ||
+        now - window.begin < settled) {
+      return;
+    }
+    // Yesterday's continuous trading, which ended before the closing call.
+    const std::int64_t before = window.begin - (schedule->closing_call_seconds * kSecond) - kSecond;
+    const trading::PhaseWindow yesterday = trading::phase_at(*schedule, before);
+    Night night;
+    const auto done =
+        store->write_for_good([&](Database& database) -> std::expected<void, std::string> {
+          if (yesterday.phase == trading::Phase::continuous) {
+            if (auto kept =
+                    keep_realism(database, yesterday.trading_day, yesterday.begin, yesterday.end);
+                !kept) {
+              return kept;
+            }
+          }
+          auto settled_now = settle_the_night(database, window.trading_day, now);
+          if (!settled_now) {
+            return std::unexpected(settled_now.error());
+          }
+          night = std::move(*settled_now);
+          return {};
+        });
+    if (!done) {
+      LOG_ERROR(log::logger(), "the night before trading day {} was not settled: {}",
+                window.trading_day, done.error());
+      return;
+    }
+    night_of = window.trading_day;
+    if (!night.done) {
+      return;
+    }
+    LOG_INFO(log::logger(), "settled the night before trading day {}", window.trading_day);
+    for (wire::Headline& headline : night.headlines) {
+      let_out(std::move(headline), now);
+    }
+    listing_changed = night.listing_changed;
+    companies_due = 0;
+    say_closed();
+  }
+
+  void say_closed() {
+    auto all = store->read([](Database& database) { return closed_firms(database); });
+    if (all) {
+      all->at(1);
+      [[maybe_unused]] const bool written = closed.write(*all);
+    }
+  }
+
+  /// Each company with its business and what there is of it to borrow, when that has changed.
+  void mind_the_companies(std::int64_t now) {
+    const std::int64_t day = schedule ? trading::phase_at(*schedule, now).trading_day : 0;
+    const auto all = store->read([day](Database& database) { return companies_of(database, day); });
+    if (!all) {
+      return;
+    }
+    if (schedule && std::ranges::any_of(*all, [](const wire::Company& company) {
+          return !company.fund() && company.sales() == 0;
+        })) {
+      // Told the next time.
+      if (const auto done = store->write_for_good(
+              [day, now](Database& database) { return begin_businesses(database, day, now); });
+          !done) {
+        LOG_WARNING(log::logger(), "the companies have no business yet: {}", done.error());
+      }
+    }
+    for (const wire::Company& company : *all) {
+      wire::Company& before = told_companies[company.symbol().c_str()];
+      if (before != company) {
+        before = company;
+        [[maybe_unused]] const bool written = companies.write(company);
+      }
+    }
   }
 
   void mind_records(std::int64_t now) {
@@ -387,6 +482,13 @@ struct WorldTold::State {
   }
 
   void mind_the_day(std::int64_t now) {
+    // The night works out how much the day was like a real one: the report waits for it.
+    if (schedule) {
+      const trading::PhaseWindow window = trading::phase_at(*schedule, now);
+      if (window.phase == trading::Phase::closed && window.trading_day != night_of) {
+        return;
+      }
+    }
     const auto report =
         store->read([now](Database& database) { return last_day_report(database, now); });
     const std::optional<wire::DayReport> over = report.value_or(std::nullopt);
@@ -428,6 +530,7 @@ WorldTold::~WorldTold() {
   state.participant->close(state.asked);
   state.participant->close(state.news);
   state.participant->close(state.companies);
+  state.participant->close(state.closed);
   state.participant->close(state.records);
   state.participant->close(state.days);
   state.participant->close(state.pauses);
@@ -445,6 +548,7 @@ std::expected<std::unique_ptr<WorldTold>, std::string> WorldTold::create(
   auto asked = participant.reader(dds::kNewsAsked);
   auto news = participant.writer(dds::kNews);
   auto companies = participant.writer(dds::kCompanies);
+  auto closed = participant.writer(dds::kClosedFirms);
   auto records = participant.writer(dds::kRecords);
   auto days = participant.writer(dds::kDays);
   auto pauses = participant.writer(dds::kWholePause);
@@ -453,10 +557,10 @@ std::expected<std::unique_ptr<WorldTold>, std::string> WorldTold::create(
   auto calls = participant.writer(dds::kMarginCalls);
   for (const std::string* error :
        {asked ? nullptr : &asked.error(), news ? nullptr : &news.error(),
-        companies ? nullptr : &companies.error(), records ? nullptr : &records.error(),
-        days ? nullptr : &days.error(), pauses ? nullptr : &pauses.error(),
-        fortunes ? nullptr : &fortunes.error(), exchange ? nullptr : &exchange.error(),
-        calls ? nullptr : &calls.error()}) {
+        companies ? nullptr : &companies.error(), closed ? nullptr : &closed.error(),
+        records ? nullptr : &records.error(), days ? nullptr : &days.error(),
+        pauses ? nullptr : &pauses.error(), fortunes ? nullptr : &fortunes.error(),
+        exchange ? nullptr : &exchange.error(), calls ? nullptr : &calls.error()}) {
     if (error != nullptr) {
       return std::unexpected(*error);
     }
@@ -464,6 +568,7 @@ std::expected<std::unique_ptr<WorldTold>, std::string> WorldTold::create(
   state->asked = std::move(*asked);
   state->news = *news;
   state->companies = *companies;
+  state->closed = *closed;
   state->records = *records;
   state->days = *days;
   state->pauses = *pauses;
@@ -480,14 +585,10 @@ std::expected<std::unique_ptr<WorldTold>, std::string> WorldTold::create(
   if (!reference.markets.empty()) {
     state->schedule = schedule_of(reference.markets.front());
   }
-  for (const SeedInstrument& instrument : reference.instruments) {
-    wire::Company company;
-    company.symbol(instrument.symbol);
-    company.shares(instrument.shares);
-    company.base(instrument.base > 0 ? instrument.base : instrument.reference_price);
-    company.fund(instrument.fund);
-    [[maybe_unused]] const bool written = state->companies.write(company);
-  }
+  state->mind_the_companies(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                std::chrono::system_clock::now().time_since_epoch())
+                                .count());
+  state->say_closed();
   const auto last =
       store.read([](Database& database) { return headlines(database, kHeadlinesTold); });
   if (!last) {
@@ -547,6 +648,11 @@ void WorldTold::turn(std::int64_t now) {
     state.mind_records(now);
     state.mind_the_day(now);
   }
+  state.mind_the_night(now);
+  if (now >= state.companies_due) {
+    state.companies_due = now + kCompaniesEvery;
+    state.mind_the_companies(now);
+  }
   if (now >= state.margin_due) {
     state.margin_due = now + kMarginEvery;
     state.mind_the_margin(now);
@@ -556,5 +662,7 @@ void WorldTold::turn(std::int64_t now) {
     state.mind_the_fortunes(now);
   }
 }
+
+bool WorldTold::listing_changed() { return std::exchange(state_->listing_changed, false); }
 
 }  // namespace dse::data

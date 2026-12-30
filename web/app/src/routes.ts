@@ -13,6 +13,7 @@ export type Route =
         | 'floor'
         | 'wire'
         | 'control'
+        | 'speed'
         | 'how-it-works'
         | 'rules'
         | 'lost';
@@ -24,6 +25,7 @@ const kScreens = [
   'floor',
   'wire',
   'control',
+  'speed',
   'how-it-works',
   'rules',
 ] as const;

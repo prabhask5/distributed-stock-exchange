@@ -2,6 +2,7 @@
 // (docs/architecture/simulator.md). Their names, their kinds and their figures are the exchange's.
 
 import type { Firms } from '@dse/api';
+import { signal } from '@preact/signals';
 import { kSmall, type TraderKind } from './small';
 
 export type Firm = Firms['firms'][number];
@@ -17,40 +18,41 @@ interface Character {
 
 const kCharacters: Readonly<Record<string, Character>> = {
   'halden-pryce': {
-    does: 'Stands closest to the price, with three orders a side.',
+    does: 'Stands closest to the price, with four orders a side.',
     decides: [
-      'It keeps three buy and three sell orders in every company, close around what it thinks a share is worth.',
-      'When the price moves, it moves its orders along.',
+      'It keeps four buy and four sell orders in every company, close around what it thinks a share is worth.',
+      'It does not know what a share is worth: it learns it from who trades with it. If others keep buying, it asks more.',
       'The more it has bought, the lower it bids, so that others sell to it less.',
-      'It pulls every order when a company is halted.',
+      'When it is frightened it stands further back, but for the companies in which it is the lead maker: there it has to stay.',
     ],
     means:
-      'It is most often who you trade with. It earns the gap between buying and selling, so a market order pays it a little each time; a limit order does not.',
+      'It is most often who you trade with. It earns the gap between buying and selling, and a little from the exchange for waiting. Whoever knows more than it does costs it money.',
   },
   'orrin-wake': {
-    does: 'Stands a little further back, with four orders a side.',
+    does: 'Stands a little further back, with five orders a side.',
     decides: [
-      'It keeps four buy and four sell orders in every company, further from the price than Halden Pryce.',
-      'When the price moves, it moves its orders along.',
+      'It keeps five buy and five sell orders in every company, further from the price than the first market maker.',
+      'It learns from who trades with it, and moves its orders along.',
       'The more it holds of a company, the lower it asks, to be rid of it.',
+      'It is the lead maker of a third of the companies, and may not leave those.',
     ],
     means:
-      'A larger order goes through Halden Pryce and then reaches this one: that is why a large market order gets a worse price than a small one.',
+      'A larger order goes through the first market maker and then reaches this one: that is why a large market order gets a worse price than a small one.',
   },
   'lowmark-capital': {
-    does: 'Five orders a side, furthest out. Catches what falls through.',
+    does: 'Six orders a side, furthest out. Catches what falls through.',
     decides: [
-      'It keeps five buy and five sell orders in every company, the furthest from the price.',
-      'When the price moves, it moves its orders along.',
+      'It keeps six buy and six sell orders in every company, the furthest from the price.',
+      'It learns from who trades with it, and moves its orders along.',
       'It trades least of the three market makers, at the best prices for itself.',
     ],
     means: 'If you trade with it, your order was large, or the price was moving fast.',
   },
   'slowbridge-trust': {
-    does: 'Leaves an order, waits up to a minute, then takes it away.',
+    does: 'Leaves an order, waits, then takes it away.',
     decides: [
       'It leaves orders to buy and to sell near the price, at moments of its own.',
-      'What has not traded is taken away after 5 to 60 seconds.',
+      'It wants to be early in the queue at a price, and leaves when those behind it do.',
       'It does not look at what the price did.',
     ],
     means:
@@ -61,7 +63,6 @@ const kCharacters: Readonly<Record<string, Character>> = {
     decides: [
       'At moments of its own it buys or sells at once, at the best price there is.',
       'Most of its orders are small; a few are large enough to move the price.',
-      'It leans a little toward what a company is worth, which is how news gets into prices.',
     ],
     means: 'If you leave a limit order at the best price, this is most likely who trades with it.',
   },
@@ -96,10 +97,10 @@ const kCharacters: Readonly<Record<string, Character>> = {
       'It gives the auctions more to match, so they come to a price more people agree on. You can join in with an order “at the open” or “at the close”.',
   },
   'tallowmere-pensions': {
-    does: 'Trades a few companies a day, one small piece every 30 seconds.',
+    does: 'Buys and sells for its members, a piece at a time, for hours.',
     decides: [
-      'Each morning it picks about one company in eight, and whether to buy or to sell it. It mostly buys.',
-      'All day it trades 3 round lots of each, every 30 seconds.',
+      'It has a few large orders at a time, and mostly buys.',
+      'Each is worked in small pieces, a few percent of what trades in the company, for hours.',
       'It takes the price as it is.',
     ],
     means:
@@ -115,20 +116,21 @@ const kCharacters: Readonly<Record<string, Character>> = {
     means: 'It pulls companies of one sector back together. News about one of them brings it out.',
   },
   nanowick: {
-    does: 'Hundreds of tiny trades, in and out within moments.',
+    does: 'Nobody is nearer. In and out within moments.',
     decides: [
-      'It trades every company many times a minute, one to three round lots at a time.',
+      'Its orders reach the exchange in a few millionths of a second.',
+      'When an old offer stands too low for a moment, it runs for it, and is mostly first.',
+      'It keeps the fund and its companies in line: it sells the one that costs too much and buys the other.',
       'The more it holds of a company, the more it sells of it, so that it never holds much.',
-      'When news breaks it is there first, for eight seconds.',
     ],
     means:
-      'It makes prices move in small steps and trades run fast. It takes the best price there is, so a limit order there may trade with it at once.',
+      'It wins races, and you will not beat it to a price. You need not: it is gone in a moment, and what you think of a company next week does not interest it.',
   },
   'farrow-gale': {
     does: 'Reads every headline first and trades on it at once.',
     decides: [
-      'Within a second of a headline it buys what it helps, or sells what it hurts.',
-      'It goes on until the price has followed the news, for about a quarter of a minute.',
+      'Within moments of a headline it decides what that is worth. It can be wrong.',
+      'It buys or sells until the price is where it thinks it belongs.',
     ],
     means:
       'By the time you have read the headline it has traded. The price you see has some of the news in it already.',
@@ -144,9 +146,10 @@ const kCharacters: Readonly<Record<string, Character>> = {
   'bleakmoor-capital': {
     does: 'Bets on falls: it sells shares it has borrowed.',
     decides: [
-      'It picks what has risen the most on the day and sells it short, a few round lots every five seconds.',
-      'When it owes a lot of one company it buys some back.',
-      'Bad news brings it out within seconds.',
+      'It works out what each company is worth from what it earns, and looks for what is dear.',
+      'It borrows shares and sells them, a few percent of what trades at a time.',
+      'It pays for what it borrows every night, and more the fewer there are.',
+      'When a company is no longer dear it buys back.',
     ],
     means:
       'When it has to buy back, prices go up fast. Its bets against a company are a reason to look twice.',
@@ -154,51 +157,51 @@ const kCharacters: Readonly<Record<string, Character>> = {
   'ironpetal-partners': {
     does: 'Buys a big stake in one company, piece by piece.',
     decides: [
-      'Every ten minutes or so it picks a company, and mostly buys.',
-      'It takes three hundred round lots, five at a time, every ten seconds.',
+      'It works out what each company is worth from what it earns, and wants what is cheap.',
+      'It takes hours to buy it, in pieces that do not stand out.',
     ],
     means: 'For most of an hour there is one more buyer in that company.',
   },
   'marrowgate-macro': {
     does: 'Moves whole industries when the world changes.',
     decides: [
-      'It answers news that is about more than one company, and no other.',
-      'It trades every company the news touches, for up to a minute.',
+      'It answers news that is about more than one company, and no other: the central bank, a war, a harvest.',
+      'It has an opinion of the whole market, and trades the fund as well.',
     ],
     means: 'When a whole industry moves at once, this is one of those who move it.',
   },
   'plumfield-value': {
-    does: 'Buys what has fallen too far, sells what has risen too far.',
+    does: 'Buys what is cheap for what it earns, sells what is dear.',
     decides: [
-      'It looks for the company that is the furthest from where it began the day.',
-      'It buys it if it fell and sells it if it rose, three round lots at a time.',
-      'After news it waits until the price has gone too far, and then goes against it.',
+      'It works out what each company is worth from what it earns, and what money costs at the bank.',
+      'It buys what costs clearly less than that, and sells what costs clearly more.',
+      'It works for hours on each, a small part of what trades at a time.',
     ],
     means: 'It is one of those who bring a price back. It is slow about it.',
   },
   'highlark-growth': {
-    does: 'Buys the fastest climbers at any price.',
+    does: 'Buys what grows, and pays more for it than others.',
     decides: [
-      'Every two minutes or so it buys what has risen the most on the day.',
-      'Good news makes it buy at once. Bad news it does not answer.',
+      'It pays a quarter more than most for what a company earns.',
+      'It likes what has gone up lately.',
+      'It works for an hour or two on each order, a piece at a time.',
     ],
-    means: 'It pushes up what is up already. It rarely sells.',
+    means: 'It pushes up what is up already.',
   },
   'stonemere-bank': {
     does: 'Hides large orders of its clients in small slices.',
     decides: [
-      'It is given an order of a hundred to several hundred round lots in one company.',
-      'It trades it six at a time, every four seconds, so that nobody sees how large it is.',
+      'Its clients want to buy or to sell a lot, for reasons of their own.',
+      'It trades it in small pieces, so that nobody sees how large it is.',
     ],
     means:
       'If the same side keeps coming in one company, in even pieces, it is likely working for a client.',
   },
   'umberline-insurance': {
-    does: 'Buys a little when it is calm. Sells when fear rises.',
+    does: 'Owns a little of everything. Sells when fear rises.',
     decides: [
-      'It buys small pieces for as long as the mood is not bad.',
-      'When the mood turns to fear it sells instead.',
-      'Bad news about a company makes it leave within a minute.',
+      'It has an opinion of each company, and changes it slowly.',
+      'When everybody is frightened it sells first and asks later.',
     ],
     means: 'It adds to a fall that has begun.',
   },
@@ -214,34 +217,39 @@ const kCharacters: Readonly<Record<string, Character>> = {
     does: 'Trades with borrowed money. Sometimes it blows up.',
     decides: [
       'It buys what is going up, with twice the money it has.',
-      'When it owes, it sells to pay back.',
-      'When the mood is bad it sells what falls.',
+      'When the market breaks it has to sell, whatever the price is.',
       'If it is worth too little for what it owes, the exchange sells for it.',
+      'It has the least money of its own of all, and a bad week can end it.',
     ],
     means:
       'When it is forced to sell, prices fall for no other reason. That can be a chance to buy.',
   },
   'nightwhistle-quant': {
-    does: 'Picks a new strategy every day and tells no one.',
+    does: 'Looks for prices that went too far. A computer decides.',
     decides: [
-      'At the open it chooses: go with moves, go against them, or neither.',
-      'Then it trades a company at a time, four round lots every two seconds.',
+      'It has many small orders at a time, each for some minutes.',
+      'It goes against what has moved without a reason.',
     ],
-    means: 'What worked against it yesterday may not today.',
+    means: 'It is one of those who bring a price back after a jump that nothing explains.',
   },
   'tidewall-state-fund': {
-    does: 'Trades once or twice a day. Everyone notices.',
+    does: 'The largest of all, and the slowest.',
     decides: [
-      'Now and then it decides on one company.',
-      'It trades five hundred round lots of it, twenty-five every two seconds.',
+      'It decides on very few companies, by what they earn.',
+      'It takes most of a day to buy what it wants, in pieces, and is still a tenth of all that trades.',
     ],
-    means:
-      'When a quiet company suddenly runs one way for a minute with no news, look for this one.',
+    means: 'When a quiet company rises all day with no news, look for this one.',
   },
 };
 
-export function characterOf(id: string): Character | undefined {
-  return kCharacters[id];
+/** What a trader is like: a firm that came after one that went under trades as the first of its kind. */
+export function characterOf(id: string, kind?: TraderKind): Character | undefined {
+  const own = kCharacters[id];
+  if (own !== undefined || kind === undefined) {
+    return own;
+  }
+  const first = Object.entries(kFirst).find(([, [, of]]) => of === kind)?.[0];
+  return first === undefined ? undefined : kCharacters[first];
 }
 
 const kKinds: Readonly<Record<Firm['kind'], string>> = {
@@ -273,8 +281,10 @@ export function kindName(kind: TraderKind): string {
   return kKinds[kind as Firm['kind']] ?? kSmall[kind]?.name ?? kind;
 }
 
+type Names = Readonly<Record<string, readonly [string, Firm['kind']]>>;
+
 /** Every firm by its id, in the exchange's order: what a page has before their figures come. */
-export const kNames: Readonly<Record<string, readonly [string, Firm['kind']]>> = {
+const kFirst: Names = {
   'halden-pryce': ['Halden Pryce', 'market_maker'],
   'orrin-wake': ['Orrin & Wake', 'market_maker'],
   'lowmark-capital': ['Lowmark Capital', 'market_maker'],
@@ -301,6 +311,26 @@ export const kNames: Readonly<Record<string, readonly [string, Firm['kind']]>> =
   'tidewall-state-fund': ['Tidewall State Fund', 'giant'],
 };
 
+/** The firms that are there now, in the exchange's order; and by their id also those that were. */
+export const firmNames = signal<Names>(kFirst);
+const known = signal<Names>(kFirst);
+
+export function learn({ firms, closed }: Firms): void {
+  if (firms.length === 0) {
+    return;
+  }
+  firmNames.value = Object.fromEntries(firms.map((one) => [one.id, [one.name, one.kind] as const]));
+  known.value = {
+    ...kFirst,
+    ...Object.fromEntries(closed.map((one) => [one.id, [one.name, one.kind] as const])),
+    ...firmNames.value,
+  };
+}
+
+export function firmOf(id: string): readonly [string, Firm['kind']] | undefined {
+  return known.value[id];
+}
+
 /** A firm's share of the exchange's trades, in percent: `36%`, `2.9%`, `under 0.1%`. */
 export function shareOf(trades: number, all: number): string {
   const share = all === 0 ? 0 : (trades / all) * 100;
@@ -317,7 +347,7 @@ export function groupOf(trader: string): Group | undefined {
   if (trader.startsWith('small-')) {
     return 'small';
   }
-  const kind = kNames[trader]?.[1];
+  const kind = firmOf(trader)?.[1];
   return kind === undefined
     ? undefined
     : kind === 'market_maker' || kind === 'high_speed'

@@ -1,0 +1,125 @@
+/* How fast the exchange is: figures, two lines, and beside each other the races and the distances. */
+
+.speed {
+  max-width: 76rem;
+  margin-inline: auto;
+  padding-bottom: var(--gap-8);
+}
+
+.speed h1 {
+  padding: var(--gap-4) var(--gap-4) var(--gap-2);
+  font-size: var(--size-5);
+  font-weight: var(--weight-strong);
+}
+
+.speed h2 {
+  padding: var(--gap-4) var(--gap-4) var(--gap-2);
+  font-size: var(--size-3);
+  font-weight: var(--weight-strong);
+}
+
+.note {
+  padding: 0 var(--gap-4) var(--gap-3);
+  color: var(--text-dim);
+}
+
+.speed > .note {
+  padding-top: var(--gap-4);
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--gap-3) var(--gap-6);
+  margin: 0;
+  padding: var(--gap-3) var(--gap-4) var(--gap-4);
+  border-block: 1px solid var(--rule);
+}
+
+.figures dt {
+  color: var(--text-faint);
+  font-size: var(--size-1);
+}
+
+.figures dd {
+  margin: 0;
+  font-size: var(--size-5);
+}
+
+.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-bottom: 1px solid var(--rule);
+}
+
+.two > section + section {
+  border-left: 1px solid var(--rule);
+}
+
+.line {
+  padding: 0 var(--gap-4) var(--gap-4);
+}
+
+.distances {
+  margin: 0;
+  padding: 0 var(--gap-4) var(--gap-4);
+  list-style: none;
+}
+
+.distances li {
+  display: grid;
+  grid-template-columns: 20px 10rem minmax(0, 1fr) 4rem;
+  gap: var(--gap-2);
+  align-items: center;
+  min-height: 1.6rem;
+}
+
+.distances li > :nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.distances a {
+  text-decoration: none;
+}
+
+.distances a:hover {
+  text-decoration: underline;
+}
+
+.distances i {
+  position: relative;
+  height: 1px;
+  margin-right: 8px;
+  background: var(--rule-strong);
+}
+
+.distances b {
+  position: absolute;
+  top: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.distances em {
+  font-style: normal;
+  text-align: right;
+}
+
+@media (width < 900px) {
+  .figures {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .two > section + section {
+    border-top: 1px solid var(--rule);
+    border-left: 0;
+  }
+}

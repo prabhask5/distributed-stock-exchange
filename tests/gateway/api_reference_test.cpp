@@ -205,6 +205,18 @@ TEST(ApiReference, TheExamplesOfTheContractAreReadAndWrittenBackTheSame) {
       Movers read;
       ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
       EXPECT_EQ(write(read), json);
+    } else if (line.find("\"Companies\":") != std::string::npos) {
+      Companies read;
+      ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
+      EXPECT_EQ(write(read), json);
+    } else if (line.find("\"Races\":") != std::string::npos) {
+      Races read;
+      ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
+      EXPECT_EQ(write(read), json);
+    } else if (line.find("\"Speed\":") != std::string::npos) {
+      Speed read;
+      ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
+      EXPECT_EQ(write(read), json);
     } else if (line.find("\"ExchangeHistory\":") != std::string::npos) {
       ExchangeHistory read;
       ASSERT_FALSE(glz::read<kRead>(read, json)) << json;
@@ -225,7 +237,7 @@ TEST(ApiReference, TheExamplesOfTheContractAreReadAndWrittenBackTheSame) {
     }
     ++seen;
   }
-  EXPECT_EQ(seen, 21);
+  EXPECT_EQ(seen, 24);
 }
 
 TEST(ApiReference, BeforeAnythingIsKnownTheListsAreEmpty) {

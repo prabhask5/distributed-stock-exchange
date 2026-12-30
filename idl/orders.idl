@@ -30,6 +30,10 @@ struct OrderNew {
   SelfTradePrevention self_trade_prevention;
   /// Session time at which a good-till-date order expires; 0 otherwise.
   int64 expire_time;
+  /// How it shows (§ Market rules, "Orders that do not show"), and of an iceberg order the shares it
+  /// shows at a time.
+  OrderDisplay display;
+  int64 display_quantity;
 };
 
 @appendable

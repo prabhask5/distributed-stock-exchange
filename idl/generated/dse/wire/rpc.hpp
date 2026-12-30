@@ -2021,7 +2021,7 @@ public:
      * @param _executions New value to be copied in member executions
      */
     eProsima_user_DllExport void executions(
-            const std::vector<ExecutionReport>& _executions)
+            const std::vector<ReportRow>& _executions)
     {
         executions_() = _executions;
         m__d = dse::wire::HistoryKind::EXECUTIONS;
@@ -2032,7 +2032,7 @@ public:
      * @param _executions New value to be moved in member executions
      */
     eProsima_user_DllExport void executions(
-            std::vector<ExecutionReport>&& _executions)
+            std::vector<ReportRow>&& _executions)
     {
         executions_() = _executions;
         m__d = dse::wire::HistoryKind::EXECUTIONS;
@@ -2043,7 +2043,7 @@ public:
      * @return Constant reference to member executions
      * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
      */
-    eProsima_user_DllExport const std::vector<ExecutionReport>& executions() const
+    eProsima_user_DllExport const std::vector<ReportRow>& executions() const
     {
         if (0x00000003 != selected_member_)
         {
@@ -2058,7 +2058,7 @@ public:
      * @return Reference to member executions
      * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
      */
-    eProsima_user_DllExport std::vector<ExecutionReport>& executions()
+    eProsima_user_DllExport std::vector<ReportRow>& executions()
     {
         if (0x00000003 != selected_member_)
         {
@@ -2124,7 +2124,7 @@ private:
                 return m_trades;
             }
 
-            std::vector<ExecutionReport>& executions_()
+            std::vector<ReportRow>& executions_()
             {
                 if (0x00000003 != selected_member_)
                 {
@@ -2138,7 +2138,7 @@ private:
                     {
                         m_executions.~vector();
                     };
-                    new(&m_executions) std::vector<ExecutionReport>();
+                    new(&m_executions) std::vector<ReportRow>();
 
                 }
 
@@ -2152,7 +2152,7 @@ private:
     {
         std::vector<Candle> m_candles;
         std::vector<TradeRecord> m_trades;
-        std::vector<ExecutionReport> m_executions;
+        std::vector<ReportRow> m_executions;
     };
 
     uint32_t selected_member_ {0x0FFFFFFFu};
@@ -2192,6 +2192,8 @@ public:
 
                     m_next_cursor = x.m_next_cursor;
 
+                    m_more = x.m_more;
+
     }
 
     /*!
@@ -2203,6 +2205,7 @@ public:
     {
         m_rows = std::move(x.m_rows);
         m_next_cursor = x.m_next_cursor;
+        m_more = std::move(x.m_more);
     }
 
     /*!
@@ -2217,6 +2220,8 @@ public:
 
                     m_next_cursor = x.m_next_cursor;
 
+                    m_more = x.m_more;
+
         return *this;
     }
 
@@ -2230,6 +2235,7 @@ public:
 
         m_rows = std::move(x.m_rows);
         m_next_cursor = x.m_next_cursor;
+        m_more = std::move(x.m_more);
         return *this;
     }
 
@@ -2241,7 +2247,8 @@ public:
             const HistoryPage& x) const
     {
         return (m_rows == x.m_rows &&
-           m_next_cursor == x.m_next_cursor);
+           m_next_cursor == x.m_next_cursor &&
+           m_more == x.m_more);
     }
 
     /*!
@@ -2322,11 +2329,51 @@ public:
     }
 
 
+    /*!
+     * @brief This function copies the value in member more
+     * @param _more New value to be copied in member more
+     */
+    eProsima_user_DllExport void more(
+            const std::vector<ReportMore>& _more)
+    {
+        m_more = _more;
+    }
+
+    /*!
+     * @brief This function moves the value in member more
+     * @param _more New value to be moved in member more
+     */
+    eProsima_user_DllExport void more(
+            std::vector<ReportMore>&& _more)
+    {
+        m_more = std::move(_more);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member more
+     * @return Constant reference to member more
+     */
+    eProsima_user_DllExport const std::vector<ReportMore>& more() const
+    {
+        return m_more;
+    }
+
+    /*!
+     * @brief This function returns a reference to member more
+     * @return Reference to member more
+     */
+    eProsima_user_DllExport std::vector<ReportMore>& more()
+    {
+        return m_more;
+    }
+
+
 
 private:
 
     HistoryRows m_rows;
     uint64_t m_next_cursor{0};
+    std::vector<ReportMore> m_more;
 
 };
 /*!
@@ -2758,6 +2805,8 @@ public:
 
                     m_counted = x.m_counted;
 
+                    m_more = x.m_more;
+
     }
 
     /*!
@@ -2770,6 +2819,7 @@ public:
         m_orders = std::move(x.m_orders);
         m_next_cursor = x.m_next_cursor;
         m_counted = std::move(x.m_counted);
+        m_more = std::move(x.m_more);
     }
 
     /*!
@@ -2786,6 +2836,8 @@ public:
 
                     m_counted = x.m_counted;
 
+                    m_more = x.m_more;
+
         return *this;
     }
 
@@ -2800,6 +2852,7 @@ public:
         m_orders = std::move(x.m_orders);
         m_next_cursor = x.m_next_cursor;
         m_counted = std::move(x.m_counted);
+        m_more = std::move(x.m_more);
         return *this;
     }
 
@@ -2812,7 +2865,8 @@ public:
     {
         return (m_orders == x.m_orders &&
            m_next_cursor == x.m_next_cursor &&
-           m_counted == x.m_counted);
+           m_counted == x.m_counted &&
+           m_more == x.m_more);
     }
 
     /*!
@@ -2830,7 +2884,7 @@ public:
      * @param _orders New value to be copied in member orders
      */
     eProsima_user_DllExport void orders(
-            const std::vector<ExecutionReport>& _orders)
+            const std::vector<ReportRow>& _orders)
     {
         m_orders = _orders;
     }
@@ -2840,7 +2894,7 @@ public:
      * @param _orders New value to be moved in member orders
      */
     eProsima_user_DllExport void orders(
-            std::vector<ExecutionReport>&& _orders)
+            std::vector<ReportRow>&& _orders)
     {
         m_orders = std::move(_orders);
     }
@@ -2849,7 +2903,7 @@ public:
      * @brief This function returns a constant reference to member orders
      * @return Constant reference to member orders
      */
-    eProsima_user_DllExport const std::vector<ExecutionReport>& orders() const
+    eProsima_user_DllExport const std::vector<ReportRow>& orders() const
     {
         return m_orders;
     }
@@ -2858,7 +2912,7 @@ public:
      * @brief This function returns a reference to member orders
      * @return Reference to member orders
      */
-    eProsima_user_DllExport std::vector<ExecutionReport>& orders()
+    eProsima_user_DllExport std::vector<ReportRow>& orders()
     {
         return m_orders;
     }
@@ -2932,12 +2986,52 @@ public:
     }
 
 
+    /*!
+     * @brief This function copies the value in member more
+     * @param _more New value to be copied in member more
+     */
+    eProsima_user_DllExport void more(
+            const std::vector<ReportMore>& _more)
+    {
+        m_more = _more;
+    }
+
+    /*!
+     * @brief This function moves the value in member more
+     * @param _more New value to be moved in member more
+     */
+    eProsima_user_DllExport void more(
+            std::vector<ReportMore>&& _more)
+    {
+        m_more = std::move(_more);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member more
+     * @return Constant reference to member more
+     */
+    eProsima_user_DllExport const std::vector<ReportMore>& more() const
+    {
+        return m_more;
+    }
+
+    /*!
+     * @brief This function returns a reference to member more
+     * @return Reference to member more
+     */
+    eProsima_user_DllExport std::vector<ReportMore>& more()
+    {
+        return m_more;
+    }
+
+
 
 private:
 
-    std::vector<ExecutionReport> m_orders;
+    std::vector<ReportRow> m_orders;
     uint64_t m_next_cursor{0};
     std::vector<Counted> m_counted;
+    std::vector<ReportMore> m_more;
 
 };
 /*!

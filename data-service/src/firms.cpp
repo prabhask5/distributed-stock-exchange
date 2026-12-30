@@ -455,9 +455,11 @@ std::expected<Firms, std::string> firms(Database& database, std::int64_t now) {
       std::string{kPrices} +
       " SELECT a.account_id, a.display_name, COALESCE(SUM(s.trades), 0),"
       " COALESCE(SUM(s.shares), 0), COALESCE(SUM(s.cash + s.quantity * p.price), 0),"
-      " (SELECT COUNT(*) FROM orders o WHERE o.account_id = a.account_id AND o.status IN (0, 1))"
+      " (SELECT COUNT(*) FROM orders o WHERE o.account_id = a.account_id AND o.status IN (0, 1)),"
+      " COALESCE(l.name, ''), COALESCE(l.id, ''), COALESCE(l.began, 0)"
       " FROM accounts a LEFT JOIN firm_shares s ON s.day = ?1 AND s.account_id = a.account_id"
       " LEFT JOIN prices p ON p.symbol = s.symbol"
+      " LEFT JOIN firm_lives l ON l.bot = a.display_name AND l.ended IS NULL"
       " WHERE a.kind = 'bot' GROUP BY a.account_id ORDER BY a.account_id");
   auto minutes = database.prepare("SELECT minute, trades FROM firm_minutes WHERE account_id = ?1");
   auto held = database.prepare(
@@ -486,6 +488,9 @@ std::expected<Firms, std::string> firms(Database& database, std::int64_t now) {
                        [&](const Statement& row) {
                          all.firms.push_back({.account_id = row.integer(0),
                                               .name = row.text(1),
+                                              .firm_name = row.text(6),
+                                              .firm_id = row.text(7),
+                                              .since = row.integer(8),
                                               .trades = row.integer(2),
                                               .shares = row.integer(3),
                                               .made = row.integer(4),

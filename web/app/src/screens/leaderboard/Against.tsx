@@ -7,7 +7,7 @@ import { usePolled } from '../../data/polled';
 import { follow } from '../../router';
 import { Empty } from '../../ui';
 import { FirmMark } from '../firms/FirmMark';
-import { kindName, kNames } from '../firms/firms';
+import { firmOf, kindName } from '../firms/firms';
 import { Made } from '../firms/Made';
 import firmsCss from '../firms/firms.module.css';
 import css from '../portfolio/portfolio.module.css';
@@ -78,7 +78,7 @@ export function Against() {
         </thead>
         <tbody>
           {value.firms.map(({ firm, people_ahead_percent: ahead }) => {
-            const known = kNames[firm];
+            const known = firmOf(firm);
             const mine = own?.firms.find((one) => one.firm === firm);
             const to = `/traders/${firm}`;
             return (

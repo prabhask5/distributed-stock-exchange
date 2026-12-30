@@ -160,6 +160,7 @@ class Person(threading.Thread):
                 return
             web.send({"type": "order.mass_cancel", "v": 1, "id": "m"})
             web.until(lambda message: message.get("exec_type") == "mass_cancel_done", timeout=5)
+            time.sleep(0.2)  # the record is a moment behind, and a client that asks too often is closed
         fills, before = {}, ""
         while before is not None:
             page = ask("GET", f"/api/v1/executions{'?before=' + before if before else ''}", self.cookie)[1]

@@ -27,12 +27,12 @@
 constexpr uint32_t dse_wire_DayTrader_max_cdr_typesize {64UL};
 constexpr uint32_t dse_wire_DayTrader_max_key_cdr_typesize {0UL};
 
-constexpr uint32_t dse_wire_DayReport_max_cdr_typesize {1301UL};
+constexpr uint32_t dse_wire_DayReport_max_cdr_typesize {2208UL};
 constexpr uint32_t dse_wire_DayReport_max_key_cdr_typesize {0UL};
 
-constexpr uint32_t dse_wire_WholePause_max_cdr_typesize {36UL};
-constexpr uint32_t dse_wire_WholePause_max_key_cdr_typesize {0UL};
 
+constexpr uint32_t dse_wire_Quoting_max_cdr_typesize {80UL};
+constexpr uint32_t dse_wire_Quoting_max_key_cdr_typesize {13UL};
 
 constexpr uint32_t dse_wire_Fortune_max_cdr_typesize {9688UL};
 constexpr uint32_t dse_wire_Fortune_max_key_cdr_typesize {8UL};
@@ -45,19 +45,33 @@ constexpr uint32_t dse_wire_ExchangeDays_max_cdr_typesize {19224UL};
 constexpr uint32_t dse_wire_ExchangeDays_max_key_cdr_typesize {0UL};
 
 
-constexpr uint32_t dse_wire_Company_max_cdr_typesize {41UL};
+constexpr uint32_t dse_wire_Company_max_cdr_typesize {176UL};
 constexpr uint32_t dse_wire_Company_max_key_cdr_typesize {13UL};
 
 constexpr uint32_t dse_wire_RecordSet_max_cdr_typesize {85UL};
 constexpr uint32_t dse_wire_RecordSet_max_key_cdr_typesize {4UL};
 
-constexpr uint32_t dse_wire_FortunePoint_max_cdr_typesize {24UL};
-constexpr uint32_t dse_wire_FortunePoint_max_key_cdr_typesize {0UL};
+constexpr uint32_t dse_wire_RaceRunner_max_cdr_typesize {72UL};
+constexpr uint32_t dse_wire_RaceRunner_max_key_cdr_typesize {0UL};
 
 
 constexpr uint32_t dse_wire_ExchangeDay_max_cdr_typesize {48UL};
 constexpr uint32_t dse_wire_ExchangeDay_max_key_cdr_typesize {0UL};
 
+
+
+
+constexpr uint32_t dse_wire_WholePause_max_cdr_typesize {36UL};
+constexpr uint32_t dse_wire_WholePause_max_key_cdr_typesize {0UL};
+
+constexpr uint32_t dse_wire_FortunePoint_max_cdr_typesize {24UL};
+constexpr uint32_t dse_wire_FortunePoint_max_key_cdr_typesize {0UL};
+
+constexpr uint32_t dse_wire_RealismFigure_max_cdr_typesize {56UL};
+constexpr uint32_t dse_wire_RealismFigure_max_key_cdr_typesize {0UL};
+
+constexpr uint32_t dse_wire_RaceRun_max_cdr_typesize {1208UL};
+constexpr uint32_t dse_wire_RaceRun_max_key_cdr_typesize {0UL};
 
 
 
@@ -99,11 +113,27 @@ eProsima_user_DllExport void serialize_key(
 
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::Quoting& data);
+
+eProsima_user_DllExport void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::RaceRunner& data);
+
+eProsima_user_DllExport void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::RaceRun& data);
+
+eProsima_user_DllExport void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
         const dse::wire::RecordSet& data);
 
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,
         const dse::wire::DayTrader& data);
+
+eProsima_user_DllExport void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::RealismFigure& data);
 
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,

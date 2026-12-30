@@ -91,6 +91,10 @@
   gap: var(--gap-4);
   border-bottom: 1px solid var(--rule);
   padding: 0 var(--gap-3);
+  /* More of them than fit are a swipe away. */
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
 }
 
 .tab {

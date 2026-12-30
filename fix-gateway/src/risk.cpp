@@ -137,6 +137,9 @@ wire::RejectReason AccountRisk::room_for(const OrderTerms& terms, std::int64_t m
   }
   // What it does not have it borrows: at its price now, or its limit if that is more.
   const std::int64_t borrowed = more - std::max<std::int64_t>(quantity - reserved, 0);
+  if (!terms.makes_markets && borrowed > marks->borrowable(terms.symbol)) {
+    return wire::RejectReason::INSUFFICIENT_SHARES;
+  }
   const std::int64_t price = std::max(marks->mark(terms.symbol), terms.reserve_price);
   return price <= limits_.max_order_notional / std::max<std::int64_t>(borrowed, 1) &&
                  borrowed * price <= borrowing_power(*marks)

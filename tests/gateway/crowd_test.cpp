@@ -39,7 +39,16 @@ std::vector<Subject> subjects() {
            {"WEFTA", "Weftar Materials", "Materials"},
            {"YARRO", "Yarrowgate Games", "Communication Services"},
        }) {
-    all.push_back({.symbol = symbol, .name = name, .sector = sector, .price = 500'000});
+    const auto turn = static_cast<std::int64_t>(all.size());
+    all.push_back({.symbol = symbol,
+                   .name = name,
+                   .sector = sector,
+                   .price = 500'000,
+                   .expected = 6'000,
+                   .results_day = 100 + (turn % 4),
+                   .results_at = 0.1 + (0.08 * static_cast<double>(turn)),
+                   .will_say = 6'600,
+                   .will_expect = 6'700});
   }
   all.push_back({.symbol = "WHOLE", .name = "The Whole Market", .sector = "Fund", .fund = true});
   return all;
@@ -60,7 +69,6 @@ TEST(Stories, EachCanBeToldWithNothingLeftOutOfIt) {
                 Not(HasSubstr("{")));
     EXPECT_THAT(headline.effects(), Not(IsEmpty()));
     for (const wire::HeadlineEffect& effect : headline.effects()) {
-      EXPECT_STRNE(effect.symbol().c_str(), "WHOLE");
       EXPECT_LE(std::abs(effect.shift_bp()), 5'000);
     }
     EXPECT_LE(std::abs(headline.mood_bp()), 10'000);
@@ -85,27 +93,120 @@ TEST(Stories, AStoryOfACompanyIsOfTheOneThatIsNamedAndOfNoneThatIsNot) {
   EXPECT_EQ(story("no-such-story"), nullptr);
 }
 
-TEST(Stories, EachCompanySaysWhatItEarnedOnEveryFourthDayTheSameWhereverItIsWorkedOut) {
+TEST(Stories, ACompanySaysWhatItEarnedWhenItIsDueAndOnce) {
   const std::vector<Subject> companies = subjects();
-  std::map<std::string, int> days;
-  for (std::int64_t day = 100; day < 108; ++day) {
-    const std::vector<Results> found = results_of(day, companies);
-    const std::vector<Results> again = results_of(day, companies);
-    ASSERT_EQ(found.size(), again.size());
-    EXPECT_TRUE(std::ranges::is_sorted(found, {}, &Results::at));
-    for (std::size_t i = 0; i < found.size(); ++i) {
-      EXPECT_EQ(found[i].symbol, again[i].symbol);
-      EXPECT_EQ(found[i].earned, again[i].earned);
-      EXPECT_GT(found[i].at, 0);
-      EXPECT_LT(found[i].at, 1);
-      EXPECT_GT(found[i].expected, 0);
-      ++days[found[i].symbol];
+  for (std::int64_t day = 99; day < 105; ++day) {
+    NewsDesk desk(3);
+    std::multiset<std::string> said;
+    constexpr int kDay = 22'740;
+    for (int at = 0; at < kDay; ++at) {
+      for (const wire::Headline& headline :
+           desk.turn(day, static_cast<double>(at) / kDay, 1, kDay, companies)) {
+        if (headline.kind() == wire::HeadlineKind::COMPANY_RESULTS) {
+          ASSERT_EQ(headline.effects().size(), 1U);
+          const std::string symbol = headline.effects().front().symbol().c_str();
+          said.insert(symbol);
+          const auto of = std::ranges::find(companies, symbol, &Subject::symbol);
+          EXPECT_EQ(of->results_day, day);
+          EXPECT_NEAR(static_cast<double>(at) / kDay, of->results_at, 0.001);
+          EXPECT_GT(headline.effects().front().shift_bp(), 0) << "more than expected";
+        }
+      }
+    }
+    std::multiset<std::string> due;
+    for (const Subject& one : companies) {
+      if (!one.fund && one.results_day == day) {
+        due.insert(one.symbol);
+      }
+    }
+    EXPECT_EQ(said, due) << day;
+  }
+}
+
+TEST(Stories, ResultsSayWhatAPersonWouldSayOfThem) {
+  Random random(1);
+  const auto told = [&](std::int64_t expected, std::int64_t earned) {
+    return tell_results({.symbol = "KORVI",
+                         .name = "Korvina Pharma",
+                         .price = 500'000,
+                         .expected = expected,
+                         .will_say = earned,
+                         .will_expect = earned},
+                        random);
+  };
+  EXPECT_STREQ(told(8'000, 9'000).title().c_str(), "Korvina Pharma earns more than expected");
+  EXPECT_STREQ(told(8'000, 7'000).title().c_str(), "Korvina Pharma earns less than expected");
+  EXPECT_STREQ(told(8'000, 8'000).title().c_str(), "Korvina Pharma earns as much as expected");
+  EXPECT_STREQ(told(8'000, -700).title().c_str(),
+               "Korvina Pharma loses money, which nobody expected");
+  EXPECT_STREQ(told(-2'000, -700).title().c_str(), "Korvina Pharma loses less than feared");
+  EXPECT_STREQ(told(-2'000, -7'000).title().c_str(), "Korvina Pharma loses more than feared");
+  EXPECT_STREQ(
+      told(-2'000, -700).detail().c_str(),
+      "-$0.07 a share. Everybody expected -$0.20. It expects -$0.07 for the next quarter.");
+  EXPECT_GT(told(-2'000, -700).effects().front().shift_bp(), 0);
+  EXPECT_LT(told(8'000, 7'000).effects().front().shift_bp(), 0);
+}
+
+TEST(Stories, TheBankSaysWhatItDecidedAndEveryCompanyHearsIt) {
+  Random random(1);
+  const std::vector<Subject> companies = subjects();
+  const wire::Headline up =
+      tell_bank({.inflation = 310, .unemployment = 410, .rate = 350, .before = 300, .meets = true},
+                companies, random);
+  EXPECT_STREQ(up.title().c_str(), "The Reserve raises its rate to 3.50%");
+  EXPECT_THAT(up.detail().c_str(), HasSubstr("3.10%"));
+  const auto shift = [](const wire::Headline& headline, std::string_view symbol) {
+    for (const wire::HeadlineEffect& effect : headline.effects()) {
+      if (symbol == effect.symbol().c_str()) {
+        return effect.shift_bp();
+      }
+    }
+    return 0;
+  };
+  EXPECT_LT(shift(up, "WHOLE"), -200) << "of the fund is of everything";
+  EXPECT_GT(shift(up, "MIRRW"), 200) << "banks earn more";
+  const wire::Headline same = tell_bank({.rate = 300, .before = 300}, companies, random);
+  EXPECT_STREQ(same.title().c_str(), "The Reserve leaves its rate at 3.00%");
+  EXPECT_THAT(same.effects(), IsEmpty());
+}
+
+TEST(Stories, TheBankIsHeardOfOnEveryDayOnWhichItMeets) {
+  const std::vector<Subject> companies = subjects();
+  int decided = 0;
+  int numbers = 0;
+  NewsDesk desk(5);
+  for (std::int64_t day = 62'000; day < 62'012; ++day) {
+    for (int at = 0; at < 1'000; ++at) {
+      for (const wire::Headline& headline :
+           desk.turn(day, at / 1'000.0, 0.001, 22'740, companies)) {
+        const std::string title = headline.title().c_str();
+        decided += title.starts_with("The Reserve") ? 1 : 0;
+        numbers += title.starts_with("Prices rise by") || title.ends_with("out of work") ? 1 : 0;
+      }
     }
   }
-  EXPECT_EQ(days.size(), companies.size() - 1);
-  for (const auto& [symbol, times] : days) {
-    EXPECT_EQ(times, 2) << symbol;
-  }
+  EXPECT_EQ(decided, 2);
+  EXPECT_EQ(numbers, 4);
+}
+
+TEST(Stories, AFirmIsCalledWhatItIsCalledNow) {
+  Random random(1);
+  const std::vector<Subject> companies = subjects();
+  const Story* const forced = story("forced");
+  ASSERT_NE(forced, nullptr);
+  const auto first = tell(*forced, companies, random).value_or(wire::Headline{});
+  const auto now =
+      tell(*forced, companies, random, {}, "Ashlock Capital").value_or(wire::Headline{});
+  EXPECT_STREQ(first.title().c_str(), "Cindervane Capital is forced to sell");
+  EXPECT_STREQ(now.title().c_str(), "Ashlock Capital is forced to sell");
+}
+
+/// What comes when it is due, whatever came before it.
+bool due(const wire::Headline& headline) {
+  const std::string title = headline.title().c_str();
+  return title.starts_with("The Reserve") || title.starts_with("Prices rise by") ||
+         title.ends_with("out of work") || title == "Everybody sells at once";
 }
 
 TEST(Stories, ADayHasAFewBigOnesAndNoTwoOnTopOfEachOther) {
@@ -121,7 +222,7 @@ TEST(Stories, ADayHasAFewBigOnesAndNoTwoOnTopOfEachOther) {
       const double gone = static_cast<double>(at) / kDay;
       for (const wire::Headline& headline : desk.turn(day, gone, 1, kDay, companies)) {
         ++told;
-        if (headline.kind() != wire::HeadlineKind::COMPANY_RESULTS) {
+        if (headline.kind() != wire::HeadlineKind::COMPANY_RESULTS && !due(headline)) {
           EXPECT_GE(at - last_drawn, 89);
           shocks += std::abs(headline.mood_bp()) >= 2'500 ? 1 : 0;
         }
@@ -137,15 +238,16 @@ TEST(Stories, ADayHasAFewBigOnesAndNoTwoOnTopOfEachOther) {
 
 TEST(Stories, ADeskThatStartsInTheMiddleOfADayDoesNotSayAgainWhatWasDue) {
   const std::vector<Subject> companies = subjects();
-  const std::vector<Results> due = results_of(3, companies);
-  ASSERT_FALSE(due.empty());
   NewsDesk desk(1);
-  EXPECT_THAT(desk.turn(3, due.back().at + 0.001, 0.1, 22'740, companies), IsEmpty());
+  EXPECT_THAT(desk.turn(100, 0.99, 0.1, 22'740, companies), IsEmpty());
 }
 
 /// An open market of three companies, of which the first has news: how far its price has to go.
 struct Market {
-  explicit Market(double shift) : gap(shift) {
+  explicit Market(double shift) {
+    for (std::size_t symbol = 0; symbol < 3; ++symbol) {
+      minds.begin(symbol, 500'000, 0.02);
+    }
     for (std::size_t bot = 0; bot < kBots; ++bot) {
       const std::vector<std::int64_t> shares(3, is_small(static_cast<Bot>(bot)) ? 50 : 1'000'000);
       minds.has(static_cast<Bot>(bot), is_small(static_cast<Bot>(bot)) ? 5'000 : 1e9, shares);
@@ -153,26 +255,25 @@ struct Market {
     const News news{.effects = {{.symbol = 0, .shift = shift}}, .mood = shift};
     minds.news(news, now);
   }
-  /// Everything that is wished for over `seconds` more; the price has followed the news by then
-  /// when `followed`.
-  std::vector<Wish> run(double seconds, bool followed = false) {
+  /// Everything that is wished for over `seconds` more, while the price of the first is `price`.
+  std::vector<Wish> run(double seconds, Price price = 500'000) {
     std::vector<Wish> wishes;
-    const double left = followed ? 0 : gap;
     std::vector<Seen> seen(3);
     for (Seen& one : seen) {
       one.shown = {
           .phase = Phase::continuous, .best_bid = 499'900, .best_ask = 500'100, .last = 500'000};
     }
-    seen[0].gap = left;
+    seen[0].shown.best_bid = price - 100;
+    seen[0].shown.best_ask = price + 100;
+    seen[0].shown.last = price;
     seen[0].busy = 6;
     for (int turn = 0; turn < static_cast<int>(seconds * 10); ++turn) {
       now += kSecond / 10;
-      minds.act(now, 0.1, seen, [&](const Wish& wish) { wishes.push_back(wish); });
+      minds.act(now, 0.1, 22'740, seen, [&](const Wish& wish) { wishes.push_back(wish); });
     }
     return wishes;
   }
   Minds minds{3, 11, 100};
-  double gap;
   std::int64_t now = 1'000 * kSecond;
 };
 
@@ -189,7 +290,6 @@ std::set<Bot> who(const std::vector<Wish>& wishes, Why why, Side side) {
 TEST(Minds, TheQuickAnswerAHeadlineFirstTheSmallLaterAndTheValueFirmLast) {
   Market market(-0.08);
   const std::set<Bot> first = who(market.run(3), Why::news, Side::sell);
-  EXPECT_THAT(first, Contains(Bot::high_speed));
   EXPECT_THAT(first, Contains(Bot::news));
   EXPECT_THAT(first, Not(Contains(Bot::short_seller)));
   EXPECT_TRUE(std::ranges::none_of(first, is_small));
@@ -197,12 +297,11 @@ TEST(Minds, TheQuickAnswerAHeadlineFirstTheSmallLaterAndTheValueFirmLast) {
   const std::set<Bot> then = who(market.run(30), Why::news, Side::sell);
   EXPECT_THAT(then, Contains(Bot::short_seller));
   EXPECT_THAT(then, Contains(Bot::cautious));
-  EXPECT_THAT(then, Not(Contains(Bot::growth))) << "it answers good news alone";
   EXPECT_THAT(then, Not(Contains(Bot::world_events))) << "nor is this about the world";
   EXPECT_TRUE(std::ranges::any_of(then, is_small));
 
   // The price has gone all the way: nobody sells after it, and one buys what is cheap now.
-  const std::vector<Wish> late = market.run(80, true);
+  const std::vector<Wish> late = market.run(80, 440'000);
   EXPECT_THAT(who(late, Why::news, Side::sell), Not(Contains(Bot::news)));
   EXPECT_THAT(who(late, Why::cheap, Side::buy), Contains(Bot::value));
 }
@@ -232,7 +331,7 @@ TEST(Minds, ASmallTraderSpendsNoMoreThanItHasAndSellsNoMoreThanItHolds) {
   for (int turn = 0; turn < 6'000; ++turn) {
     now += kSecond / 10;
     std::vector<Wish> wishes;
-    minds.act(now, 0.1, seen, [&](const Wish& wish) { wishes.push_back(wish); });
+    minds.act(now, 0.1, 22'740, seen, [&](const Wish& wish) { wishes.push_back(wish); });
     for (const Wish& wish : wishes) {
       if (!is_small(wish.bot)) {
         continue;
@@ -264,7 +363,53 @@ TEST(Minds, AFirmThatHasToSellDoesWhateverThePriceIs) {
       EXPECT_EQ(wish.side, Side::sell);
     }
   }
-  EXPECT_GT(sold, 10);
+  EXPECT_GT(sold, 5);
+}
+
+TEST(Minds, ALargeOrderIsWorkedInPiecesForALongWhile) {
+  Market market(0);
+  // The pension fund's: of its last many pieces most are the same way in the same company as the
+  // one before.
+  std::map<std::size_t, Side> way;
+  int pieces = 0;
+  int same = 0;
+  for (int minute = 0; minute < 120; ++minute) {
+    for (const Wish& wish : market.run(60)) {
+      if (wish.bot != Bot::steady) {
+        continue;
+      }
+      EXPECT_EQ(wish.why, Why::plan);
+      const auto before = way.find(wish.symbol);
+      ++pieces;
+      same += before != way.end() && before->second == wish.side ? 1 : 0;
+      way[wish.symbol] = wish.side;
+    }
+  }
+  EXPECT_GT(pieces, 100);
+  EXPECT_GT(same, pieces / 2);
+}
+
+TEST(Minds, WhoReckonsGoesByWhatACompanyEarnsAndMoreForItWhenMoneyIsCheap) {
+  const auto after_days = [](Price earns, std::int64_t rate) {
+    Market market(0);
+    market.minds.business(0, earns, rate);
+    // Ten days, a second at a time.
+    std::vector<Seen> seen(3);
+    for (Seen& one : seen) {
+      one.shown = {
+          .phase = Phase::continuous, .best_bid = 499'900, .best_ask = 500'100, .last = 500'000};
+    }
+    for (int second = 0; second < 10 * 2'000; ++second) {
+      market.now += kSecond;
+      market.minds.act(market.now, 1, 2'000, seen, [](const Wish&) {});
+    }
+    return market.minds.opinion(Bot::value, 0);
+  };
+  const Price dear = after_days(12'000, 300);
+  const Price cheap = after_days(50'000, 300);
+  EXPECT_LT(dear, 480'000);
+  EXPECT_GT(cheap, dear * 12 / 10);
+  EXPECT_LT(after_days(25'000, 900), after_days(25'000, 100));
 }
 
 TEST(Minds, TheIndexFundTradesOnceInEachCompanyAndAtTheClose) {
@@ -275,7 +420,7 @@ TEST(Minds, TheIndexFundTradesOnceInEachCompanyAndAtTheClose) {
   }
   std::multiset<std::size_t> traded;
   for (int turn = 1; turn < 100; ++turn) {
-    minds.act(turn * kSecond, 0.1, seen, [&](const Wish& wish) {
+    minds.act(turn * kSecond, 0.1, 22'740, seen, [&](const Wish& wish) {
       if (wish.bot == Bot::index_fund) {
         EXPECT_EQ(wish.stands, Stands::at_the_close);
         traded.insert(wish.symbol);

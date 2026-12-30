@@ -61,8 +61,12 @@
    <field name='Price' required='N' />
    <field name='StopPx' required='N' />
    <field name='TimeInForce' required='N' />
+   <field name='ExecInst' required='N' />
+   <field name='MaxFloor' required='N' />
    <field name='LastQty' required='N' />
    <field name='LastPx' required='N' />
+   <field name='Commission' required='N' />
+   <field name='CommType' required='N' />
    <field name='LeavesQty' required='Y' />
    <field name='CumQty' required='Y' />
    <field name='AvgPx' required='Y' />
@@ -89,6 +93,7 @@
    <field name='Account' required='N' />
    <field name='HandlInst' required='N' />
    <field name='ExecInst' required='N' />
+   <field name='MaxFloor' required='N' />
    <field name='Symbol' required='Y' />
    <field name='Side' required='Y' />
    <field name='TransactTime' required='N' />
@@ -231,12 +236,17 @@
   <field number='9' name='BodyLength' type='LENGTH' />
   <field number='10' name='CheckSum' type='STRING' />
   <field number='11' name='ClOrdID' type='STRING' />
+  <field number='12' name='Commission' type='AMT' />
+  <field number='13' name='CommType' type='CHAR'>
+   <value enum='3' description='ABSOLUTE' />
+  </field>
   <field number='14' name='CumQty' type='QTY' />
   <field number='15' name='Currency' type='CURRENCY' />
   <field number='16' name='EndSeqNo' type='SEQNUM' />
   <field number='17' name='ExecID' type='STRING' />
   <field number='18' name='ExecInst' type='MULTIPLEVALUESTRING'>
    <value enum='G' description='ALL_OR_NONE' />
+   <value enum='M' description='MID_PRICE_PEG' />
   </field>
   <field number='21' name='HandlInst' type='CHAR'>
    <value enum='1' description='AUTOMATED_EXECUTION_NO_INTERVENTION' />
@@ -322,6 +332,7 @@
   </field>
   <field number='107' name='SecurityDesc' type='STRING' />
   <field number='108' name='HeartBtInt' type='INT' />
+  <field number='111' name='MaxFloor' type='QTY' />
   <field number='112' name='TestReqID' type='STRING' />
   <field number='122' name='OrigSendingTime' type='UTCTIMESTAMP' />
   <field number='123' name='GapFillFlag' type='BOOLEAN'>

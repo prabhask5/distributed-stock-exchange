@@ -1,4 +1,5 @@
 #include "dse/gateway/api/history.hpp"
+#include "dse/dds/report_rows.hpp"
 
 #include <array>
 #include <charconv>
@@ -258,6 +259,13 @@ Exec exec_of(const wire::ExecutionReport& report, std::uint64_t local, std::int6
       .quantity = report.quantity(),
       .price = price_if(report.price()),
       .stop_price = price_if(report.stop_price()),
+      .display = report.display() == wire::OrderDisplay::SHOWN
+                     ? std::nullopt
+                     : std::optional{static_cast<Display>(
+                           static_cast<std::uint32_t>(report.display()) - 1)},
+      .display_quantity = report.display() == wire::OrderDisplay::ICEBERG
+                              ? std::optional{report.display_quantity()}
+                              : std::nullopt,
       .leaves = report.leaves_quantity(),
       .filled = filled,
       // To the nearest ten-thousandth of a dollar.
@@ -268,6 +276,7 @@ Exec exec_of(const wire::ExecutionReport& report, std::uint64_t local, std::int6
       .last_price = traded ? std::optional{price_text(report.last_price())} : std::nullopt,
       .last_quantity = traded ? std::optional{report.last_quantity()} : std::nullopt,
       .trade_id = traded ? std::optional{std::to_string(report.trade_id())} : std::nullopt,
+      .fee = traded && report.fee() != 0 ? std::optional{price_text(report.fee())} : std::nullopt,
       .reason =
           refused ? std::optional{std::string{reason_code(report.reject_reason())}} : std::nullopt,
       .text =
@@ -319,7 +328,8 @@ Trades trades_of(std::string symbol, const wire::HistoryPage& page) {
 Executions executions_of(const wire::HistoryPage& page) {
   Executions body{.v = kVersion, .executions = {}, .next = next_of(page.next_cursor())};
   if (page.rows()._d() == wire::HistoryKind::EXECUTIONS) {
-    for (const wire::ExecutionReport& report : page.rows().executions()) {
+    for (const wire::ExecutionReport& report :
+         dds::reports_of(page.rows().executions(), page.more())) {
       body.executions.push_back(exec_of(report, 0, 0));
     }
   }
@@ -328,7 +338,7 @@ Executions executions_of(const wire::HistoryPage& page) {
 
 Orders orders_of(const wire::OrderStatusPage& page, std::string_view symbol) {
   Orders body{.v = kVersion, .orders = {}, .next = next_of(page.next_cursor())};
-  for (const wire::ExecutionReport& report : page.orders()) {
+  for (const wire::ExecutionReport& report : dds::reports_of(page)) {
     if (symbol.empty() || symbol == report.symbol().c_str()) {
       body.orders.push_back(exec_of(report, 0, 0));
     }

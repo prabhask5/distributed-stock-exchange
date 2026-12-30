@@ -231,3 +231,49 @@ def test_a_cookie_from_another_origin_or_one_that_was_made_up_is_nobodys(exchang
             "text": "not signed in",
         }, headers
         web.close()
+
+
+def test_an_order_that_shows_a_piece_of_itself_and_what_each_side_pays(exchange):
+    seller = exchange.session(exchange.trader(shares={"TESTB": 1010}))
+    seller.send(
+        "D", [(11, "ice"), (55, "TESTB"), (54, 2), (38, 1000), (40, 2), (44, "19.50"), (59, 0), (111, 100)]
+    )
+    has(seller.told(), {35: "8", 150: "0", 111: "100"})
+
+    cookie, _ = guest(exchange)
+    web, _ = signed_in(exchange, cookie)
+    web.send({"type": "subscribe", "v": 1, "id": "b1", "channels": ["book:TESTB"]})
+    book = web.until(lambda message: message["type"] == "book.snapshot")
+    assert book["asks"][0] == {"price": "19.50", "quantity": 100, "orders": 1}, book
+
+    # It takes more than is shown; the pieces behind come one after the other.
+    web.send(limit("i1", "buy", 250, "19.50"))
+    paid = 0.0
+    filled = 0
+    while filled < 250:
+        report = web.until(lambda message: message["type"] == "exec")
+        if report["exec_type"] == "trade":
+            filled = report["filled"]
+            paid += float(report["fee"])
+            assert float(report["fee"]) == pytest.approx(0.003 * report["last_quantity"])
+    assert paid == pytest.approx(0.75)
+    given = 0.0
+    while given > -0.4999:
+        told = seller.told()
+        has(told, {150: "F", 13: "3", 851: "1"})
+        assert float(told[12]) < 0
+        given += float(told[12])
+    assert given == pytest.approx(-0.5)
+
+    # One that nobody sees, in the middle of the spread.
+    web.send(limit("i2", "buy", 10, "19.00"))
+    exec_of(web, "accepted")
+    web.send(limit("i3", "buy", 10, "19.50", display="midpoint"))
+    middle = exec_of(web, "accepted")
+    assert middle["display"] == "midpoint"
+    seller.send("D", [(11, "mid"), (55, "TESTB"), (54, 2), (38, 10), (40, 2), (44, "19.10"), (59, 0), (18, "M")])
+    has(seller.told(), {150: "0", 18: "M"})
+    trade = exec_of(web, "trade")
+    assert (trade["client_id"], trade["last_price"], trade["filled"]) == ("i3", "19.25", 10)
+    seller.close()
+    web.close()

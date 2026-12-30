@@ -43,6 +43,7 @@ function smallOnes() {
       open_orders: 0,
       worth: (3000 + some(i + 7) * 40_000).toFixed(2),
       made: madeOf(day, i),
+      distance_us: Math.round(60_000 + some(i + 900) * 180_000),
       ...(kind === 'gambler' ? { times_broke: 1 + (i % 3) } : {}),
     };
   });
@@ -71,8 +72,10 @@ export const tradersOf = (_now, firms) => ({
             kind,
             trades,
             open_orders,
-            ...(i < 10 ? {} : { worth: ((2 + i) * 1.1e9).toFixed(2) }),
+            worth: ((2 + i) * 1.1e8).toFixed(2),
             made: madeOf(Number(made), i + 200),
+            distance_us: Math.round(7 * 1.45 ** i * 10) / 10,
+            since: '2026-11-02T14:30:00.000000Z',
           })),
           ...smallOnes(),
         ],
@@ -240,9 +243,86 @@ export function traderOf(now, firms, id) {
   };
 }
 
+const kBank = (now) => ({
+  rate: '3.25',
+  before: '3.00',
+  inflation: '2.41',
+  unemployment: '4.52',
+  next_time: at(now, 26 * kHour),
+});
+
+/** What the companies do beside their price. */
+export const companiesOf = (now, listed) => ({
+  v: 1,
+  companies: listed
+    .map(([symbol, , , , close], i) => ({
+      symbol,
+      earned: (Number(close) / 74).toFixed(2),
+      expected: (Number(close) / 72).toFixed(2),
+      sales: 4_120_000_000 / (i + 1),
+      results_time: at(now, (3 + i * 7) * kHour),
+      ...(i === 0 ? { dividend: { amount: '0.25', time: at(now, 32 * kHour) } } : {}),
+      ...(i === 1 ? { split: { into: 4, from: 1, time: at(now, 40 * kHour) } } : {}),
+      ...(i === 7 ? { last_day: at(now, 8 * kHour) } : {}),
+      ...(i === 5 ? { is_new: true } : {}),
+      borrow: { available: 2_210_400 - i * 260_000, borrowed: 310_000, rate_percent: '1.35' },
+      lead: {
+        id: 'halden-pryce',
+        name: 'Halden Pryce',
+        present_percent: '99.20',
+        at_best_percent: '71.40',
+        spread_percent: '0.08',
+      },
+    }))
+    .sort((a, b) => a.symbol.localeCompare(b.symbol)),
+});
+
+const kRunners = [
+  ['nanowick', 'Nanowick', false, 7.4, true, 300],
+  ['halden-pryce', 'Halden Pryce', true, 9.8, false, 300],
+  ['orrin-wake', 'Orrin & Wake', true, 12.1, true, 0],
+  ['farrow-gale', 'Farrow Gale', false, 21.6, false, 0],
+  ['trendrow-partners', 'Trendrow Partners', false, 74.2, false, 0],
+];
+
+/** The last races, of one symbol or of all. */
+export const racesOf = (now, symbol, simulated) => ({
+  v: 1,
+  races: simulated
+    ? ['QUILO', 'ZEPHA', 'NIMBQ'].map((other, i) => ({
+        symbol: symbol ?? other,
+        time: at(now, -(12 + i * 47) * 1000),
+        side: i % 2 === 0 ? 'buy' : 'sell',
+        price: '48.21',
+        runners: kRunners
+          .slice(0, 5 - i)
+          .map(([trader, name, pulls, microseconds, won, quantity]) => ({
+            trader,
+            name,
+            pulls,
+            microseconds,
+            won,
+            quantity,
+          })),
+      }))
+    : [],
+});
+
+/** The last hour, by the minute. */
+export const speedOf = (now) => ({
+  v: 1,
+  minutes: Array.from({ length: 60 }, (_, i) => ({
+    time: at(now, (i - 59) * 60_000),
+    messages_per_second: Math.round(5200 + 1900 * Math.sin(i / 9) + 700 * some(i + 500)),
+    ack_p50_us: Math.round(74 + 30 * some(i + 600)),
+    ack_p99_us: Math.round(1900 + 900 * some(i + 700)),
+    races: Math.round(14 + 12 * some(i + 800)),
+  })),
+});
+
 export function newsOf(now, listed, simulated) {
   if (!simulated) {
-    return { v: 1, headlines: [], calendar: [], days: [], records: [] };
+    return { v: 1, headlines: [], calendar: [], days: [], records: [], bank: kBank(now) };
   }
   const best = (id, name, made, trades) => ({ id, name, made, trades });
   return {
@@ -293,6 +373,15 @@ export function newsOf(now, listed, simulated) {
           dollars: 4_400_500,
         },
         headline: 'Zephara Aerospace earns more than expected',
+        realism: [
+          { id: 'tails', value: 38.2, low: 4, high: 200 },
+          { id: 'memory', value: -0.06, low: -0.15, high: 0.2 },
+          { id: 'nerves', value: 0.05, low: 0.02, high: 0.5 },
+          { id: 'volume', value: 0.41, low: 0.15, high: 0.85 },
+          { id: 'together', value: 0.06, low: 0.08, high: 0.8 },
+          { id: 'edges', value: 2.8, low: 1.4, high: 6 },
+          { id: 'giants', value: 0.79, low: 0.45, high: 0.97 },
+        ],
       },
     ],
     records: [
@@ -315,6 +404,7 @@ export function newsOf(now, listed, simulated) {
       },
       { record: 'biggest_fall', value: '-11.20', time: at(now, -90 * kHour), symbol: 'MIRRW' },
     ],
+    bank: kBank(now),
   };
 }
 

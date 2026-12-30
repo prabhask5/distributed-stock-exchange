@@ -284,7 +284,7 @@ TEST(Wire, ANewOrderFromAGatewayBecomesTheInputItDescribes) {
   expected.price = 100'200;
   expected.stop_price = 100'100;
   expected.quantity = 300;
-  expected.all_or_none = true;
+  expected.terms = Terms::all_or_none;
   expected.self_trade_prevention = SelfTradePrevention::cancel_both;
   expected.expire_time = 99;
   EXPECT_EQ(routed.input, expected);

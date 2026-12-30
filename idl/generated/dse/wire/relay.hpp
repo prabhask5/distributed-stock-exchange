@@ -841,6 +841,1345 @@ private:
 
 };
 /*!
+ * @brief This class represents the structure RelayOrderNew defined by the user in the IDL file.
+ * @ingroup relay
+ */
+class RelayOrderNew
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport RelayOrderNew()
+    {
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~RelayOrderNew()
+    {
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object RelayOrderNew that will be copied.
+     */
+    eProsima_user_DllExport RelayOrderNew(
+            const RelayOrderNew& x)
+    {
+                    m_account_id = x.m_account_id;
+
+                    m_client_order_id = x.m_client_order_id;
+
+                    m_symbol = x.m_symbol;
+
+                    m_side = x.m_side;
+
+                    m_type = x.m_type;
+
+                    m_time_in_force = x.m_time_in_force;
+
+                    m_price = x.m_price;
+
+                    m_stop_price = x.m_stop_price;
+
+                    m_quantity = x.m_quantity;
+
+                    m_all_or_none = x.m_all_or_none;
+
+                    m_self_trade_prevention = x.m_self_trade_prevention;
+
+                    m_expire_time = x.m_expire_time;
+
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object RelayOrderNew that will be copied.
+     */
+    eProsima_user_DllExport RelayOrderNew(
+            RelayOrderNew&& x) noexcept
+    {
+        m_account_id = x.m_account_id;
+        m_client_order_id = x.m_client_order_id;
+        m_symbol = std::move(x.m_symbol);
+        m_side = x.m_side;
+        m_type = x.m_type;
+        m_time_in_force = x.m_time_in_force;
+        m_price = x.m_price;
+        m_stop_price = x.m_stop_price;
+        m_quantity = x.m_quantity;
+        m_all_or_none = x.m_all_or_none;
+        m_self_trade_prevention = x.m_self_trade_prevention;
+        m_expire_time = x.m_expire_time;
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object RelayOrderNew that will be copied.
+     */
+    eProsima_user_DllExport RelayOrderNew& operator =(
+            const RelayOrderNew& x)
+    {
+
+                    m_account_id = x.m_account_id;
+
+                    m_client_order_id = x.m_client_order_id;
+
+                    m_symbol = x.m_symbol;
+
+                    m_side = x.m_side;
+
+                    m_type = x.m_type;
+
+                    m_time_in_force = x.m_time_in_force;
+
+                    m_price = x.m_price;
+
+                    m_stop_price = x.m_stop_price;
+
+                    m_quantity = x.m_quantity;
+
+                    m_all_or_none = x.m_all_or_none;
+
+                    m_self_trade_prevention = x.m_self_trade_prevention;
+
+                    m_expire_time = x.m_expire_time;
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object RelayOrderNew that will be copied.
+     */
+    eProsima_user_DllExport RelayOrderNew& operator =(
+            RelayOrderNew&& x) noexcept
+    {
+
+        m_account_id = x.m_account_id;
+        m_client_order_id = x.m_client_order_id;
+        m_symbol = std::move(x.m_symbol);
+        m_side = x.m_side;
+        m_type = x.m_type;
+        m_time_in_force = x.m_time_in_force;
+        m_price = x.m_price;
+        m_stop_price = x.m_stop_price;
+        m_quantity = x.m_quantity;
+        m_all_or_none = x.m_all_or_none;
+        m_self_trade_prevention = x.m_self_trade_prevention;
+        m_expire_time = x.m_expire_time;
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x RelayOrderNew object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const RelayOrderNew& x) const
+    {
+        return (m_account_id == x.m_account_id &&
+           m_client_order_id == x.m_client_order_id &&
+           m_symbol == x.m_symbol &&
+           m_side == x.m_side &&
+           m_type == x.m_type &&
+           m_time_in_force == x.m_time_in_force &&
+           m_price == x.m_price &&
+           m_stop_price == x.m_stop_price &&
+           m_quantity == x.m_quantity &&
+           m_all_or_none == x.m_all_or_none &&
+           m_self_trade_prevention == x.m_self_trade_prevention &&
+           m_expire_time == x.m_expire_time);
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x RelayOrderNew object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const RelayOrderNew& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function sets a value in member account_id
+     * @param _account_id New value for member account_id
+     */
+    eProsima_user_DllExport void account_id(
+            uint64_t _account_id)
+    {
+        m_account_id = _account_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member account_id
+     * @return Value of member account_id
+     */
+    eProsima_user_DllExport uint64_t account_id() const
+    {
+        return m_account_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member account_id
+     * @return Reference to member account_id
+     */
+    eProsima_user_DllExport uint64_t& account_id()
+    {
+        return m_account_id;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member client_order_id
+     * @param _client_order_id New value for member client_order_id
+     */
+    eProsima_user_DllExport void client_order_id(
+            uint64_t _client_order_id)
+    {
+        m_client_order_id = _client_order_id;
+    }
+
+    /*!
+     * @brief This function returns the value of member client_order_id
+     * @return Value of member client_order_id
+     */
+    eProsima_user_DllExport uint64_t client_order_id() const
+    {
+        return m_client_order_id;
+    }
+
+    /*!
+     * @brief This function returns a reference to member client_order_id
+     * @return Reference to member client_order_id
+     */
+    eProsima_user_DllExport uint64_t& client_order_id()
+    {
+        return m_client_order_id;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member symbol
+     * @param _symbol New value to be copied in member symbol
+     */
+    eProsima_user_DllExport void symbol(
+            const Symbol& _symbol)
+    {
+        m_symbol = _symbol;
+    }
+
+    /*!
+     * @brief This function moves the value in member symbol
+     * @param _symbol New value to be moved in member symbol
+     */
+    eProsima_user_DllExport void symbol(
+            Symbol&& _symbol)
+    {
+        m_symbol = std::move(_symbol);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member symbol
+     * @return Constant reference to member symbol
+     */
+    eProsima_user_DllExport const Symbol& symbol() const
+    {
+        return m_symbol;
+    }
+
+    /*!
+     * @brief This function returns a reference to member symbol
+     * @return Reference to member symbol
+     */
+    eProsima_user_DllExport Symbol& symbol()
+    {
+        return m_symbol;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member side
+     * @param _side New value for member side
+     */
+    eProsima_user_DllExport void side(
+            Side _side)
+    {
+        m_side = _side;
+    }
+
+    /*!
+     * @brief This function returns the value of member side
+     * @return Value of member side
+     */
+    eProsima_user_DllExport Side side() const
+    {
+        return m_side;
+    }
+
+    /*!
+     * @brief This function returns a reference to member side
+     * @return Reference to member side
+     */
+    eProsima_user_DllExport Side& side()
+    {
+        return m_side;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member type
+     * @param _type New value for member type
+     */
+    eProsima_user_DllExport void type(
+            OrderType _type)
+    {
+        m_type = _type;
+    }
+
+    /*!
+     * @brief This function returns the value of member type
+     * @return Value of member type
+     */
+    eProsima_user_DllExport OrderType type() const
+    {
+        return m_type;
+    }
+
+    /*!
+     * @brief This function returns a reference to member type
+     * @return Reference to member type
+     */
+    eProsima_user_DllExport OrderType& type()
+    {
+        return m_type;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member time_in_force
+     * @param _time_in_force New value for member time_in_force
+     */
+    eProsima_user_DllExport void time_in_force(
+            TimeInForce _time_in_force)
+    {
+        m_time_in_force = _time_in_force;
+    }
+
+    /*!
+     * @brief This function returns the value of member time_in_force
+     * @return Value of member time_in_force
+     */
+    eProsima_user_DllExport TimeInForce time_in_force() const
+    {
+        return m_time_in_force;
+    }
+
+    /*!
+     * @brief This function returns a reference to member time_in_force
+     * @return Reference to member time_in_force
+     */
+    eProsima_user_DllExport TimeInForce& time_in_force()
+    {
+        return m_time_in_force;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member price
+     * @param _price New value for member price
+     */
+    eProsima_user_DllExport void price(
+            int64_t _price)
+    {
+        m_price = _price;
+    }
+
+    /*!
+     * @brief This function returns the value of member price
+     * @return Value of member price
+     */
+    eProsima_user_DllExport int64_t price() const
+    {
+        return m_price;
+    }
+
+    /*!
+     * @brief This function returns a reference to member price
+     * @return Reference to member price
+     */
+    eProsima_user_DllExport int64_t& price()
+    {
+        return m_price;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member stop_price
+     * @param _stop_price New value for member stop_price
+     */
+    eProsima_user_DllExport void stop_price(
+            int64_t _stop_price)
+    {
+        m_stop_price = _stop_price;
+    }
+
+    /*!
+     * @brief This function returns the value of member stop_price
+     * @return Value of member stop_price
+     */
+    eProsima_user_DllExport int64_t stop_price() const
+    {
+        return m_stop_price;
+    }
+
+    /*!
+     * @brief This function returns a reference to member stop_price
+     * @return Reference to member stop_price
+     */
+    eProsima_user_DllExport int64_t& stop_price()
+    {
+        return m_stop_price;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member quantity
+     * @param _quantity New value for member quantity
+     */
+    eProsima_user_DllExport void quantity(
+            int64_t _quantity)
+    {
+        m_quantity = _quantity;
+    }
+
+    /*!
+     * @brief This function returns the value of member quantity
+     * @return Value of member quantity
+     */
+    eProsima_user_DllExport int64_t quantity() const
+    {
+        return m_quantity;
+    }
+
+    /*!
+     * @brief This function returns a reference to member quantity
+     * @return Reference to member quantity
+     */
+    eProsima_user_DllExport int64_t& quantity()
+    {
+        return m_quantity;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member all_or_none
+     * @param _all_or_none New value for member all_or_none
+     */
+    eProsima_user_DllExport void all_or_none(
+            bool _all_or_none)
+    {
+        m_all_or_none = _all_or_none;
+    }
+
+    /*!
+     * @brief This function returns the value of member all_or_none
+     * @return Value of member all_or_none
+     */
+    eProsima_user_DllExport bool all_or_none() const
+    {
+        return m_all_or_none;
+    }
+
+    /*!
+     * @brief This function returns a reference to member all_or_none
+     * @return Reference to member all_or_none
+     */
+    eProsima_user_DllExport bool& all_or_none()
+    {
+        return m_all_or_none;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member self_trade_prevention
+     * @param _self_trade_prevention New value for member self_trade_prevention
+     */
+    eProsima_user_DllExport void self_trade_prevention(
+            SelfTradePrevention _self_trade_prevention)
+    {
+        m_self_trade_prevention = _self_trade_prevention;
+    }
+
+    /*!
+     * @brief This function returns the value of member self_trade_prevention
+     * @return Value of member self_trade_prevention
+     */
+    eProsima_user_DllExport SelfTradePrevention self_trade_prevention() const
+    {
+        return m_self_trade_prevention;
+    }
+
+    /*!
+     * @brief This function returns a reference to member self_trade_prevention
+     * @return Reference to member self_trade_prevention
+     */
+    eProsima_user_DllExport SelfTradePrevention& self_trade_prevention()
+    {
+        return m_self_trade_prevention;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member expire_time
+     * @param _expire_time New value for member expire_time
+     */
+    eProsima_user_DllExport void expire_time(
+            int64_t _expire_time)
+    {
+        m_expire_time = _expire_time;
+    }
+
+    /*!
+     * @brief This function returns the value of member expire_time
+     * @return Value of member expire_time
+     */
+    eProsima_user_DllExport int64_t expire_time() const
+    {
+        return m_expire_time;
+    }
+
+    /*!
+     * @brief This function returns a reference to member expire_time
+     * @return Reference to member expire_time
+     */
+    eProsima_user_DllExport int64_t& expire_time()
+    {
+        return m_expire_time;
+    }
+
+
+
+private:
+
+    uint64_t m_account_id{0};
+    uint64_t m_client_order_id{0};
+    Symbol m_symbol;
+    Side m_side{Side::BUY};
+    OrderType m_type{OrderType::LIMIT};
+    TimeInForce m_time_in_force{TimeInForce::DAY};
+    int64_t m_price{0};
+    int64_t m_stop_price{0};
+    int64_t m_quantity{0};
+    bool m_all_or_none{false};
+    SelfTradePrevention m_self_trade_prevention{SelfTradePrevention::ACCOUNT_DEFAULT};
+    int64_t m_expire_time{0};
+
+};
+/*!
+ * @brief This class represents the union RelayOrder defined by the user in the IDL file.
+ * @ingroup relay
+ */
+class RelayOrder
+{
+public:
+
+    /*!
+     * @brief Default constructor.
+     */
+    eProsima_user_DllExport RelayOrder()
+    {
+        selected_member_ = 0x00000001;
+        member_destructor_ = [&]()
+        {
+            m_new_order.~RelayOrderNew();
+        };
+        new(&m_new_order) RelayOrderNew();
+
+    }
+
+    /*!
+     * @brief Default destructor.
+     */
+    eProsima_user_DllExport ~RelayOrder()
+    {
+        if (member_destructor_)
+        {
+            member_destructor_();
+        }
+    }
+
+    /*!
+     * @brief Copy constructor.
+     * @param x Reference to the object RelayOrder that will be copied.
+     */
+    eProsima_user_DllExport RelayOrder(
+            const RelayOrder& x)
+    {
+        m__d = x.m__d;
+
+        switch (x.selected_member_)
+        {
+                        case 0x00000001:
+                            new_order_() = x.m_new_order;
+                            break;
+
+                        case 0x00000002:
+                            cancel_() = x.m_cancel;
+                            break;
+
+                        case 0x00000003:
+                            replace_() = x.m_replace;
+                            break;
+
+                        case 0x00000004:
+                            mass_cancel_() = x.m_mass_cancel;
+                            break;
+
+                        case 0x00000005:
+                            admin_() = x.m_admin;
+                            break;
+
+                        case 0x00000006:
+                            take_() = x.m_take;
+                            break;
+
+        }
+    }
+
+    /*!
+     * @brief Move constructor.
+     * @param x Reference to the object RelayOrder that will be copied.
+     */
+    eProsima_user_DllExport RelayOrder(
+            RelayOrder&& x) noexcept
+    {
+        m__d = x.m__d;
+
+        switch (x.selected_member_)
+        {
+                        case 0x00000001:
+                            new_order_() = std::move(x.m_new_order);
+                            break;
+
+                        case 0x00000002:
+                            cancel_() = std::move(x.m_cancel);
+                            break;
+
+                        case 0x00000003:
+                            replace_() = std::move(x.m_replace);
+                            break;
+
+                        case 0x00000004:
+                            mass_cancel_() = std::move(x.m_mass_cancel);
+                            break;
+
+                        case 0x00000005:
+                            admin_() = std::move(x.m_admin);
+                            break;
+
+                        case 0x00000006:
+                            take_() = std::move(x.m_take);
+                            break;
+
+        }
+    }
+
+    /*!
+     * @brief Copy assignment.
+     * @param x Reference to the object RelayOrder that will be copied.
+     */
+    eProsima_user_DllExport RelayOrder& operator =(
+            const RelayOrder& x)
+    {
+        m__d = x.m__d;
+
+        switch (x.selected_member_)
+        {
+                        case 0x00000001:
+                            new_order_() = x.m_new_order;
+                            break;
+
+                        case 0x00000002:
+                            cancel_() = x.m_cancel;
+                            break;
+
+                        case 0x00000003:
+                            replace_() = x.m_replace;
+                            break;
+
+                        case 0x00000004:
+                            mass_cancel_() = x.m_mass_cancel;
+                            break;
+
+                        case 0x00000005:
+                            admin_() = x.m_admin;
+                            break;
+
+                        case 0x00000006:
+                            take_() = x.m_take;
+                            break;
+
+        }
+
+        return *this;
+    }
+
+    /*!
+     * @brief Move assignment.
+     * @param x Reference to the object RelayOrder that will be copied.
+     */
+    eProsima_user_DllExport RelayOrder& operator =(
+            RelayOrder&& x) noexcept
+    {
+        m__d = x.m__d;
+
+        switch (x.selected_member_)
+        {
+                        case 0x00000001:
+                            new_order_() = std::move(x.m_new_order);
+                            break;
+
+                        case 0x00000002:
+                            cancel_() = std::move(x.m_cancel);
+                            break;
+
+                        case 0x00000003:
+                            replace_() = std::move(x.m_replace);
+                            break;
+
+                        case 0x00000004:
+                            mass_cancel_() = std::move(x.m_mass_cancel);
+                            break;
+
+                        case 0x00000005:
+                            admin_() = std::move(x.m_admin);
+                            break;
+
+                        case 0x00000006:
+                            take_() = std::move(x.m_take);
+                            break;
+
+        }
+
+        return *this;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x RelayOrder object to compare.
+     */
+    eProsima_user_DllExport bool operator ==(
+            const RelayOrder& x) const
+    {
+        bool ret_value {false};
+
+        if (x.selected_member_ == selected_member_)
+        {
+            if (0x0FFFFFFFu != selected_member_)
+            {
+                if (x.m__d == m__d)
+                {
+                    switch (selected_member_)
+                    {
+                                                    case 0x00000001:
+                                                        ret_value = (x.m_new_order == m_new_order);
+                                                        break;
+
+                                                    case 0x00000002:
+                                                        ret_value = (x.m_cancel == m_cancel);
+                                                        break;
+
+                                                    case 0x00000003:
+                                                        ret_value = (x.m_replace == m_replace);
+                                                        break;
+
+                                                    case 0x00000004:
+                                                        ret_value = (x.m_mass_cancel == m_mass_cancel);
+                                                        break;
+
+                                                    case 0x00000005:
+                                                        ret_value = (x.m_admin == m_admin);
+                                                        break;
+
+                                                    case 0x00000006:
+                                                        ret_value = (x.m_take == m_take);
+                                                        break;
+
+                    }
+                }
+            }
+            else
+            {
+                ret_value = true;
+            }
+        }
+
+        return ret_value;
+    }
+
+    /*!
+     * @brief Comparison operator.
+     * @param x RelayOrder object to compare.
+     */
+    eProsima_user_DllExport bool operator !=(
+            const RelayOrder& x) const
+    {
+        return !(*this == x);
+    }
+
+    /*!
+     * @brief This function sets the discriminator value.
+     * @param __d New value for the discriminator.
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the new value doesn't correspond to the selected union member.
+     */
+    eProsima_user_DllExport void _d(
+            OrderRequestKind __d)
+    {
+        bool valid_discriminator = false;
+
+        switch (__d)
+        {
+                        case dse::wire::OrderRequestKind::NEW_ORDER:
+                            if (0x00000001 == selected_member_)
+                            {
+                                valid_discriminator = true;
+                            }
+                            break;
+
+                        case dse::wire::OrderRequestKind::CANCEL_ORDER:
+                            if (0x00000002 == selected_member_)
+                            {
+                                valid_discriminator = true;
+                            }
+                            break;
+
+                        case dse::wire::OrderRequestKind::REPLACE_ORDER:
+                            if (0x00000003 == selected_member_)
+                            {
+                                valid_discriminator = true;
+                            }
+                            break;
+
+                        case dse::wire::OrderRequestKind::MASS_CANCEL:
+                            if (0x00000004 == selected_member_)
+                            {
+                                valid_discriminator = true;
+                            }
+                            break;
+
+                        case dse::wire::OrderRequestKind::ADMIN:
+                            if (0x00000005 == selected_member_)
+                            {
+                                valid_discriminator = true;
+                            }
+                            break;
+
+                        case dse::wire::OrderRequestKind::TAKE_ORDERS:
+                            if (0x00000006 == selected_member_)
+                            {
+                                valid_discriminator = true;
+                            }
+                            break;
+
+        }
+
+        if (!valid_discriminator)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("Discriminator doesn't correspond with the selected union member");
+        }
+
+        m__d = __d;
+    }
+
+    /*!
+     * @brief This function returns the value of the discriminator.
+     * @return Value of the discriminator
+     */
+    eProsima_user_DllExport OrderRequestKind _d() const
+    {
+        return m__d;
+    }
+
+    /*!
+     * @brief This function copies the value in member new_order
+     * @param _new_order New value to be copied in member new_order
+     */
+    eProsima_user_DllExport void new_order(
+            const RelayOrderNew& _new_order)
+    {
+        new_order_() = _new_order;
+        m__d = dse::wire::OrderRequestKind::NEW_ORDER;
+    }
+
+    /*!
+     * @brief This function moves the value in member new_order
+     * @param _new_order New value to be moved in member new_order
+     */
+    eProsima_user_DllExport void new_order(
+            RelayOrderNew&& _new_order)
+    {
+        new_order_() = _new_order;
+        m__d = dse::wire::OrderRequestKind::NEW_ORDER;
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member new_order
+     * @return Constant reference to member new_order
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport const RelayOrderNew& new_order() const
+    {
+        if (0x00000001 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_new_order;
+    }
+
+    /*!
+     * @brief This function returns a reference to member new_order
+     * @return Reference to member new_order
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport RelayOrderNew& new_order()
+    {
+        if (0x00000001 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_new_order;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member cancel
+     * @param _cancel New value to be copied in member cancel
+     */
+    eProsima_user_DllExport void cancel(
+            const OrderCancel& _cancel)
+    {
+        cancel_() = _cancel;
+        m__d = dse::wire::OrderRequestKind::CANCEL_ORDER;
+    }
+
+    /*!
+     * @brief This function moves the value in member cancel
+     * @param _cancel New value to be moved in member cancel
+     */
+    eProsima_user_DllExport void cancel(
+            OrderCancel&& _cancel)
+    {
+        cancel_() = _cancel;
+        m__d = dse::wire::OrderRequestKind::CANCEL_ORDER;
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member cancel
+     * @return Constant reference to member cancel
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport const OrderCancel& cancel() const
+    {
+        if (0x00000002 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_cancel;
+    }
+
+    /*!
+     * @brief This function returns a reference to member cancel
+     * @return Reference to member cancel
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport OrderCancel& cancel()
+    {
+        if (0x00000002 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_cancel;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member replace
+     * @param _replace New value to be copied in member replace
+     */
+    eProsima_user_DllExport void replace(
+            const OrderReplace& _replace)
+    {
+        replace_() = _replace;
+        m__d = dse::wire::OrderRequestKind::REPLACE_ORDER;
+    }
+
+    /*!
+     * @brief This function moves the value in member replace
+     * @param _replace New value to be moved in member replace
+     */
+    eProsima_user_DllExport void replace(
+            OrderReplace&& _replace)
+    {
+        replace_() = _replace;
+        m__d = dse::wire::OrderRequestKind::REPLACE_ORDER;
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member replace
+     * @return Constant reference to member replace
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport const OrderReplace& replace() const
+    {
+        if (0x00000003 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_replace;
+    }
+
+    /*!
+     * @brief This function returns a reference to member replace
+     * @return Reference to member replace
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport OrderReplace& replace()
+    {
+        if (0x00000003 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_replace;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member mass_cancel
+     * @param _mass_cancel New value to be copied in member mass_cancel
+     */
+    eProsima_user_DllExport void mass_cancel(
+            const OrderMassCancel& _mass_cancel)
+    {
+        mass_cancel_() = _mass_cancel;
+        m__d = dse::wire::OrderRequestKind::MASS_CANCEL;
+    }
+
+    /*!
+     * @brief This function moves the value in member mass_cancel
+     * @param _mass_cancel New value to be moved in member mass_cancel
+     */
+    eProsima_user_DllExport void mass_cancel(
+            OrderMassCancel&& _mass_cancel)
+    {
+        mass_cancel_() = _mass_cancel;
+        m__d = dse::wire::OrderRequestKind::MASS_CANCEL;
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member mass_cancel
+     * @return Constant reference to member mass_cancel
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport const OrderMassCancel& mass_cancel() const
+    {
+        if (0x00000004 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_mass_cancel;
+    }
+
+    /*!
+     * @brief This function returns a reference to member mass_cancel
+     * @return Reference to member mass_cancel
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport OrderMassCancel& mass_cancel()
+    {
+        if (0x00000004 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_mass_cancel;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member admin
+     * @param _admin New value to be copied in member admin
+     */
+    eProsima_user_DllExport void admin(
+            const AdminCommand& _admin)
+    {
+        admin_() = _admin;
+        m__d = dse::wire::OrderRequestKind::ADMIN;
+    }
+
+    /*!
+     * @brief This function moves the value in member admin
+     * @param _admin New value to be moved in member admin
+     */
+    eProsima_user_DllExport void admin(
+            AdminCommand&& _admin)
+    {
+        admin_() = _admin;
+        m__d = dse::wire::OrderRequestKind::ADMIN;
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member admin
+     * @return Constant reference to member admin
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport const AdminCommand& admin() const
+    {
+        if (0x00000005 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_admin;
+    }
+
+    /*!
+     * @brief This function returns a reference to member admin
+     * @return Reference to member admin
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport AdminCommand& admin()
+    {
+        if (0x00000005 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_admin;
+    }
+
+
+    /*!
+     * @brief This function copies the value in member take
+     * @param _take New value to be copied in member take
+     */
+    eProsima_user_DllExport void take(
+            const OrderTake& _take)
+    {
+        take_() = _take;
+        m__d = dse::wire::OrderRequestKind::TAKE_ORDERS;
+    }
+
+    /*!
+     * @brief This function moves the value in member take
+     * @param _take New value to be moved in member take
+     */
+    eProsima_user_DllExport void take(
+            OrderTake&& _take)
+    {
+        take_() = _take;
+        m__d = dse::wire::OrderRequestKind::TAKE_ORDERS;
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member take
+     * @return Constant reference to member take
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport const OrderTake& take() const
+    {
+        if (0x00000006 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_take;
+    }
+
+    /*!
+     * @brief This function returns a reference to member take
+     * @return Reference to member take
+     * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
+     */
+    eProsima_user_DllExport OrderTake& take()
+    {
+        if (0x00000006 != selected_member_)
+        {
+            throw eprosima::fastcdr::exception::BadParamException("This member has not been selected");
+        }
+
+        return m_take;
+    }
+
+
+    void _default()
+    {
+        if (member_destructor_)
+        {
+            member_destructor_();
+        }
+
+        selected_member_ = 0x0FFFFFFFu;
+    }
+
+
+private:
+
+            RelayOrderNew& new_order_()
+            {
+                if (0x00000001 != selected_member_)
+                {
+                    if (member_destructor_)
+                    {
+                        member_destructor_();
+                    }
+
+                    selected_member_ = 0x00000001;
+                    member_destructor_ = [&]()
+                    {
+                        m_new_order.~RelayOrderNew();
+                    };
+                    new(&m_new_order) RelayOrderNew();
+
+                }
+
+                return m_new_order;
+            }
+
+            OrderCancel& cancel_()
+            {
+                if (0x00000002 != selected_member_)
+                {
+                    if (member_destructor_)
+                    {
+                        member_destructor_();
+                    }
+
+                    selected_member_ = 0x00000002;
+                    member_destructor_ = [&]()
+                    {
+                        m_cancel.~OrderCancel();
+                    };
+                    new(&m_cancel) OrderCancel();
+
+                }
+
+                return m_cancel;
+            }
+
+            OrderReplace& replace_()
+            {
+                if (0x00000003 != selected_member_)
+                {
+                    if (member_destructor_)
+                    {
+                        member_destructor_();
+                    }
+
+                    selected_member_ = 0x00000003;
+                    member_destructor_ = [&]()
+                    {
+                        m_replace.~OrderReplace();
+                    };
+                    new(&m_replace) OrderReplace();
+
+                }
+
+                return m_replace;
+            }
+
+            OrderMassCancel& mass_cancel_()
+            {
+                if (0x00000004 != selected_member_)
+                {
+                    if (member_destructor_)
+                    {
+                        member_destructor_();
+                    }
+
+                    selected_member_ = 0x00000004;
+                    member_destructor_ = [&]()
+                    {
+                        m_mass_cancel.~OrderMassCancel();
+                    };
+                    new(&m_mass_cancel) OrderMassCancel();
+
+                }
+
+                return m_mass_cancel;
+            }
+
+            AdminCommand& admin_()
+            {
+                if (0x00000005 != selected_member_)
+                {
+                    if (member_destructor_)
+                    {
+                        member_destructor_();
+                    }
+
+                    selected_member_ = 0x00000005;
+                    member_destructor_ = [&]()
+                    {
+                        m_admin.~AdminCommand();
+                    };
+                    new(&m_admin) AdminCommand();
+
+                }
+
+                return m_admin;
+            }
+
+            OrderTake& take_()
+            {
+                if (0x00000006 != selected_member_)
+                {
+                    if (member_destructor_)
+                    {
+                        member_destructor_();
+                    }
+
+                    selected_member_ = 0x00000006;
+                    member_destructor_ = [&]()
+                    {
+                        m_take.~OrderTake();
+                    };
+                    new(&m_take) OrderTake();
+
+                }
+
+                return m_take;
+            }
+
+
+    OrderRequestKind m__d {dse::wire::OrderRequestKind::NEW_ORDER};
+
+    union
+    {
+        RelayOrderNew m_new_order;
+        OrderCancel m_cancel;
+        OrderReplace m_replace;
+        OrderMassCancel m_mass_cancel;
+        AdminCommand m_admin;
+        OrderTake m_take;
+    };
+
+    uint32_t selected_member_ {0x0FFFFFFFu};
+
+    std::function<void()> member_destructor_;
+};
+/*!
  * @brief This class represents the enumeration RelayKind defined by the user in the IDL file.
  * @ingroup relay
  */
@@ -1242,7 +2581,7 @@ public:
      * @param _order New value to be copied in member order
      */
     eProsima_user_DllExport void order(
-            const OrderRequestBody& _order)
+            const RelayOrder& _order)
     {
         order_() = _order;
         m__d = dse::wire::RelayKind::SESSION_ORDER;
@@ -1253,7 +2592,7 @@ public:
      * @param _order New value to be moved in member order
      */
     eProsima_user_DllExport void order(
-            OrderRequestBody&& _order)
+            RelayOrder&& _order)
     {
         order_() = _order;
         m__d = dse::wire::RelayKind::SESSION_ORDER;
@@ -1264,7 +2603,7 @@ public:
      * @return Constant reference to member order
      * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
      */
-    eProsima_user_DllExport const OrderRequestBody& order() const
+    eProsima_user_DllExport const RelayOrder& order() const
     {
         if (0x00000002 != selected_member_)
         {
@@ -1279,7 +2618,7 @@ public:
      * @return Reference to member order
      * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
      */
-    eProsima_user_DllExport OrderRequestBody& order()
+    eProsima_user_DllExport RelayOrder& order()
     {
         if (0x00000002 != selected_member_)
         {
@@ -1295,7 +2634,7 @@ public:
      * @param _report New value to be copied in member report
      */
     eProsima_user_DllExport void report(
-            const ExecutionReport& _report)
+            const ReportRow& _report)
     {
         report_() = _report;
         m__d = dse::wire::RelayKind::SESSION_REPORT;
@@ -1306,7 +2645,7 @@ public:
      * @param _report New value to be moved in member report
      */
     eProsima_user_DllExport void report(
-            ExecutionReport&& _report)
+            ReportRow&& _report)
     {
         report_() = _report;
         m__d = dse::wire::RelayKind::SESSION_REPORT;
@@ -1317,7 +2656,7 @@ public:
      * @return Constant reference to member report
      * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
      */
-    eProsima_user_DllExport const ExecutionReport& report() const
+    eProsima_user_DllExport const ReportRow& report() const
     {
         if (0x00000003 != selected_member_)
         {
@@ -1332,7 +2671,7 @@ public:
      * @return Reference to member report
      * @exception eprosima::fastcdr::exception::BadParamException This exception is thrown if the requested union member is not the current selection.
      */
-    eProsima_user_DllExport ExecutionReport& report()
+    eProsima_user_DllExport ReportRow& report()
     {
         if (0x00000003 != selected_member_)
         {
@@ -1514,7 +2853,7 @@ private:
                 return m_open;
             }
 
-            OrderRequestBody& order_()
+            RelayOrder& order_()
             {
                 if (0x00000002 != selected_member_)
                 {
@@ -1526,16 +2865,16 @@ private:
                     selected_member_ = 0x00000002;
                     member_destructor_ = [&]()
                     {
-                        m_order.~OrderRequestBody();
+                        m_order.~RelayOrder();
                     };
-                    new(&m_order) OrderRequestBody();
+                    new(&m_order) RelayOrder();
 
                 }
 
                 return m_order;
             }
 
-            ExecutionReport& report_()
+            ReportRow& report_()
             {
                 if (0x00000003 != selected_member_)
                 {
@@ -1547,9 +2886,9 @@ private:
                     selected_member_ = 0x00000003;
                     member_destructor_ = [&]()
                     {
-                        m_report.~ExecutionReport();
+                        m_report.~ReportRow();
                     };
-                    new(&m_report) ExecutionReport();
+                    new(&m_report) ReportRow();
 
                 }
 
@@ -1619,8 +2958,8 @@ private:
     union
     {
         RelayOpen m_open;
-        OrderRequestBody m_order;
-        ExecutionReport m_report;
+        RelayOrder m_order;
+        ReportRow m_report;
         RelayAccount m_account;
         RelayEnd m_ended;
         bool m_nothing;
@@ -1673,6 +3012,8 @@ public:
 
                     m_borrow = x.m_borrow;
 
+                    m_more = x.m_more;
+
     }
 
     /*!
@@ -1689,6 +3030,7 @@ public:
         m_session = x.m_session;
         m_body = std::move(x.m_body);
         m_borrow = x.m_borrow;
+        m_more = std::move(x.m_more);
     }
 
     /*!
@@ -1713,6 +3055,8 @@ public:
 
                     m_borrow = x.m_borrow;
 
+                    m_more = x.m_more;
+
         return *this;
     }
 
@@ -1731,6 +3075,7 @@ public:
         m_session = x.m_session;
         m_body = std::move(x.m_body);
         m_borrow = x.m_borrow;
+        m_more = std::move(x.m_more);
         return *this;
     }
 
@@ -1747,7 +3092,8 @@ public:
            m_relay_seq == x.m_relay_seq &&
            m_session == x.m_session &&
            m_body == x.m_body &&
-           m_borrow == x.m_borrow);
+           m_borrow == x.m_borrow &&
+           m_more == x.m_more);
     }
 
     /*!
@@ -1973,6 +3319,45 @@ public:
     }
 
 
+    /*!
+     * @brief This function copies the value in member more
+     * @param _more New value to be copied in member more
+     */
+    eProsima_user_DllExport void more(
+            const ReportMore& _more)
+    {
+        m_more = _more;
+    }
+
+    /*!
+     * @brief This function moves the value in member more
+     * @param _more New value to be moved in member more
+     */
+    eProsima_user_DllExport void more(
+            ReportMore&& _more)
+    {
+        m_more = std::move(_more);
+    }
+
+    /*!
+     * @brief This function returns a constant reference to member more
+     * @return Constant reference to member more
+     */
+    eProsima_user_DllExport const ReportMore& more() const
+    {
+        return m_more;
+    }
+
+    /*!
+     * @brief This function returns a reference to member more
+     * @return Reference to member more
+     */
+    eProsima_user_DllExport ReportMore& more()
+    {
+        return m_more;
+    }
+
+
 
 private:
 
@@ -1983,6 +3368,7 @@ private:
     uint64_t m_session{0};
     RelayBody m_body;
     bool m_borrow{false};
+    ReportMore m_more;
 
 };
 

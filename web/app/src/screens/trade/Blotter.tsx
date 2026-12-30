@@ -6,28 +6,42 @@ import { useEffect, useState } from 'preact/hooks';
 import { api } from '../../data/http';
 import {
   balances,
+  books,
   fills,
   instruments,
   me,
   orders,
   request,
   stats,
+  want,
   type OpenOrder,
 } from '../../data/store';
 import { clock, money, price, quantity, stand, stepPrice } from '../../format';
 import { go } from '../../router';
 import { Button, Empty, Field, Last, Tabs } from '../../ui';
+import { usePolled } from '../../data/polled';
+import { RaceList } from '../world/Race';
+import { Company } from './Company';
+import { placeOf, type Place } from './queue';
 import { placeAfter } from './rules';
 import { instrument } from './state';
 import css from './trade.module.css';
 
-type Tab = 'orders' | 'fills' | 'history' | 'positions';
+type Tab = 'orders' | 'fills' | 'history' | 'positions' | 'company' | 'races';
+
+/** Books that are followed for the place of orders in other symbols than the one that is open. */
+const kFollowed = 6;
 
 const kTypes: Record<string, string> = {
   limit: 'Limit',
   market: 'Market',
   stop: 'Stop',
   stop_limit: 'Stop limit',
+};
+const kDisplays: Record<string, string> = {
+  iceberg: 'in pieces',
+  hidden: 'hidden',
+  midpoint: 'in the middle',
 };
 const kStatuses: Record<string, string> = {
   open: 'Open',
@@ -37,6 +51,19 @@ const kStatuses: Record<string, string> = {
   rejected: 'Refused',
   expired: 'Expired',
 };
+
+function InFront({ order }: { order: OpenOrder }) {
+  const shares = ahead(order);
+  return shares === undefined ? (
+    <>–</>
+  ) : shares === 0 ? (
+    <>First</>
+  ) : (
+    <span title="Shares that trade before it at its price, as far as the book tells">
+      {quantity(shares)}
+    </span>
+  );
+}
 
 function Side({ side }: { side: 'buy' | 'sell' }) {
   return (
@@ -82,7 +109,7 @@ function Change({ order, onDone }: { order: OpenOrder; onDone: () => void }) {
   };
   return (
     <tr class={css.changing}>
-      <td colSpan={8}>
+      <td colSpan={9}>
         <form
           class={css.change}
           onSubmit={save}
@@ -129,8 +156,60 @@ function Change({ order, onDone }: { order: OpenOrder; onDone: () => void }) {
   );
 }
 
+/** Where the account's orders stand in the queues at their prices, by the order's id. */
+const places = new Map<string, Place>();
+
+/** The shares in front of an order, or nothing where that cannot be known: its price is not in
+ * sight, or it does not wait in the queue that everybody sees. */
+function ahead(order: OpenOrder): number | undefined {
+  const book = books.value[order.symbol];
+  if (
+    book === undefined ||
+    order.order_id === undefined ||
+    order.price === undefined ||
+    order.order_type !== 'limit' ||
+    (order.display !== undefined && order.display !== 'iceberg')
+  ) {
+    return undefined;
+  }
+  const side = order.side === 'buy' ? book.bids : book.asks;
+  const at = side.findIndex((level) => Number(level.price) === Number(order.price));
+  const level = side[at];
+  if (level === undefined) {
+    return undefined;
+  }
+  const leaves =
+    order.display === 'iceberg'
+      ? Math.min(order.leaves, order.display_quantity ?? order.leaves)
+      : order.leaves;
+  const place = placeOf(
+    places.get(order.order_id),
+    { price: order.price, leaves },
+    level.quantity,
+    at === 0,
+  );
+  places.set(order.order_id, place);
+  return place.ahead;
+}
+
 function OpenOrders() {
   const open = [...orders.value.values()].reverse();
+  const elsewhere = [
+    ...new Set(open.map((order) => order.symbol).filter((one) => one !== instrument.value?.symbol)),
+  ]
+    .slice(0, kFollowed)
+    .sort();
+  useEffect(
+    () => (elsewhere.length === 0 ? undefined : want(elsewhere.map((one) => `book:${one}:20`))),
+    [elsewhere.join(' ')],
+  );
+  useEffect(() => {
+    for (const id of places.keys()) {
+      if (!orders.value.has(id)) {
+        places.delete(id);
+      }
+    }
+  }, [orders.value]);
   const [changing, setChanging] = useState<string>();
   const here = instrument.value?.symbol;
   if (open.length === 0) {
@@ -187,6 +266,7 @@ function OpenOrders() {
             <th class={css.number}>Price</th>
             <th class={css.number}>Shares</th>
             <th class={css.number}>Filled</th>
+            <th class={css.number}>In front of it</th>
             <th>
               <span class="quiet">Actions</span>
             </th>
@@ -203,7 +283,12 @@ function OpenOrders() {
                 <td>
                   <Side side={order.side} />
                 </td>
-                <td>{kTypes[order.order_type]}</td>
+                <td>
+                  {kTypes[order.order_type]}
+                  {order.display !== undefined && (
+                    <span class={css.stopAt}> {kDisplays[order.display]}</span>
+                  )}
+                </td>
                 <td class={css.number}>
                   {order.stop_price !== undefined && (
                     <span class={css.stopAt}>stop {price(order.stop_price)} </span>
@@ -216,6 +301,9 @@ function OpenOrders() {
                 </td>
                 <td class={css.number}>{quantity(order.quantity)}</td>
                 <td class={css.number}>{quantity(order.filled)}</td>
+                <td class={css.number}>
+                  <InFront order={order} />
+                </td>
                 <td class={`${css.number} ${css.does}`}>
                   <Button
                     kind="quiet"
@@ -241,6 +329,12 @@ function OpenOrders() {
   );
 }
 
+/** What a fill cost: a fee for who took, a reward for who waited. */
+function Fee({ fee }: { fee: string | undefined }) {
+  const cost = Number(fee ?? 0);
+  return cost < 0 ? <span class={css.bought}>+{money(-cost)}</span> : <>{money(cost)}</>;
+}
+
 function Fills() {
   const done = fills.value;
   if (done.length === 0) {
@@ -260,6 +354,7 @@ function Fills() {
           <th class={css.number}>Price</th>
           <th class={css.number}>Shares</th>
           <th class={css.number}>Value</th>
+          <th class={css.number}>Fee</th>
         </tr>
       </thead>
       <tbody>
@@ -274,6 +369,9 @@ function Fills() {
             <td class={css.number}>{quantity(fill.last_quantity ?? 0)}</td>
             <td class={css.number}>
               {money(Number(fill.last_price ?? 0) * (fill.last_quantity ?? 0))}
+            </td>
+            <td class={css.number}>
+              <Fee fee={fill.fee} />
             </td>
           </tr>
         ))}
@@ -403,7 +501,14 @@ function Positions() {
   );
 }
 
+/** The last races for the symbol that is open. */
+function LastRaces({ symbol }: { symbol: string }) {
+  const { value, failed } = usePolled(() => api.races(symbol), symbol, 5_000);
+  return <RaceList key={symbol} races={value} failed={failed} />;
+}
+
 export function Blotter() {
+  const symbol = instrument.value?.symbol;
   const [tab, setTab] = useState<Tab>('orders');
   return (
     <section data-tour="blotter" class={css.blotter} aria-label="Your orders and positions">
@@ -416,6 +521,8 @@ export function Blotter() {
           { id: 'fills', name: 'Fills', count: fills.value.length },
           { id: 'history', name: 'History' },
           { id: 'positions', name: 'Positions', count: balances.value?.positions.length ?? 0 },
+          { id: 'company', name: `About ${symbol ?? 'it'}` },
+          { id: 'races', name: 'Races' },
         ]}
       />
       <div class={css.blotterBody} role="tabpanel">
@@ -423,6 +530,8 @@ export function Blotter() {
         {tab === 'fills' && <Fills />}
         {tab === 'history' && <History />}
         {tab === 'positions' && <Positions />}
+        {tab === 'company' && symbol !== undefined && <Company symbol={symbol} />}
+        {tab === 'races' && symbol !== undefined && <LastRaces symbol={symbol} />}
       </div>
     </section>
   );

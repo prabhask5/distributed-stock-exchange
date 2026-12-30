@@ -108,10 +108,12 @@ FirmKind kind_of(sim::Style style) noexcept {
   return FirmKind::market_maker;
 }
 
-void Floor::meet(std::uint64_t account_id, std::string_view bot) {
+void Floor::meet(std::uint64_t account_id, std::string_view bot, std::string_view id) {
   const auto* const firm = std::ranges::find(sim::kFirms, bot, &sim::FirmName::bot);
   if (firm != sim::kFirms.end()) {
-    firms_[account_id] = static_cast<std::size_t>(firm - sim::kFirms.begin());
+    const auto place = static_cast<std::size_t>(firm - sim::kFirms.begin());
+    firms_[account_id] = place;
+    ids_.at(place) = id;
   } else if (bot.starts_with("small-")) {
     firms_[account_id] = kSmall;
   }
@@ -160,11 +162,14 @@ Floor::Cell Floor::at(const Ring& ring, std::int64_t second, std::size_t side) {
   return kept.second == second ? kept.sides.at(side) : Cell{};
 }
 
-std::optional<std::string> Floor::id_of(std::size_t side) {
+std::optional<std::string> Floor::id_of(std::size_t side) const {
   if (side == kPeople) {
     return std::nullopt;
   }
-  return std::string{side == kSmall ? kSmallTraders : sim::kFirms.at(side).id};
+  if (side == kSmall) {
+    return std::string{kSmallTraders};
+  }
+  return ids_.at(side).empty() ? std::string{sim::kFirms.at(side).id} : ids_.at(side);
 }
 
 const Floor::Ring* Floor::ring(std::string_view symbol) const {
@@ -246,10 +251,7 @@ void Floor::look_for_events() {
       }
       if (begins(name.style) && anew && last_ - began_at_.at(firm) >= kBetweenBeginnings) {
         began_at_.at(firm) = last_;
-        say({.firm = std::string{name.id},
-             .kind = FloorEventKind::began,
-             .symbol = symbol,
-             .side = side});
+        say({.firm = *id_of(firm), .kind = FloorEventKind::began, .symbol = symbol, .side = side});
       }
       const std::int64_t much = std::max(cell.bought, cell.sold);
       if (name.style != sim::Style::market_maker && much > largest.dollars) {
@@ -258,7 +260,7 @@ void Floor::look_for_events() {
     }
   }
   if (pair_bought && pair_sold) {
-    say({.firm = std::string{sim::kFirms.at(pairer).id},
+    say({.firm = id_of(pairer).value_or(""),
          .kind = FloorEventKind::paired,
          .symbol = pair_bought,
          .side = Side::buy,
@@ -266,7 +268,7 @@ void Floor::look_for_events() {
   }
   if (crossed > 0) {
     if (last_ - crossed_at_ > kQuiet) {
-      say({.firm = std::string{sim::kFirms.at(crosser).id},
+      say({.firm = id_of(crosser).value_or(""),
            .kind = FloorEventKind::crossed,
            .symbols = crossed});
     }
@@ -284,7 +286,7 @@ void Floor::look_for_events() {
     }
     biggest_.push_back({.second = last_, .dollars = largest.dollars});
     if (most && last_ - began_ > static_cast<std::int64_t>(kFloorSeconds)) {
-      say({.firm = std::string{sim::kFirms.at(largest.firm).id},
+      say({.firm = id_of(largest.firm).value_or(""),
            .kind = FloorEventKind::large,
            .symbol = largest.symbol,
            .side = largest.side,

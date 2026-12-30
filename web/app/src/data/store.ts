@@ -19,6 +19,7 @@ import type {
   WorldTrades,
 } from '@dse/api';
 import { batch, signal } from '@preact/signals';
+import { learn } from '../screens/firms/firms';
 import { api } from './http';
 import type { Book, Frame, Link, Request, ToWorker } from './protocol';
 
@@ -467,6 +468,8 @@ export function reconnect(): void {
   tell({ to: 'again' });
 }
 
+const kMeetMs = 60_000;
+
 /** Starts the terminal's data: the worker, the reference data, who the browser is. */
 export function start(): void {
   worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
@@ -501,4 +504,8 @@ export function start(): void {
     history.replaceState(null, '', location.pathname);
   }
   void persist(identify);
+  // Who the firms are: one that goes under is followed by another.
+  const meet = async () => learn(await api.firms());
+  void persist(meet);
+  setInterval(() => void meet().catch(() => undefined), kMeetMs);
 }

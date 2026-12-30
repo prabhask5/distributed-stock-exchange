@@ -62,6 +62,11 @@ struct Instrument {
   /// How much the simulator's fair value of the symbol moves in a year, in hundredths of a
   /// percent (3000 is 30 %; § Simulator). 0 from a data service that does not say.
   uint32 volatility;
+  /// The company has left the exchange (§ News, "Companies come and go"): it does not trade, and is
+  /// told of so that what there was of it keeps its name.
+  boolean gone;
+  /// How often its shares have been split or put together: a price of before was of other shares.
+  uint32 splits;
 };
 
 enum ReferenceKind {

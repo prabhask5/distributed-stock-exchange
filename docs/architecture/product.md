@@ -23,12 +23,14 @@ Who the exchange is for, and what a visitor can do on it.
 - **How it works page**: the live topology (gateways, engines with the markets they own, data services, their health and message rates), the path of an order through the system, and links to the code.
 - **Watch the exchange live**: a big board of every company, the trading floor, the wire with every headline and who moved which price, and a control room with how it runs and how it went over time. 24 firms and 120 small traders can each be followed: how it decides, its diary, what it has made since it began ([News](news.md), [Simulator](simulator.md)).
 - **Borrow**: buy with borrowed money or sell short, up to twice what the account is worth, with positions closed by the exchange when it owes too much ([Gateway](gateway.md), "Borrowing").
+- **Hide an order**: show a part of it, nothing of it, or wait unseen in the middle of the spread ([Market rules](market-rules.md)).
+- **Look into the machine**: the book as it was over the last minutes, races for a price in slow motion, how far everybody is from the exchange, and one's own place in the queue ([Website](website.md)).
 
-Unless an order says that it borrows, buying power is cash minus open buy orders' reserved notional, and sells are limited to held shares minus shares reserved by open sells. Fees and interest are zero.
+Unless an order says that it borrows, buying power is cash minus open buy orders' reserved notional, and sells are limited to held shares minus shares reserved by open sells. Fees, interest and what companies pay are settled each night ([Data service](data-service.md), "The night").
 
 ## Instruments
 
-Fictional companies only (names, tickers and logos invented for the project), so nothing implies a real security. The seed data has at least 24 symbols and a fund that holds them all, across 3 markets with varied price levels (from about $2 to about $900) so tick-size rules and bands are visible. Self-hosters provide their own seed file ([Data service](data-service.md)).
+Fictional companies only (names, tickers and logos invented for the project), so nothing implies a real security. The seed data has at least 24 symbols and a fund that holds them all, across 3 markets with varied price levels (from about $2 to about $900) so tick-size rules and bands are visible. Companies fail and new ones come, of a pool of invented ones ([News](news.md)). Self-hosters provide their own seed file ([Data service](data-service.md)).
 
 ## What the tests hold
 

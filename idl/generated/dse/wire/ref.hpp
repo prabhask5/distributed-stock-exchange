@@ -923,6 +923,10 @@ public:
 
                     m_volatility = x.m_volatility;
 
+                    m_gone = x.m_gone;
+
+                    m_splits = x.m_splits;
+
     }
 
     /*!
@@ -941,6 +945,8 @@ public:
         m_reference_price = x.m_reference_price;
         m_tick_table = std::move(x.m_tick_table);
         m_volatility = x.m_volatility;
+        m_gone = x.m_gone;
+        m_splits = x.m_splits;
     }
 
     /*!
@@ -969,6 +975,10 @@ public:
 
                     m_volatility = x.m_volatility;
 
+                    m_gone = x.m_gone;
+
+                    m_splits = x.m_splits;
+
         return *this;
     }
 
@@ -989,6 +999,8 @@ public:
         m_reference_price = x.m_reference_price;
         m_tick_table = std::move(x.m_tick_table);
         m_volatility = x.m_volatility;
+        m_gone = x.m_gone;
+        m_splits = x.m_splits;
         return *this;
     }
 
@@ -1007,7 +1019,9 @@ public:
            m_round_lot == x.m_round_lot &&
            m_reference_price == x.m_reference_price &&
            m_tick_table == x.m_tick_table &&
-           m_volatility == x.m_volatility);
+           m_volatility == x.m_volatility &&
+           m_gone == x.m_gone &&
+           m_splits == x.m_splits);
     }
 
     /*!
@@ -1321,6 +1335,64 @@ public:
     }
 
 
+    /*!
+     * @brief This function sets a value in member gone
+     * @param _gone New value for member gone
+     */
+    eProsima_user_DllExport void gone(
+            bool _gone)
+    {
+        m_gone = _gone;
+    }
+
+    /*!
+     * @brief This function returns the value of member gone
+     * @return Value of member gone
+     */
+    eProsima_user_DllExport bool gone() const
+    {
+        return m_gone;
+    }
+
+    /*!
+     * @brief This function returns a reference to member gone
+     * @return Reference to member gone
+     */
+    eProsima_user_DllExport bool& gone()
+    {
+        return m_gone;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member splits
+     * @param _splits New value for member splits
+     */
+    eProsima_user_DllExport void splits(
+            uint32_t _splits)
+    {
+        m_splits = _splits;
+    }
+
+    /*!
+     * @brief This function returns the value of member splits
+     * @return Value of member splits
+     */
+    eProsima_user_DllExport uint32_t splits() const
+    {
+        return m_splits;
+    }
+
+    /*!
+     * @brief This function returns a reference to member splits
+     * @return Reference to member splits
+     */
+    eProsima_user_DllExport uint32_t& splits()
+    {
+        return m_splits;
+    }
+
+
 
 private:
 
@@ -1333,6 +1405,8 @@ private:
     int64_t m_reference_price{0};
     std::vector<TickRule> m_tick_table;
     uint32_t m_volatility{0};
+    bool m_gone{false};
+    uint32_t m_splits{0};
 
 };
 /*!

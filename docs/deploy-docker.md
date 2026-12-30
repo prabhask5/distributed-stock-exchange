@@ -208,7 +208,7 @@ Settings of the data service. The simulated traders make nearly all of what ther
 |---|---|---|
 | `DSE_RETENTION_DAYS` | Charts and each trading day's figures (candles of one second: two days) | 365 days |
 | `DSE_PRINT_DAYS` | Every single trade, about 3 GB a day | 1 day |
-| `DSE_BOT_HISTORY_HOURS` | What the simulated traders ordered, about 1.4 GB an hour | 1 hour |
+| `DSE_BOT_HISTORY_HOURS` | What the simulated traders ordered, about 1.1 GB an hour | 1 hour |
 | `DSE_GUEST_IDLE_DAYS` | A guest account nobody uses | 30 days |
 
 ## On a platform: one app for each service

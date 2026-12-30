@@ -30,6 +30,9 @@ class WorldTold {
   void heard(const wire::ExecutionReport& report, std::int64_t now);
   /// Called often: takes what was asked, and once a second does the rest.
   void turn(std::int64_t now);
+  /// Whether companies have come, left or been split since this was last asked: the reference data
+  /// is to be told again.
+  [[nodiscard]] bool listing_changed();
 
  private:
   struct State;

@@ -71,6 +71,11 @@ export function Rules() {
           <li>
             <strong>All or none</strong>: never filled in part. It takes no part in an auction.
           </li>
+          <li>
+            <strong>Others see</strong> all of a limit order, a part of it at a time, or nothing. At
+            one price the orders that show go first. One in the middle of the spread is not seen
+            either, and trades halfway between the best bid and the best offer.
+          </li>
         </ul>
       </section>
 
@@ -98,9 +103,34 @@ export function Rules() {
       <section class={css.part} aria-labelledby="money">
         <h2 id="money">Money</h2>
         <p>
-          Every account starts with $100,000. There is no margin and no short selling: a buy needs
-          the cash, a sell needs the shares, and an open order sets them aside. There are no fees.
-          Reset the account from the portfolio to start again.
+          Every account starts with $100,000. A buy needs the cash, a sell needs the shares, and an
+          open order sets them aside. An order can be allowed to borrow what is missing, money or
+          shares: up to twice what you are worth. When too little of it is your own, the exchange
+          closes positions for you. Reset the account from the portfolio to start again.
+        </p>
+        <p>
+          An order that trades at once pays 0.3 cents a share; one that waited in the book gets 0.2.
+          Auctions are free.
+        </p>
+      </section>
+
+      <section class={css.part} aria-labelledby="night">
+        <h2 id="night">The night</h2>
+        <p>
+          While the market is closed the exchange settles: fees and rewards, interest on what you
+          owe, dividends for whoever had the shares at the close. A split gives you more shares,
+          each worth that much less. A company that cannot pay its lenders trades for one last day,
+          and then its shares are worth nothing; new companies come in its place. Orders of a market
+          whose companies have changed are cancelled.
+        </p>
+      </section>
+
+      <section class={css.part} aria-labelledby="makers">
+        <h2 id="makers">Lead market makers</h2>
+        <p>
+          Each company has a simulated market maker that has promised to be there all day, with a
+          bid and an offer at most 4 % apart. How well it keeps that is on the trade screen, under
+          the company's name.
         </p>
       </section>
     </div>

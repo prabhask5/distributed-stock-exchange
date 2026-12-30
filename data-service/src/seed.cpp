@@ -507,7 +507,8 @@ std::expected<Seed, std::string> read_reference_data(Database& database) {
   auto instruments = database.prepare(
       "SELECT i.symbol, i.market_id, i.display_name, i.sector, i.tier, i.round_lot,"
       " i.reference_price, i.volatility, i.revision, COALESCE(c.shares, 1000000),"
-      " COALESCE(c.base, i.reference_price), COALESCE(c.fund, 0)"
+      " COALESCE(c.base, i.reference_price), COALESCE(c.fund, 0), COALESCE(c.status, 0),"
+      " COALESCE(c.splits, 0)"
       " FROM instruments i LEFT JOIN companies c ON c.symbol = i.symbol ORDER BY i.symbol");
   auto ticks = database.prepare(
       "SELECT from_price, tick FROM tick_rules WHERE symbol = ? ORDER BY from_price");
@@ -569,6 +570,8 @@ std::expected<Seed, std::string> read_reference_data(Database& database) {
                          instrument.shares = instruments->integer(9);
                          instrument.base = instruments->integer(10);
                          instrument.fund = instruments->integer(11) != 0;
+                         instrument.gone = instruments->integer(12) == 2;
+                         instrument.splits = instruments->integer(13);
                        });
       !read) {
     return std::unexpected(std::move(read.error()));

@@ -37,7 +37,7 @@ struct Order {
   std::uint16_t book = 0;
   Side side = Side::buy;
   Zone zone = Zone::window;
-  bool all_or_none = false;
+  Terms terms = Terms::none;
   /// A stop that has not been triggered: on a stop ladder, unseen.
   bool waiting_stop = false;
   /// Held for a cross: in its book's queue of such orders, on no ladder.
@@ -53,6 +53,7 @@ struct Order {
   std::uint64_t client_order_id = 0;
   std::int64_t cumulative_notional = 0;
   Price limit_price = 0;
+  /// Of an iceberg order the shares it shows at a time.
   Price stop_price = 0;
   std::int64_t expire_time = 0;
   /// The account's other orders, oldest first, in a ring.
@@ -60,6 +61,18 @@ struct Order {
   Handle account_prev = kNone;
 };
 static_assert(sizeof(Order) == 128);
+
+/// How many of its shares an order in the book shows. An iceberg order shows so many at a time
+/// that a full piece is what is left at the end: the first may be smaller.
+[[nodiscard]] inline Quantity shown(const Order& order) noexcept {
+  return order.terms != Terms::iceberg || order.leaves == 0
+             ? order.leaves
+             : ((order.leaves - 1) % order.stop_price) + 1;
+}
+/// It is in the book and nobody sees it.
+[[nodiscard]] inline bool dark(const Order& order) noexcept {
+  return order.terms == Terms::hidden || order.terms == Terms::midpoint;
+}
 
 /// Every order of an engine, allocated once (§ Matching engine: no heap allocation per order).
 ///
@@ -293,6 +306,42 @@ class Queue {
   Handle tail_ = kNone;
 };
 
+/// The hidden orders of one side of a book: the best price first, at one price as they arrived.
+class HiddenList {
+ public:
+  explicit HiddenList(bool best_is_lowest) : best_is_lowest_(best_is_lowest) {}
+
+  [[nodiscard]] Handle first() const noexcept { return head_; }
+  [[nodiscard]] static Handle after(const OrderPool& pool, Handle handle) noexcept {
+    return pool[handle].next;
+  }
+
+  void push(OrderPool& pool, Handle handle) noexcept {
+    Order& order = pool[handle];
+    // From the back: most are not better than the best.
+    Handle before = tail_;
+    while (before != kNone && (best_is_lowest_ ? pool[before].price > order.price
+                                               : pool[before].price < order.price)) {
+      before = pool[before].prev;
+    }
+    order.prev = before;
+    order.next = before != kNone ? pool[before].next : head_;
+    (before != kNone ? pool[before].next : head_) = handle;
+    (order.next != kNone ? pool[order.next].prev : tail_) = handle;
+  }
+
+  void remove(OrderPool& pool, Handle handle) noexcept {
+    const Order& order = pool[handle];
+    (order.prev != kNone ? pool[order.prev].next : head_) = order.next;
+    (order.next != kNone ? pool[order.next].prev : tail_) = order.prev;
+  }
+
+ private:
+  bool best_is_lowest_;
+  Handle head_ = kNone;
+  Handle tail_ = kNone;
+};
+
 /// Prices to positions on a ladder and back, by the instrument's tick table:
 /// each valid price is one step from the next.
 class TickGrid {
@@ -402,7 +451,7 @@ class Ladder {
       occupied_.set(order.slot);
     }
     level.tail = handle;
-    level.quantity += order.leaves;
+    level.quantity += shown(order);
     ++level.count;
     return {level.quantity, level.count};
   }
@@ -419,7 +468,7 @@ class Ladder {
     }
     Level& level = levels_[order.slot];
     unlink(pool, order, level.head, level.tail);
-    level.quantity -= order.leaves;
+    level.quantity -= shown(order);
     --level.count;
     if (level.head == kNone) {
       occupied_.clear(order.slot);
@@ -427,7 +476,7 @@ class Ladder {
     return {level.quantity, level.count};
   }
 
-  /// Tells the level that the order's `leaves` has just been reduced by `by`.
+  /// Tells the level that the order shows `by` shares less than it did.
   Aggregate reduced(const OrderPool& pool, Handle handle, Quantity by) noexcept {
     const Order& order = pool[handle];
     if (order.zone != Zone::window) {
@@ -496,7 +545,7 @@ class Ladder {
         if (order.zone != Zone::window || order.slot != slot || order.prev != previous) {
           return false;
         }
-        sum.quantity += order.leaves;
+        sum.quantity += shown(order);
         ++sum.count;
         previous = handle;
       }
@@ -575,7 +624,7 @@ class Ladder {
     for (Handle handle = head; handle != kNone && pool[handle].price <= price;
          handle = pool[handle].next) {
       if (pool[handle].price == price) {
-        sum.quantity += pool[handle].leaves;
+        sum.quantity += shown(pool[handle]);
         ++sum.count;
       }
     }

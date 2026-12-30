@@ -248,13 +248,74 @@ TEST(World, TheCalendarSaysWhatIsExpectedAndOnlyThenWhatWasEarned) {
   Room room;
   // In the middle of a session of the eight-hour day.
   const std::int64_t now = ((1'800'000'000 / 28'800) * 28'800 + 16'000) * kSecond;
+  const std::int64_t today = 1'800'000'000 / 28'800;
+  for (const auto& [symbol, day, at] : std::initializer_list<std::tuple<const char*, int, int>>{
+           {"QUILO", 0, 500}, {"MIRRW", 1, 5'000}}) {
+    wire::Company company;
+    company.symbol(symbol);
+    company.shares(1'000'000);
+    company.sales(40'000'000);
+    company.earned(7'000);
+    company.expected(8'000);
+    company.will_say(9'000);
+    company.results_day(today + day);
+    company.results_at_bp(static_cast<std::uint32_t>(at));
+    room.world.told(company);
+  }
   const News news = room.world.news(now, room.books);
-  ASSERT_FALSE(news.calendar.empty());
+  ASSERT_THAT(news.calendar, SizeIs(2));
+  ASSERT_TRUE(news.bank && news.bank->next_time);
+  // What a company will say is nowhere before it says so.
+  const Companies companies = room.world.companies(now);
+  EXPECT_THAT(write(companies), ::testing::HasSubstr("\"earned\":\"0.90\""));
+  EXPECT_THAT(write(companies), ::testing::HasSubstr("\"earned\":\"0.70\""));
   EXPECT_TRUE(std::ranges::is_sorted(news.calendar, {}, &ResultsDate::time));
   for (const ResultsDate& date : news.calendar) {
     EXPECT_NE(date.symbol, "WHOLE");
     EXPECT_EQ(date.earned.has_value(), date.time <= "2027-01-15T12:26:40Z") << date.time;
   }
+}
+
+TEST(World, ARaceIsTheNewestFirstOfItsCompanyAndOfAll) {
+  Room room;
+  for (int number = 1; number <= 40; ++number) {
+    wire::RaceRun race;
+    race.symbol(number % 2 == 0 ? "QUILO" : "MIRRW");
+    race.at((kNow + number) * kSecond);
+    race.price(number * kDollar);
+    wire::RaceRunner runner;
+    runner.trader("fund-speed");
+    runner.nanoseconds(7'400);
+    runner.won(true);
+    race.runners().push_back(runner);
+    runner.trader("of-a-later-version");
+    race.runners().push_back(runner);
+    room.world.told(race);
+  }
+  const Races own = room.world.races("QUILO");
+  ASSERT_THAT(own.races, SizeIs(8));
+  EXPECT_EQ(own.races.front().price, "40.00");
+  ASSERT_THAT(own.races.front().runners, SizeIs(1));
+  EXPECT_EQ(own.races.front().runners.front().name, "Nanowick");
+  EXPECT_EQ(own.races.front().runners.front().microseconds, 7.4);
+  EXPECT_THAT(room.world.races("").races, SizeIs(30));
+  EXPECT_THAT(room.world.races("NOBODY").races, IsEmpty());
+}
+
+TEST(World, AFirmThatFollowedAnotherHasItsNameAndItsPage) {
+  Room room;
+  wire::FirmFigures figures;
+  figures.account_id(11);
+  figures.name("fund-news");
+  figures.firm_name("Ashlock Partners");
+  figures.firm_id("ashlock-partners");
+  figures.since(kNow * kSecond);
+  room.world.told(figures);
+  const TraderPage page = room.world.trader("ashlock-partners").value_or(TraderPage{});
+  EXPECT_EQ(page.trader.name, "Ashlock Partners");
+  EXPECT_TRUE(page.trader.since.has_value());
+  EXPECT_LT(page.trader.distance_us, 1'000);
+  EXPECT_FALSE(room.world.trader("farrow-gale").has_value());
 }
 
 TEST(World, TheOwnerLetsAStoryOutOfACompanyOfChoice) {

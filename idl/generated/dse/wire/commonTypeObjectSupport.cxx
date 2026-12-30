@@ -212,6 +212,73 @@ void register_Side_type_identifier(
                 "dse::wire::OrderType already registered in TypeObjectRegistry for a different type.");
         }
     }
+}void register_OrderDisplay_type_identifier(
+        TypeIdentifierPair& type_ids_OrderDisplay)
+{
+    ReturnCode_t return_code_OrderDisplay {eprosima::fastdds::dds::RETCODE_OK};
+    return_code_OrderDisplay =
+        eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+        "dse::wire::OrderDisplay", type_ids_OrderDisplay);
+    if (eprosima::fastdds::dds::RETCODE_OK != return_code_OrderDisplay)
+    {
+        EnumTypeFlag enum_flags_OrderDisplay = 0;
+        BitBound bit_bound_OrderDisplay = 32;
+        CommonEnumeratedHeader common_OrderDisplay = TypeObjectUtils::build_common_enumerated_header(bit_bound_OrderDisplay);
+        QualifiedTypeName type_name_OrderDisplay = "dse::wire::OrderDisplay";
+        eprosima::fastcdr::optional<AppliedBuiltinTypeAnnotations> type_ann_builtin_OrderDisplay;
+        eprosima::fastcdr::optional<AppliedAnnotationSeq> ann_custom_OrderDisplay;
+        CompleteTypeDetail detail_OrderDisplay = TypeObjectUtils::build_complete_type_detail(type_ann_builtin_OrderDisplay, ann_custom_OrderDisplay, type_name_OrderDisplay.to_string());
+        CompleteEnumeratedHeader header_OrderDisplay = TypeObjectUtils::build_complete_enumerated_header(common_OrderDisplay, detail_OrderDisplay);
+        CompleteEnumeratedLiteralSeq literal_seq_OrderDisplay;
+        {
+            EnumeratedLiteralFlag flags_SHOWN = TypeObjectUtils::build_enumerated_literal_flag(false);
+            CommonEnumeratedLiteral common_SHOWN = TypeObjectUtils::build_common_enumerated_literal(0, flags_SHOWN);
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_SHOWN;
+            ann_custom_OrderDisplay.reset();
+            MemberName name_SHOWN = "SHOWN";
+            CompleteMemberDetail detail_SHOWN = TypeObjectUtils::build_complete_member_detail(name_SHOWN, member_ann_builtin_SHOWN, ann_custom_OrderDisplay);
+            CompleteEnumeratedLiteral literal_SHOWN = TypeObjectUtils::build_complete_enumerated_literal(common_SHOWN, detail_SHOWN);
+            TypeObjectUtils::add_complete_enumerated_literal(literal_seq_OrderDisplay, literal_SHOWN);
+        }
+        {
+            EnumeratedLiteralFlag flags_ICEBERG = TypeObjectUtils::build_enumerated_literal_flag(false);
+            CommonEnumeratedLiteral common_ICEBERG = TypeObjectUtils::build_common_enumerated_literal(1, flags_ICEBERG);
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_ICEBERG;
+            ann_custom_OrderDisplay.reset();
+            MemberName name_ICEBERG = "ICEBERG";
+            CompleteMemberDetail detail_ICEBERG = TypeObjectUtils::build_complete_member_detail(name_ICEBERG, member_ann_builtin_ICEBERG, ann_custom_OrderDisplay);
+            CompleteEnumeratedLiteral literal_ICEBERG = TypeObjectUtils::build_complete_enumerated_literal(common_ICEBERG, detail_ICEBERG);
+            TypeObjectUtils::add_complete_enumerated_literal(literal_seq_OrderDisplay, literal_ICEBERG);
+        }
+        {
+            EnumeratedLiteralFlag flags_HIDDEN = TypeObjectUtils::build_enumerated_literal_flag(false);
+            CommonEnumeratedLiteral common_HIDDEN = TypeObjectUtils::build_common_enumerated_literal(2, flags_HIDDEN);
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_HIDDEN;
+            ann_custom_OrderDisplay.reset();
+            MemberName name_HIDDEN = "HIDDEN";
+            CompleteMemberDetail detail_HIDDEN = TypeObjectUtils::build_complete_member_detail(name_HIDDEN, member_ann_builtin_HIDDEN, ann_custom_OrderDisplay);
+            CompleteEnumeratedLiteral literal_HIDDEN = TypeObjectUtils::build_complete_enumerated_literal(common_HIDDEN, detail_HIDDEN);
+            TypeObjectUtils::add_complete_enumerated_literal(literal_seq_OrderDisplay, literal_HIDDEN);
+        }
+        {
+            EnumeratedLiteralFlag flags_MIDPOINT = TypeObjectUtils::build_enumerated_literal_flag(false);
+            CommonEnumeratedLiteral common_MIDPOINT = TypeObjectUtils::build_common_enumerated_literal(3, flags_MIDPOINT);
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_MIDPOINT;
+            ann_custom_OrderDisplay.reset();
+            MemberName name_MIDPOINT = "MIDPOINT";
+            CompleteMemberDetail detail_MIDPOINT = TypeObjectUtils::build_complete_member_detail(name_MIDPOINT, member_ann_builtin_MIDPOINT, ann_custom_OrderDisplay);
+            CompleteEnumeratedLiteral literal_MIDPOINT = TypeObjectUtils::build_complete_enumerated_literal(common_MIDPOINT, detail_MIDPOINT);
+            TypeObjectUtils::add_complete_enumerated_literal(literal_seq_OrderDisplay, literal_MIDPOINT);
+        }
+        CompleteEnumeratedType enumerated_type_OrderDisplay = TypeObjectUtils::build_complete_enumerated_type(enum_flags_OrderDisplay, header_OrderDisplay,
+                literal_seq_OrderDisplay);
+        if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                TypeObjectUtils::build_and_register_enumerated_type_object(enumerated_type_OrderDisplay, type_name_OrderDisplay.to_string(), type_ids_OrderDisplay))
+        {
+            EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                "dse::wire::OrderDisplay already registered in TypeObjectRegistry for a different type.");
+        }
+    }
 }void register_TimeInForce_type_identifier(
         TypeIdentifierPair& type_ids_TimeInForce)
 {

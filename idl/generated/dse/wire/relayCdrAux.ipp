@@ -423,6 +423,447 @@ void serialize_key(
 template<>
 eProsima_user_DllExport size_t calculate_serialized_size(
         eprosima::fastcdr::CdrSizeCalculator& calculator,
+        const dse::wire::RelayOrderNew& data,
+        size_t& current_alignment)
+{
+    using namespace dse::wire;
+
+    static_cast<void>(data);
+
+    eprosima::fastcdr::EncodingAlgorithmFlag previous_encoding = calculator.get_encoding();
+    size_t calculated_size {calculator.begin_calculate_type_serialized_size(
+                                eprosima::fastcdr::CdrVersion::XCDRv2 == calculator.get_cdr_version() ?
+                                eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+                                eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR,
+                                current_alignment)};
+
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(0),
+                data.account_id(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(1),
+                data.client_order_id(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(2),
+                data.symbol(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(3),
+                data.side(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(4),
+                data.type(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(5),
+                data.time_in_force(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(6),
+                data.price(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(7),
+                data.stop_price(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(8),
+                data.quantity(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(9),
+                data.all_or_none(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(10),
+                data.self_trade_prevention(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(11),
+                data.expire_time(), current_alignment);
+
+
+    calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
+
+    return calculated_size;
+}
+
+template<>
+eProsima_user_DllExport void serialize(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::RelayOrderNew& data)
+{
+    using namespace dse::wire;
+
+    eprosima::fastcdr::Cdr::state current_state(scdr);
+    scdr.begin_serialize_type(current_state,
+            eprosima::fastcdr::CdrVersion::XCDRv2 == scdr.get_cdr_version() ?
+            eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+            eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR);
+
+    scdr
+        << eprosima::fastcdr::MemberId(0) << data.account_id()
+        << eprosima::fastcdr::MemberId(1) << data.client_order_id()
+        << eprosima::fastcdr::MemberId(2) << data.symbol()
+        << eprosima::fastcdr::MemberId(3) << data.side()
+        << eprosima::fastcdr::MemberId(4) << data.type()
+        << eprosima::fastcdr::MemberId(5) << data.time_in_force()
+        << eprosima::fastcdr::MemberId(6) << data.price()
+        << eprosima::fastcdr::MemberId(7) << data.stop_price()
+        << eprosima::fastcdr::MemberId(8) << data.quantity()
+        << eprosima::fastcdr::MemberId(9) << data.all_or_none()
+        << eprosima::fastcdr::MemberId(10) << data.self_trade_prevention()
+        << eprosima::fastcdr::MemberId(11) << data.expire_time()
+;
+    scdr.end_serialize_type(current_state);
+}
+
+template<>
+eProsima_user_DllExport void deserialize(
+        eprosima::fastcdr::Cdr& cdr,
+        dse::wire::RelayOrderNew& data)
+{
+    using namespace dse::wire;
+
+        data.account_id(0);
+
+        data.client_order_id(0);
+
+        data.symbol({});
+
+        data.side(dse::wire::Side::BUY);
+
+        data.type(dse::wire::OrderType::LIMIT);
+
+        data.time_in_force(dse::wire::TimeInForce::DAY);
+
+        data.price(0);
+
+        data.stop_price(0);
+
+        data.quantity(0);
+
+        data.all_or_none(false);
+
+        data.self_trade_prevention(dse::wire::SelfTradePrevention::ACCOUNT_DEFAULT);
+
+        data.expire_time(0);
+
+
+    cdr.deserialize_type(eprosima::fastcdr::CdrVersion::XCDRv2 == cdr.get_cdr_version() ?
+            eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+            eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR,
+            [&data](eprosima::fastcdr::Cdr& dcdr, const eprosima::fastcdr::MemberId& mid) -> bool
+            {
+                bool ret_value = true;
+                switch (mid.id)
+                {
+                                        case 0:
+                                                dcdr >> data.account_id();
+                                            break;
+
+                                        case 1:
+                                                dcdr >> data.client_order_id();
+                                            break;
+
+                                        case 2:
+                                                dcdr >> data.symbol();
+                                            break;
+
+                                        case 3:
+                                                dcdr >> data.side();
+                                            break;
+
+                                        case 4:
+                                                dcdr >> data.type();
+                                            break;
+
+                                        case 5:
+                                                dcdr >> data.time_in_force();
+                                            break;
+
+                                        case 6:
+                                                dcdr >> data.price();
+                                            break;
+
+                                        case 7:
+                                                dcdr >> data.stop_price();
+                                            break;
+
+                                        case 8:
+                                                dcdr >> data.quantity();
+                                            break;
+
+                                        case 9:
+                                                dcdr >> data.all_or_none();
+                                            break;
+
+                                        case 10:
+                                                dcdr >> data.self_trade_prevention();
+                                            break;
+
+                                        case 11:
+                                                dcdr >> data.expire_time();
+                                            break;
+
+                    default:
+                        ret_value = false;
+                        break;
+                }
+                return ret_value;
+            });
+}
+
+void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::RelayOrderNew& data)
+{
+    using namespace dse::wire;
+
+    static_cast<void>(scdr);
+    static_cast<void>(data);
+                        scdr << data.account_id();
+
+                        scdr << data.client_order_id();
+
+                        scdr << data.symbol();
+
+                        scdr << data.side();
+
+                        scdr << data.type();
+
+                        scdr << data.time_in_force();
+
+                        scdr << data.price();
+
+                        scdr << data.stop_price();
+
+                        scdr << data.quantity();
+
+                        scdr << data.all_or_none();
+
+                        scdr << data.self_trade_prevention();
+
+                        scdr << data.expire_time();
+
+}
+
+
+template<>
+eProsima_user_DllExport size_t calculate_serialized_size(
+        eprosima::fastcdr::CdrSizeCalculator& calculator,
+        const dse::wire::RelayOrder& data,
+        size_t& current_alignment)
+{
+    using namespace dse::wire;
+
+    static_cast<void>(data);
+
+    eprosima::fastcdr::EncodingAlgorithmFlag previous_encoding = calculator.get_encoding();
+    size_t calculated_size {calculator.begin_calculate_type_serialized_size(
+                                eprosima::fastcdr::CdrVersion::XCDRv2 == calculator.get_cdr_version() ?
+                                eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+                                eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR,
+                                current_alignment)};
+
+    calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(0), data._d(),
+                    current_alignment);
+
+    switch (data._d())
+    {
+                case dse::wire::OrderRequestKind::NEW_ORDER:
+                    calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(1),
+                                data.new_order(), current_alignment);
+                    break;
+
+                case dse::wire::OrderRequestKind::CANCEL_ORDER:
+                    calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(2),
+                                data.cancel(), current_alignment);
+                    break;
+
+                case dse::wire::OrderRequestKind::REPLACE_ORDER:
+                    calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(3),
+                                data.replace(), current_alignment);
+                    break;
+
+                case dse::wire::OrderRequestKind::MASS_CANCEL:
+                    calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(4),
+                                data.mass_cancel(), current_alignment);
+                    break;
+
+                case dse::wire::OrderRequestKind::ADMIN:
+                    calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(5),
+                                data.admin(), current_alignment);
+                    break;
+
+                case dse::wire::OrderRequestKind::TAKE_ORDERS:
+                    calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(6),
+                                data.take(), current_alignment);
+                    break;
+
+        default:
+            break;
+    }
+
+    calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
+
+    return calculated_size;
+}
+
+
+template<>
+eProsima_user_DllExport void serialize(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::RelayOrder& data)
+{
+    using namespace dse::wire;
+
+    eprosima::fastcdr::Cdr::state current_state(scdr);
+    scdr.begin_serialize_type(current_state,
+            eprosima::fastcdr::CdrVersion::XCDRv2 == scdr.get_cdr_version() ?
+            eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+            eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR);
+
+    scdr << eprosima::fastcdr::MemberId(0) << data._d();
+
+    switch (data._d())
+    {
+                case dse::wire::OrderRequestKind::NEW_ORDER:
+                    scdr << eprosima::fastcdr::MemberId(1) << data.new_order();
+                    break;
+
+                case dse::wire::OrderRequestKind::CANCEL_ORDER:
+                    scdr << eprosima::fastcdr::MemberId(2) << data.cancel();
+                    break;
+
+                case dse::wire::OrderRequestKind::REPLACE_ORDER:
+                    scdr << eprosima::fastcdr::MemberId(3) << data.replace();
+                    break;
+
+                case dse::wire::OrderRequestKind::MASS_CANCEL:
+                    scdr << eprosima::fastcdr::MemberId(4) << data.mass_cancel();
+                    break;
+
+                case dse::wire::OrderRequestKind::ADMIN:
+                    scdr << eprosima::fastcdr::MemberId(5) << data.admin();
+                    break;
+
+                case dse::wire::OrderRequestKind::TAKE_ORDERS:
+                    scdr << eprosima::fastcdr::MemberId(6) << data.take();
+                    break;
+
+        default:
+            break;
+    }
+
+    scdr.end_serialize_type(current_state);
+}
+
+template<>
+eProsima_user_DllExport void deserialize(
+        eprosima::fastcdr::Cdr& cdr,
+        dse::wire::RelayOrder& data)
+{
+    using namespace dse::wire;
+
+    cdr.deserialize_type(eprosima::fastcdr::CdrVersion::XCDRv2 == cdr.get_cdr_version() ?
+            eprosima::fastcdr::EncodingAlgorithmFlag::DELIMIT_CDR2 :
+            eprosima::fastcdr::EncodingAlgorithmFlag::PLAIN_CDR,
+            [&data](eprosima::fastcdr::Cdr& dcdr, const eprosima::fastcdr::MemberId& mid) -> bool
+            {
+                bool ret_value = true;
+                if (0 == mid.id)
+                {
+                    dse::wire::OrderRequestKind discriminator;
+                    dcdr >> discriminator;
+
+                    switch (discriminator)
+                    {
+                                                case dse::wire::OrderRequestKind::NEW_ORDER:
+                                                    {
+                                                        dse::wire::RelayOrderNew new_order_value;
+                                                        data.new_order(std::move(new_order_value));
+                                                        data._d(discriminator);
+                                                        break;
+                                                    }
+
+                                                case dse::wire::OrderRequestKind::CANCEL_ORDER:
+                                                    {
+                                                        dse::wire::OrderCancel cancel_value;
+                                                        data.cancel(std::move(cancel_value));
+                                                        data._d(discriminator);
+                                                        break;
+                                                    }
+
+                                                case dse::wire::OrderRequestKind::REPLACE_ORDER:
+                                                    {
+                                                        dse::wire::OrderReplace replace_value;
+                                                        data.replace(std::move(replace_value));
+                                                        data._d(discriminator);
+                                                        break;
+                                                    }
+
+                                                case dse::wire::OrderRequestKind::MASS_CANCEL:
+                                                    {
+                                                        dse::wire::OrderMassCancel mass_cancel_value;
+                                                        data.mass_cancel(std::move(mass_cancel_value));
+                                                        data._d(discriminator);
+                                                        break;
+                                                    }
+
+                                                case dse::wire::OrderRequestKind::ADMIN:
+                                                    {
+                                                        dse::wire::AdminCommand admin_value;
+                                                        data.admin(std::move(admin_value));
+                                                        data._d(discriminator);
+                                                        break;
+                                                    }
+
+                                                case dse::wire::OrderRequestKind::TAKE_ORDERS:
+                                                    {
+                                                        dse::wire::OrderTake take_value;
+                                                        data.take(std::move(take_value));
+                                                        data._d(discriminator);
+                                                        break;
+                                                    }
+
+                        default:
+                            data._default();
+                            break;
+                    }
+                }
+                else
+                {
+                    switch (data._d())
+                    {
+                                                case dse::wire::OrderRequestKind::NEW_ORDER:
+                                                    dcdr >> data.new_order();
+                                                    break;
+
+                                                case dse::wire::OrderRequestKind::CANCEL_ORDER:
+                                                    dcdr >> data.cancel();
+                                                    break;
+
+                                                case dse::wire::OrderRequestKind::REPLACE_ORDER:
+                                                    dcdr >> data.replace();
+                                                    break;
+
+                                                case dse::wire::OrderRequestKind::MASS_CANCEL:
+                                                    dcdr >> data.mass_cancel();
+                                                    break;
+
+                                                case dse::wire::OrderRequestKind::ADMIN:
+                                                    dcdr >> data.admin();
+                                                    break;
+
+                                                case dse::wire::OrderRequestKind::TAKE_ORDERS:
+                                                    dcdr >> data.take();
+                                                    break;
+
+                        default:
+                            break;
+                    }
+                    ret_value = false;
+                }
+                return ret_value;
+            });
+}
+
+template<>
+eProsima_user_DllExport size_t calculate_serialized_size(
+        eprosima::fastcdr::CdrSizeCalculator& calculator,
         const dse::wire::RelayBody& data,
         size_t& current_alignment)
 {
@@ -566,7 +1007,7 @@ eProsima_user_DllExport void deserialize(
 
                                                 case dse::wire::RelayKind::SESSION_ORDER:
                                                     {
-                                                        dse::wire::OrderRequestBody order_value;
+                                                        dse::wire::RelayOrder order_value;
                                                         data.order(std::move(order_value));
                                                         data._d(discriminator);
                                                         break;
@@ -574,7 +1015,7 @@ eProsima_user_DllExport void deserialize(
 
                                                 case dse::wire::RelayKind::SESSION_REPORT:
                                                     {
-                                                        dse::wire::ExecutionReport report_value;
+                                                        dse::wire::ReportRow report_value;
                                                         data.report(std::move(report_value));
                                                         data._d(discriminator);
                                                         break;
@@ -691,6 +1132,9 @@ eProsima_user_DllExport size_t calculate_serialized_size(
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(6),
                 data.borrow(), current_alignment);
 
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(7),
+                data.more(), current_alignment);
+
 
     calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
 
@@ -718,6 +1162,7 @@ eProsima_user_DllExport void serialize(
         << eprosima::fastcdr::MemberId(4) << data.session()
         << eprosima::fastcdr::MemberId(5) << data.body()
         << eprosima::fastcdr::MemberId(6) << data.borrow()
+        << eprosima::fastcdr::MemberId(7) << data.more()
 ;
     scdr.end_serialize_type(current_state);
 }
@@ -741,6 +1186,7 @@ eProsima_user_DllExport void deserialize(
 
 
         data.borrow(false);
+
 
 
     cdr.deserialize_type(eprosima::fastcdr::CdrVersion::XCDRv2 == cdr.get_cdr_version() ?
@@ -779,6 +1225,10 @@ eProsima_user_DllExport void deserialize(
                                                 dcdr >> data.borrow();
                                             break;
 
+                                        case 7:
+                                                dcdr >> data.more();
+                                            break;
+
                     default:
                         ret_value = false;
                         break;
@@ -792,6 +1242,10 @@ void serialize_key(
         const dse::wire::RelayMessage& data)
 {
     using namespace dse::wire;
+            extern void serialize_key(
+                    Cdr& scdr,
+                    const dse::wire::ReportMore& data);
+
 
     static_cast<void>(scdr);
     static_cast<void>(data);
@@ -808,6 +1262,8 @@ void serialize_key(
                         scdr << data.body();
 
                         scdr << data.borrow();
+
+                        serialize_key(scdr, data.more());
 
 }
 

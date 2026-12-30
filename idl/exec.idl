@@ -76,6 +76,55 @@ struct ExecutionReport {
   /// Counts the market's execution reports to all gateways from 1, without
   /// gaps: the stream a consumer of every report follows (the data service).
   uint64 report_seq;
+  /// How the order shows, and of an iceberg order the shares it shows at a time.
+  OrderDisplay display;
+  int64 display_quantity;
+  /// Of a trade: what the exchange takes for it, in 1/10,000 of a dollar; less than nothing is a
+  /// reward (§ Market rules, "Fees and rewards").
+  int64 fee;
+};
+
+/// An execution report inside another message (`dse/dds/report_rows.hpp`). A struct in there never
+/// gets a field more, so what a report has beside these is in a `ReportMore`, at the end of the
+/// message or the page: one for each row and in the same order.
+@appendable
+struct ReportRow {
+  uint16 market_id;
+  uint64 market_seq;
+  uint64 stream_seq;
+  int64 timestamp;
+  uint64 gateway_id;
+  uint64 account_id;
+  uint64 client_order_id;
+  uint64 original_client_order_id;
+  uint64 order_id;
+  uint64 exec_id;
+  ExecType exec_type;
+  OrderStatus order_status;
+  RejectReason reject_reason;
+  Symbol symbol;
+  Side side;
+  OrderType type;
+  TimeInForce time_in_force;
+  int64 price;
+  int64 stop_price;
+  int64 quantity;
+  int64 last_price;
+  int64 last_quantity;
+  int64 cumulative_quantity;
+  int64 leaves_quantity;
+  int64 cumulative_notional;
+  uint64 trade_id;
+  boolean aggressor;
+  TradeCondition trade_condition;
+  uint32 affected_orders;
+  uint64 report_seq;
+};
+@appendable
+struct ReportMore {
+  OrderDisplay display;
+  int64 display_quantity;
+  int64 fee;
 };
 
 };

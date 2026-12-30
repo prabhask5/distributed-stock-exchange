@@ -11,6 +11,7 @@
 
 #include "dds_loopback.hpp"
 #include "dse/common/http.hpp"
+#include "dse/dds/report_rows.hpp"
 #include "dse/dds/sequence.hpp"
 #include "dse/dds/topics.hpp"
 #include "dse/engine/process.hpp"
@@ -455,8 +456,7 @@ std::vector<wire::ExecutionReport> orders_of(const Exchange& exchange, std::uint
     orders.open_only(open_only);
     body.order_status(orders);
   });
-  const auto& orders = answer.body().order_status().orders();
-  return {orders.begin(), orders.end()};
+  return dds::reports_of(answer.body().order_status());
 }
 
 // § Matching engine: the volume with the journal is lost, or the market is given to another engine.
@@ -667,6 +667,48 @@ TEST(EngineProcess, AMarketHasOneEngine) {
   EXPECT_THAT(main.health(), HasSubstr("200"));
   main.stop();
   night.stop();
+}
+
+TEST(EngineProcess, AMarketThatHasChangedIsTakenUpWithoutTheProcessEnding) {
+  Exchange exchange;
+  const Engine engine(exchange, "engine", {{"DSE_MARKETS", "main"}});
+  ASSERT_TRUE(engine.ready()) << engine.process->standard_error();
+  ASSERT_TRUE(connected(exchange, 1));
+
+  // A symbol of its market as the data service tells of it, split since.
+  auto told = exchange.gateway->reader(dds::kReference).value();
+  std::optional<wire::ReferenceRecord> record;
+  ASSERT_TRUE(eventually([&] {
+    told.take([&](const wire::ReferenceRecord& one) {
+      if (one.kind() == wire::ReferenceKind::INSTRUMENT_RECORD &&
+          one.body().instrument().symbol() == "TESTA") {
+        record = one;
+      }
+    });
+    return record.has_value();
+  }));
+  wire::ReferenceRecord split = record.value_or(wire::ReferenceRecord{});
+  split.body().instrument().splits(1);
+  split.revision(split.revision() + 1);
+  auto writer = exchange.gateway->writer(dds::kReference).value();
+  ASSERT_TRUE(eventually([&] { return writer.matched() >= 1; }));
+  ASSERT_TRUE(writer.write(split));
+
+  // It lets what it has put out be recorded, begins again, and takes orders.
+  const auto said = [&](std::string_view words) {
+    return engine.process->standard_output().contains(words);
+  };
+  EXPECT_TRUE(eventually(
+      [&] { return said("starting again: a market's hours or instruments have changed"); },
+      std::chrono::seconds(20)));
+  EXPECT_TRUE(
+      eventually([&] { return said("the journal of before is in"); }, std::chrono::seconds(20)))
+      << engine.process->standard_output();
+  ASSERT_TRUE(engine.ready()) << engine.process->standard_error();
+  ASSERT_TRUE(connected(exchange, 1));
+  exchange.send(1, Exchange::order(1, wire::Side::BUY));
+  EXPECT_EQ(exchange.next_reports(1, 1).size(), 1U);
+  engine.stop();
 }
 
 TEST(EngineProcess, OfTwoThatStartTogetherForOneMarketOneGivesWay) {

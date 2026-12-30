@@ -23,6 +23,8 @@ export interface OrderNew {
   all_or_none?: boolean;
   borrow?: boolean;
   client_id?: string;
+  display?: 'iceberg' | 'hidden' | 'midpoint';
+  display_quantity?: number;
   expire_time?: string;
   id: string;
   order_type: 'limit' | 'market' | 'stop' | 'stop_limit';
@@ -198,8 +200,11 @@ export interface Exec {
   affected?: number;
   average_price?: string;
   client_id?: string;
+  display?: 'iceberg' | 'hidden' | 'midpoint';
+  display_quantity?: number;
   exec_id: string;
   exec_type: 'accepted' | 'trade' | 'canceled' | 'replaced' | 'rejected' | 'expired' | 'restated' | 'cancel_rejected' | 'mass_cancel_done' | 'trade_break';
+  fee?: string;
   filled: number;
   last_price?: string;
   last_quantity?: number;

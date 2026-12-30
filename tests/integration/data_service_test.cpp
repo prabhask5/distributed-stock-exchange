@@ -784,7 +784,7 @@ TEST(Rpc, HistoryAndOrderStatusAreServedNewestFirstInPages) {
   reply = exchange.ask(Exchange::history(wire::HistoryKind::EXECUTIONS, "", 0, 42));
   ASSERT_EQ(reply.status(), wire::RpcStatus::RPC_OK);
   ASSERT_EQ(reply.body().history().rows().executions().size(), 64U);
-  const wire::ExecutionReport& newest = reply.body().history().rows().executions()[0];
+  const wire::ReportRow& newest = reply.body().history().rows().executions()[0];
   EXPECT_EQ(newest.report_seq(), 70U);
   EXPECT_EQ(newest.account_id(), 42U);
   EXPECT_EQ(newest.client_order_id(), 1070U);

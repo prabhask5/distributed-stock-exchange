@@ -30,11 +30,12 @@ constexpr uint32_t dse_wire_OrderCancel_max_key_cdr_typesize {0UL};
 
 
 
-constexpr uint32_t dse_wire_OrderRequest_max_cdr_typesize {136UL};
+
+constexpr uint32_t dse_wire_OrderRequest_max_cdr_typesize {152UL};
 constexpr uint32_t dse_wire_OrderRequest_max_key_cdr_typesize {0UL};
 
 
-constexpr uint32_t dse_wire_OrderNew_max_cdr_typesize {96UL};
+constexpr uint32_t dse_wire_OrderNew_max_cdr_typesize {112UL};
 constexpr uint32_t dse_wire_OrderNew_max_key_cdr_typesize {0UL};
 
 constexpr uint32_t dse_wire_OrderTake_max_cdr_typesize {24UL};

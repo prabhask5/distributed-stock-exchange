@@ -24,12 +24,21 @@
 
 #include "firms.hpp"
 
+constexpr uint32_t dse_wire_ClosedFirm_max_cdr_typesize {192UL};
+constexpr uint32_t dse_wire_ClosedFirm_max_key_cdr_typesize {0UL};
+
+
+
+
+
+
+
 constexpr uint32_t dse_wire_FirmTrade_max_cdr_typesize {40UL};
 constexpr uint32_t dse_wire_FirmTrade_max_key_cdr_typesize {0UL};
 
 
 
-constexpr uint32_t dse_wire_FirmFigures_max_cdr_typesize {1096UL};
+constexpr uint32_t dse_wire_FirmFigures_max_cdr_typesize {1216UL};
 constexpr uint32_t dse_wire_FirmFigures_max_key_cdr_typesize {8UL};
 
 
@@ -64,12 +73,14 @@ constexpr uint32_t dse_wire_FloorSecond_max_key_cdr_typesize {0UL};
 
 
 
+
 constexpr uint32_t dse_wire_FloorCell_max_cdr_typesize {52UL};
 constexpr uint32_t dse_wire_FloorCell_max_key_cdr_typesize {0UL};
 
 
 constexpr uint32_t dse_wire_AgainstFirm_max_cdr_typesize {32UL};
 constexpr uint32_t dse_wire_AgainstFirm_max_key_cdr_typesize {0UL};
+
 
 
 
@@ -90,6 +101,10 @@ constexpr uint32_t dse_wire_ResultRow_max_key_cdr_typesize {0UL};
 
 
 
+constexpr uint32_t dse_wire_ClosedFirms_max_cdr_typesize {12312UL};
+constexpr uint32_t dse_wire_ClosedFirms_max_key_cdr_typesize {0UL};
+
+
 
 namespace eprosima {
 namespace fastcdr {
@@ -108,6 +123,14 @@ eProsima_user_DllExport void serialize_key(
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,
         const dse::wire::FirmFigures& data);
+
+eProsima_user_DllExport void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::ClosedFirm& data);
+
+eProsima_user_DllExport void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::ClosedFirms& data);
 
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,

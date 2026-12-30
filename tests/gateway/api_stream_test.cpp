@@ -54,8 +54,8 @@ struct Desk : WsMarket {
   Desk() : api(wire, *this) { all.listen(&api); }
 
   [[nodiscard]] bool listed(std::string_view symbol) const override {
-    // And a hundred more, S00 to S99, for the test that needs many.
-    return symbol == "QUILO" || symbol == "ZEPHA" || (symbol.size() == 3 && symbol[0] == 'S');
+    // And a thousand more, S000 to S999, for the test that needs many.
+    return symbol == "QUILO" || symbol == "ZEPHA" || (symbol.size() == 4 && symbol[0] == 'S');
   }
   [[nodiscard]] const Book* book(std::string_view symbol) const override {
     return all.find(symbol_key(symbol));
@@ -386,7 +386,7 @@ TEST(ApiStream, AChannelThereIsNotOrThatNeedsAnAccountIsRefusedAndNothingOfTheRe
           R"(send 11 {"type":"error","v":1,"id":"m1","code":"not_signed_in","text":"not signed in"})"));
 }
 
-TEST(ApiStream, AConnectionMayHaveSixtyFourSubscriptionsAndUnsubscribes) {
+TEST(ApiStream, AConnectionMayHaveSoManySubscriptionsAndUnsubscribes) {
   Desk desk;
   desk.connect(kOne);
   desk.api.message(
@@ -403,25 +403,28 @@ TEST(ApiStream, AConnectionMayHaveSixtyFourSubscriptionsAndUnsubscribes) {
   }
   desk.api.message(kOne, depths);
   EXPECT_EQ(desk.wire.take().front(), R"(send 11 {"type":"ack","v":1,"id":"s3"})");
-  // That is four. Sixty more are sixty-four, and taken; one more is refused, whole.
+  // That is four. So many more are 256, and taken; one more is refused, whole.
   const auto many = [](int from, int to, const char* id) {
     std::string request =
         std::string{R"({"type":"subscribe","v":1,"id":")"} + id + R"(","channels":[)";
     for (int n = from; n < to; ++n) {
-      request += std::string{n == from ? "" : ","} + "\"trades:S" + (n < 10 ? "0" : "") +
+      request += std::string{n == from ? "" : ","} + "\"trades:S" +
+                 (n < 10    ? "00"
+                  : n < 100 ? "0"
+                            : "") +
                  std::to_string(n) + "\"";
     }
     return request + "]}";
   };
-  desk.api.message(kOne, many(0, 60, "s4"));
-  EXPECT_EQ(desk.wire.take().size(), 61U) << "an ack and sixty subscriptions";
-  desk.api.message(kOne, many(60, 62, "s5"));
+  desk.api.message(kOne, many(0, 252, "s4"));
+  EXPECT_EQ(desk.wire.take().size(), 253U) << "an ack and the subscriptions";
+  desk.api.message(kOne, many(252, 254, "s5"));
   EXPECT_THAT(
       desk.wire.take(),
       ElementsAre(R"(send 11 {"type":"error","v":1,"id":"s5","code":"too_many_subscriptions",)"
-                  R"("text":"a connection may have 64 subscriptions"})"));
+                  R"("text":"a connection may have 256 subscriptions"})"));
   // One it already has is no more, at the limit as before it.
-  desk.api.message(kOne, many(59, 60, "s6"));
+  desk.api.message(kOne, many(251, 252, "s6"));
   EXPECT_EQ(desk.wire.take().front(), R"(send 11 {"type":"ack","v":1,"id":"s6"})");
 
   desk.api.message(

@@ -1,7 +1,9 @@
 #include "dse/gateway/sessions.hpp"
+#include "dse/dds/report_rows.hpp"
 
 #include <algorithm>
 #include <deque>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <unordered_map>
@@ -99,6 +101,9 @@ class PortMarks final : public Marks {
   explicit PortMarks(const Ports& ports) : ports_(&ports) {}
   [[nodiscard]] std::int64_t mark(SymbolKey symbol) const override {
     return ports_->symbol(symbol).value_or(SymbolInfo{}).last;
+  }
+  [[nodiscard]] std::int64_t borrowable(SymbolKey symbol) const override {
+    return ports_->symbol(symbol).value_or(SymbolInfo{.borrowable = 0}).borrowable;
   }
 
  private:
@@ -251,8 +256,8 @@ struct Sessions::State {
     }
     void report(const wire::ExecutionReport& report) override {
       wire::RelayBody body;
-      body.report(report);
-      if (!state->links.send(peer, theirs, body, state->clock)) {
+      body.report(dds::row_of(report));
+      if (!state->links.send(peer, theirs, body, state->clock, false, dds::more_of(report))) {
         lost = true;  // it is ended with the next `tick`: not from within a report
       }
       told = false;
@@ -650,9 +655,10 @@ struct Sessions::State {
   template <class Refuse>
   void pass_request(const Account& account, SessionId id, const wire::OrderRequestBody& order,
                     std::int64_t now, const Refuse& refuse, bool borrow = false) {
+    const PassedOn on = relayed(order);
     wire::RelayBody body;
-    body.order(order);
-    if (!links.send(account.host, id, body, now, borrow)) {
+    body.order(on.order);
+    if (!links.send(account.host, id, body, now, borrow, on.more)) {
       refuse(wire::RejectReason::EXCHANGE_BUSY);
     }
   }
@@ -817,7 +823,7 @@ struct Sessions::State {
         return;
       case wire::RelayKind::SESSION_REPORT:
         if (session->second.ready) {
-          sink->report(message.body().report());
+          sink->report(dds::report_of(message.body().report(), message.more()));
         }
         return;
       case wire::RelayKind::SESSION_ACCOUNT: {
@@ -1444,13 +1450,15 @@ void Sessions::submit(SessionId id, wire::OrderNew order, std::int64_t now, bool
   }
   const std::uint64_t ours = state.next_id(now);
   const PortMarks marks(*state.ports);
-  const wire::RejectReason verdict = account.risk->place({.client_order_id = ours,
-                                                          .symbol = key,
-                                                          .buy = order.side() == wire::Side::BUY,
-                                                          .quantity = order.quantity(),
-                                                          .reserve_price = reserve,
-                                                          .borrow = borrow},
-                                                         &marks);
+  const wire::RejectReason verdict =
+      account.risk->place({.client_order_id = ours,
+                           .symbol = key,
+                           .buy = order.side() == wire::Side::BUY,
+                           .quantity = order.quantity(),
+                           .reserve_price = reserve,
+                           .borrow = borrow,
+                           .makes_markets = session->options.makes_markets},
+                          &marks);
   if (verdict != wire::RejectReason::NONE) {
     refuse(verdict);
     return;
@@ -1845,8 +1853,7 @@ void Sessions::on_reply(const wire::ServiceReply& reply, std::int64_t now) {
             account.mark(market.market_id()).orders_as_of = market.report_seq();
           }
         }
-        account.open_orders.insert(account.open_orders.end(), page.orders().begin(),
-                                   page.orders().end());
+        std::ranges::move(dds::reports_of(page), std::back_inserter(account.open_orders));
         if (page.next_cursor() != 0) {
           state.ask_orders(account, page.next_cursor(), now);
           return;
@@ -1912,7 +1919,7 @@ void Sessions::on_relay(const wire::RelayMessage& message, std::int64_t now) {
       }
       const SessionId ours = found->second->ours;
       if (message.body()._d() == wire::RelayKind::SESSION_ORDER) {
-        State::ask_for(*this, ours, message.body().order(), now, message.borrow());
+        State::ask_for(*this, ours, request_of(message), now, message.borrow());
       } else {
         found->second->over = true;
         close(ours, now);

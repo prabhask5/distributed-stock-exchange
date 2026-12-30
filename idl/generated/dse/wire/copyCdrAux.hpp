@@ -45,6 +45,7 @@ constexpr uint32_t dse_wire_CopyMessage_max_key_cdr_typesize {0UL};
 
 
 
+
 constexpr uint32_t dse_wire_CopyJudged_max_cdr_typesize {48UL};
 constexpr uint32_t dse_wire_CopyJudged_max_key_cdr_typesize {0UL};
 

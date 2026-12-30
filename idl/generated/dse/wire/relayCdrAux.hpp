@@ -24,8 +24,9 @@
 
 #include "relay.hpp"
 
-constexpr uint32_t dse_wire_RelayMessage_max_cdr_typesize {3155UL};
+constexpr uint32_t dse_wire_RelayMessage_max_cdr_typesize {3184UL};
 constexpr uint32_t dse_wire_RelayMessage_max_key_cdr_typesize {0UL};
+
 
 
 
@@ -37,8 +38,13 @@ constexpr uint32_t dse_wire_RelayPosition_max_key_cdr_typesize {0UL};
 
 
 
+constexpr uint32_t dse_wire_RelayOrderNew_max_cdr_typesize {96UL};
+constexpr uint32_t dse_wire_RelayOrderNew_max_key_cdr_typesize {0UL};
+
+
 constexpr uint32_t dse_wire_RelayOpen_max_cdr_typesize {32UL};
 constexpr uint32_t dse_wire_RelayOpen_max_key_cdr_typesize {0UL};
+
 
 
 constexpr uint32_t dse_wire_RelayAccount_max_cdr_typesize {3106UL};
@@ -72,6 +78,10 @@ eProsima_user_DllExport void serialize_key(
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,
         const dse::wire::RelayAccount& data);
+
+eProsima_user_DllExport void serialize_key(
+        eprosima::fastcdr::Cdr& scdr,
+        const dse::wire::RelayOrderNew& data);
 
 eProsima_user_DllExport void serialize_key(
         eprosima::fastcdr::Cdr& scdr,

@@ -684,6 +684,632 @@ void register_RelayAccount_type_identifier(
                     "dse::wire::RelayAccount already registered in TypeObjectRegistry for a different type.");
         }
     }
+}// TypeIdentifier is returned by reference: dependent structures/unions are registered in this same method
+void register_RelayOrderNew_type_identifier(
+        TypeIdentifierPair& type_ids_RelayOrderNew)
+{
+
+    ReturnCode_t return_code_RelayOrderNew {eprosima::fastdds::dds::RETCODE_OK};
+    return_code_RelayOrderNew =
+        eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+        "dse::wire::RelayOrderNew", type_ids_RelayOrderNew);
+    if (eprosima::fastdds::dds::RETCODE_OK != return_code_RelayOrderNew)
+    {
+        StructTypeFlag struct_flags_RelayOrderNew = TypeObjectUtils::build_struct_type_flag(eprosima::fastdds::dds::xtypes::ExtensibilityKind::APPENDABLE,
+                false, false);
+        QualifiedTypeName type_name_RelayOrderNew = "dse::wire::RelayOrderNew";
+        eprosima::fastcdr::optional<AppliedBuiltinTypeAnnotations> type_ann_builtin_RelayOrderNew;
+        eprosima::fastcdr::optional<AppliedAnnotationSeq> ann_custom_RelayOrderNew;
+        AppliedAnnotationSeq tmp_ann_custom_RelayOrderNew;
+        if (!tmp_ann_custom_RelayOrderNew.empty())
+        {
+            ann_custom_RelayOrderNew = tmp_ann_custom_RelayOrderNew;
+        }
+
+        CompleteTypeDetail detail_RelayOrderNew = TypeObjectUtils::build_complete_type_detail(type_ann_builtin_RelayOrderNew, ann_custom_RelayOrderNew, type_name_RelayOrderNew.to_string());
+        CompleteStructHeader header_RelayOrderNew;
+        header_RelayOrderNew = TypeObjectUtils::build_complete_struct_header(TypeIdentifier(), detail_RelayOrderNew);
+        CompleteStructMemberSeq member_seq_RelayOrderNew;
+        {
+            TypeIdentifierPair type_ids_account_id;
+            ReturnCode_t return_code_account_id {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_account_id =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint64_t", type_ids_account_id);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_account_id)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "account_id Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_account_id = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_account_id = 0x00000000;
+            bool common_account_id_ec {false};
+            CommonStructMember common_account_id {TypeObjectUtils::build_common_struct_member(member_id_account_id, member_flags_account_id, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_account_id, common_account_id_ec))};
+            if (!common_account_id_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure account_id member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_account_id = "account_id";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_account_id;
+            ann_custom_RelayOrderNew.reset();
+            CompleteMemberDetail detail_account_id = TypeObjectUtils::build_complete_member_detail(name_account_id, member_ann_builtin_account_id, ann_custom_RelayOrderNew);
+            CompleteStructMember member_account_id = TypeObjectUtils::build_complete_struct_member(common_account_id, detail_account_id);
+            TypeObjectUtils::add_complete_struct_member(member_seq_RelayOrderNew, member_account_id);
+        }
+        {
+            TypeIdentifierPair type_ids_client_order_id;
+            ReturnCode_t return_code_client_order_id {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_client_order_id =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint64_t", type_ids_client_order_id);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_client_order_id)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "client_order_id Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_client_order_id = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_client_order_id = 0x00000001;
+            bool common_client_order_id_ec {false};
+            CommonStructMember common_client_order_id {TypeObjectUtils::build_common_struct_member(member_id_client_order_id, member_flags_client_order_id, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_client_order_id, common_client_order_id_ec))};
+            if (!common_client_order_id_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure client_order_id member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_client_order_id = "client_order_id";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_client_order_id;
+            ann_custom_RelayOrderNew.reset();
+            CompleteMemberDetail detail_client_order_id = TypeObjectUtils::build_complete_member_detail(name_client_order_id, member_ann_builtin_client_order_id, ann_custom_RelayOrderNew);
+            CompleteStructMember member_client_order_id = TypeObjectUtils::build_complete_struct_member(common_client_order_id, detail_client_order_id);
+            TypeObjectUtils::add_complete_struct_member(member_seq_RelayOrderNew, member_client_order_id);
+        }
+        {
+            TypeIdentifierPair type_ids_symbol;
+            ReturnCode_t return_code_symbol {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_symbol =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::Symbol", type_ids_symbol);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_symbol)
+            {
+                ::dse::wire::register_Symbol_type_identifier(type_ids_symbol);
+            }
+            StructMemberFlag member_flags_symbol = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_symbol = 0x00000002;
+            bool common_symbol_ec {false};
+            CommonStructMember common_symbol {TypeObjectUtils::build_common_struct_member(member_id_symbol, member_flags_symbol, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_symbol, common_symbol_ec))};
+            if (!common_symbol_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure symbol member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_symbol = "symbol";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_symbol;
+            ann_custom_RelayOrderNew.reset();
+            CompleteMemberDetail detail_symbol = TypeObjectUtils::build_complete_member_detail(name_symbol, member_ann_builtin_symbol, ann_custom_RelayOrderNew);
+            CompleteStructMember member_symbol = TypeObjectUtils::build_complete_struct_member(common_symbol, detail_symbol);
+            TypeObjectUtils::add_complete_struct_member(member_seq_RelayOrderNew, member_symbol);
+        }
+        {
+            TypeIdentifierPair type_ids_side;
+            ReturnCode_t return_code_side {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_side =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::Side", type_ids_side);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_side)
+            {
+                ::dse::wire::register_Side_type_identifier(type_ids_side);
+            }
+            StructMemberFlag member_flags_side = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_side = 0x00000003;
+            bool common_side_ec {false};
+            CommonStructMember common_side {TypeObjectUtils::build_common_struct_member(member_id_side, member_flags_side, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_side, common_side_ec))};
+            if (!common_side_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure side member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_side = "side";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_side;
+            ann_custom_RelayOrderNew.reset();
+            CompleteMemberDetail detail_side = TypeObjectUtils::build_complete_member_detail(name_side, member_ann_builtin_side, ann_custom_RelayOrderNew);
+            CompleteStructMember member_side = TypeObjectUtils::build_complete_struct_member(common_side, detail_side);
+            TypeObjectUtils::add_complete_struct_member(member_seq_RelayOrderNew, member_side);
+        }
+        {
+            TypeIdentifierPair type_ids_type;
+            ReturnCode_t return_code_type {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_type =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::OrderType", type_ids_type);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_type)
+            {
+                ::dse::wire::register_OrderType_type_identifier(type_ids_type);
+            }
+            StructMemberFlag member_flags_type = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_type = 0x00000004;
+            bool common_type_ec {false};
+            CommonStructMember common_type {TypeObjectUtils::build_common_struct_member(member_id_type, member_flags_type, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_type, common_type_ec))};
+            if (!common_type_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure type member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_type = "type";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_type;
+            ann_custom_RelayOrderNew.reset();
+            CompleteMemberDetail detail_type = TypeObjectUtils::build_complete_member_detail(name_type, member_ann_builtin_type, ann_custom_RelayOrderNew);
+            CompleteStructMember member_type = TypeObjectUtils::build_complete_struct_member(common_type, detail_type);
+            TypeObjectUtils::add_complete_struct_member(member_seq_RelayOrderNew, member_type);
+        }
+        {
+            TypeIdentifierPair type_ids_time_in_force;
+            ReturnCode_t return_code_time_in_force {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_time_in_force =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::TimeInForce", type_ids_time_in_force);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_time_in_force)
+            {
+                ::dse::wire::register_TimeInForce_type_identifier(type_ids_time_in_force);
+            }
+            StructMemberFlag member_flags_time_in_force = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_time_in_force = 0x00000005;
+            bool common_time_in_force_ec {false};
+            CommonStructMember common_time_in_force {TypeObjectUtils::build_common_struct_member(member_id_time_in_force, member_flags_time_in_force, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_time_in_force, common_time_in_force_ec))};
+            if (!common_time_in_force_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure time_in_force member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_time_in_force = "time_in_force";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_time_in_force;
+            ann_custom_RelayOrderNew.reset();
+            CompleteMemberDetail detail_time_in_force = TypeObjectUtils::build_complete_member_detail(name_time_in_force, member_ann_builtin_time_in_force, ann_custom_RelayOrderNew);
+            CompleteStructMember member_time_in_force = TypeObjectUtils::build_complete_struct_member(common_time_in_force, detail_time_in_force);
+            TypeObjectUtils::add_complete_struct_member(member_seq_RelayOrderNew, member_time_in_force);
+        }
+        {
+            TypeIdentifierPair type_ids_price;
+            ReturnCode_t return_code_price {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_price =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_int64_t", type_ids_price);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_price)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "price Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_price = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_price = 0x00000006;
+            bool common_price_ec {false};
+            CommonStructMember common_price {TypeObjectUtils::build_common_struct_member(member_id_price, member_flags_price, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_price, common_price_ec))};
+            if (!common_price_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure price member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_price = "price";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_price;
+            ann_custom_RelayOrderNew.reset();
+            CompleteMemberDetail detail_price = TypeObjectUtils::build_complete_member_detail(name_price, member_ann_builtin_price, ann_custom_RelayOrderNew);
+            CompleteStructMember member_price = TypeObjectUtils::build_complete_struct_member(common_price, detail_price);
+            TypeObjectUtils::add_complete_struct_member(member_seq_RelayOrderNew, member_price);
+        }
+        {
+            TypeIdentifierPair type_ids_stop_price;
+            ReturnCode_t return_code_stop_price {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_stop_price =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_int64_t", type_ids_stop_price);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_stop_price)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "stop_price Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_stop_price = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_stop_price = 0x00000007;
+            bool common_stop_price_ec {false};
+            CommonStructMember common_stop_price {TypeObjectUtils::build_common_struct_member(member_id_stop_price, member_flags_stop_price, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_stop_price, common_stop_price_ec))};
+            if (!common_stop_price_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure stop_price member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_stop_price = "stop_price";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_stop_price;
+            ann_custom_RelayOrderNew.reset();
+            CompleteMemberDetail detail_stop_price = TypeObjectUtils::build_complete_member_detail(name_stop_price, member_ann_builtin_stop_price, ann_custom_RelayOrderNew);
+            CompleteStructMember member_stop_price = TypeObjectUtils::build_complete_struct_member(common_stop_price, detail_stop_price);
+            TypeObjectUtils::add_complete_struct_member(member_seq_RelayOrderNew, member_stop_price);
+        }
+        {
+            TypeIdentifierPair type_ids_quantity;
+            ReturnCode_t return_code_quantity {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_quantity =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_int64_t", type_ids_quantity);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_quantity)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "quantity Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_quantity = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_quantity = 0x00000008;
+            bool common_quantity_ec {false};
+            CommonStructMember common_quantity {TypeObjectUtils::build_common_struct_member(member_id_quantity, member_flags_quantity, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_quantity, common_quantity_ec))};
+            if (!common_quantity_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure quantity member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_quantity = "quantity";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_quantity;
+            ann_custom_RelayOrderNew.reset();
+            CompleteMemberDetail detail_quantity = TypeObjectUtils::build_complete_member_detail(name_quantity, member_ann_builtin_quantity, ann_custom_RelayOrderNew);
+            CompleteStructMember member_quantity = TypeObjectUtils::build_complete_struct_member(common_quantity, detail_quantity);
+            TypeObjectUtils::add_complete_struct_member(member_seq_RelayOrderNew, member_quantity);
+        }
+        {
+            TypeIdentifierPair type_ids_all_or_none;
+            ReturnCode_t return_code_all_or_none {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_all_or_none =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_bool", type_ids_all_or_none);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_all_or_none)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "all_or_none Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_all_or_none = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_all_or_none = 0x00000009;
+            bool common_all_or_none_ec {false};
+            CommonStructMember common_all_or_none {TypeObjectUtils::build_common_struct_member(member_id_all_or_none, member_flags_all_or_none, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_all_or_none, common_all_or_none_ec))};
+            if (!common_all_or_none_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure all_or_none member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_all_or_none = "all_or_none";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_all_or_none;
+            ann_custom_RelayOrderNew.reset();
+            CompleteMemberDetail detail_all_or_none = TypeObjectUtils::build_complete_member_detail(name_all_or_none, member_ann_builtin_all_or_none, ann_custom_RelayOrderNew);
+            CompleteStructMember member_all_or_none = TypeObjectUtils::build_complete_struct_member(common_all_or_none, detail_all_or_none);
+            TypeObjectUtils::add_complete_struct_member(member_seq_RelayOrderNew, member_all_or_none);
+        }
+        {
+            TypeIdentifierPair type_ids_self_trade_prevention;
+            ReturnCode_t return_code_self_trade_prevention {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_self_trade_prevention =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::SelfTradePrevention", type_ids_self_trade_prevention);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_self_trade_prevention)
+            {
+                ::dse::wire::register_SelfTradePrevention_type_identifier(type_ids_self_trade_prevention);
+            }
+            StructMemberFlag member_flags_self_trade_prevention = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_self_trade_prevention = 0x0000000a;
+            bool common_self_trade_prevention_ec {false};
+            CommonStructMember common_self_trade_prevention {TypeObjectUtils::build_common_struct_member(member_id_self_trade_prevention, member_flags_self_trade_prevention, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_self_trade_prevention, common_self_trade_prevention_ec))};
+            if (!common_self_trade_prevention_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure self_trade_prevention member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_self_trade_prevention = "self_trade_prevention";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_self_trade_prevention;
+            ann_custom_RelayOrderNew.reset();
+            CompleteMemberDetail detail_self_trade_prevention = TypeObjectUtils::build_complete_member_detail(name_self_trade_prevention, member_ann_builtin_self_trade_prevention, ann_custom_RelayOrderNew);
+            CompleteStructMember member_self_trade_prevention = TypeObjectUtils::build_complete_struct_member(common_self_trade_prevention, detail_self_trade_prevention);
+            TypeObjectUtils::add_complete_struct_member(member_seq_RelayOrderNew, member_self_trade_prevention);
+        }
+        {
+            TypeIdentifierPair type_ids_expire_time;
+            ReturnCode_t return_code_expire_time {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_expire_time =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_int64_t", type_ids_expire_time);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_expire_time)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "expire_time Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_expire_time = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_expire_time = 0x0000000b;
+            bool common_expire_time_ec {false};
+            CommonStructMember common_expire_time {TypeObjectUtils::build_common_struct_member(member_id_expire_time, member_flags_expire_time, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_expire_time, common_expire_time_ec))};
+            if (!common_expire_time_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure expire_time member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_expire_time = "expire_time";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_expire_time;
+            ann_custom_RelayOrderNew.reset();
+            CompleteMemberDetail detail_expire_time = TypeObjectUtils::build_complete_member_detail(name_expire_time, member_ann_builtin_expire_time, ann_custom_RelayOrderNew);
+            CompleteStructMember member_expire_time = TypeObjectUtils::build_complete_struct_member(common_expire_time, detail_expire_time);
+            TypeObjectUtils::add_complete_struct_member(member_seq_RelayOrderNew, member_expire_time);
+        }
+        CompleteStructType struct_type_RelayOrderNew = TypeObjectUtils::build_complete_struct_type(struct_flags_RelayOrderNew, header_RelayOrderNew, member_seq_RelayOrderNew);
+        if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                TypeObjectUtils::build_and_register_struct_type_object(struct_type_RelayOrderNew, type_name_RelayOrderNew.to_string(), type_ids_RelayOrderNew))
+        {
+            EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                    "dse::wire::RelayOrderNew already registered in TypeObjectRegistry for a different type.");
+        }
+    }
+}// TypeIdentifier is returned by reference: dependent structures/unions are registered in this same method
+void register_RelayOrder_type_identifier(
+        TypeIdentifierPair& type_ids_RelayOrder)
+{
+    ReturnCode_t return_code_RelayOrder {eprosima::fastdds::dds::RETCODE_OK};
+    return_code_RelayOrder =
+        eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+        "dse::wire::RelayOrder", type_ids_RelayOrder);
+    if (eprosima::fastdds::dds::RETCODE_OK != return_code_RelayOrder)
+    {
+        UnionTypeFlag union_flags_RelayOrder = TypeObjectUtils::build_union_type_flag(eprosima::fastdds::dds::xtypes::ExtensibilityKind::APPENDABLE,
+                false, false);
+        QualifiedTypeName type_name_RelayOrder = "dse::wire::RelayOrder";
+        eprosima::fastcdr::optional<AppliedBuiltinTypeAnnotations> type_ann_builtin_RelayOrder;
+        eprosima::fastcdr::optional<AppliedAnnotationSeq> ann_custom_RelayOrder;
+        AppliedAnnotationSeq tmp_ann_custom_RelayOrder;
+        if (!tmp_ann_custom_RelayOrder.empty())
+        {
+            ann_custom_RelayOrder = tmp_ann_custom_RelayOrder;
+        }
+
+        CompleteTypeDetail detail_RelayOrder = TypeObjectUtils::build_complete_type_detail(type_ann_builtin_RelayOrder, ann_custom_RelayOrder, type_name_RelayOrder.to_string());
+        CompleteUnionHeader header_RelayOrder = TypeObjectUtils::build_complete_union_header(detail_RelayOrder);
+        UnionDiscriminatorFlag member_flags_RelayOrder = TypeObjectUtils::build_union_discriminator_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                false);
+        return_code_RelayOrder =
+            eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+            "dse::wire::OrderRequestKind", type_ids_RelayOrder);
+
+        if (return_code_RelayOrder != eprosima::fastdds::dds::RETCODE_OK)
+        {
+            ::dse::wire::register_OrderRequestKind_type_identifier(type_ids_RelayOrder);
+        }
+        CommonDiscriminatorMember common_RelayOrder;
+        if (EK_COMPLETE == type_ids_RelayOrder.type_identifier1()._d() || TK_NONE == type_ids_RelayOrder.type_identifier2()._d())
+        {
+            common_RelayOrder = TypeObjectUtils::build_common_discriminator_member(member_flags_RelayOrder, type_ids_RelayOrder.type_identifier1());
+        }
+        else if (EK_COMPLETE == type_ids_RelayOrder.type_identifier2()._d())
+        {
+            common_RelayOrder = TypeObjectUtils::build_common_discriminator_member(member_flags_RelayOrder, type_ids_RelayOrder.type_identifier2());
+        }
+        else
+        {
+            EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                    "dse::wire::RelayOrder discriminator TypeIdentifier inconsistent.");
+            return;
+        }
+        type_ann_builtin_RelayOrder.reset();
+        ann_custom_RelayOrder.reset();
+        CompleteDiscriminatorMember discriminator_RelayOrder = TypeObjectUtils::build_complete_discriminator_member(common_RelayOrder,
+                type_ann_builtin_RelayOrder, ann_custom_RelayOrder);
+        CompleteUnionMemberSeq member_seq_RelayOrder;
+        {
+            return_code_RelayOrder =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::RelayOrderNew", type_ids_RelayOrder);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_RelayOrder)
+            {
+                ::dse::wire::register_RelayOrderNew_type_identifier(type_ids_RelayOrder);
+            }
+            UnionMemberFlag member_flags_new_order = TypeObjectUtils::build_union_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false);
+            UnionCaseLabelSeq label_seq_new_order;
+            TypeObjectUtils::add_union_case_label(label_seq_new_order, static_cast<int32_t>(dse::wire::OrderRequestKind::NEW_ORDER));
+            MemberId member_id_new_order = 0x00000001;
+            bool common_new_order_ec {false};
+            CommonUnionMember common_new_order {TypeObjectUtils::build_common_union_member(member_id_new_order,
+                    member_flags_new_order, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_RelayOrder,
+                        common_new_order_ec), label_seq_new_order)};
+            if (!common_new_order_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Union new_order member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_new_order = "new_order";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_new_order;
+            ann_custom_RelayOrder.reset();
+            CompleteMemberDetail detail_new_order = TypeObjectUtils::build_complete_member_detail(name_new_order, member_ann_builtin_new_order, ann_custom_RelayOrder);
+            CompleteUnionMember member_new_order = TypeObjectUtils::build_complete_union_member(common_new_order, detail_new_order);
+            TypeObjectUtils::add_complete_union_member(member_seq_RelayOrder, member_new_order);
+        }
+        {
+            return_code_RelayOrder =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::OrderCancel", type_ids_RelayOrder);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_RelayOrder)
+            {
+                ::dse::wire::register_OrderCancel_type_identifier(type_ids_RelayOrder);
+            }
+            UnionMemberFlag member_flags_cancel = TypeObjectUtils::build_union_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false);
+            UnionCaseLabelSeq label_seq_cancel;
+            TypeObjectUtils::add_union_case_label(label_seq_cancel, static_cast<int32_t>(dse::wire::OrderRequestKind::CANCEL_ORDER));
+            MemberId member_id_cancel = 0x00000002;
+            bool common_cancel_ec {false};
+            CommonUnionMember common_cancel {TypeObjectUtils::build_common_union_member(member_id_cancel,
+                    member_flags_cancel, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_RelayOrder,
+                        common_cancel_ec), label_seq_cancel)};
+            if (!common_cancel_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Union cancel member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_cancel = "cancel";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_cancel;
+            ann_custom_RelayOrder.reset();
+            CompleteMemberDetail detail_cancel = TypeObjectUtils::build_complete_member_detail(name_cancel, member_ann_builtin_cancel, ann_custom_RelayOrder);
+            CompleteUnionMember member_cancel = TypeObjectUtils::build_complete_union_member(common_cancel, detail_cancel);
+            TypeObjectUtils::add_complete_union_member(member_seq_RelayOrder, member_cancel);
+        }
+        {
+            return_code_RelayOrder =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::OrderReplace", type_ids_RelayOrder);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_RelayOrder)
+            {
+                ::dse::wire::register_OrderReplace_type_identifier(type_ids_RelayOrder);
+            }
+            UnionMemberFlag member_flags_replace = TypeObjectUtils::build_union_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false);
+            UnionCaseLabelSeq label_seq_replace;
+            TypeObjectUtils::add_union_case_label(label_seq_replace, static_cast<int32_t>(dse::wire::OrderRequestKind::REPLACE_ORDER));
+            MemberId member_id_replace = 0x00000003;
+            bool common_replace_ec {false};
+            CommonUnionMember common_replace {TypeObjectUtils::build_common_union_member(member_id_replace,
+                    member_flags_replace, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_RelayOrder,
+                        common_replace_ec), label_seq_replace)};
+            if (!common_replace_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Union replace member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_replace = "replace";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_replace;
+            ann_custom_RelayOrder.reset();
+            CompleteMemberDetail detail_replace = TypeObjectUtils::build_complete_member_detail(name_replace, member_ann_builtin_replace, ann_custom_RelayOrder);
+            CompleteUnionMember member_replace = TypeObjectUtils::build_complete_union_member(common_replace, detail_replace);
+            TypeObjectUtils::add_complete_union_member(member_seq_RelayOrder, member_replace);
+        }
+        {
+            return_code_RelayOrder =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::OrderMassCancel", type_ids_RelayOrder);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_RelayOrder)
+            {
+                ::dse::wire::register_OrderMassCancel_type_identifier(type_ids_RelayOrder);
+            }
+            UnionMemberFlag member_flags_mass_cancel = TypeObjectUtils::build_union_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false);
+            UnionCaseLabelSeq label_seq_mass_cancel;
+            TypeObjectUtils::add_union_case_label(label_seq_mass_cancel, static_cast<int32_t>(dse::wire::OrderRequestKind::MASS_CANCEL));
+            MemberId member_id_mass_cancel = 0x00000004;
+            bool common_mass_cancel_ec {false};
+            CommonUnionMember common_mass_cancel {TypeObjectUtils::build_common_union_member(member_id_mass_cancel,
+                    member_flags_mass_cancel, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_RelayOrder,
+                        common_mass_cancel_ec), label_seq_mass_cancel)};
+            if (!common_mass_cancel_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Union mass_cancel member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_mass_cancel = "mass_cancel";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_mass_cancel;
+            ann_custom_RelayOrder.reset();
+            CompleteMemberDetail detail_mass_cancel = TypeObjectUtils::build_complete_member_detail(name_mass_cancel, member_ann_builtin_mass_cancel, ann_custom_RelayOrder);
+            CompleteUnionMember member_mass_cancel = TypeObjectUtils::build_complete_union_member(common_mass_cancel, detail_mass_cancel);
+            TypeObjectUtils::add_complete_union_member(member_seq_RelayOrder, member_mass_cancel);
+        }
+        {
+            return_code_RelayOrder =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::AdminCommand", type_ids_RelayOrder);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_RelayOrder)
+            {
+                ::dse::wire::register_AdminCommand_type_identifier(type_ids_RelayOrder);
+            }
+            UnionMemberFlag member_flags_admin = TypeObjectUtils::build_union_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false);
+            UnionCaseLabelSeq label_seq_admin;
+            TypeObjectUtils::add_union_case_label(label_seq_admin, static_cast<int32_t>(dse::wire::OrderRequestKind::ADMIN));
+            MemberId member_id_admin = 0x00000005;
+            bool common_admin_ec {false};
+            CommonUnionMember common_admin {TypeObjectUtils::build_common_union_member(member_id_admin,
+                    member_flags_admin, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_RelayOrder,
+                        common_admin_ec), label_seq_admin)};
+            if (!common_admin_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Union admin member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_admin = "admin";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_admin;
+            ann_custom_RelayOrder.reset();
+            CompleteMemberDetail detail_admin = TypeObjectUtils::build_complete_member_detail(name_admin, member_ann_builtin_admin, ann_custom_RelayOrder);
+            CompleteUnionMember member_admin = TypeObjectUtils::build_complete_union_member(common_admin, detail_admin);
+            TypeObjectUtils::add_complete_union_member(member_seq_RelayOrder, member_admin);
+        }
+        {
+            return_code_RelayOrder =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::OrderTake", type_ids_RelayOrder);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_RelayOrder)
+            {
+                ::dse::wire::register_OrderTake_type_identifier(type_ids_RelayOrder);
+            }
+            UnionMemberFlag member_flags_take = TypeObjectUtils::build_union_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false);
+            UnionCaseLabelSeq label_seq_take;
+            TypeObjectUtils::add_union_case_label(label_seq_take, static_cast<int32_t>(dse::wire::OrderRequestKind::TAKE_ORDERS));
+            MemberId member_id_take = 0x00000006;
+            bool common_take_ec {false};
+            CommonUnionMember common_take {TypeObjectUtils::build_common_union_member(member_id_take,
+                    member_flags_take, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_RelayOrder,
+                        common_take_ec), label_seq_take)};
+            if (!common_take_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Union take member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_take = "take";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_take;
+            ann_custom_RelayOrder.reset();
+            CompleteMemberDetail detail_take = TypeObjectUtils::build_complete_member_detail(name_take, member_ann_builtin_take, ann_custom_RelayOrder);
+            CompleteUnionMember member_take = TypeObjectUtils::build_complete_union_member(common_take, detail_take);
+            TypeObjectUtils::add_complete_union_member(member_seq_RelayOrder, member_take);
+        }
+        CompleteUnionType union_type_RelayOrder = TypeObjectUtils::build_complete_union_type(union_flags_RelayOrder, header_RelayOrder, discriminator_RelayOrder,
+                member_seq_RelayOrder);
+        if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                TypeObjectUtils::build_and_register_union_type_object(union_type_RelayOrder, type_name_RelayOrder.to_string(), type_ids_RelayOrder))
+        {
+            EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                    "dse::wire::RelayOrder already registered in TypeObjectRegistry for a different type.");
+        }
+    }
 }void register_RelayKind_type_identifier(
         TypeIdentifierPair& type_ids_RelayKind)
 {
@@ -887,11 +1513,11 @@ void register_RelayBody_type_identifier(
         {
             return_code_RelayBody =
                 eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
-                "dse::wire::OrderRequestBody", type_ids_RelayBody);
+                "dse::wire::RelayOrder", type_ids_RelayBody);
 
             if (eprosima::fastdds::dds::RETCODE_OK != return_code_RelayBody)
             {
-                ::dse::wire::register_OrderRequestBody_type_identifier(type_ids_RelayBody);
+                ::dse::wire::register_RelayOrder_type_identifier(type_ids_RelayBody);
             }
             UnionMemberFlag member_flags_order = TypeObjectUtils::build_union_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
                     false, false);
@@ -917,11 +1543,11 @@ void register_RelayBody_type_identifier(
         {
             return_code_RelayBody =
                 eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
-                "dse::wire::ExecutionReport", type_ids_RelayBody);
+                "dse::wire::ReportRow", type_ids_RelayBody);
 
             if (eprosima::fastdds::dds::RETCODE_OK != return_code_RelayBody)
             {
-                ::dse::wire::register_ExecutionReport_type_identifier(type_ids_RelayBody);
+                ::dse::wire::register_ReportRow_type_identifier(type_ids_RelayBody);
             }
             UnionMemberFlag member_flags_report = TypeObjectUtils::build_union_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
                     false, false);
@@ -1281,6 +1907,34 @@ void register_RelayMessage_type_identifier(
             CompleteMemberDetail detail_borrow = TypeObjectUtils::build_complete_member_detail(name_borrow, member_ann_builtin_borrow, ann_custom_RelayMessage);
             CompleteStructMember member_borrow = TypeObjectUtils::build_complete_struct_member(common_borrow, detail_borrow);
             TypeObjectUtils::add_complete_struct_member(member_seq_RelayMessage, member_borrow);
+        }
+        {
+            TypeIdentifierPair type_ids_more;
+            ReturnCode_t return_code_more {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_more =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::ReportMore", type_ids_more);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_more)
+            {
+                ::dse::wire::register_ReportMore_type_identifier(type_ids_more);
+            }
+            StructMemberFlag member_flags_more = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_more = 0x00000007;
+            bool common_more_ec {false};
+            CommonStructMember common_more {TypeObjectUtils::build_common_struct_member(member_id_more, member_flags_more, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_more, common_more_ec))};
+            if (!common_more_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure more member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_more = "more";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_more;
+            ann_custom_RelayMessage.reset();
+            CompleteMemberDetail detail_more = TypeObjectUtils::build_complete_member_detail(name_more, member_ann_builtin_more, ann_custom_RelayMessage);
+            CompleteStructMember member_more = TypeObjectUtils::build_complete_struct_member(common_more, detail_more);
+            TypeObjectUtils::add_complete_struct_member(member_seq_RelayMessage, member_more);
         }
         CompleteStructType struct_type_RelayMessage = TypeObjectUtils::build_complete_struct_type(struct_flags_RelayMessage, header_RelayMessage, member_seq_RelayMessage);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==

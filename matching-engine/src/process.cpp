@@ -1,4 +1,5 @@
 #include "dse/engine/process.hpp"
+#include "dse/dds/report_rows.hpp"
 
 #include <pthread.h>
 
@@ -36,6 +37,7 @@ constexpr std::string_view kSnapshotDirectory = "snapshots";
 /// What the journal is of, and where one of markets that have changed since is put.
 constexpr std::string_view kMarketsFile = "markets";
 constexpr std::string_view kAsideDirectory = "before";
+constexpr std::string_view kRevisionsFile = "revisions";
 constexpr std::size_t kRingSize = 1 << 16;
 constexpr std::size_t kTimerRingSize = 1 << 12;
 constexpr std::size_t kTimers = 1 << 16;
@@ -49,6 +51,8 @@ constexpr std::chrono::milliseconds kRpcTimeout{2000};
 constexpr std::chrono::milliseconds kStatusInterval{1000};
 /// How long an engine whose markets have changed lets what it has put out be recorded.
 constexpr std::chrono::milliseconds kChangeSettles{3000};
+/// How long an engine that began again for a change waits for a data service that knows of it.
+constexpr std::chrono::milliseconds kNewerComes{10'000};
 /// How often the listener looks for requests before it sleeps until one arrives, and how long
 /// it sleeps at most.
 constexpr std::uint32_t kListenerLooks = 200;
@@ -502,6 +506,54 @@ class Engine final : public RunningService {
 
   // --- the start ----------------------------------------------------------------
 
+  /// Keeps a reference record, unless a newer one of the same market or instrument is there: a copy
+  /// of the data service may still tell of how it was. Whether it is the first of its own.
+  // NOLINTNEXTLINE(modernize-use-nodiscard): most who keep one do not ask
+  bool keep(const wire::ReferenceRecord& record) {
+    if (is_older(record)) {
+      return false;
+    }
+    revisions_[reference_name(record)] = record.revision();
+    if (record.kind() == wire::ReferenceKind::MARKET_RECORD) {
+      const wire::Market& market = record.body().market();
+      return reference_markets_.insert_or_assign(market.market_id(), market).second;
+    }
+    const wire::Instrument& instrument = record.body().instrument();
+    return reference_instruments_[instrument.market_id()]
+        .insert_or_assign(instrument.symbol().c_str(), instrument)
+        .second;
+  }
+  [[nodiscard]] bool is_older(const wire::ReferenceRecord& record) const {
+    const auto newest = revisions_.find(reference_name(record));
+    return newest != revisions_.end() && record.revision() < newest->second;
+  }
+  [[nodiscard]] static std::string reference_name(const wire::ReferenceRecord& record) {
+    return record.kind() == wire::ReferenceKind::MARKET_RECORD
+               ? std::to_string(record.body().market().market_id())
+               : std::string(record.body().instrument().symbol().c_str());
+  }
+
+  /// What the engine begins again for, told to the one that begins: a data service may still tell
+  /// it of how it was, and it would begin again and again.
+  void remember_revisions() const {
+    std::ofstream file(config_.data_dir / kRevisionsFile, std::ios::trunc);
+    for (const auto& [name, revision] : revisions_) {
+      file << name << ' ' << revision << '\n';
+    }
+  }
+  void recall_revisions() {
+    const std::filesystem::path path = config_.data_dir / kRevisionsFile;
+    std::ifstream file(path);
+    std::string name;
+    std::uint32_t revision = 0;
+    while (file >> name >> revision) {
+      revisions_[name] = revision;
+    }
+    file.close();
+    std::error_code gone;
+    std::filesystem::remove(path, gone);
+  }
+
   /// Waits for the reference records of the markets to own: each with as
   /// many instruments as it says it has.
   [[nodiscard]] std::expected<void, ServiceFailure> read_reference_data() {
@@ -516,24 +568,28 @@ class Engine final : public RunningService {
     auto& instruments = reference_instruments_;
     // When a market or an instrument was last heard of for the first time.
     auto last_new = std::chrono::steady_clock::now();
+    // What is older than what the engine began again for: a data service that has been told of it
+    // tells it soon. One that never does (an older database was put back) is believed after all.
+    recall_revisions();
+    std::vector<wire::ReferenceRecord> older;
+    const auto believed_at = last_new + kNewerComes;
     while (!stopping_) {
       reader->take([&](const wire::ReferenceRecord& record) {
-        bool is_new = false;
         if (record.kind() == wire::ReferenceKind::MARKET_RECORD) {
-          const wire::Market& market = record.body().market();
-          is_new = !markets.contains(market.market_id());
-          markets[market.market_id()] = market;
           revised_ = revised_ || record.revision() > 1;
-        } else {
-          const wire::Instrument& instrument = record.body().instrument();
-          auto& of_market = instruments[instrument.market_id()];
-          is_new = !of_market.contains(instrument.symbol().c_str());
-          of_market[instrument.symbol().c_str()] = instrument;
         }
-        if (is_new) {
+        if (is_older(record)) {
+          older.push_back(record);
+        } else if (keep(record)) {
           last_new = std::chrono::steady_clock::now();
         }
       });
+      if (!older.empty() && std::chrono::steady_clock::now() >= believed_at) {
+        revisions_.clear();
+        for (const wire::ReferenceRecord& record : std::exchange(older, {})) {
+          keep(record);
+        }
+      }
       // Which of the markets that have come are this engine's, and whether they are all there.
       std::vector<const wire::Market*> mine;
       for (const auto& [id, market] : markets) {
@@ -560,6 +616,9 @@ class Engine final : public RunningService {
                           .instruments = {}};
         // A map: in symbol order.
         for (const auto& [symbol, instrument] : instruments[market->market_id()]) {
+          if (instrument.gone()) {
+            continue;  // it has left the exchange
+          }
           auto made = instrument_from(instrument);
           if (!made) {
             return Failure(std::format("instrument {}: {}", symbol, made.error()));
@@ -590,9 +649,15 @@ class Engine final : public RunningService {
       }
       text += '\n';
       for (const auto& [symbol, instrument] : reference_instruments_.at(market.market_id())) {
+        if (instrument.gone()) {
+          continue;  // it has left the exchange
+        }
         text += std::format("{} {}", symbol, instrument.tier());
         for (const wire::TickRule& rule : instrument.tick_table()) {
           text += std::format(" {}:{}", rule.from_price(), rule.tick());
+        }
+        if (instrument.splits() != 0) {
+          text += std::format(" split {}", instrument.splits());
         }
         text += '\n';
       }
@@ -627,10 +692,10 @@ class Engine final : public RunningService {
         return Failure(std::format("cannot put the journal of the markets as they were aside: {}",
                                    failed.message()));
       }
-      LOG_WARNING(log::logger(),
-                  "a market's hours or instruments have changed: the journal of before is in {}, "
-                  "and the markets go on from what the data service has recorded",
-                  aside.string());
+      LOG_INFO(log::logger(),
+               "a market's hours or instruments have changed: the journal of before is in {}, "
+               "and the markets go on from what the data service has recorded",
+               aside.string());
     }
     if (before != described_) {
       std::filesystem::create_directories(config_.data_dir, failed);
@@ -647,26 +712,18 @@ class Engine final : public RunningService {
   }
 
   /// Hears of the engine's own markets changing while it runs. It takes no more orders then, gives
-  /// what it has put out the time to be recorded, and stops, to be started again with the markets
-  /// as they are now. From the publisher's thread.
+  /// what it has put out the time to be recorded, and starts again with the markets as they are
+  /// now. From the publisher's thread.
   void mind_changes(std::int64_t now) {
     if (changed_at_ != 0) {
       if (now - changed_at_ >= std::chrono::nanoseconds(kChangeSettles).count()) {
-        stop_->fail(
-            ServiceFailure("a market's hours or instruments have changed: started again, "
-                           "the engine takes them up"));
+        remember_revisions();
+        stop_->again("a market's hours or instruments have changed");
       }
       return;
     }
-    const std::size_t told = reference_.take([&](const wire::ReferenceRecord& record) {
-      if (record.kind() == wire::ReferenceKind::MARKET_RECORD) {
-        const wire::Market& market = record.body().market();
-        reference_markets_[market.market_id()] = market;
-      } else {
-        const wire::Instrument& instrument = record.body().instrument();
-        reference_instruments_[instrument.market_id()][instrument.symbol().c_str()] = instrument;
-      }
-    });
+    const std::size_t told =
+        reference_.take([&](const wire::ReferenceRecord& record) { keep(record); });
     reference_new_ = told != 0 || reference_new_;
     // A record at a time: what is told of a market is whole when nothing more comes.
     if (told != 0 || !reference_new_) {
@@ -674,7 +731,7 @@ class Engine final : public RunningService {
     }
     reference_new_ = false;
     if (described() != described_) {
-      LOG_WARNING(log::logger(), "a market's hours or instruments have changed");
+      LOG_INFO(log::logger(), "a market's hours or instruments have changed");
       health_->set_degraded("starting again for a market that has changed");
       leaving_ = true;
       changed_at_ = now;
@@ -846,7 +903,7 @@ class Engine final : public RunningService {
               std::format("the data service does not say what is open in market {}", setup.name));
         }
         const wire::OrderStatusPage& page = answer->body().order_status();
-        for (const wire::ExecutionReport& order : page.orders()) {
+        for (const wire::ExecutionReport& order : dds::reports_of(page)) {
           setup.leftovers.push_back(leftover_from(order));
         }
         cursor = page.next_cursor();
@@ -1218,6 +1275,7 @@ class Engine final : public RunningService {
   /// engine runs.
   dds::Reader<wire::ReferenceRecord> reference_;
   std::map<std::uint16_t, wire::Market> reference_markets_;
+  std::map<std::string, std::uint32_t> revisions_;
   std::map<std::uint16_t, std::map<std::string, wire::Instrument>> reference_instruments_;
   /// A market's record has been changed since it was seeded.
   bool revised_ = false;

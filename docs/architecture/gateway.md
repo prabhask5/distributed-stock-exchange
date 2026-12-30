@@ -69,7 +69,7 @@ How the messages are read and written (`fix_messages.hpp`; QuickFIX's messages, 
 - **The dictionary is the whole of what is taken.** A message type, a field or a value that is not in it is refused at the session level (`35=3`) by QuickFIX with its reason: selling short exempt (`54=6`), a pegged order, a field of FIX 4.4 that an order here does not have. `1` Account, `21` HandlInst and `60` TransactTime are taken in an order and not used; `54`, `38` in a cancel and `37`, `54`, `59` in a replacement likewise: a replacement changes its order's price, stop price and quantity only, and names it by `OrigClOrdID`.
 - **Prices** are decimals of at most four places (ten-thousandths of a dollar); more zeros may follow. **Quantities** are whole shares. `ExpireTime` is UTC, with or without a fraction of a second.
 - **`ClOrdID`** is at most 32 characters.
-- **`7928`** (self-trade prevention of this order): `N` cancel newest, `O` cancel oldest, `B` cancel both, `D` decrement and cancel; without it the account's setting. **All-or-none** is `18=G`.
+- **`7928`** (self-trade prevention of this order): `N` cancel newest, `O` cancel oldest, `B` cancel both, `D` decrement and cancel; without it the account's setting. **All-or-none** is `18=G`, a midpoint order `18=M`; `111` MaxFloor is what an iceberg order shows, and `0` hides it all. A trade's report has the fee in `12` with `13=3`, below zero for a reward.
 - **What its type calls for**: a limit order needs `44`, a stop `99`, a stop-limit both, good-till-date `126`, a mass cancel by symbol `55`. Without it the answer is a business reject (`j`, `380=5`) naming the field. A price a market order carries is not read.
 - **What cannot be an order** is answered as the exchange answers every refusal, by an execution report (`150=8`), a cancel reject or a rejected mass cancel report with the reason's words in `58`: a quantity that is not whole and more than none (`invalid quantity`), a price finer than a ten-thousandth or not more than nothing (`invalid price increment`), a symbol longer than eight characters (`unknown symbol`).
 - **A value that cannot be read at all**, though the dictionary let it through (a `ClOrdID` too long, an `ExpireTime` on the thirtieth of February), is refused at the session level (`35=3`, `373=5`) naming the tag.
@@ -122,7 +122,8 @@ An order may say that it borrows (`order.new.borrow`, FIX `544=2`, and side `5` 
 
 - **What it is worth** is its cash and its shares less the shares it owes. **To take on more**, that must be half of all it has a stake in: shares held, shares owed, and what its open orders could add. The room left is `borrowing_power`, twice what it is worth less that stake.
 - **To go on**, it must be worth a quarter of the shares it holds and three tenths of those it owes (`margin.needed`).
-- What takes a stake back (selling what is held, buying back what is owed) is always allowed. Borrowing has no fee and no interest: the exchange has no lender to pay.
+- What takes a stake back (selling what is held, buying back what is owed) is always allowed. What borrowing costs is taken in the night ([Data service](data-service.md)).
+- **Shares have to be there to borrow.** A short sale is taken up to what is left to lend of the company (`Company.lendable` less `lent`, which the data service counts anew every few seconds); beyond that it is refused `insufficient shares`. The simulated market makers are exempt, as market makers are from the locate rule of [Regulation SHO](https://www.sec.gov/investor/pubs/regsho.htm).
 - A symbol without a last price is not borrowed against.
 - An order passed on to the gateway that has the account ([Messaging](messaging.md), the relay) carries the word with it.
 

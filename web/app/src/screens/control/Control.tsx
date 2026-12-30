@@ -12,7 +12,7 @@ import { Choice, Empty } from '../../ui';
 import { Spark } from '../board/Board';
 import { heat, kShort } from '../board/treemap';
 import { FirmMark } from '../firms/FirmMark';
-import { groupOf, kindName, kNames, type Group } from '../firms/firms';
+import { firmOf, groupOf, kindName, type Group } from '../firms/firms';
 import { within, type Range } from '../world/line';
 import { Ranges } from '../world/Range';
 import { Time } from '../world/Time';
@@ -84,7 +84,7 @@ function Who() {
               ? '120 small traders'
               : id === 'people'
                 ? 'People'
-                : (kNames[id]?.[0] ?? id)}
+                : (firmOf(id)?.[0] ?? id)}
           </span>
           <i aria-hidden="true">
             <b style={{ width: `${(count / most) * 100}%` }} />
