@@ -552,6 +552,8 @@ struct Connection::State final : Ports {
   /// When the last word of the reference data came.
   std::int64_t referred_at = 0;
   /// Every market of the reference data, as last told.
+  /// The newest revision heard of, by market or symbol.
+  std::map<std::pair<std::uint16_t, SymbolKey>, std::uint32_t> revisions;
   std::vector<wire::Market> market_records;
   Books books;
   std::uint64_t last_ask = 0;
@@ -691,7 +693,17 @@ std::size_t Connection::poll(std::int64_t now) {
   state.clock = now;
   std::size_t taken = state.reference.take([&](const wire::ReferenceRecord& record) {
     state.referred_at = now;
-    if (record.kind() == wire::ReferenceKind::MARKET_RECORD) {
+    // A copy of the data service may still tell of how it was: the newest counts.
+    const bool is_market = record.kind() == wire::ReferenceKind::MARKET_RECORD;
+    std::uint32_t& newest =
+        state.revisions[{is_market ? record.body().market().market_id() : std::uint16_t{0},
+                         is_market ? SymbolKey{}
+                                   : symbol_key(record.body().instrument().symbol().c_str())}];
+    if (record.revision() < newest) {
+      return;
+    }
+    newest = record.revision();
+    if (is_market) {
       const wire::Market& market = record.body().market();
       state.meet(market.market_id());
       const auto known = std::ranges::find_if(state.market_records, [&](const wire::Market& each) {

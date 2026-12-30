@@ -9,6 +9,8 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "dse/common/health.hpp"
 #include "dse/common/http.hpp"
@@ -46,7 +48,7 @@ int healthcheck(const Config& config) {
 void ServiceStop::fail(ServiceFailure failure) {
   {
     const std::scoped_lock lock(mutex_);
-    if (failure_) {
+    if (failure_ || again_) {
       return;
     }
     failure_ = std::move(failure);
@@ -55,12 +57,31 @@ void ServiceStop::fail(ServiceFailure failure) {
   ::kill(::getpid(), SIGTERM);
 }
 
+void ServiceStop::again(std::string reason) {
+  {
+    const std::scoped_lock lock(mutex_);
+    if (failure_ || again_) {
+      return;
+    }
+    again_ = std::move(reason);
+  }
+  ::kill(::getpid(), SIGTERM);
+}
+
 std::optional<ServiceFailure> ServiceStop::failure() const {
   const std::scoped_lock lock(mutex_);
   return failure_;
 }
 
+std::optional<std::string> ServiceStop::again() const {
+  const std::scoped_lock lock(mutex_);
+  return again_;
+}
+
 namespace {
+
+/// The status of a component that is to start again: no process ends with it.
+constexpr int kAgain = -1;
 
 int serve(Component component, const LoadedConfig& loaded, StartService start) {
   const Config& config = loaded.config;
@@ -120,8 +141,11 @@ int serve(Component component, const LoadedConfig& loaded, StartService start) {
   int signal_number = 0;
   sigwait(&signals, &signal_number);
   const std::optional<ServiceFailure> failure = stop.failure();
+  const std::optional<std::string> again = stop.again();
   if (failure) {
     LOG_ERROR(logger, "{}", failure->message);
+  } else if (again) {
+    LOG_INFO(logger, "starting again: {}", *again);
   } else {
     LOG_INFO(logger, "received signal {}, stopping", signal_number);
   }
@@ -134,7 +158,7 @@ int serve(Component component, const LoadedConfig& loaded, StartService start) {
     return failure->exit_status;
   }
   log::stop();
-  return kExitOk;
+  return again ? kAgain : kExitOk;
 }
 
 }  // namespace
@@ -186,7 +210,21 @@ int run_service(Component component, int argc, const char* const* argv, StartSer
     }
     return status;
   }
-  return serve(component, *loaded, start);
+  const int status = serve(component, *loaded, start);
+  if (status != kAgain) {
+    return status;
+  }
+  // The same process, from the beginning, with the arguments and the environment it had. A signal
+  // to stop that comes meanwhile is held back, and answered when it listens for one again.
+  std::vector<std::string> words(arguments.begin(), arguments.end());
+  std::vector<char*> own_words;
+  for (std::string& word : words) {
+    own_words.push_back(word.data());
+  }
+  own_words.push_back(nullptr);
+  ::execv("/proc/self/exe", own_words.data());
+  write_error(std::format("{}: cannot start again\n", name));
+  return kExitFailure;
 }
 
 }  // namespace dse
