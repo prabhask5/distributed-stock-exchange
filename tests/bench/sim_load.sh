@@ -6,6 +6,7 @@
 #
 #   deployment.sim.cpu <thousandths of a processor> permille
 #   deployment.sim.memory <megabytes> MB
+#   deployment.sim.disk <kilobytes written to the disk a second> KB/s
 #
 #   tests/bench/sim_load.sh <build directory> [seconds]
 set -euo pipefail
@@ -66,9 +67,18 @@ ticks() {
   done
   echo "$total"
 }
+written() {
+  local total=0
+  for child in $children; do
+    total=$((total + $(awk '/^write_bytes/ { print $2 }' "/proc/$child/io")))
+  done
+  echo "$total"
+}
 before=$(ticks)
+written_before=$(written)
 sleep "$seconds"
 after=$(ticks)
+written_after=$(written)
 hertz=$(getconf CLK_TCK)
 echo "deployment.sim.cpu $(((after - before) * 1000 / hertz / seconds)) permille"
 resident=0
@@ -76,5 +86,9 @@ for child in $children; do
   resident=$((resident + $(awk '/^VmRSS/ { print $2 }' "/proc/$child/status")))
 done
 echo "deployment.sim.memory $((resident / 1024)) MB"
+disk=$(((written_after - written_before) / 1024 / seconds))
+# A file system in memory writes nothing, and would hold any budget.
+((disk > 0)) || { echo "dse-sim-load: $work is not on a disk" >&2; exit 1; }
+echo "deployment.sim.disk $disk KB/s"
 prints=$(curl -s "http://127.0.0.1:28953/api/v1/trades?symbol=QUILO" | grep -o '"trade_id"' | wc -l || true)
 echo "dse-sim-load: QUILO has $prints prints on its first page" >&2

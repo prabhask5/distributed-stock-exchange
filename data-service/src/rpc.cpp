@@ -752,6 +752,14 @@ wire::ServiceReply answer(Store& store, const wire::ServiceRequest& request, std
   return reply;
 }
 
+namespace {
+
+bool is_renewal(const wire::ServiceRequest& request) {
+  return request.body().lease().action() == wire::LeaseAction::RENEW;
+}
+
+}  // namespace
+
 struct RpcServer::State {
   Store* store = nullptr;
   dds::Participant* participant = nullptr;
@@ -767,6 +775,18 @@ struct RpcServer::State {
   std::deque<wire::ServiceRequest> waiting;
 
   std::chrono::steady_clock::time_point committed_at;
+  /// Renewals of leases, and when the first of them came. They are not urgent (a lease has ten
+  /// seconds left when it is renewed) and come over a while: they wait for each other.
+  std::vector<wire::ServiceRequest> renewals;
+  std::chrono::steady_clock::time_point renewals_since;
+
+  /// Leases that are to be answered now: all of them as soon as one is not a renewal, so that
+  /// each account's stay in their order.
+  [[nodiscard]] bool leases_are_due(std::chrono::steady_clock::time_point now) const {
+    constexpr std::chrono::milliseconds kTogether{250};
+    return !renewals.empty() &&
+           (now - renewals_since >= kTogether || !std::ranges::all_of(renewals, is_renewal));
+  }
 
   /// Before what is read of an account or of the market's history is read: what was recorded up to
   /// now is committed for it, unless that was done just before.
@@ -829,7 +849,7 @@ std::size_t RpcServer::poll(std::chrono::milliseconds longest) {
   constexpr std::size_t kAtOnce = 256;
   const auto began = std::chrono::steady_clock::now();
   std::deque<wire::ServiceRequest>& waiting = state_->waiting;
-  std::vector<wire::ServiceRequest> leases;
+  std::vector<wire::ServiceRequest>& leases = state_->renewals;
   std::size_t taken = 0;
   while (true) {
     // What has come meanwhile, so that the leases among it go together.
@@ -841,28 +861,31 @@ std::size_t RpcServer::poll(std::chrono::milliseconds longest) {
           }
         },
         kAtOnce - std::min(kAtOnce, waiting.size()));
-    if (waiting.empty()) {
-      break;
-    }
     const std::int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
                                  std::chrono::system_clock::now().time_since_epoch())
                                  .count();
     // Leases before all else: whoever does not get one renewed in time stops trading, and what
     // an account's gateway asks for beside its lease it asks for once it has that.
-    leases.clear();
     std::erase_if(waiting, [&](wire::ServiceRequest& request) {
       if (!is_lease(request)) {
         return false;
       }
+      if (leases.empty()) {
+        state_->renewals_since = std::chrono::steady_clock::now();
+      }
       leases.push_back(std::move(request));
       return true;
     });
-    if (!leases.empty()) {
+    if (state_->leases_are_due(std::chrono::steady_clock::now())) {
       for (const wire::ServiceReply& reply : answer_leases(*state_->store, leases, now)) {
         state_->reply_with(reply);
       }
       taken += leases.size();
-      state_->changes += leases.size();
+      // One that is asked for may tell another gateway to let go of it; a renewal tells nobody.
+      state_->changes += std::ranges::all_of(leases, is_renewal) ? 0 : 1;
+      leases.clear();
+    } else if (waiting.empty()) {
+      break;
     } else {
       const wire::ServiceRequest request = std::move(waiting.front());
       waiting.pop_front();
@@ -882,7 +905,7 @@ std::size_t RpcServer::poll(std::chrono::milliseconds longest) {
 std::size_t RpcServer::publish_events() {
   const auto events =
       state_->store->read([](Database& database) { return unpublished_events(database); });
-  if (!events) {
+  if (!events || events->empty()) {
     return 0;
   }
   for (const AccountEventRow& row : *events) {

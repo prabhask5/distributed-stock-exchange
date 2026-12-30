@@ -44,7 +44,8 @@ constexpr std::int64_t kRejoinEvery = 60'000'000'000;
 /// What the engines put out is committed this often. Each commit writes the whole of every page it
 /// touches, the same few hundred time after time: twenty a second kept a disk busy with terabytes
 /// a day. Whoever asks for more recent data has it committed first (`RpcServer`).
-constexpr std::chrono::milliseconds kRecordedEvery{1'000};
+/// A little more than a second, for leases are renewed every second and take the rest along.
+constexpr std::chrono::milliseconds kRecordedEvery{1'100};
 /// A process that stood still for this long may have been let go of by the others: its lease is 5
 /// s, and it says a fifth of that before the next that it is there (§ Messaging).
 constexpr std::chrono::milliseconds kStoodStillFor{3'500};
