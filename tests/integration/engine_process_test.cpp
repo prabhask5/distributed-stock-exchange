@@ -427,8 +427,8 @@ wire::ServiceReply ask_data_service(const Exchange& exchange, const Fill& fill) 
   return answer.value_or(wire::ServiceReply{});
 }
 
-/// How far the data service's record of market 1 goes.
-std::uint64_t recorded(const Exchange& exchange) {
+/// What the data service has recorded of market 1.
+wire::LastPricesPage last_prices(const Exchange& exchange) {
   return ask_data_service(exchange,
                           [](wire::RpcRequestBody& body) {
                             wire::LastPricesRequest prices;
@@ -436,8 +436,14 @@ std::uint64_t recorded(const Exchange& exchange) {
                             body.last_prices(prices);
                           })
       .body()
-      .last_prices()
-      .recorded();
+      .last_prices();
+}
+/// How far its record goes.
+std::uint64_t recorded(const Exchange& exchange) { return last_prices(exchange).recorded(); }
+/// The previous close of TESTA.
+std::int64_t previous_close(const Exchange& exchange) {
+  const wire::LastPricesPage page = last_prices(exchange);
+  return page.prices().empty() ? 0 : page.prices()[0].previous_close();
 }
 
 /// An account's orders as the data service has them.
@@ -463,8 +469,8 @@ TEST(EngineProcess, WithoutItsJournalItGoesOnFromTheRecordAndClosesTheOrdersThat
     const Engine first(exchange, "engine", {{"DSE_MARKETS", "main"}});
     ASSERT_TRUE(first.ready()) << first.process->standard_error();
     ASSERT_TRUE(connected(exchange, 1));
-    exchange.send(1, Exchange::order(1, wire::Side::BUY));
-    exchange.send(1, Exchange::order(2, wire::Side::SELL));
+    exchange.send(1, Exchange::order(1, wire::Side::BUY, kPrice + 200));
+    exchange.send(1, Exchange::order(2, wire::Side::SELL, kPrice + 200));
     exchange.send(1, Exchange::order(3, wire::Side::BUY, kPrice - 100));
     const auto reports = exchange.next_reports(1, 5);
     ASSERT_EQ(reports.size(), 5U);
@@ -490,6 +496,8 @@ TEST(EngineProcess, WithoutItsJournalItGoesOnFromTheRecordAndClosesTheOrdersThat
   EXPECT_EQ(reports[0].report_seq(), dds::kJournalStride + 1);
   EXPECT_TRUE(eventually([&] { return orders_of(exchange, 100, true).empty(); }))
       << "the data service has the cancel";
+  // The company is worth what it was traded at a moment ago, not what the day before made of it.
+  EXPECT_TRUE(eventually([&] { return previous_close(exchange) == kPrice + 200; }));
 
   // What trades now is recorded, and no order or trade has a number of before.
   ASSERT_TRUE(connected(exchange, 1));

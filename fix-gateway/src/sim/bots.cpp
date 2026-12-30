@@ -465,7 +465,7 @@ struct Bots::State : Desk {
     }
     // Then the market; made anew when there is more of it than it was made for.
     if (!simulator) {
-      start(books, instruments, markets);
+      start(instruments, markets);
     } else if (symbols.size() != instruments.size()) {
       lost = true;
       return;
@@ -475,6 +475,16 @@ struct Bots::State : Desk {
       if (book == nullptr || !book->whole) {
         simulator->state(index, {});
         continue;
+      }
+      if (!begun[index]) {
+        // The traders are new and the company is not: its price goes on from its last trade, or
+        // before the day's first one from the close, and never from what it was listed at.
+        begun[index] = true;
+        const wire::Statistics& stands = book->statistics;
+        if (const Price price = stands.last() > 0 ? stands.last() : stands.previous_close();
+            price > 0) {
+          simulator->begin(index, price);
+        }
       }
       simulator->state(index, {.phase = phase_of(*book),
                                .best_bid = book->bids.empty() ? 0 : book->bids.front().price,
@@ -496,7 +506,7 @@ struct Bots::State : Desk {
     }
   }
 
-  void start(const Books& books, const std::vector<wire::Instrument>& instruments,
+  void start(const std::vector<wire::Instrument>& instruments,
              const std::vector<wire::Market>& markets) {
     std::vector<Listing> listings;
     symbols.clear();
@@ -504,12 +514,10 @@ struct Bots::State : Desk {
       const auto market = std::ranges::find_if(markets, [&](const wire::Market& one) {
         return one.market_id() == instrument.market_id();
       });
-      const Book* const book = books.find(symbol_key(instrument.symbol().c_str()));
       Listing listing;
       listing.symbol = instrument.symbol().c_str();
       listing.sector = instrument.sector().c_str();
-      listing.start = book != nullptr && book->statistics.last() > 0 ? book->statistics.last()
-                                                                     : instrument.reference_price();
+      listing.start = instrument.reference_price();
       // A data service of a contract that had no volatility says 0: the seed's default.
       listing.volatility = instrument.volatility() != 0 ? instrument.volatility() : 3000;
       listing.round_lot = std::max<std::int64_t>(instrument.round_lot(), 1);
@@ -529,6 +537,7 @@ struct Bots::State : Desk {
       symbols.push_back(symbol_key(listing.symbol));
       listings.push_back(std::move(listing));
     }
+    begun.assign(symbols.size(), false);
     simulator = std::make_unique<Simulator>(std::move(listings), options, *this);
     begun_at = last_now;
     counted_at = last_now;
@@ -571,6 +580,8 @@ struct Bots::State : Desk {
   std::array<Seat, kBots> seats{};
   std::unique_ptr<Simulator> simulator;
   std::vector<SymbolKey> symbols;
+  /// Which of them the simulator knows the price of.
+  std::vector<bool> begun;
   std::mt19937_64 key_source{std::random_device{}()};
   std::uint64_t next_id = 0;
   std::int64_t last_now = 0;

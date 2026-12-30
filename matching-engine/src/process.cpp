@@ -818,8 +818,10 @@ class Engine final : public RunningService {
         for (const wire::LastPrice& price : page.prices()) {
           const Symbol symbol(price.symbol().c_str());
           for (Instrument& instrument : setup.instruments) {
-            if (instrument.symbol == symbol && price.previous_close() > 0) {
-              instrument.reference_price = price.previous_close();
+            // Where it last traded, today or on the day before: the price goes on from there.
+            const Price stands = price.last() > 0 ? price.last() : price.previous_close();
+            if (instrument.symbol == symbol && stands > 0) {
+              instrument.reference_price = stands;
             }
           }
           after = price.symbol().c_str();

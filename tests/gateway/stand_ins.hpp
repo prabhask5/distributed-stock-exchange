@@ -173,9 +173,9 @@ struct Gateway {
     sessions.on_reply(reply, now);
   }
 
-  /// The data service's answers to every session that waits for its account, each with nothing in
-  /// it.
-  void load_all() {
+  /// The data service's answers to every session that waits for its account, each with `dollars`
+  /// and nothing else in it.
+  void load_all(std::int64_t dollars = 0) {
     for (auto asked = world.take_asked(); !asked.empty(); asked = world.take_asked()) {
       for (const wire::ServiceRequest& request : asked) {
         if (request.body()._d() == wire::RpcKind::LEASE) {
@@ -186,6 +186,7 @@ struct Gateway {
         if (request.body()._d() == wire::RpcKind::ACCOUNT_LOAD) {
           wire::AccountPage page;
           page.account_id(request.body().account_load().account_id());
+          page.cash(dollars * kDollar);
           page.last_page(true);
           reply.body().account(page);
         } else {

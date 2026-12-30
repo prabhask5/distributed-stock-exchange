@@ -14,14 +14,18 @@
 namespace dse::gateway::sim {
 namespace {
 
+using ::testing::AllOf;
 using ::testing::Each;
+using ::testing::Ge;
 using ::testing::IsEmpty;
+using ::testing::Le;
 
 struct Playground {
   Playground() {
     wire::Instrument quilo;
     quilo.symbol("QUILO");
     quilo.market_id(1);
+    quilo.reference_price(48 * kDollar);
     listed.push_back(quilo);
   }
 
@@ -41,6 +45,44 @@ struct Playground {
       reply.body().account_change(made);
     }
     EXPECT_TRUE(bots.on_reply(reply, gateway.now));
+  }
+
+  /// Every bot has its account and its session.
+  void everybody_is_there() {
+    std::uint64_t id = kAccount;
+    for (int turn = 0; turn < 100 && !bots.running(); ++turn) {
+      for (const wire::ServiceRequest& request : asked_after(6 * kSecond)) {
+        answer(request, id++);
+      }
+      gateway.load_all(1'000'000'000);
+    }
+    ASSERT_TRUE(bots.running());
+  }
+  /// The engine's book of the symbol: nothing in it, and what it says of its price.
+  void stands_at(std::int64_t last, std::int64_t previous_close) {
+    wire::BookSnapshot whole;
+    whole.market_id(1);
+    whole.symbol("QUILO");
+    whole.snapshot_id(1);
+    whole.chunk_count(1);
+    whole.phase(wire::Phase::CONTINUOUS);
+    whole.statistics().last(last);
+    whole.statistics().previous_close(previous_close);
+    books.snapshot(whole);
+  }
+  /// The prices of the limit orders that the bots send in the next second.
+  std::vector<std::int64_t> quoted() {
+    std::vector<std::int64_t> prices;
+    for (int step = 0; step < 100; ++step) {
+      asked_after(kSecond / 100);
+      for (const wire::OrderRequest& request : gateway.world.take_orders()) {
+        if (request.body()._d() == wire::OrderRequestKind::NEW_ORDER &&
+            request.body().new_order().type() == wire::OrderType::LIMIT) {
+          prices.push_back(request.body().new_order().price());
+        }
+      }
+    }
+    return prices;
   }
 
   Gateway gateway;
@@ -114,6 +156,28 @@ TEST(Bots, WhoseAccountIsGoneIsGivenAnother) {
   EXPECT_THAT(playground.asked_after(1), IsEmpty()) << "after a while";
   EXPECT_THAT(playground.bots.accounts(), Each(0U));
   EXPECT_FALSE(playground.asked_after(6 * kSecond).empty());
+}
+
+// § Simulator: a gateway that is deployed, or that takes the bots over, finds companies that have
+// been trading for weeks. The price goes on from there, not from what they were once listed at.
+TEST(Bots, APriceGoesOnFromWhereItIsWhenTheBotsBegin) {
+  const auto around = [](std::int64_t dollars) {
+    return Each(AllOf(Ge(dollars * kDollar * 98 / 100), Le(dollars * kDollar * 102 / 100)));
+  };
+  Playground in_the_day;
+  in_the_day.everybody_is_there();
+  in_the_day.asked_after(kSecond);  // there is no book yet: nothing is known of the price
+  in_the_day.stands_at(41 * kDollar, 39 * kDollar);
+  const auto by_day = in_the_day.quoted();
+  ASSERT_FALSE(by_day.empty());
+  EXPECT_THAT(by_day, around(41)) << "listed at 48";
+
+  Playground before_a_trade;
+  before_a_trade.everybody_is_there();
+  before_a_trade.stands_at(0, 39 * kDollar);
+  const auto by_dawn = before_a_trade.quoted();
+  ASSERT_FALSE(by_dawn.empty());
+  EXPECT_THAT(by_dawn, around(39));
 }
 
 }  // namespace
