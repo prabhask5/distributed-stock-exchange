@@ -1,6 +1,7 @@
 #include "dse/gateway/sim/minds.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <utility>
@@ -17,38 +18,43 @@ constexpr double kMoodHalfLife = 240;
 /// The rate the numbers here are for (`Options::rate`): twice the rate, twice as often.
 constexpr double kUsualRate = 100;
 
-/// When somebody answers a headline: from and to, in seconds after it, and which way.
-struct Answer {
-  double from = 0;
-  double to = 0;
-  /// 1: with the news. -1: against it, betting that everybody else has gone too far.
-  int way = 0;
-  /// Orders a second in a symbol it is about, and their size in round lots at most.
-  double often = 0;
-  std::int64_t lots = 0;
-};
-
-/// § Simulator, "After a headline".
-[[nodiscard]] constexpr Answer answer_of(Bot bot) noexcept {
-  switch (bot) {
-    case Bot::high_speed:
-      return {.from = 0, .to = 8, .way = 1, .often = 12, .lots = 3};
-    case Bot::news:
-      return {.from = 0.5, .to = 14, .way = 1, .often = 5, .lots = 14};
-    case Bot::world_events:
-      return {.from = 4, .to = 40, .way = 1, .often = 1.6, .lots = 16};
-    case Bot::growth:
-    case Bot::short_seller:
-      return {.from = 6, .to = 40, .way = 1, .often = 1.2, .lots = 12};
-    case Bot::cautious:
-    case Bot::leveraged:
-      return {.from = 10, .to = 45, .way = 1, .often = 1.2, .lots = 12};
-    case Bot::value:
-      return {.from = 35, .to = 120, .way = -1, .often = 0.8, .lots = 12};
-    default:
-      return {};
-  }
-}
+/// The funds with opinions of their own (§ Simulator, "The funds").
+constexpr std::array<Trait, 13> kTraits{{
+    {.bot = Bot::news, .plans = 2, .minutes = 8, .share = 0.05, .threshold = 0.35,
+     .misreads = 0.3, .from = 0, .to = 20, .often = 6},
+    {.bot = Bot::world_events, .plans = 4, .minutes = 45, .share = 0.05, .threshold = 0.5,
+     .misreads = 0.45, .from = 3, .to = 60, .often = 1.6},
+    {.bot = Bot::value, .plans = 5, .minutes = 90, .share = 0.05, .threshold = 0.9,
+     .misreads = 0.35, .from = 40, .to = 150, .often = 1.2},
+    {.bot = Bot::growth, .plans = 5, .minutes = 60, .share = 0.05, .threshold = 0.45,
+     .misreads = 0.6, .from = 5, .to = 60, .often = 1.4, .follows = 0.5},
+    {.bot = Bot::activist, .plans = 1, .minutes = 240, .share = 0.08, .threshold = 1.2,
+     .misreads = 0.4, .from = 60, .to = 120, .often = 0.6},
+    {.bot = Bot::short_seller, .plans = 3, .minutes = 50, .share = 0.05, .threshold = 0.7,
+     .misreads = 0.5, .from = 4, .to = 60, .often = 1.4, .only = -1},
+    {.bot = Bot::big_blocks, .plans = 6, .minutes = 35, .share = 0.06, .threshold = 0,
+     .misreads = 0.4, .from = 20, .to = 60, .often = 0.6, .for_others = true},
+    {.bot = Bot::steady, .plans = 4, .minutes = 150, .share = 0.04, .threshold = 0,
+     .misreads = 0.4, .from = 0, .to = 0, .often = 0, .for_others = true},
+    {.bot = Bot::cautious, .plans = 3, .minutes = 80, .share = 0.03, .threshold = 0.6,
+     .misreads = 0.35, .from = 10, .to = 60, .often = 1.0},
+    {.bot = Bot::takeovers, .plans = 2, .minutes = 60, .share = 0.05, .threshold = 0.8,
+     .misreads = 0.2, .from = 1, .to = 60, .often = 1.5},
+    {.bot = Bot::leveraged, .plans = 3, .minutes = 25, .share = 0.05, .threshold = 0.3,
+     .misreads = 0.7, .from = 6, .to = 60, .often = 1.4, .follows = 0.9},
+    {.bot = Bot::machine, .plans = 6, .minutes = 6, .share = 0.05, .threshold = 0.2,
+     .misreads = 0.3, .from = 0.2, .to = 30, .often = 1.6, .follows = -0.3},
+    {.bot = Bot::giant, .plans = 2, .minutes = 200, .share = 0.09, .threshold = 0.6,
+     .misreads = 0.3, .from = 90, .to = 120, .often = 0.4},
+}};
+/// A fund changes its mind: half the way to where the price is in this many days, and by this much
+/// of an ordinary day's move on its own.
+constexpr double kMindHalfLife = 2.5;
+constexpr double kResearch = 0.35;
+/// Of what it is worth, a fund has this much in one company at most.
+constexpr double kMostInOne = 0.3;
+/// The minutes above are of a day this long.
+constexpr double kUsualDay = 23'400;
 
 /// How a small trader answers one, and how often it trades on an ordinary day.
 struct Habit {
@@ -105,28 +111,59 @@ struct Habit {
 
 }  // namespace
 
+std::span<const Trait> traits() noexcept { return kTraits; }
+
 Minds::Minds(std::size_t symbols, std::uint64_t seed, double rate)
     : random_(seed ^ 0x9E3779B97F4A7C15ULL),
       rate_(rate / kUsualRate),
       purses_(kBots),
+      opinions_(kTraits.size(), std::vector<double>(symbols, 0)),
+      sigmas_(symbols, 0),
       closed_out_(symbols, false) {
   for (Purse& purse : purses_) {
     purse.shares.resize(symbols);
   }
+  for (const Trait& trait : kTraits) {
+    plans_.emplace_back(static_cast<std::size_t>(trait.plans));
+  }
+}
+
+void Minds::begin(std::size_t symbol, Price price, double sigma) {
+  sigmas_.at(symbol) = sigma;
+  for (std::vector<double>& opinions : opinions_) {
+    opinions.at(symbol) =
+        std::log(static_cast<double>(std::max<Price>(price, 1))) + (sigma * random_.normal());
+  }
+}
+
+Price Minds::opinion(Bot bot, std::size_t symbol) const {
+  const auto trait = std::ranges::find(kTraits, bot, &Trait::bot);
+  if (trait == kTraits.end()) {
+    return 0;
+  }
+  const double thought =
+      opinions_[static_cast<std::size_t>(trait - kTraits.begin())].at(symbol);
+  return thought == 0 ? 0 : static_cast<Price>(std::llround(std::exp(thought)));
 }
 
 void Minds::news(const News& news, std::int64_t now) {
   mood_ = std::clamp(mood_ + news.mood, -1.0, 1.0);
   told_.push_back({.news = news, .at = now});
+  for (const News::Effect& effect : news.effects) {
+    const double shift = std::log1p(std::max(effect.shift, -0.9));
+    for (std::size_t fund = 0; fund < kTraits.size(); ++fund) {
+      // The same words, and nobody makes the same of them.
+      const double reading = std::max(-0.3, 1 + (kTraits.at(fund).misreads * random_.normal()));
+      opinions_[fund].at(effect.symbol) += shift * reading;
+    }
+  }
   if (news.forced && !news.effects.empty()) {
     // One company after another, the one that is hit hardest first.
     const auto worst = std::ranges::min_element(news.effects, {}, &News::Effect::shift);
-    plans_.at(index_of(Bot::leveraged)) = {.on = true,
-                                           .symbol = worst->symbol,
-                                           .side = Side::sell,
-                                           .lots_left = 400,
-                                           .lots = 10,
-                                           .every = 1};
+    const auto borrower = std::ranges::find(kTraits, Bot::leveraged, &Trait::bot);
+    plans_[static_cast<std::size_t>(borrower - kTraits.begin())].front() = {
+        .on = true, .symbol = worst->symbol, .side = Side::sell, .left = 400, .share = 0.6,
+        .forced = true};
   }
 }
 
@@ -163,14 +200,15 @@ const Minds::Told* Minds::about(std::size_t symbol, std::int64_t now) const {
   return most;
 }
 
+/// Most look where most goes on.
 std::size_t Minds::any_symbol(std::span<const Seen> seen) {
   double all = 0;
   for (const Seen& symbol : seen) {
-    all += symbol.busy;
+    all += symbol.busy * symbol.flow;
   }
   double at = random_.uniform() * all;
   for (std::size_t i = 0; i < seen.size(); ++i) {
-    at -= seen[i].busy;
+    at -= seen[i].busy * seen[i].flow;
     if (at <= 0) {
       return i;
     }
@@ -178,7 +216,8 @@ std::size_t Minds::any_symbol(std::span<const Seen> seen) {
   return seen.size() - 1;
 }
 
-void Minds::act(std::int64_t now, double seconds, std::span<const Seen> seen, const Ask& wish) {
+void Minds::act(std::int64_t now, double seconds, double day_seconds, std::span<const Seen> seen,
+                const Ask& wish) {
   if (seen.empty()) {
     return;
   }
@@ -186,11 +225,61 @@ void Minds::act(std::int64_t now, double seconds, std::span<const Seen> seen, co
     return static_cast<double>(now - told.at) > static_cast<double>(kTradedOn) * kSecond;
   });
   mood_ *= std::exp2(-seconds / kMoodHalfLife);
+  thought_ += seconds;
+  if (thought_ >= 1) {
+    think(std::exchange(thought_, 0), day_seconds, seen);
+  }
   after_the_news(now, seconds, seen, wish);
   high_speed(seconds, seen, wish);
-  planned(seconds, seen, wish);
-  at_the_close(seen, wish);
+  large_orders(seconds, day_seconds, seen, wish);
+  at_the_close(day_seconds, seen, wish);
   small(now, seconds, seen, wish);
+}
+
+double Minds::wants(std::size_t fund, std::size_t symbol, const Seen& seen) const {
+  const double opinion = opinions_[fund][symbol];
+  const Price price = seen.shown.last;
+  if (opinion == 0 || price <= 0 || seen.sigma <= 0) {
+    return 0;
+  }
+  const Trait& trait = kTraits.at(fund);
+  const double gap = (opinion - std::log(static_cast<double>(price))) / seen.sigma;
+  return gap + (trait.follows * (seen.moved / seen.sigma) * 2) - (panic_ * 1.5);
+}
+
+double Minds::room(Bot bot, std::size_t symbol, Side side, std::span<const Seen> seen) const {
+  const Purse& purse = purses_.at(index_of(bot));
+  if (!purse.known) {
+    return 1;
+  }
+  double worth = purse.cash;
+  for (std::size_t i = 0; i < seen.size(); ++i) {
+    worth += static_cast<double>(purse.shares[i]) * dollars(seen[i].shown.last);
+  }
+  if (worth <= 0) {
+    return side == Side::sell && purse.shares[symbol] > 0 ? 1 : 0;
+  }
+  const double held = static_cast<double>(purse.shares[symbol]) * dollars(seen[symbol].shown.last);
+  const double after = side == Side::buy ? held : -held;
+  return std::clamp(2 * (1 - (after / (kMostInOne * worth))), 0.0, 1.0);
+}
+
+/// Once a second: their opinions drift on their own, and toward what the price says.
+void Minds::think(double seconds, double day_seconds, std::span<const Seen> seen) {
+  const double step = seconds / day_seconds;
+  const double toward = 1 - std::exp2(-step / kMindHalfLife);
+  for (std::size_t i = 0; i < seen.size(); ++i) {
+    if (!open(seen[i]) || seen[i].shown.last <= 0) {
+      continue;
+    }
+    const double price = std::log(static_cast<double>(seen[i].shown.last));
+    const double own = kResearch * seen[i].sigma * std::sqrt(step);
+    for (std::vector<double>& opinions : opinions_) {
+      if (opinions[i] != 0) {
+        opinions[i] += (toward * (price - opinions[i])) + (own * random_.normal());
+      }
+    }
+  }
 }
 
 void Minds::after_the_news(std::int64_t now, double seconds, std::span<const Seen> seen,
@@ -202,52 +291,127 @@ void Minds::after_the_news(std::int64_t now, double seconds, std::span<const See
         continue;
       }
       const Seen& symbol = seen[effect.symbol];
-      for (const Bot bot :
-           {Bot::high_speed, Bot::news, Bot::world_events, Bot::growth, Bot::short_seller,
-            Bot::cautious, Bot::leveraged, Bot::value, Bot::takeovers}) {
-        Answer answer = answer_of(bot);
-        if (bot == Bot::takeovers) {
-          if (!told.news.takeover) {
+      for (std::size_t fund = 0; fund < kTraits.size(); ++fund) {
+        const Trait& trait = kTraits.at(fund);
+        // Who follows the whole world answers what moves more than one company.
+        if (age < trait.from || age >= trait.to ||
+            (trait.bot == Bot::world_events && told.news.effects.size() < 2) ||
+            (trait.bot == Bot::takeovers && !told.news.takeover)) {
+          continue;
+        }
+        const double want = wants(fund, effect.symbol, symbol);
+        constexpr double kWorthIt = 0.15;
+        if (std::abs(want) < kWorthIt || (trait.only != 0 && want * trait.only < 0) ||
+            !random_.chance(std::min(
+                0.9, trait.often * seconds * std::sqrt(rate_) * std::min(1.0, std::abs(want))))) {
+          continue;
+        }
+        const Side side = towards(want);
+        const double most = std::max(1.0, symbol.flow * 2.5) * room(trait.bot, effect.symbol, side, seen);
+        if (most < 1) {
+          continue;
+        }
+        const bool with = want * effect.shift > 0;
+        wish({.bot = trait.bot,
+              .symbol = effect.symbol,
+              .side = side,
+              .quantity = symbol.round_lot * random_.lots(static_cast<std::int64_t>(most) + 2),
+              .why = with ? Why::news : want > 0 ? Why::cheap : Why::dear});
+      }
+    }
+  }
+}
+
+void Minds::large_orders(double seconds, double day_seconds, std::span<const Seen> seen,
+                         const Ask& wish) {
+  const double pace = day_seconds / kUsualDay;
+  for (std::size_t fund = 0; fund < kTraits.size(); ++fund) {
+    const Trait& trait = kTraits.at(fund);
+    const double length = trait.minutes * 60 * pace;
+    for (Plan& plan : plans_[fund]) {
+      if (!plan.on) {
+        // Something new, once in a while.
+        if (!random_.chance(seconds / (0.35 * length))) {
+          continue;
+        }
+        const std::size_t at = any_symbol(seen);
+        if (!open(seen[at]) || (seen[at].fund && trait.bot != Bot::world_events &&
+                                !trait.for_others && trait.bot != Bot::cautious)) {
+          continue;
+        }
+        double want = wants(fund, at, seen[at]);
+        if (trait.for_others) {
+          const double buys = trait.bot == Bot::steady ? 0.6 : 0.5 + (0.12 * mood_);
+          want = random_.chance(buys - (0.4 * panic_)) ? 1 : -1;
+        }
+        if (std::abs(want) <= trait.threshold || (trait.only != 0 && want * trait.only < 0)) {
+          // Who has sold what it does not have buys it back when it is no longer dear.
+          const bool back = trait.only < 0 && want > 0 && purses_.at(index_of(trait.bot)).shares[at] < 0;
+          if (!back) {
             continue;
           }
-          answer = {.from = 1, .to = 60, .way = 1, .often = 3, .lots = 14};
         }
-        // Who follows the whole world answers what moves more than one company.
-        if ((bot == Bot::world_events && told.news.effects.size() < 2) ||
-            (bot == Bot::growth && effect.shift < 0) ||
-            ((bot == Bot::short_seller || bot == Bot::cautious) && effect.shift > 0) ||
-            age < answer.from || age >= answer.to) {
-          continue;
-        }
-        // With the news for as long as the price has not followed it; against it once it has.
-        const bool left = symbol.gap * effect.shift > 0 && std::abs(symbol.gap) > 0.002;
-        if ((answer.way > 0) != left ||
-            !random_.chance(std::min(0.9, answer.often * seconds * std::sqrt(rate_)))) {
-          continue;
-        }
-        wish({.bot = bot,
-              .symbol = effect.symbol,
-              .side = towards(effect.shift * answer.way),
-              .quantity = symbol.round_lot * random_.lots(answer.lots),
-              .why = answer.way > 0     ? Why::news
-                     : effect.shift < 0 ? Why::cheap
-                                        : Why::dear});
+        plan = {.on = true,
+                .symbol = at,
+                .side = towards(want),
+                .left = length * random_.between(0.4, 1.6),
+                .due = 0,
+                .share = trait.share * random_.between(0.5, 1.5)};
       }
+      const Seen& symbol = seen[plan.symbol];
+      if (!open(symbol)) {
+        plan.on = symbol.shown.phase != Phase::closed;
+        continue;
+      }
+      plan.left -= seconds;
+      const double want = wants(fund, plan.symbol, symbol);
+      const bool enough = !trait.for_others && !plan.forced &&
+                          want * (plan.side == Side::buy ? 1 : -1) < 0.1;
+      if (plan.left <= 0 || enough) {
+        plan.on = false;
+        continue;
+      }
+      plan.due -= seconds;
+      if (plan.due > 0) {
+        continue;
+      }
+      // Its part of what trades: more often when more goes on, in pieces that do not stand out.
+      const double a_second = plan.share * symbol.flow * symbol.busy;
+      constexpr double kPiece = 2.2;
+      const double wait = std::clamp(kPiece / std::max(a_second, 1e-6), 0.3, 60.0);
+      plan.due = wait * random_.between(0.5, 1.5);
+      const double much = a_second * wait * room(trait.bot, plan.symbol, plan.side, seen);
+      if (much < 0.3) {
+        continue;
+      }
+      const std::int64_t lots = std::max<std::int64_t>(
+          1, static_cast<std::int64_t>(std::lround(much * random_.between(0.5, 1.5))));
+      wish({.bot = trait.bot,
+            .symbol = plan.symbol,
+            .side = plan.side,
+            .quantity = lots * symbol.round_lot,
+            .why = plan.forced || (trait.bot == Bot::leveraged && panic_ > 0) ? Why::forced
+                   : trait.for_others                                        ? Why::plan
+                   : trait.follows > 0 && symbol.moved * (plan.side == Side::buy ? 1 : -1) > 0
+                       ? (plan.side == Side::buy ? Why::rise : Why::fall)
+                   : plan.side == Side::buy ? Why::cheap
+                                            : Why::dear});
     }
   }
 }
 
 void Minds::high_speed(double seconds, std::span<const Seen> seen, const Ask& wish) {
   // Hundreds of tiny trades, in and out: it buys what it has sold and sells what it has bought.
-  constexpr double kOften = 1.2;
+  constexpr double kOften = 0.08;
   const Purse& purse = purses_.at(index_of(Bot::high_speed));
   for (std::size_t i = 0; i < seen.size(); ++i) {
-    if (!open(seen[i]) || !random_.chance(std::min(0.9, kOften * rate_ * seconds * seen[i].busy))) {
+    if (!open(seen[i]) ||
+        !random_.chance(std::min(0.9, kOften * seen[i].flow * seconds * seen[i].busy))) {
       continue;
     }
     const double held = static_cast<double>(purse.shares.at(i)) /
                         static_cast<double>(std::max<std::int64_t>(seen[i].round_lot, 1));
-    const double tilt = std::clamp(held / 20, -0.4, 0.4);
+    const double tilt = std::clamp(held / 20, -0.45, 0.45);
     wish({.bot = Bot::high_speed,
           .symbol = i,
           .side = random_.chance(0.5 - tilt) ? Side::buy : Side::sell,
@@ -256,140 +420,27 @@ void Minds::high_speed(double seconds, std::span<const Seen> seen, const Ask& wi
   }
 }
 
-void Minds::planned(double seconds, std::span<const Seen> seen, const Ask& wish) {
-  const bool is_open = std::ranges::any_of(seen, open);
-  if (is_open && !was_open_) {
-    machine_ = static_cast<int>(random_.uniform() * 3);
-  }
-  was_open_ = is_open;
-  if (!is_open) {
-    return;
-  }
-  const auto plan = [&](Bot bot) -> Plan& { return plans_.at(index_of(bot)); };
-  // Begins something new about once every `every` seconds, when it has nothing on.
-  const auto begin = [&](Bot bot, double every, const auto& make) {
-    Plan& now = plan(bot);
-    if (!now.on && random_.chance(seconds / every)) {
-      now = make();
-      now.on = open(seen[now.symbol]);
-    }
-  };
-  const auto extreme = [&](bool highest) {
-    std::size_t found = 0;
-    for (std::size_t i = 0; i < seen.size(); ++i) {
-      if (highest ? seen[i].today > seen[found].today : seen[i].today < seen[found].today) {
-        found = i;
-      }
-    }
-    return found;
-  };
-  begin(Bot::big_blocks, 60, [&] {
-    return Plan{.symbol = any_symbol(seen),
-                .side = random_.chance(0.5) ? Side::buy : Side::sell,
-                .lots_left = 100 + (random_.lots(20) * 20),
-                .lots = 6,
-                .every = 4};
-  });
-  begin(Bot::activist, 600, [&] {
-    return Plan{.symbol = any_symbol(seen),
-                .side = random_.chance(0.8) ? Side::buy : Side::sell,
-                .lots_left = 300,
-                .lots = 5,
-                .every = 10};
-  });
-  begin(Bot::short_seller, 400, [&] {
-    // What has risen the most, and what it owes of another when it owes more than it likes.
-    const Purse& purse = purses_.at(index_of(Bot::short_seller));
-    const auto owed = std::ranges::min_element(purse.shares);
-    const auto most = static_cast<std::size_t>(owed - purse.shares.begin());
-    const bool back = *owed < -300 * seen[most].round_lot;
-    return Plan{.symbol = back ? most : extreme(true),
-                .side = back ? Side::buy : Side::sell,
-                .lots_left = 150,
-                .lots = 6,
-                .every = 5};
-  });
-  begin(Bot::giant, 3000, [&] {
-    return Plan{.symbol = any_symbol(seen),
-                .side = random_.chance(0.6) ? Side::buy : Side::sell,
-                .lots_left = 500,
-                .lots = 25,
-                .every = 2};
-  });
-  begin(Bot::growth, 120, [&] {
-    return Plan{.symbol = extreme(true), .side = Side::buy, .lots_left = 40, .lots = 4, .every = 4};
-  });
-  begin(Bot::leveraged, 150, [&] {
-    const bool out = purses_.at(index_of(Bot::leveraged)).cash < 0;
-    return Plan{.symbol = out ? any_symbol(seen) : extreme(mood_ >= -0.2),
-                .side = out || mood_ < -0.2 ? Side::sell : Side::buy,
-                .lots_left = 80,
-                .lots = 8,
-                .every = 4};
-  });
-  begin(Bot::cautious, 180, [&] {
-    return Plan{.symbol = any_symbol(seen),
-                .side = mood_ < -0.25 ? Side::sell : Side::buy,
-                .lots_left = 30,
-                .lots = 3,
-                .every = 6};
-  });
-  begin(Bot::value, 90, [&] {
-    const std::size_t low = extreme(false);
-    const std::size_t high = extreme(true);
-    const bool cheap = std::abs(seen[low].today) > std::abs(seen[high].today);
-    return Plan{.symbol = cheap ? low : high,
-                .side = cheap ? Side::buy : Side::sell,
-                .lots_left = 30,
-                .lots = 3,
-                .every = 5};
-  });
-  begin(Bot::machine, 30, [&] {
-    const std::size_t symbol = any_symbol(seen);
-    const bool up = seen[symbol].moved > 0;
-    const bool buy = machine_ == 0 ? up : machine_ == 1 ? !up : random_.chance(0.5);
-    return Plan{.symbol = symbol,
-                .side = buy ? Side::buy : Side::sell,
-                .lots_left = 24,
-                .lots = 4,
-                .every = 2};
-  });
-  for (std::size_t firm = 0; firm < plans_.size(); ++firm) {
-    Plan& now = plans_.at(firm);
-    if (!now.on || !open(seen[now.symbol])) {
-      now.on = now.on && seen[now.symbol].shown.phase != Phase::closed;
-      continue;
-    }
-    now.due -= seconds;
-    if (now.due > 0) {
-      continue;
-    }
-    now.due = now.every / std::sqrt(std::max(rate_, 0.01)) * random_.between(0.6, 1.4);
-    const std::int64_t lots = std::min(now.lots, now.lots_left);
-    now.lots_left -= lots;
-    now.on = now.lots_left > 0;
-    const auto bot = static_cast<Bot>(firm);
-    wish({.bot = bot,
-          .symbol = now.symbol,
-          .side = now.side,
-          .quantity = lots * seen[now.symbol].round_lot,
-          .why = bot == Bot::leveraged && now.lots_left + lots > 80 ? Why::forced
-                 : bot == Bot::value ? (now.side == Side::buy ? Why::cheap : Why::dear)
-                 : bot == Bot::growth || (bot == Bot::leveraged && now.side == Side::buy)
-                     ? Why::rise
-                     : Why::plan});
-  }
-}
-
-void Minds::at_the_close(std::span<const Seen> seen, const Ask& wish) {
-  // The index fund: one order in each company at the closing cross, a little more bought than sold.
+void Minds::at_the_close(double day_seconds, std::span<const Seen> seen, const Ask& wish) {
+  // The index fund trades once in each company, at the closing cross, and there much: what it is
+  // measured by is the closing price.
   for (std::size_t i = 0; i < seen.size(); ++i) {
     const bool call = seen[i].shown.phase == Phase::closing_call;
     if (call && !closed_out_.at(i) && seen[i].shown.last > 0) {
+      const double usual = seen[i].flow * day_seconds;
+      const double lots = usual * random_.between(0.05, 0.14);
+      const Side side = random_.chance(0.55 + (0.1 * mood_)) ? Side::buy : Side::sell;
       wish({.bot = Bot::index_fund,
             .symbol = i,
-            .side = random_.chance(0.65) ? Side::buy : Side::sell,
-            .quantity = seen[i].round_lot * (10 + random_.lots(40)),
+            .side = side,
+            .quantity = seen[i].round_lot * std::max<std::int64_t>(1, std::llround(lots)),
+            .stands = Stands::at_the_close,
+            .why = Why::auction});
+      // And the bank finds it somebody for the other side.
+      wish({.bot = Bot::big_blocks,
+            .symbol = i,
+            .side = side == Side::buy ? Side::sell : Side::buy,
+            .quantity = seen[i].round_lot *
+                        std::max<std::int64_t>(1, std::llround(lots * random_.between(0.75, 1.1))),
             .stands = Stands::at_the_close,
             .why = Why::auction});
     }
@@ -411,7 +462,7 @@ void Minds::small(std::int64_t now, double seconds, std::span<const Seen> seen, 
     const bool stirred =
         habit.stirred > 0 && shaken > 0.015 && youngest >= habit.from && youngest < habit.to;
     // A mood, good or bad, makes everybody trade more.
-    const double a_minute = stirred ? habit.stirred : habit.calm * (1 + std::abs(mood_));
+    const double a_minute = stirred ? habit.stirred : habit.calm * (1 + std::abs(mood_) + (4 * panic_));
     if (random_.chance(std::min(0.9, a_minute / 60 * seconds * rate_))) {
       small_one(index, now, seen, wish);
     }
@@ -446,12 +497,13 @@ void Minds::small_one(std::size_t index, std::int64_t now, std::span<const Seen>
   if (told != nullptr && static_cast<double>(now - told->at) / kSecond < habit.from) {
     told = nullptr;  // it has not read it yet
   }
-  double way = random_.chance(0.55 + (0.2 * mood_)) ? 1 : -1;
+  double way = random_.chance(0.55 + (0.2 * mood_) - (0.4 * panic_)) ? 1 : -1;
   Why why = Why::impulse;
   const double moved =
       std::abs(symbol.lately) > std::abs(symbol.moved) ? symbol.lately : symbol.moved;
   if (told != nullptr) {
-    const double shift = shift_of(told->news, at);
+    // One in seven has it the wrong way round.
+    const double shift = shift_of(told->news, at) * (random_.chance(0.14) ? -1 : 1);
     way = shift * habit.way;
     why = kind == SmallKind::rumour_follower ? Why::rumour
           : habit.way > 0                    ? Why::news

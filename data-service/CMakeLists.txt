@@ -28,6 +28,7 @@ add_library(
   src/ledger.cpp
   src/margin.cpp
   src/migrations.cpp
+  src/realism.cpp
   src/retention.cpp
   src/seed.cpp
   src/store.cpp

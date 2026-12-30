@@ -1,9 +1,12 @@
 #pragma once
 
-// What the firms that go by the news, by a plan or by speed do, and what the small traders do (§
-// Simulator, "The crowd"). It is told what everybody sees of each symbol and what has been in the
-// news, and says what each of them wants to trade; the simulator sends it. Nobody here knows the
-// future: who is quick after a headline is only quicker.
+// What the funds and the small traders want (§ Simulator, "The crowd"). Each fund has an opinion of
+// its own of what a company is worth: it reads the news its own way, changes its mind slowly, and
+// works large orders in small pieces while the price is not where it thinks it should be. They
+// disagree, and that is why there is trade. A small trader goes by its habits.
+//
+// It is told what everybody sees of each symbol and what has been in the news, and says what each
+// of them wants to trade; the simulator sends it. Nobody here knows the future.
 //
 // A function of its seed and of its calls, in their order, like the simulator it is a part of.
 
@@ -28,11 +31,12 @@ struct Seen {
   double lately = 0;
   double moved = 0;
   double today = 0;
-  /// How much of what the news says the price has yet to follow, as a share of the price: known to
-  /// whoever has read it.
-  double gap = 0;
-  /// How much more than usual goes on in it: 1 on an ordinary moment.
+  /// How far it moves on an ordinary day, as a share of the price.
+  double sigma = 0.02;
+  /// Round lots that trade in a second, usually; and how much more than usual goes on now.
+  double flow = 1;
   double busy = 1;
+  bool fund = false;
 };
 
 /// What a trader wants: `quantity` shares at once, at what the book has.
@@ -45,21 +49,52 @@ struct Wish {
   Why why = Why::impulse;
 };
 
+/// How a fund decides.
+struct Trait {
+  Bot bot = Bot::value;
+  /// How many large orders it works at a time, how long one takes in minutes of a day of six and a
+  /// half hours, and how much of the trading in the company it is at most.
+  int plans = 2;
+  double minutes = 40;
+  double share = 0.06;
+  /// How far the price has to be from its opinion before it does something, in ordinary days' moves.
+  double threshold = 0.5;
+  /// How differently from the others it reads a headline, and from when to when, in seconds, it
+  /// trades on one at once.
+  double misreads = 0.4;
+  double from = 5;
+  double to = 60;
+  double often = 1.5;
+  /// It goes with what the price does (1), or not (0).
+  double follows = 0;
+  /// It only sells (-1) or only buys (1) for its opinion.
+  int only = 0;
+  /// Its large orders are its customers', who have reasons of their own.
+  bool for_others = false;
+};
+[[nodiscard]] std::span<const Trait> traits() noexcept;
+
 class Minds {
  public:
   Minds(std::size_t symbols, std::uint64_t seed, double rate);
 
+  /// Where a symbol stands as they come to it: their opinions are around it.
+  void begin(std::size_t symbol, Price price, double sigma);
   void news(const News& news, std::int64_t now);
   /// What a trader has: told when it begins, and kept from its fills after that.
   void has(Bot bot, double cash, std::span<const std::int64_t> shares);
   void filled(Bot bot, std::size_t symbol, Side side, std::int64_t quantity, Price price);
+  /// The whole market breaks: everybody wants out, by this much (0 to 1).
+  void panic(double much) noexcept { panic_ = much; }
 
-  /// `seconds` have passed: calls `wish` with what each trader wants now.
-  void act(std::int64_t now, double seconds, std::span<const Seen> seen,
+  /// `seconds` have passed, of a day of `day_seconds`: calls `wish` with what each trader wants now.
+  void act(std::int64_t now, double seconds, double day_seconds, std::span<const Seen> seen,
            const std::function<void(const Wish&)>& wish);
 
   /// How the traders feel, from -1 (panic) to 1 (frenzy).
   [[nodiscard]] double mood() const noexcept { return mood_; }
+  /// What a fund thinks a share is worth, 0 when it has no opinion: for tests.
+  [[nodiscard]] Price opinion(Bot bot, std::size_t symbol) const;
 
  private:
   struct Purse {
@@ -68,15 +103,15 @@ class Minds {
     std::vector<std::int64_t> shares;
     bool known = false;
   };
-  /// Something a firm works on over a while.
+  /// A large order that is worked in pieces.
   struct Plan {
     bool on = false;
     std::size_t symbol = 0;
     Side side = Side::buy;
-    std::int64_t lots_left = 0;
-    std::int64_t lots = 0;
-    double every = 0;
+    double left = 0;
     double due = 0;
+    double share = 0;
+    bool forced = false;
   };
   struct Told {
     News news;
@@ -84,11 +119,17 @@ class Minds {
   };
   using Ask = std::function<void(const Wish&)>;
 
+  /// How far the price is below what a fund thinks, in ordinary days' moves.
+  [[nodiscard]] double wants(std::size_t fund, std::size_t symbol, const Seen& seen) const;
+  /// How much more a fund may take on in a symbol: 0 at its limit.
+  [[nodiscard]] double room(Bot bot, std::size_t symbol, Side side, std::span<const Seen> seen) const;
+  void think(double seconds, double day_seconds, std::span<const Seen> seen);
   void after_the_news(std::int64_t now, double seconds, std::span<const Seen> seen,
                       const Ask& wish);
+  void large_orders(double seconds, double day_seconds, std::span<const Seen> seen,
+                    const Ask& wish);
   void high_speed(double seconds, std::span<const Seen> seen, const Ask& wish);
-  void planned(double seconds, std::span<const Seen> seen, const Ask& wish);
-  void at_the_close(std::span<const Seen> seen, const Ask& wish);
+  void at_the_close(double day_seconds, std::span<const Seen> seen, const Ask& wish);
   void small(std::int64_t now, double seconds, std::span<const Seen> seen, const Ask& wish);
   void small_one(std::size_t index, std::int64_t now, std::span<const Seen> seen, const Ask& wish);
   /// The headline that moves `symbol` most of those of the last two minutes, and its age.
@@ -99,13 +140,15 @@ class Minds {
   Random random_;
   double rate_;
   double mood_ = 0;
+  double panic_ = 0;
+  double thought_ = 0;
   std::vector<Purse> purses_;
   std::vector<Told> told_;
-  std::array<Plan, kFirms.size()> plans_{};
+  /// By fund and symbol, the logarithm of the price it would pay; 0 while it has none.
+  std::vector<std::vector<double>> opinions_;
+  std::vector<double> sigmas_;
+  std::vector<std::vector<Plan>> plans_;
   std::vector<bool> closed_out_;
-  /// The day's strategy of the firm that has another every day.
-  int machine_ = 0;
-  bool was_open_ = false;
 };
 
 }  // namespace dse::gateway::sim

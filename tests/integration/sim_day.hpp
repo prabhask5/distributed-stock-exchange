@@ -1,0 +1,223 @@
+#pragma once
+
+// Whole trading days of the simulator on the real matching engine, with headlines, measured.
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <utility>
+#include <vector>
+
+#include "dse/data/realism.hpp"
+#include "dse/gateway/sim/random.hpp"
+#include "sim_exchange.hpp"
+
+namespace dse::test {
+
+struct SymbolResult {
+  double close = 0;
+  double trades = 0;
+  /// The median distance of the best bid and offer, as a share of the price.
+  double spread = 0;
+  double moved = 0;
+  double range = 0;
+  /// The day's volatility, from its one-minute changes.
+  double volatility = 0;
+  /// Of its trades, how many took the side that the one before took.
+  double same_side = 0;
+  /// How often a price of its book changed.
+  double levels = 0;
+};
+
+struct DayResult {
+  std::int64_t trades = 0;
+  std::int64_t messages = 0;
+  std::int64_t refused = 0;
+  double seconds = 0;
+  double mood = 0;
+  std::vector<data::SymbolDay> symbols;
+  std::vector<SymbolResult> about;
+};
+
+class SimulatedDays {
+ public:
+  SimulatedDays(std::vector<Seeded> companies, const engine::Schedule& day,
+                gateway::sim::Options options, std::int64_t first_day = 62'000)
+      : day_(day),
+        companies_(std::move(companies)),
+        exchange_(companies_, day),
+        simulator_(listings(companies_, day), options, exchange_),
+        random_(options.seed ^ 0xFEEDU),
+        first_day_(first_day) {
+    now_ = ((1'800'000'000 / cycle()) + 1) * cycle() * kSecond;
+    exchange_.now = now_;
+    exchange_.view.seed(exchange_.market);
+    Input wake;
+    wake.kind = InputKind::timer;
+    wake.client_order_id = engine::timer_id(engine::TimerKind::wake, 0, 0);
+    exchange_.process(wake);
+    // The funds have money and shares, the small traders a little of both.
+    std::vector<std::int64_t> shares(companies_.size(), 200'000);
+    for (std::size_t bot = 0; bot < gateway::sim::kBots; ++bot) {
+      const auto who = static_cast<gateway::sim::Bot>(bot);
+      const bool small = gateway::sim::is_small(who);
+      std::ranges::fill(shares, small ? 20 : 200'000);
+      simulator_.has(who, small ? 20'000 : 500'000'000, shares);
+    }
+  }
+
+  [[nodiscard]] Simulator& simulator() { return simulator_; }
+  [[nodiscard]] Harness& exchange() { return exchange_; }
+
+  /// Whether anything happens in the world.
+  bool with_news = true;
+
+  DayResult run_a_day() {
+    const std::size_t count = companies_.size();
+    DayResult result{.seconds = static_cast<double>(day_.continuous_seconds)};
+    result.symbols.resize(count);
+    result.about.resize(count);
+    exchange_.sink.counts.clear();
+    exchange_.sent = 0;
+    exchange_.refused = 0;
+    std::vector<std::vector<double>> spreads(count);
+    std::vector<double> high(count, 0);
+    std::vector<double> low(count, 0);
+    std::vector<double> before(count, 0);
+    std::vector<std::int64_t> traded(count, 0);
+    std::int64_t second = 0;
+    simulator_.day(first_day_ + day_number_++);
+    exchange_.races.clear();
+    const std::int64_t end = now_ + (cycle() * kSecond);
+    for (; now_ < end; now_ += kStep) {
+      exchange_.advance(now_);
+      exchange_.tell(simulator_);
+      for (std::size_t i = 0; i < count; ++i) {
+        simulator_.state(i, exchange_.shown(i));
+      }
+      const bool open = exchange_.view.phase() == engine::Phase::continuous;
+      if (now_ % kSecond == 0 && open) {
+        headline();
+        for (std::size_t i = 0; i < count; ++i) {
+          const Shown shown = exchange_.shown(i);
+          if (shown.last > 0) {
+            const auto last = static_cast<double>(shown.last);
+            high[i] = std::max(high[i], last);
+            low[i] = low[i] == 0 ? last : std::min(low[i], last);
+          }
+          if (shown.best_bid > 0 && shown.best_ask > 0) {
+            spreads[i].push_back(2 * static_cast<double>(shown.best_ask - shown.best_bid) /
+                                 static_cast<double>(shown.best_ask + shown.best_bid));
+          }
+          if (second % 60 == 59 && shown.last > 0) {
+            const std::int64_t shares = counted(i).shares;
+            result.symbols[i].closes.push_back(static_cast<double>(shown.last));
+            result.symbols[i].volumes.push_back(static_cast<double>(shares - traded[i]));
+            traded[i] = shares;
+          }
+          if (before[i] == 0) {
+            before[i] = static_cast<double>(shown.last);
+          }
+        }
+        ++second;
+      }
+      simulator_.tick(now_);
+      exchange_.tell(simulator_);
+    }
+    result.messages = exchange_.sent;
+    result.refused = exchange_.refused;
+    result.mood = simulator_.mood();
+    for (std::size_t i = 0; i < count; ++i) {
+      const Sink::Count& counted_ = counted(i);
+      data::SymbolDay& day = result.symbols[i];
+      day.trades = counted_.trades;
+      day.fund = companies_[i].fund;
+      result.trades += counted_.trades;
+      SymbolResult& about = result.about[i];
+      about.trades = static_cast<double>(counted_.trades);
+      about.levels = static_cast<double>(counted_.levels);
+      about.same_side = counted_.regular > 1 ? static_cast<double>(counted_.same_side) /
+                                                   static_cast<double>(counted_.regular - 1)
+                                             : 0;
+      if (day.closes.size() < 2) {
+        continue;
+      }
+      about.close = day.closes.back();
+      about.moved = (about.close / before[i]) - 1;
+      about.range = (high[i] / low[i]) - 1;
+      double squares = 0;
+      for (std::size_t m = 1; m < day.closes.size(); ++m) {
+        const double change = std::log(day.closes[m] / day.closes[m - 1]);
+        squares += change * change;
+      }
+      about.volatility = std::sqrt(squares);
+      std::ranges::sort(spreads[i]);
+      about.spread = spreads[i].empty() ? 0 : spreads[i][spreads[i].size() / 2];
+    }
+    return result;
+  }
+
+ private:
+  static constexpr std::int64_t kSecond = 1'000'000'000;
+  static constexpr std::int64_t kStep = kSecond / 10;
+
+  [[nodiscard]] std::int64_t cycle() const {
+    return day_.closed_seconds + day_.pre_open_seconds + day_.continuous_seconds +
+           day_.closing_call_seconds;
+  }
+  [[nodiscard]] const Sink::Count& counted(std::size_t index) {
+    return exchange_.sink.counts[Symbol(companies_[index].symbol).key];
+  }
+  static std::vector<gateway::sim::Listing> listings(const std::vector<Seeded>& companies,
+                                                     const engine::Schedule& day) {
+    std::vector<gateway::sim::Listing> made;
+    for (const Seeded& one : companies) {
+      made.push_back({.symbol = one.symbol,
+                      .sector = one.sector,
+                      .start = one.price,
+                      .volatility = one.volatility,
+                      .ticks = {{0, 1}, {10'000, 100}},
+                      .day_seconds = day.continuous_seconds,
+                      .shares = one.shares,
+                      .base = one.price,
+                      .fund = one.fund});
+    }
+    return made;
+  }
+  /// About as often and as large as those of the news desk (§ News).
+  void headline() {
+    const double each = 1.0 / 440 * 22'800 / static_cast<double>(day_.continuous_seconds);
+    if (!with_news || !random_.chance(each)) {
+      return;
+    }
+    const auto any = static_cast<std::size_t>(random_.uniform() *
+                                              static_cast<double>(companies_.size()));
+    if (companies_[any].fund) {
+      return;
+    }
+    const double way = random_.chance(0.5) ? 1 : -1;
+    const double size = random_.chance(0.12) ? random_.between(0.05, 0.12) : random_.between(0.01, 0.05);
+    gateway::sim::News news{.mood = way * size};
+    if (random_.chance(0.15)) {
+      for (std::size_t i = 0; i < companies_.size(); ++i) {
+        if (!companies_[i].fund && companies_[i].sector == companies_[any].sector) {
+          news.effects.push_back({.symbol = i, .shift = way * size * random_.between(0.5, 1.2)});
+        }
+      }
+    } else {
+      news.effects.push_back({.symbol = any, .shift = way * size});
+    }
+    simulator_.news(news);
+  }
+
+  engine::Schedule day_;
+  std::vector<Seeded> companies_;
+  Harness exchange_;
+  Simulator simulator_;
+  gateway::sim::Random random_;
+  std::int64_t now_ = 0;
+  std::int64_t first_day_ = 62'000;
+  std::int64_t day_number_ = 0;
+};
+
+}  // namespace dse::test
