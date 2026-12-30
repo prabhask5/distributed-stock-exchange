@@ -5,6 +5,7 @@
 // none is meant to be a real one.
 
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <optional>
 #include <span>
@@ -116,6 +117,7 @@ class NewsDesk {
  private:
   Random random_;
   std::map<std::string, std::string, std::less<>> names_;
+  std::deque<std::string_view> lately_;
   std::int64_t day_ = -1;
   double told_to_ = 0;
   world::Economy economy_;

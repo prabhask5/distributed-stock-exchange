@@ -1411,15 +1411,15 @@
                       "kind": "market_maker",
                       "trades": 18042,
                       "open_orders": 96,
+                      "worth": "900088000.00",
                       "made": {
                         "day": "20412.00",
                         "week": "88000.00",
                         "month": "88000.00",
                         "all": "88000.00"
                       },
-                      "distance_us": 18.0,
-                      "since": "2026-12-01T00:00:00.000000Z",
-                      "worth": "900088000.00"
+                      "distance_us": 18.5,
+                      "since": "2026-12-01T00:00:00.000000Z"
                     },
                     {
                       "id": "small-001",
@@ -1436,7 +1436,7 @@
                         "all": "455.10"
                       },
                       "times_broke": 2,
-                      "distance_us": 120000.0
+                      "distance_us": 120000
                     }
                   ]
                 }
@@ -1487,7 +1487,7 @@
                       "month": "180.25",
                       "all": "455.10"
                     },
-                    "distance_us": 120000.0
+                    "distance_us": 120000
                   },
                   "history": [
                     {
@@ -1637,8 +1637,8 @@
                         {
                           "id": "tails",
                           "value": 8.21,
-                          "low": 4.0,
-                          "high": 100.0
+                          "low": 4,
+                          "high": 100
                         },
                         {
                           "id": "giants",

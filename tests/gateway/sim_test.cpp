@@ -176,7 +176,7 @@ TEST(Simulator, MakersQuoteLaddersAroundTheValueOnBothSidesOnTheGrid) {
   std::int64_t now = kStart;
   run(simulator, desk, now, 20, Phase::continuous);
   for (std::size_t symbol = 0; symbol < simulator.symbols(); ++symbol) {
-    const Price fair = simulator.fair(symbol);
+    const Price fair = simulator.believed(symbol);
     std::map<std::pair<Bot, Side>, int> levels;
     for (const auto& [key, resting] : desk.resting) {
       for (const Order& order : desk.sent) {
@@ -194,11 +194,11 @@ TEST(Simulator, MakersQuoteLaddersAroundTheValueOnBothSidesOnTheGrid) {
         }
       }
     }
-    // Three, four and five levels a side.
-    EXPECT_EQ((levels[{Bot::maker_1, Side::buy}]), 3) << symbol;
-    EXPECT_EQ((levels[{Bot::maker_1, Side::sell}]), 3) << symbol;
-    EXPECT_EQ((levels[{Bot::maker_2, Side::buy}]), 4) << symbol;
-    EXPECT_EQ((levels[{Bot::maker_3, Side::sell}]), 5) << symbol;
+    // Four, five and six levels a side.
+    EXPECT_EQ((levels[{Bot::maker_1, Side::buy}]), 4) << symbol;
+    EXPECT_EQ((levels[{Bot::maker_1, Side::sell}]), 4) << symbol;
+    EXPECT_EQ((levels[{Bot::maker_2, Side::buy}]), 5) << symbol;
+    EXPECT_EQ((levels[{Bot::maker_3, Side::sell}]), 6) << symbol;
   }
   // And they follow the value with replaces, not with new orders.
   const int replaces = desk.replaces;
@@ -218,11 +218,11 @@ TEST(Simulator, QuotesArePulledInALimitStateAndWhileClosedAndComeBack) {
     }
     return count;
   };
-  EXPECT_EQ(makers_resting(), 3 * (3 + 4 + 5) * 2);
+  EXPECT_EQ(makers_resting(), 3 * (4 + 5 + 6) * 2);
   run(simulator, desk, now, 2, Phase::continuous, true);
   EXPECT_EQ(makers_resting(), 0) << "a limit state takes every quote away";
   run(simulator, desk, now, 20, Phase::continuous);
-  EXPECT_EQ(makers_resting(), 3 * (3 + 4 + 5) * 2);
+  EXPECT_EQ(makers_resting(), 3 * (4 + 5 + 6) * 2);
   for (const Phase phase : {Phase::paused, Phase::halted, Phase::closed}) {
     run(simulator, desk, now, 2, phase);
     EXPECT_EQ(makers_resting(), 0) << static_cast<int>(phase);
@@ -349,50 +349,6 @@ TEST(Simulator, TheAuctionTraderSendsOneOrderForEachCrossAndNothingBetweenThem) 
   EXPECT_EQ(orders.back().stands, Stands::at_the_close);
 }
 
-TEST(Simulator, TheSteadyTraderSendsTheSamePieceTheSameWayEveryHalfMinuteOfADay) {
-  Desk desk;
-  // Many symbols, of which it takes about one in eight.
-  const std::vector<Listing> many(80, listings()[2]);
-  Simulator simulator(many, {.seed = 23, .rate = 0.0001}, desk);
-  std::int64_t now = kStart;
-  const std::vector<Price> prices(80, 231'800);
-  const auto a_day = [&] {
-    const std::size_t before = sent_by(desk, Bot::steady).size();
-    for (int second = 0; second < 301; ++second) {
-      show(simulator, desk, now, prices);
-    }
-    std::map<std::size_t, std::vector<Order>> by_symbol;
-    const std::vector<Order> orders = sent_by(desk, Bot::steady);
-    for (std::size_t i = before; i < orders.size(); ++i) {
-      by_symbol[orders[i].symbol].push_back(orders[i]);
-    }
-    for (int second = 0; second < 3; ++second) {
-      show(simulator, desk, now, prices, Phase::closed);
-    }
-    return by_symbol;
-  };
-  const auto first = a_day();
-  EXPECT_GE(first.size(), 3U);
-  EXPECT_LE(first.size(), 20U);
-  for (const auto& [symbol, orders] : first) {
-    EXPECT_EQ(orders.size(), 10U);
-    for (const Order& order : orders) {
-      EXPECT_EQ(order.quantity, 300);
-      EXPECT_EQ(order.side, orders.front().side);
-    }
-  }
-  const auto second = a_day();
-  std::set<std::size_t> one;
-  std::set<std::size_t> other;
-  for (const auto& [symbol, orders] : first) {
-    one.insert(symbol);
-  }
-  for (const auto& [symbol, orders] : second) {
-    other.insert(symbol);
-  }
-  EXPECT_NE(one, other) << "another day, other symbols";
-}
-
 TEST(Simulator, ThePairsTraderBuysTheLaggardOfASectorAndSellsItsLeader) {
   Desk desk;
   Simulator simulator(listings(), {.seed = 24, .rate = 20}, desk);
@@ -409,13 +365,16 @@ TEST(Simulator, ThePairsTraderBuysTheLaggardOfASectorAndSellsItsLeader) {
   }
   const std::vector<Order> orders = sent_by(desk, Bot::pairs);
   ASSERT_EQ(orders.size(), 2U);
-  EXPECT_EQ(orders[0].symbol, 0U);
-  EXPECT_EQ(orders[0].side, Side::sell);
-  EXPECT_EQ(orders[1].symbol, 1U);
-  EXPECT_EQ(orders[1].side, Side::buy);
+  // The two do not arrive at the same moment, and either may be first.
+  const Order& leader = orders[0].symbol == 0 ? orders[0] : orders[1];
+  const Order& laggard = orders[0].symbol == 0 ? orders[1] : orders[0];
+  EXPECT_EQ(leader.symbol, 0U);
+  EXPECT_EQ(leader.side, Side::sell);
+  EXPECT_EQ(laggard.symbol, 1U);
+  EXPECT_EQ(laggard.side, Side::buy);
   // About $20,000 of each: 4 lots at $49, 5 at $40.
-  EXPECT_EQ(orders[0].quantity, 400);
-  EXPECT_EQ(orders[1].quantity, 500);
+  EXPECT_EQ(leader.quantity, 400);
+  EXPECT_EQ(laggard.quantity, 500);
 }
 
 TEST(Simulator, AMakerThatHoldsTooMuchLeansItsQuotesAway) {
@@ -452,110 +411,99 @@ TEST(Simulator, AMakerThatHoldsTooMuchLeansItsQuotesAway) {
   EXPECT_LT(best_bid_of(Bot::maker_1), before);
 }
 
-TEST(Simulator, AYearOfDaysMovesAsMuchAsTheVolatilitySays) {
+// Nobody sets the price: whoever takes the makers' offers moves what they believe.
+TEST(Simulator, MakersWhoseOffersAreTakenBelieveMoreAndTheirNeighboursALittle) {
   Desk desk;
-  // No bots trade (the rate is nothing), so the fair value is all there is.
-  Simulator simulator(listings(), {.seed = 9, .rate = 0.0001}, desk);
+  Simulator simulator(listings(), {.seed = 9, .rate = 20}, desk);
   std::int64_t now = kStart;
-  std::vector<std::vector<double>> returns(3);
-  std::vector<double> before(3);
-  for (std::size_t symbol = 0; symbol < 3; ++symbol) {
-    before[symbol] = static_cast<double>(simulator.fair(symbol));
-  }
-  constexpr int kDays = 252;
-  for (int day = 0; day < kDays; ++day) {
-    for (std::int64_t step = 0; step < 600; ++step) {
-      for (std::size_t symbol = 0; symbol < 3; ++symbol) {
-        simulator.state(symbol, {.phase = Phase::continuous});
-      }
-      now += kSecond;
-      simulator.tick(now);
-    }
-    for (std::size_t symbol = 0; symbol < 3; ++symbol) {
-      const auto after = static_cast<double>(simulator.fair(symbol));
-      returns[symbol].push_back(std::log(after / before[symbol]));
-      before[symbol] = after;
-    }
-  }
-  for (std::size_t symbol = 0; symbol < 3; ++symbol) {
-    const std::vector<double>& r = returns[symbol];
-    const double mean = std::accumulate(r.begin(), r.end(), 0.0) / kDays;
-    double square = 0;
-    for (const double x : r) {
-      square += (x - mean) * (x - mean);
-    }
-    const double daily = std::sqrt(square / (kDays - 1));
-    const double expected = (listings()[symbol].volatility / 10'000.0) / std::sqrt(252.0);
-    // By itself it has no jumps: those are news (stories.hpp).
-    EXPECT_NEAR(daily / expected, 1.0, 0.15) << listings()[symbol].symbol;
-  }
-}
-
-// A sector moves together: measured on ten-second returns, where the news of one symbol
-// (rare in ten seconds, and left out) does not hide what the diffusion shares.
-TEST(Simulator, SymbolsOfOneSectorMoveTogether) {
-  Desk desk;
-  Simulator simulator(listings(), {.seed = 12, .rate = 0.0001}, desk);
-  std::int64_t now = kStart;
-  std::vector<std::vector<double>> returns(3);
-  std::vector<double> before(3);
-  for (std::size_t symbol = 0; symbol < 3; ++symbol) {
-    before[symbol] = static_cast<double>(simulator.fair(symbol));
-  }
-  for (int sample = 0; sample < 20'000; ++sample) {
-    for (int step = 0; step < 10; ++step) {
-      for (std::size_t symbol = 0; symbol < 3; ++symbol) {
-        simulator.state(symbol, {.phase = Phase::continuous});
-      }
-      now += kSecond;
-      simulator.tick(now);
-    }
-    std::vector<double> r(3);
-    bool news = false;
-    for (std::size_t symbol = 0; symbol < 3; ++symbol) {
-      const auto after = static_cast<double>(simulator.fair(symbol));
-      r[symbol] = std::log(after / before[symbol]);
-      news = news || std::abs(r[symbol]) > 0.015;
-      before[symbol] = after;
-    }
-    if (!news) {
-      for (std::size_t symbol = 0; symbol < 3; ++symbol) {
-        returns[symbol].push_back(r[symbol]);
+  run(simulator, desk, now, 20, Phase::continuous);
+  const std::vector<Price> before{simulator.believed(0), simulator.believed(1),
+                                  simulator.believed(2)};
+  for (int times = 0; times < 40; ++times) {
+    for (const Order& order : std::vector<Order>(desk.sent)) {
+      const auto resting = desk.resting.find({order.bot, order.tag});
+      if (order.bot <= Bot::maker_3 && order.symbol == 0 && order.side == Side::sell &&
+          resting != desk.resting.end()) {
+        simulator.event({.what = Event::What::fill,
+                         .bot = order.bot,
+                         .tag = order.tag,
+                         .quantity = resting->second.quantity,
+                         .price = resting->second.price});
+        simulator.event({.what = Event::What::done, .bot = order.bot, .tag = order.tag});
+        desk.resting.erase(resting);
+        break;
       }
     }
+    run(simulator, desk, now, 1, Phase::continuous);
   }
-  const auto correlation = [&](std::size_t a, std::size_t b) {
-    double ab = 0;
-    double aa = 0;
-    double bb = 0;
-    for (std::size_t i = 0; i < returns[a].size(); ++i) {
-      ab += returns[a][i] * returns[b][i];
-      aa += returns[a][i] * returns[a][i];
-      bb += returns[b][i] * returns[b][i];
-    }
-    return ab / std::sqrt(aa * bb);
+  const auto rose = [&](std::size_t symbol) {
+    return (static_cast<double>(simulator.believed(symbol)) / static_cast<double>(before[symbol])) -
+           1;
   };
-  // 0.4 by construction (`kSectorShare`), less what the price's step adds.
-  EXPECT_NEAR(correlation(0, 1), 0.4, 0.06);
-  EXPECT_NEAR(correlation(0, 2), 0.0, 0.06);
+  EXPECT_GT(rose(0), 0.0005);
+  EXPECT_GT(rose(0), 2 * std::abs(rose(1))) << "its neighbour learns a part of it";
 }
 
-TEST(Simulator, OvernightTheValueGoesBackToTheClose) {
+TEST(Simulator, WhatIsSaidOfTheFundMovesEveryCompany) {
   Desk desk;
-  Simulator simulator(listings(), {.seed = 10, .rate = 0.0001}, desk);
+  std::vector<Listing> all = listings();
+  all.push_back(all.back());
+  all.back().symbol = "WHOLE";
+  all.back().fund = true;
+  Simulator simulator(all, {.seed = 9, .rate = 20}, desk);
   std::int64_t now = kStart;
-  for (std::int64_t step = 0; step < 6000; ++step) {
-    simulator.state(0, {.phase = Phase::continuous, .last = 4'820'000});
-    now += kSecond / 10;
-    simulator.tick(now);
+  run(simulator, desk, now, 20, Phase::continuous);
+  for (std::size_t fund = 0; fund < kFirms.size(); ++fund) {
+    simulator.has(static_cast<Bot>(fund), 1e9, std::vector<std::int64_t>(4, 100'000));
   }
-  simulator.state(0, {.phase = Phase::closed, .last = 5'000'000});
-  for (std::int64_t step = 0; step < 2400; ++step) {
-    simulator.state(0, {.phase = Phase::closed, .last = 5'000'000});
-    now += kSecond;
-    simulator.tick(now);
+  desk.sent.clear();
+  simulator.news({.effects = {{.symbol = 3, .shift = -0.04}}, .mood = -0.3});
+  run(simulator, desk, now, 40, Phase::continuous);
+  // Nobody moves the price for them: those who read it sell, in all of them.
+  std::array<int, 4> sold{};
+  for (const Order& order : desk.sent) {
+    if (order.why == Why::news) {
+      sold.at(order.symbol) += order.side == Side::sell ? 1 : -1;
+    }
   }
-  EXPECT_NEAR(static_cast<double>(simulator.fair(0)), 5'000'000.0, 5'000.0);
+  for (std::size_t symbol = 0; symbol < 3; ++symbol) {
+    EXPECT_GT(sold.at(symbol), 2) << symbol;
+  }
+}
+
+TEST(Simulator, ALeadMakerIsThereAlmostAlwaysAndItsRecordSaysSo) {
+  Desk desk;
+  Simulator simulator(listings(), {.seed = 9, .rate = 20}, desk);
+  std::int64_t now = kStart;
+  run(simulator, desk, now, 120, Phase::continuous);
+  std::set<Bot> leads;
+  for (std::size_t symbol = 0; symbol < 3; ++symbol) {
+    const Duty duty = simulator.duty(symbol);
+    leads.insert(duty.lead);
+    EXPECT_GT(duty.present, 0.95) << symbol;
+    EXPECT_LE(duty.present, 1.0) << symbol;
+    EXPECT_LE(duty.at_best, 1.0) << symbol;
+    EXPECT_GT(duty.apart, 0) << symbol;
+    EXPECT_LT(duty.apart, 0.04) << symbol;
+  }
+  EXPECT_EQ(leads.size(), 3U) << "each of the three makers has one";
+  // It is counted by the day.
+  run(simulator, desk, now, 3, Phase::closed);
+  EXPECT_EQ(simulator.duty(0).present, 0);
+}
+
+TEST(Simulator, EverybodyIsAtADistanceOfItsOwnAndNoSmallTraderIsNear) {
+  std::set<std::int64_t> distances;
+  for (std::size_t bot = 0; bot < kFirms.size(); ++bot) {
+    distances.insert(Simulator::distance(static_cast<Bot>(bot)));
+  }
+  EXPECT_GE(distances.size(), 12U);
+  constexpr std::int64_t kMillisecond = 1'000'000;
+  EXPECT_LT(Simulator::distance(Bot::high_speed), kMillisecond / 50);
+  for (std::size_t i = 0; i < kCrowd; ++i) {
+    EXPECT_GT(Simulator::distance(small_trader(i)), 20 * kMillisecond);
+    EXPECT_LT(Simulator::distance(small_trader(i)), 1'000 * kMillisecond);
+  }
 }
 
 TEST(Simulator, TheBotsSendAboutTheRateAndNoMore) {

@@ -818,7 +818,8 @@ struct Simulator::State {
     }
     symbol.present += 1;
     symbol.apart += static_cast<double>(ask - bid) / last_price;
-    symbol.at_best += bid >= shown.best_bid || ask <= shown.best_ask ? 1 : 0;
+    // Of both sides, half each.
+    symbol.at_best += (bid >= shown.best_bid ? 0.5 : 0) + (ask <= shown.best_ask ? 0.5 : 0);
   }
 
   // --- races ----------------------------------------------------------------------------------

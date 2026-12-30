@@ -538,12 +538,12 @@ TEST(Accounts, ABotIsMadeOnceWithABalanceAndSharesOfEveryInstrument) {
                    " ('ZEPHA', 1, 'FAKE', 'Tech', 1, 100, 8725000, 3000)")
           .has_value());
   const AccountChanged made =
-      books.change({.action = AccountAction::create_bot, .bot_name = "maker-1"});
+      books.change({.action = AccountAction::create_bot, .bot_name = "some-bot"});
   ASSERT_EQ(made.status, ChangeStatus::done);
   EXPECT_FALSE(made.existed);
   const Account bot = books.account(made.account_id);
   EXPECT_EQ(bot.kind, "bot");
-  EXPECT_EQ(bot.display_name, "maker-1");
+  EXPECT_EQ(bot.display_name, "some-bot");
   EXPECT_EQ(books.cash(made.account_id), kBotCash);
   EXPECT_THAT(
       books.positions(made.account_id),
@@ -555,7 +555,7 @@ TEST(Accounts, ABotIsMadeOnceWithABalanceAndSharesOfEveryInstrument) {
   // It trades; asked for again (a gateway that started again), it is the same account, as it is.
   books.trade(made.account_id, kSell, "QUILO", 300, 48);
   const AccountChanged again =
-      books.change({.action = AccountAction::create_bot, .bot_name = "maker-1"});
+      books.change({.action = AccountAction::create_bot, .bot_name = "some-bot"});
   EXPECT_EQ(again.account_id, made.account_id);
   EXPECT_TRUE(again.existed);
   EXPECT_EQ(
@@ -568,7 +568,7 @@ TEST(Accounts, ABotIsMadeOnceWithABalanceAndSharesOfEveryInstrument) {
                            " round_lot, reference_price, volatility) VALUES ('KORVI', 1, 'FAKE',"
                            " 'Health', 1, 100, 640500, 3000)")
                   .has_value());
-  books.change({.action = AccountAction::create_bot, .bot_name = "maker-1"});
+  books.change({.action = AccountAction::create_bot, .bot_name = "some-bot"});
   EXPECT_EQ(books.positions(made.account_id).size(), 3U);
   EXPECT_EQ(books.number("SELECT COUNT(*) FROM adjustments WHERE reason = 'credit'"), 3);
   EXPECT_TRUE(books.consistent());

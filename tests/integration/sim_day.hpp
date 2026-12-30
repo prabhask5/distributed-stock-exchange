@@ -5,11 +5,15 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "dse/data/realism.hpp"
 #include "dse/gateway/sim/random.hpp"
+#include "dse/gateway/sim/stories.hpp"
+#include "dse/world/weather.hpp"
 #include "sim_exchange.hpp"
 
 namespace dse::test {
@@ -48,6 +52,7 @@ class SimulatedDays {
         exchange_(companies_, day),
         simulator_(listings(companies_, day), options, exchange_),
         random_(options.seed ^ 0xFEEDU),
+        desk_(options.seed ^ 0xD35CU),
         first_day_(first_day) {
     now_ = ((1'800'000'000 / cycle()) + 1) * cycle() * kSecond;
     exchange_.now = now_;
@@ -71,6 +76,8 @@ class SimulatedDays {
 
   /// Whether anything happens in the world.
   bool with_news = true;
+  /// The headlines of the day, and the second of its trading at which each came.
+  std::vector<std::pair<std::int64_t, std::string>> told;
 
   DayResult run_a_day() {
     const std::size_t count = companies_.size();
@@ -86,6 +93,8 @@ class SimulatedDays {
     std::vector<double> before(count, 0);
     std::vector<std::int64_t> traded(count, 0);
     std::int64_t second = 0;
+    business();
+    told.clear();
     simulator_.day(first_day_ + day_number_++);
     exchange_.races.clear();
     const std::int64_t end = now_ + (cycle() * kSecond);
@@ -97,7 +106,7 @@ class SimulatedDays {
       }
       const bool open = exchange_.view.phase() == engine::Phase::continuous;
       if (now_ % kSecond == 0 && open) {
-        headline();
+        headlines(second);
         for (std::size_t i = 0; i < count; ++i) {
           const Shown shown = exchange_.shown(i);
           if (shown.last > 0) {
@@ -185,30 +194,71 @@ class SimulatedDays {
     }
     return made;
   }
-  /// About as often and as large as those of the news desk (§ News).
-  void headline() {
-    const double each = 1.0 / 440 * 22'800 / static_cast<double>(day_.continuous_seconds);
-    if (!with_news || !random_.chance(each)) {
-      return;
-    }
-    const auto any = static_cast<std::size_t>(random_.uniform() *
-                                              static_cast<double>(companies_.size()));
-    if (companies_[any].fund) {
-      return;
-    }
-    const double way = random_.chance(0.5) ? 1 : -1;
-    const double size = random_.chance(0.12) ? random_.between(0.05, 0.12) : random_.between(0.01, 0.05);
-    gateway::sim::News news{.mood = way * size};
-    if (random_.chance(0.15)) {
-      for (std::size_t i = 0; i < companies_.size(); ++i) {
-        if (!companies_[i].fund && companies_[i].sector == companies_[any].sector) {
-          news.effects.push_back({.symbol = i, .shift = way * size * random_.between(0.5, 1.2)});
-        }
+  /// What a company earns, and when it says so: about as the data service's nights leave it.
+  void business() {
+    constexpr std::int64_t kQuarter = 4;
+    constexpr double kYearsPrice = 20;
+    const std::int64_t today = first_day_ + day_number_;
+    subjects_.resize(companies_.size());
+    for (std::size_t i = 0; i < companies_.size(); ++i) {
+      gateway::sim::Subject& one = subjects_[i];
+      const Seeded& company = companies_[i];
+      if (one.symbol.empty()) {
+        one = {.symbol = company.symbol,
+               .name = company.symbol,
+               .sector = company.sector,
+               .price = company.price,
+               .fund = company.fund};
+        one.will_expect = static_cast<std::int64_t>(static_cast<double>(company.price) / 4 /
+                                                    kYearsPrice * std::exp(0.2 * random_.normal()));
+        one.results_day = today - kQuarter + static_cast<std::int64_t>(i) % kQuarter;
       }
-    } else {
-      news.effects.push_back({.symbol = any, .shift = way * size});
+      if (company.fund) {
+        one.results_day = -1;
+        continue;
+      }
+      if (one.results_day < today) {
+        one.expected = one.will_expect;
+        one.results_day += kQuarter;
+        one.results_at = random_.between(0.05, 0.95);
+        const double nerves = company.volatility / 10'000.0 / 0.3;
+        one.will_say = static_cast<std::int64_t>(static_cast<double>(one.expected) *
+                                                 (1 + (0.07 * nerves * random_.normal())));
+        one.will_expect = static_cast<std::int64_t>(static_cast<double>(one.will_say) *
+                                                    (1.01 + (0.04 * nerves * random_.normal())));
+      }
+      if (one.price > 0) {
+        simulator_.business(i, one.expected * kQuarter, world::economy_of(today).rate);
+      }
     }
-    simulator_.news(news);
+  }
+
+  /// What the news desk lets out as this second goes by (§ News).
+  void headlines(std::int64_t second) {
+    if (!with_news) {
+      return;
+    }
+    const auto length = static_cast<double>(day_.continuous_seconds);
+    for (std::size_t i = 0; i < companies_.size(); ++i) {
+      if (const auto last = exchange_.shown(i).last; last > 0) {
+        subjects_[i].price = last;
+      }
+    }
+    for (const wire::Headline& headline :
+         desk_.turn(first_day_ + day_number_ - 1, static_cast<double>(second) / length, 1, length,
+                    subjects_)) {
+      gateway::sim::News news{.mood = headline.mood_bp() / 10'000.0,
+                              .forced = headline.forced(),
+                              .takeover = headline.takeover()};
+      for (const wire::HeadlineEffect& effect : headline.effects()) {
+        const auto known = std::ranges::find(subjects_, std::string_view{effect.symbol().c_str()},
+                                             &gateway::sim::Subject::symbol);
+        news.effects.push_back({.symbol = static_cast<std::size_t>(known - subjects_.begin()),
+                                .shift = effect.shift_bp() / 10'000.0});
+      }
+      told.emplace_back(second, headline.title().c_str());
+      simulator_.news(news);
+    }
   }
 
   engine::Schedule day_;
@@ -216,6 +266,8 @@ class SimulatedDays {
   Harness exchange_;
   Simulator simulator_;
   gateway::sim::Random random_;
+  gateway::sim::NewsDesk desk_;
+  std::vector<gateway::sim::Subject> subjects_;
   std::int64_t now_ = 0;
   std::int64_t first_day_ = 62'000;
   std::int64_t day_number_ = 0;

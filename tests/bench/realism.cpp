@@ -63,6 +63,23 @@ int main(int argc, char** argv) {
     std::println("  {} races, {:.1f} runners each, the maker first in {:.0f} %", races,
                  static_cast<double>(runners) / static_cast<double>(std::max<std::size_t>(races, 1)),
                  100.0 * static_cast<double>(pulled) / static_cast<double>(std::max<std::size_t>(races, 1)));
+    double lead = 0;
+    for (std::size_t i = 0; i < companies.size(); ++i) {
+      const auto duty = days.simulator().duty(i);
+      lead += duty.present / static_cast<double>(companies.size());
+      if (number(7, 0) != 0) {
+        std::print("  {} {:.0f}% best {:.0f}% {:.1f}b", companies[i].symbol, 100 * duty.present,
+                   100 * duty.at_best, 10'000 * duty.apart);
+      }
+    }
+    std::println("");
+    std::println("  the lead makers were there for {:.1f} % of it; {} headlines", 100 * lead,
+                 days.told.size());
+    for (const auto& [second, title] : days.told) {
+      if (number(7, 0) != 0) {
+        std::println("    {:6} {}", second, title);
+      }
+    }
     std::println("  {:6} {:>9} {:>8} {:>7} {:>8} {:>8} {:>7} {:>7} {:>6}", "", "close", "trades/s",
                  "spread", "day %", "range %", "vol/seed", "same", "msg/tr");
     for (std::size_t i = 0; i < companies.size(); ++i) {

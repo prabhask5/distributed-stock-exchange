@@ -257,7 +257,7 @@ if(NOT DSE_SANITIZER)
   # How much a day of the simulator is like a real one (§ Realism).
   add_executable(dse-realism bench/realism.cpp)
   target_include_directories(dse-realism PRIVATE integration)
-  target_link_libraries(dse-realism PRIVATE dse_data dse_engine dse_gateway_sim dse_warnings GTest::gtest)
+  target_link_libraries(dse-realism PRIVATE dse_data dse_engine dse_gateway_bots dse_gateway_sim dse_warnings GTest::gtest)
   # Orders at a fixed rate through a running exchange (§ Performance): tests/bench/e2e_latency.sh.
   add_executable(dse-loadgen bench/loadgen.cpp)
   target_link_libraries(dse-loadgen PRIVATE dse_gateway_fix dse_gateway_io dse_warnings

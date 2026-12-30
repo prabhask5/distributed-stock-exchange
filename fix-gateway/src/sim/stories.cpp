@@ -624,7 +624,7 @@ std::optional<wire::Headline> tell_numbers(std::int64_t trading_day,
 
 std::optional<wire::Headline> tell_analyst(std::span<const Subject> subjects, Random& random) {
   constexpr std::array<std::string_view, 6> kHouses{"Merrowby Research", "Haldane & Pyke",
-                                                    "Corvane Analysts",  "Tillwick Securities",
+                                                    "Corvane Research",  "Tillwick Securities",
                                                     "Oxmere Partners",   "Brindlecote"};
   const Subject* const company = any_of(subjects, random, {});
   if (company == nullptr || company->price <= 0) {
@@ -647,7 +647,7 @@ std::optional<wire::Headline> tell_analyst(std::span<const Subject> subjects, Ra
   headline.id(any_id(random));
   headline.kind(COMPANY_NEWS);
   const char* const says = ratio > 1.12 ? "buy" : ratio < 0.94 ? "sell" : "hold";
-  headline.title(std::format("{} says {} {}", house, says, company->name).c_str());
+  headline.title(std::format("{} says to {} {}", house, says, company->name).c_str());
   headline.detail(std::format("It thinks that a share is worth ${} in a year.", target / 10'000).c_str());
   add(headline, *company, std::clamp((ratio - 1.02) * 12, -4.0, 4.0));
   return headline;
@@ -710,16 +710,20 @@ std::vector<wire::Headline> NewsDesk::turn(std::int64_t trading_day, double gone
     }
     std::vector<const Story*> fit;
     for (const Story& one : kStories) {
-      if (size_of(one) == size && !one.due_only) {
+      if (size_of(one) == size && !one.due_only && !std::ranges::contains(lately_, one.id)) {
         fit.push_back(&one);
       }
     }
-    // Of the small things, a quarter is what somebody thinks of a company.
-    if (size == Size::small && random_.chance(0.25)) {
+    // Of the small things, a quarter is what somebody thinks of a company; and everything, once all
+    // else has been said.
+    if (size == Size::small && (fit.empty() || random_.chance(0.25))) {
       if (auto opinion = tell_analyst(subjects, random_)) {
         out.push_back(std::move(*opinion));
         quiet_ = 0;
       }
+      break;
+    }
+    if (fit.empty()) {
       break;
     }
     const Story& drawn =
@@ -727,6 +731,12 @@ std::vector<wire::Headline> NewsDesk::turn(std::int64_t trading_day, double gone
     const auto called = names_.find(drawn.trader);
     if (auto headline = tell(drawn, subjects, random_, {},
                              called != names_.end() ? called->second : std::string{})) {
+      // Not again before a good many others.
+      constexpr std::size_t kOthers = 26;
+      lately_.push_back(drawn.id);
+      if (lately_.size() > kOthers) {
+        lately_.pop_front();
+      }
       out.push_back(std::move(*headline));
       quiet_ = 0;
     }

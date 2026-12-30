@@ -19,6 +19,7 @@
 #include "dse/wire/execPubSubTypes.hpp"
 #include "dse/wire/firmsPubSubTypes.hpp"
 #include "dse/wire/mdPubSubTypes.hpp"
+#include "dse/wire/newsPubSubTypes.hpp"
 #include "dse/wire/nodePubSubTypes.hpp"
 #include "dse/wire/ordersPubSubTypes.hpp"
 #include "dse/wire/refPubSubTypes.hpp"
@@ -124,6 +125,9 @@ ExecutionReport sample_report() {
   report.trade_condition(TradeCondition::OPENING_CROSS);
   report.affected_orders(0);
   report.report_seq(4'000'000'123);
+  report.display(OrderDisplay::ICEBERG);
+  report.display_quantity(100);
+  report.fee(-2'000);
   return report;
 }
 
@@ -230,6 +234,8 @@ TEST(WireOrders, NewOrder) {
   order.all_or_none(true);
   order.self_trade_prevention(SelfTradePrevention::DECREMENT_AND_CANCEL);
   order.expire_time(57'600'000'000'000);
+  order.display(OrderDisplay::ICEBERG);
+  order.display_quantity(100);
   OrderRequestBody body;
   body.new_order(order);
   check<OrderRequestPubSubType>("order_request.new", request_with(body));
@@ -492,6 +498,70 @@ TEST(WireNode, GatewayTimes) {
 
 // --- dse.firms.v1, dse.results.v1, dse.floor.v1 ----------------------------------
 
+TEST(WireNews, Company) {
+  Company company;
+  company.symbol("QUILO");
+  company.shares(21'000'000);
+  company.base(482'000);
+  company.earned(-1'200);
+  company.expected(8'000);
+  company.sales(412'000'000);
+  company.results_day(62'003);
+  company.results_at_bp(6'100);
+  company.will_say(8'400);
+  company.will_expect(8'600);
+  company.dividend(2'500);
+  company.dividend_day(62'005);
+  company.split_into(4);
+  company.split_from(1);
+  company.split_day(62'006);
+  company.lendable(2'210'400);
+  company.lent(310'000);
+  company.lending_bp(135);
+  company.last_day(62'010);
+  company.since_day(61'990);
+  check<CompanyPubSubType>("company", company);
+}
+
+TEST(WireNews, RaceAndQuoting) {
+  RaceRunner runner;
+  runner.trader("fund-speed");
+  runner.pulls(true);
+  runner.nanoseconds(7'400);
+  runner.won(true);
+  runner.quantity(300);
+  RaceRun race;
+  race.symbol("QUILO");
+  race.at(1'800'000'000'000'000'000);
+  race.side(Side::SELL);
+  race.price(482'100);
+  race.runners({runner});
+  check<RaceRunPubSubType>("race", race);
+  Quoting quoting;
+  quoting.symbol("QUILO");
+  quoting.lead("maker-1");
+  quoting.present_bp(9'920);
+  quoting.at_best_bp(7'140);
+  quoting.apart_bp(8);
+  quoting.at(1'800'000'000'000'000'000);
+  check<QuotingPubSubType>("quoting", quoting);
+}
+
+TEST(WireFirms, ClosedFirms) {
+  ClosedFirm firm;
+  firm.name("fund-leveraged");
+  firm.firm_name("Cindervane Capital");
+  firm.firm_id("cindervane-capital");
+  firm.began(1'700'000'000'000'000'000);
+  firm.ended(1'800'000'000'000'000'000);
+  firm.made(-552'104'000'000);
+  firm.capital(600'000'000'000);
+  ClosedFirms closed;
+  closed.at(1'800'000'000'000'000'000);
+  closed.firms({firm});
+  check<ClosedFirmsPubSubType>("closed_firms", closed);
+}
+
 TEST(WireFirms, FirmFigures) {
   FirmShares shares;
   shares.symbol("QUILO");
@@ -516,6 +586,9 @@ TEST(WireFirms, FirmFigures) {
   figures.minutes({840, 912});
   figures.last_day_shares({shares});
   figures.last_day_largest({trade});
+  figures.firm_name("Ashlock Markets");
+  figures.firm_id("ashlock-markets");
+  figures.since(1'700'000'000'000'000'000);
   check<FirmFiguresPubSubType>("firm_figures", figures);
 }
 
@@ -593,6 +666,8 @@ TEST(WireReference, Instrument) {
   instrument.reference_price(1'230'000);
   instrument.tick_table({sub_dollar, dollar});
   instrument.volatility(3000);
+  instrument.gone(true);
+  instrument.splits(2);
   ReferenceBody body;
   body.instrument(instrument);
   ReferenceRecord record;
