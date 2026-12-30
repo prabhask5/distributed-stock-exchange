@@ -149,6 +149,9 @@ struct News {
   bool forced = false;
   /// One company offers to buy another.
   bool takeover = false;
+  /// It says itself what a share is worth less or more, and nobody has to find that out: a dividend
+  /// that has been paid.
+  bool exact = false;
 };
 
 struct Order {
@@ -272,6 +275,9 @@ class Simulator {
   [[nodiscard]] Duty duty(std::size_t index) const;
   /// What became of a bot's order.
   void event(const Event& event);
+  /// How much of what a headline says of a company it means to it (from 0 to 1): the same story is
+  /// less to a large, calm company than to a small one.
+  [[nodiscard]] double heard_as(std::size_t index, const News& news) const;
   /// A headline is out.
   void news(const News& news);
   /// What a small trader or one of the funds has now: its cash, in dollars, and its shares by

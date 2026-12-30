@@ -95,6 +95,8 @@ class SimulatedDays {
     std::int64_t second = 0;
     business();
     told.clear();
+    answers_.clear();
+    followed_ = shifts_ = 0;
     simulator_.day(first_day_ + day_number_++);
     exchange_.races.clear();
     const std::int64_t end = now_ + (cycle() * kSecond);
@@ -107,6 +109,7 @@ class SimulatedDays {
       const bool open = exchange_.view.phase() == engine::Phase::continuous;
       if (now_ % kSecond == 0 && open) {
         headlines(second);
+        count_answers(second);
         for (std::size_t i = 0; i < count; ++i) {
           const Shown shown = exchange_.shown(i);
           if (shown.last > 0) {
@@ -166,6 +169,10 @@ class SimulatedDays {
     }
     return result;
   }
+
+  /// How far prices have gone toward what the headlines were worth, five minutes after each: the
+  /// part of it, over all of the day.
+  [[nodiscard]] double answered() const { return shifts_ > 0 ? followed_ / shifts_ : 0; }
 
  private:
   static constexpr std::int64_t kSecond = 1'000'000'000;
@@ -233,6 +240,20 @@ class SimulatedDays {
     }
   }
 
+  void count_answers(std::int64_t second) {
+    std::erase_if(answers_, [&](const Answer& one) {
+      if (one.due > second) {
+        return false;
+      }
+      const auto last = static_cast<double>(exchange_.shown(one.symbol).last);
+      if (last > 0 && std::isfinite(one.from)) {
+        followed_ += (std::log(last) - one.from) * one.shift;
+        shifts_ += one.shift * one.shift;
+      }
+      return true;
+    });
+  }
+
   /// What the news desk lets out as this second goes by (§ News).
   void headlines(std::int64_t second) {
     if (!with_news) {
@@ -257,10 +278,28 @@ class SimulatedDays {
                                 .shift = effect.shift_bp() / 10'000.0});
       }
       told.emplace_back(second, headline.title().c_str());
+      for (const gateway::sim::News::Effect& effect : news.effects) {
+        if (!companies_[effect.symbol].fund && news.effects.size() < 10) {
+          answers_.push_back({.symbol = effect.symbol,
+                              .due = second + kAnswered,
+                              .shift = std::log1p(effect.shift) * simulator_.heard_as(effect.symbol, news),
+                              .from = std::log(static_cast<double>(exchange_.shown(effect.symbol).last))});
+        }
+      }
       simulator_.news(news);
     }
   }
 
+  static constexpr std::int64_t kAnswered = 300;
+  struct Answer {
+    std::size_t symbol = 0;
+    std::int64_t due = 0;
+    double shift = 0;
+    double from = 0;
+  };
+  std::vector<Answer> answers_;
+  double followed_ = 0;
+  double shifts_ = 0;
   engine::Schedule day_;
   std::vector<Seeded> companies_;
   Harness exchange_;

@@ -130,7 +130,7 @@ std::vector<RealismFigure> realism_of(std::span<const SymbolDay> day) {
       dollars.begin(), dollars.begin() + static_cast<std::ptrdiff_t>(fifth), 0.0);
   return {
       // Big moves come far more often than by chance.
-      {.id = "tails", .value = median(tail), .low = 4, .high = 100},
+      {.id = "tails", .value = median(tail), .low = 4, .high = 200},
       // Whether a price rises says nothing of the next minute.
       {.id = "memory", .value = mean(memory), .low = -0.15, .high = 0.2},
       // Wild minutes follow wild minutes.

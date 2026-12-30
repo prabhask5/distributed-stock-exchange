@@ -39,7 +39,8 @@ constexpr double kUsualLots = 2.6;
 constexpr double kFlowHalfLife = 25;
 constexpr double kExpected = 0.75;
 /// While a headline is new and everybody takes from the same side, an order says far more.
-constexpr double kLearntOfNews = 0.03;
+constexpr double kLearntOfNews = 0.04;
+constexpr double kLoudest = 25;
 constexpr double kAlertHalfLife = 30;
 constexpr double kSidedHalfLife = 6;
 /// Of what is learnt of a company, the others of its industry learn this part, and all companies
@@ -210,6 +211,8 @@ struct Symbol {
   double sided = 0;
   /// A headline is new.
   double alert = 0;
+  /// How large the last headline sounded, against what the price moves on an ordinary day.
+  double loud = 1;
   double stirred = 0;
   /// Seconds of trading that its lead maker has had, and of those with both its quotes near the
   /// price, and with one at the best; and how far apart they were.
@@ -532,7 +535,7 @@ struct Simulator::State {
       const double day = static_cast<double>(std::max<std::int64_t>(symbol.listing.day_seconds, 1));
       const double of_a_trade = kLearnt * symbol.sigma * std::sqrt(std::max(weather.nerves, 0.5)) /
                                 std::sqrt(day * symbol.usual);
-      const double of_news = kLearntOfNews * symbol.sigma * symbol.alert *
+      const double of_news = kLearntOfNews * symbol.loud * symbol.sigma * symbol.alert *
                              symbol.sided * symbol.sided * (said * symbol.sided > 0 ? 1 : 0);
       const double step = ((of_a_trade * (said - (kExpected * expected))) + (of_news * said));
       if (symbol.listing.fund) {
@@ -1467,6 +1470,14 @@ void Simulator::event(const Event& event) {
   }
 }
 
+double Simulator::heard_as(std::size_t index, const News& news) const {
+  // But for an offer to buy it, which is what it is, and what shakes everybody.
+  constexpr double kShakes = 0.14;
+  return news.takeover || std::abs(news.mood) >= kShakes
+             ? 1
+             : std::clamp(state_->book.at(index).sigma / 0.055, 0.2, 1.0);
+}
+
 void Simulator::news(const News& news) {
   State& s = *state_;
   News heard = news;
@@ -1486,13 +1497,27 @@ void Simulator::news(const News& news) {
   const bool of_everything = heard.effects.size() > news.effects.size();
   for (News::Effect& effect : heard.effects) {
     Symbol& symbol = s.book[effect.symbol];
-    // The same story is less to a large, calm company than to a small one: but for an offer to buy
-    // it, which is what it is.
-    if (!news.takeover && !of_everything && std::abs(news.mood) < 0.14) {
-      effect.shift *= std::clamp(symbol.sigma / 0.055, 0.2, 1.0);
+    // An offer has a price, and a company that cannot pay has next to none: the makers go there by
+    // themselves, and most of the way at once. All else they learn from who trades with them.
+    constexpr double kSaysIt = 0.3;
+    if (news.exact || news.takeover || std::abs(effect.shift) >= kSaysIt) {
+      const double most = news.exact ? 1 : 0.85;
+      const double way = std::log1p(std::max(effect.shift, -0.95)) * most;
+      if (news.exact || std::abs(effect.shift) >= kSaysIt / 3) {
+        symbol.believed += way;
+      }
+    }
+    if (news.exact) {
+      continue;
+    }
+    if (!of_everything) {
+      effect.shift *= heard_as(effect.symbol, news);
     }
     symbol.stirred = std::min(1.0, symbol.stirred + (std::abs(effect.shift) / symbol.sigma * 0.4));
     // That something was said everybody sees, and what it is worth nobody knows yet.
+    // But everybody can tell a small story from one that changes the company.
+    symbol.loud = std::clamp(std::abs(effect.shift) / symbol.sigma,
+                             1.0 + ((symbol.loud - 1) * symbol.alert), kLoudest);
     symbol.alert = 1;
   }
   s.minds.news(heard, s.last);

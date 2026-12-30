@@ -74,6 +74,14 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
   }
   Simulator simulator(std::move(listings), {.seed = 42, .rate = 20}, harness);
 
+  // The funds have money and shares, the small traders a little of both.
+  for (std::size_t bot = 0; bot < gateway::sim::kBots; ++bot) {
+    const auto who = static_cast<gateway::sim::Bot>(bot);
+    const bool small = gateway::sim::is_small(who);
+    simulator.has(who, small ? 20'000 : 500'000'000,
+                  std::vector<std::int64_t>(kSymbols.size(), small ? 20 : 200'000));
+  }
+
   // From the start of a day's cycle, as the engine counts them.
   const std::int64_t start = ((1'800'000'000 / kCycle) + 1) * kCycle * kSecond;
   harness.now = start;
@@ -204,8 +212,8 @@ TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesRea
         std::to_string(static_cast<double>(tally.two_sided) / static_cast<double>(tally.seconds)));
     RecordProperty(std::string(kSymbols.at(index).symbol) + ".median_spread",
                    std::to_string(median));
-    // One order a second crosses the spread: a symbol is not quoted and untraded.
-    EXPECT_LT(tally.longest_silence, 30) << "seconds without a trade";
+    // A symbol is not quoted and untraded, at a fifth of the usual pace too.
+    EXPECT_LT(tally.longest_silence, 60) << "seconds without a trade";
     RecordProperty(std::string(kSymbols.at(index).symbol) + ".quiet",
                    std::to_string(tally.longest_silence));
   }

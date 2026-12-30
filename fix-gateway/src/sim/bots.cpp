@@ -475,7 +475,8 @@ struct Bots::State : Desk {
     }
     News news{.mood = headline.mood_bp() / 10'000.0,
               .forced = headline.forced(),
-              .takeover = headline.takeover()};
+              .takeover = headline.takeover(),
+              .exact = headline.kind() == wire::HeadlineKind::EXCHANGE_NEWS};
     for (const wire::HeadlineEffect& effect : headline.effects()) {
       const auto known = std::ranges::find(symbols, symbol_key(effect.symbol().c_str()));
       if (known != symbols.end()) {

@@ -60,6 +60,8 @@ int main(int argc, char** argv) {
       pulled += race.runners.front().pulls ? 1 : 0;
     }
     const std::size_t races = days.exchange().races.size();
+    std::println("  five minutes after a headline a price has gone {:.0f} % of the way",
+                 100 * days.answered());
     std::println("  {} races, {:.1f} runners each, the maker first in {:.0f} %", races,
                  static_cast<double>(runners) / static_cast<double>(std::max<std::size_t>(races, 1)),
                  100.0 * static_cast<double>(pulled) / static_cast<double>(std::max<std::size_t>(races, 1)));

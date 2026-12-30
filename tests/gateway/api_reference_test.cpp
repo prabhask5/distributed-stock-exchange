@@ -237,7 +237,7 @@ TEST(ApiReference, TheExamplesOfTheContractAreReadAndWrittenBackTheSame) {
     }
     ++seen;
   }
-  EXPECT_EQ(seen, 21);
+  EXPECT_EQ(seen, 24);
 }
 
 TEST(ApiReference, BeforeAnythingIsKnownTheListsAreEmpty) {
