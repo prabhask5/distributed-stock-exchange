@@ -247,6 +247,9 @@ struct Options {
   /// `DSE_SIM_RATE`: how much goes on. Order messages a second a symbol at most, on average over a
   /// day, by the market makers and those who trade on impulse; the others scale with it.
   double rate = 100;
+  /// Over how long what is decided in one step is sent, in nanoseconds: whoever sets it calls
+  /// `deliver` as time goes by. With 0 a step sends all of its own.
+  std::int64_t spread = 0;
 };
 
 class Simulator {
@@ -262,6 +265,8 @@ class Simulator {
   /// often, ten times a second or more. What they send leaves in the order in which it would
   /// arrive: each is at its own distance from the exchange.
   void tick(std::int64_t now);
+  /// What has reached the exchange by `now` is sent (`Options::spread`).
+  void deliver(std::int64_t now);
   /// The trading day it is: what the market is like for days on end depends on it (`weather_of`).
   void day(std::int64_t trading_day);
   /// What the market shows of symbol `index` now.

@@ -401,11 +401,15 @@ struct Simulator::State {
     return now + static_cast<std::int64_t>(static_cast<double>(distance(bot)) *
                                            std::exp(0.3 * random.normal()));
   }
-  std::int64_t post(Message message, std::int64_t now) {
-    message.at = arrives(message.order.bot, now);
+  std::int64_t post(Message message, std::size_t index, std::int64_t now) {
+    const std::int64_t at = arrives(message.order.bot, now);
+    // Each company has a moment of its own in a step, so that what is done in one is not sent all at
+    // once. Among the messages about a company nothing changes.
+    message.at = at + (options.spread * static_cast<std::int64_t>(index) /
+                       static_cast<std::int64_t>(std::max<std::size_t>(book.size(), 1)));
     message.number = ++numbered;
     under_way.push(message);
-    return message.at;
+    return at;
   }
   /// What has arrived by `until` goes out, in that order.
   void deliver(std::int64_t until) {
@@ -437,16 +441,21 @@ struct Simulator::State {
     order.borrow = !is_small(bot);
     order.tag = ++tags.at(static_cast<std::size_t>(bot));
     open.emplace(std::pair{bot, order.tag}, ref);
-    sent_at = post({.what = Message::What::place, .order = order}, last);
+    sent_at = post({.what = Message::What::place, .order = order}, order.symbol, last);
     return order.tag;
   }
   void change(Bot bot, std::uint64_t tag, Price price, std::int64_t quantity) {
     sent_at = post({.what = Message::What::replace,
                     .order = {.bot = bot, .tag = tag, .price = price, .quantity = quantity}},
-                   last);
+                   symbol_of(bot, tag), last);
   }
   void pull(Bot bot, std::uint64_t tag) {
-    sent_at = post({.what = Message::What::cancel, .order = {.bot = bot, .tag = tag}}, last);
+    sent_at = post({.what = Message::What::cancel, .order = {.bot = bot, .tag = tag}},
+                   symbol_of(bot, tag), last);
+  }
+  [[nodiscard]] std::size_t symbol_of(Bot bot, std::uint64_t tag) const {
+    const auto known = open.find({bot, tag});
+    return known == open.end() ? 0 : known->second.symbol;
   }
   /// When the last message sent arrives.
   std::int64_t sent_at = 0;
@@ -1368,9 +1377,13 @@ void Simulator::tick(std::int64_t now) {
   s.fund_against_members(now);
   s.others(now, seconds);
   s.settle(now);
-  // What arrives before the next step is under way already.
-  s.deliver(now + (now - before));
+  if (s.options.spread == 0) {
+    // What arrives before the next step is under way already.
+    s.deliver(now + (now - before));
+  }
 }
+
+void Simulator::deliver(std::int64_t now) { state_->deliver(now); }
 
 void Simulator::day(std::int64_t trading_day) {
   State& s = *state_;

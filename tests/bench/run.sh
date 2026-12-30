@@ -13,7 +13,7 @@ runs=${DSE_BENCH_RUNS:-5}
 cmake --preset release >/dev/null
 cmake --build --preset release >&2 --target dse-bench-engine dse-bench-record dse-matching-engine \
   dse-data-service dse-fix-gateway dse-loadgen dse-ws-fanout \
-  dse-all-in-one dse-bench-wire
+  dse-all-in-one dse-bench-wire dse-realism
 
 results=build/release/bench-results.txt
 : >"$results"
@@ -81,6 +81,12 @@ echo "host: $(($(awk '/^cpu / { print $9 }' /proc/stat) - steal_before)) ticks s
 # The whole exchange with the simulator at its default rate (§ Performance).
 echo "the exchange with the simulator on" >&2
 tests/bench/sim_load.sh build/release >>"$results" || true
+
+# How much the simulated market is like a real one (docs/architecture/simulator.md): two whole days
+# of it, the same ones each time.
+echo "two days of the simulator on the engine" >&2
+build/release/tests/dse-realism deploy/seed 2 1 100 62000 | tee /dev/stderr |
+  grep '^simulator\.' >>"$results"
 
 # The median of each, by name.
 sort -k1,1 -k2,2g "$results" | awk '

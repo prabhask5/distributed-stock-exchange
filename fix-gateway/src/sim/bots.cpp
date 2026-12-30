@@ -586,6 +586,7 @@ struct Bots::State : Desk {
       mind_the_broke(now, books);
       simulator->tick(now);
     }
+    simulator->deliver(now);
   }
 
   /// The same company, in the same shares: a price of before a split is of other ones.
@@ -631,6 +632,7 @@ struct Bots::State : Desk {
     // what the server has for them does not grow with the exchange.
     constexpr double kUsualSymbols = 25;
     Options these = options;
+    these.spread = kThinkEvery;
     these.rate *= std::min(1.0, kUsualSymbols / static_cast<double>(listings.size()));
     simulator = std::make_unique<Simulator>(std::move(listings), these, *this);
     trading_day = -1;

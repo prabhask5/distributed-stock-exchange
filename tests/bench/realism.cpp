@@ -2,8 +2,12 @@
 // with the companies of a seed, as fast as it goes. Prints the figures of § Realism and what the
 // market did; what the simulator's numbers are chosen with.
 //
-//   dse-realism <seed directory> [days] [seed] [rate] [first trading day] [news, 0 or 1]
+//   dse-realism <seed directory> [days] [seed] [rate] [first trading day] [news, 0 or 1] [all, 0 or 1]
+//
+// Its last lines are for budgets.toml: of a day's figures, the most that were outside, and how far on
+// the way prices were five minutes after a headline, on the day that was slowest.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <print>
@@ -42,6 +46,8 @@ int main(int argc, char** argv) {
                            {.seed = static_cast<std::uint64_t>(number(3, 1)), .rate = number(4, 100)},
                            static_cast<std::int64_t>(number(5, 62'000)));
   days.with_news = number(6, 1) != 0;
+  std::ptrdiff_t outside = 0;
+  double answered = 1;
   for (int day = 0; day < static_cast<int>(number(2, 1)); ++day) {
     const test::DayResult result = days.run_a_day();
     std::println("day {}: {} trades ({:.0f}/s), {} messages ({:.1f} a trade), {} refused, mood {:.2f}",
@@ -49,7 +55,12 @@ int main(int argc, char** argv) {
                  result.messages,
                  static_cast<double>(result.messages) / static_cast<double>(result.trades),
                  result.refused, result.mood);
-    for (const data::RealismFigure& figure : data::realism_of(result.symbols)) {
+    const auto figures = data::realism_of(result.symbols);
+    outside = std::max(outside, std::ranges::count_if(figures, [](const data::RealismFigure& one) {
+                return !one.within();
+              }));
+    answered = std::min(answered, days.answered());
+    for (const data::RealismFigure& figure : figures) {
       std::println("  {:9} {:7.3f}  [{}, {}] {}", figure.id, figure.value, figure.low, figure.high,
                    figure.within() ? "" : "<<<");
     }
@@ -64,16 +75,6 @@ int main(int argc, char** argv) {
     for (std::size_t bot = 0; bot < gateway::sim::kFirms.size(); ++bot) {
       const auto who = static_cast<gateway::sim::Bot>(bot);
       std::print(" {} {:.0f}", gateway::sim::bot_name(who), days.made(who) / 1'000);
-    }
-    if (number(7, 0) > 1) {
-      const auto& purse = days.exchange().purses[gateway::sim::Bot::index_fund];
-      std::println("index cash {}", purse.cash);
-      for (std::size_t i = 0; i < companies.size(); ++i) {
-        const auto held = purse.shares.find(engine::Symbol(companies[i].symbol).key);
-        if (held != purse.shares.end()) {
-          std::println("{} {} {}", companies[i].symbol, held->second, days.exchange().shown(i).last);
-        }
-      }
     }
     std::println("");
     std::println("  five minutes after a headline a price has gone {:.0f} % of the way",
@@ -109,5 +110,7 @@ int main(int argc, char** argv) {
                    one.same_side, one.levels / std::max(one.trades, 1.0));
     }
   }
+  std::println("simulator.outside {} figures", outside);
+  std::println("simulator.answered {:.0f} percent", 100 * answered);
   return 0;
 }
