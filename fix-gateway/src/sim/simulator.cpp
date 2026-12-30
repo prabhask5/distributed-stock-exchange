@@ -867,6 +867,12 @@ void Simulator::tick(std::int64_t now) {
   s.others(now, seconds);
 }
 
+void Simulator::begin(std::size_t index, Price price) {
+  Symbol& symbol = state_->book.at(index);
+  symbol.log_fair = std::log(static_cast<double>(std::max<Price>(price, 1)));
+  symbol.log_close = symbol.log_fair;
+}
+
 void Simulator::state(std::size_t index, const Shown& shown) {
   Symbol& symbol = state_->book.at(index);
   if (shown.phase == Phase::closed && symbol.was != Phase::closed) {

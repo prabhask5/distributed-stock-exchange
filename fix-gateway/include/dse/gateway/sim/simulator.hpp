@@ -32,7 +32,7 @@ inline constexpr std::int64_t kNanosecondsPerSecond = 1'000'000'000;
 struct Listing {
   std::string symbol;
   std::string sector;
-  /// Where the fair value starts: the last price, else the reference price.
+  /// Where the fair value starts until the market says where the symbol stands (`begin`).
   Price start = 0;
   /// A year's volatility of the fair value, in hundredths of a percent (§ Simulator).
   std::uint32_t volatility = 3000;
@@ -224,6 +224,8 @@ class Simulator {
   void tick(std::int64_t now);
   /// What the market shows of symbol `index` now.
   void state(std::size_t index, const Shown& shown);
+  /// Where a symbol stands as the traders come to it: its value goes on from there.
+  void begin(std::size_t index, Price price);
   /// What became of a bot's order.
   void event(const Event& event);
   /// A headline is out.
