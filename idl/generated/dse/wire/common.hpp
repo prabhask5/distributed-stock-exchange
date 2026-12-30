@@ -79,6 +79,17 @@ enum class OrderType : int32_t
     STOP_LIMIT
 };
 /*!
+ * @brief This class represents the enumeration OrderDisplay defined by the user in the IDL file.
+ * @ingroup common
+ */
+enum class OrderDisplay : int32_t
+{
+    SHOWN,
+    ICEBERG,
+    HIDDEN,
+    MIDPOINT
+};
+/*!
  * @brief This class represents the enumeration TimeInForce defined by the user in the IDL file.
  * @ingroup common
  */

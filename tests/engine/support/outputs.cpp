@@ -1,5 +1,6 @@
 #include "outputs.hpp"
 
+#include <cstdlib>
 #include <array>
 #include <charconv>
 #include <format>
@@ -381,7 +382,14 @@ std::optional<Input> parse_input(std::string_view line, std::string& error) {
       if (parse_name(words[next], kTimeInForce, index)) {
         input.time_in_force = static_cast<TimeInForce>(index);
       } else if (words[next] == "aon") {
-        input.all_or_none = true;
+        input.terms = Terms::all_or_none;
+      } else if (words[next] == "hidden") {
+        input.terms = Terms::hidden;
+      } else if (words[next] == "midpoint") {
+        input.terms = Terms::midpoint;
+      } else if (words[next].starts_with("shows=")) {
+        input.terms = Terms::iceberg;
+        input.stop_price = std::strtoll(std::string(words[next].substr(6)).c_str(), nullptr, 10);
       } else if (words[next].starts_with("stp=") &&
                  parse_name(words[next].substr(4), kSelfTrade, index)) {
         input.self_trade_prevention = static_cast<SelfTradePrevention>(index);
@@ -470,8 +478,21 @@ std::string to_text(const Input& input) {
       if (input.time_in_force != TimeInForce::day) {
         text += std::format(" {}", kTimeInForce.at(static_cast<std::size_t>(input.time_in_force)));
       }
-      if (input.all_or_none) {
-        text += " aon";
+      switch (input.terms) {
+        case Terms::none:
+          break;
+        case Terms::all_or_none:
+          text += " aon";
+          break;
+        case Terms::iceberg:
+          text += std::format(" shows={}", input.stop_price);
+          break;
+        case Terms::hidden:
+          text += " hidden";
+          break;
+        case Terms::midpoint:
+          text += " midpoint";
+          break;
       }
       if (input.self_trade_prevention != SelfTradePrevention::account_default) {
         text += std::format(" stp={}",

@@ -31,7 +31,7 @@ constexpr uint32_t dse_wire_LastPricesPage_max_cdr_typesize {2584UL};
 constexpr uint32_t dse_wire_LastPricesPage_max_key_cdr_typesize {0UL};
 
 
-constexpr uint32_t dse_wire_HistoryPage_max_cdr_typesize {13856UL};
+constexpr uint32_t dse_wire_HistoryPage_max_cdr_typesize {15392UL};
 constexpr uint32_t dse_wire_HistoryPage_max_key_cdr_typesize {0UL};
 
 
@@ -72,7 +72,7 @@ constexpr uint32_t dse_wire_LeaderboardPage_max_key_cdr_typesize {0UL};
 constexpr uint32_t dse_wire_LastPrice_max_cdr_typesize {40UL};
 constexpr uint32_t dse_wire_LastPrice_max_key_cdr_typesize {0UL};
 
-constexpr uint32_t dse_wire_OrderStatusPage_max_cdr_typesize {14880UL};
+constexpr uint32_t dse_wire_OrderStatusPage_max_cdr_typesize {16416UL};
 constexpr uint32_t dse_wire_OrderStatusPage_max_key_cdr_typesize {0UL};
 
 constexpr uint32_t dse_wire_Counted_max_cdr_typesize {16UL};
@@ -82,7 +82,8 @@ constexpr uint32_t dse_wire_Counted_max_key_cdr_typesize {0UL};
 
 
 
-constexpr uint32_t dse_wire_ServiceReply_max_cdr_typesize {14912UL};
+
+constexpr uint32_t dse_wire_ServiceReply_max_cdr_typesize {16448UL};
 constexpr uint32_t dse_wire_ServiceReply_max_key_cdr_typesize {0UL};
 
 

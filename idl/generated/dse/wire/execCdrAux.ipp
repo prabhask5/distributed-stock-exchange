@@ -142,6 +142,15 @@ eProsima_user_DllExport size_t calculate_serialized_size(
         calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(29),
                 data.report_seq(), current_alignment);
 
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(30),
+                data.display(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(31),
+                data.display_quantity(), current_alignment);
+
+        calculated_size += calculator.calculate_member_serialized_size(eprosima::fastcdr::MemberId(32),
+                data.fee(), current_alignment);
+
 
     calculated_size += calculator.end_calculate_type_serialized_size(previous_encoding, current_alignment);
 
@@ -192,6 +201,9 @@ eProsima_user_DllExport void serialize(
         << eprosima::fastcdr::MemberId(27) << data.trade_condition()
         << eprosima::fastcdr::MemberId(28) << data.affected_orders()
         << eprosima::fastcdr::MemberId(29) << data.report_seq()
+        << eprosima::fastcdr::MemberId(30) << data.display()
+        << eprosima::fastcdr::MemberId(31) << data.display_quantity()
+        << eprosima::fastcdr::MemberId(32) << data.fee()
 ;
     scdr.end_serialize_type(current_state);
 }
@@ -262,6 +274,12 @@ eProsima_user_DllExport void deserialize(
         data.affected_orders(0);
 
         data.report_seq(0);
+
+        data.display(dse::wire::OrderDisplay::SHOWN);
+
+        data.display_quantity(0);
+
+        data.fee(0);
 
 
     cdr.deserialize_type(eprosima::fastcdr::CdrVersion::XCDRv2 == cdr.get_cdr_version() ?
@@ -392,6 +410,18 @@ eProsima_user_DllExport void deserialize(
                                                 dcdr >> data.report_seq();
                                             break;
 
+                                        case 30:
+                                                dcdr >> data.display();
+                                            break;
+
+                                        case 31:
+                                                dcdr >> data.display_quantity();
+                                            break;
+
+                                        case 32:
+                                                dcdr >> data.fee();
+                                            break;
+
                     default:
                         ret_value = false;
                         break;
@@ -467,6 +497,12 @@ void serialize_key(
                         scdr << data.affected_orders();
 
                         scdr << data.report_seq();
+
+                        scdr << data.display();
+
+                        scdr << data.display_quantity();
+
+                        scdr << data.fee();
 
 }
 

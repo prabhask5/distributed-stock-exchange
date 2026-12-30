@@ -39,6 +39,7 @@ constexpr uint32_t dse_wire_TickRule_max_key_cdr_typesize {0UL};
 
 
 
+
 constexpr uint32_t dse_wire_ReferenceRecord_max_cdr_typesize {388UL};
 constexpr uint32_t dse_wire_ReferenceRecord_max_key_cdr_typesize {17UL};
 

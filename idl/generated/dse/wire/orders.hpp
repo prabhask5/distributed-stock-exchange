@@ -110,6 +110,10 @@ public:
 
                     m_expire_time = x.m_expire_time;
 
+                    m_display = x.m_display;
+
+                    m_display_quantity = x.m_display_quantity;
+
     }
 
     /*!
@@ -131,6 +135,8 @@ public:
         m_all_or_none = x.m_all_or_none;
         m_self_trade_prevention = x.m_self_trade_prevention;
         m_expire_time = x.m_expire_time;
+        m_display = x.m_display;
+        m_display_quantity = x.m_display_quantity;
     }
 
     /*!
@@ -165,6 +171,10 @@ public:
 
                     m_expire_time = x.m_expire_time;
 
+                    m_display = x.m_display;
+
+                    m_display_quantity = x.m_display_quantity;
+
         return *this;
     }
 
@@ -188,6 +198,8 @@ public:
         m_all_or_none = x.m_all_or_none;
         m_self_trade_prevention = x.m_self_trade_prevention;
         m_expire_time = x.m_expire_time;
+        m_display = x.m_display;
+        m_display_quantity = x.m_display_quantity;
         return *this;
     }
 
@@ -209,7 +221,9 @@ public:
            m_quantity == x.m_quantity &&
            m_all_or_none == x.m_all_or_none &&
            m_self_trade_prevention == x.m_self_trade_prevention &&
-           m_expire_time == x.m_expire_time);
+           m_expire_time == x.m_expire_time &&
+           m_display == x.m_display &&
+           m_display_quantity == x.m_display_quantity);
     }
 
     /*!
@@ -580,6 +594,64 @@ public:
     }
 
 
+    /*!
+     * @brief This function sets a value in member display
+     * @param _display New value for member display
+     */
+    eProsima_user_DllExport void display(
+            OrderDisplay _display)
+    {
+        m_display = _display;
+    }
+
+    /*!
+     * @brief This function returns the value of member display
+     * @return Value of member display
+     */
+    eProsima_user_DllExport OrderDisplay display() const
+    {
+        return m_display;
+    }
+
+    /*!
+     * @brief This function returns a reference to member display
+     * @return Reference to member display
+     */
+    eProsima_user_DllExport OrderDisplay& display()
+    {
+        return m_display;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member display_quantity
+     * @param _display_quantity New value for member display_quantity
+     */
+    eProsima_user_DllExport void display_quantity(
+            int64_t _display_quantity)
+    {
+        m_display_quantity = _display_quantity;
+    }
+
+    /*!
+     * @brief This function returns the value of member display_quantity
+     * @return Value of member display_quantity
+     */
+    eProsima_user_DllExport int64_t display_quantity() const
+    {
+        return m_display_quantity;
+    }
+
+    /*!
+     * @brief This function returns a reference to member display_quantity
+     * @return Reference to member display_quantity
+     */
+    eProsima_user_DllExport int64_t& display_quantity()
+    {
+        return m_display_quantity;
+    }
+
+
 
 private:
 
@@ -595,6 +667,8 @@ private:
     bool m_all_or_none{false};
     SelfTradePrevention m_self_trade_prevention{SelfTradePrevention::ACCOUNT_DEFAULT};
     int64_t m_expire_time{0};
+    OrderDisplay m_display{OrderDisplay::SHOWN};
+    int64_t m_display_quantity{0};
 
 };
 /*!

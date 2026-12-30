@@ -166,7 +166,7 @@ class Market {
           count = 0;
         }
         price = order.price;
-        quantity += order.leaves;
+        quantity += shown(order);
         ++count;
       }
       if (count != 0) {
@@ -252,6 +252,10 @@ class Market {
           put(out, saved(pool_[handle]));
         }
       }
+      for (const Side side : {Side::buy, Side::sell}) {
+        put_all(out, book.hidden(side));
+        put_all(out, book.middle(side));
+      }
     }
   }
 
@@ -265,7 +269,8 @@ class Market {
     std::uint32_t books = 0;
     std::uint32_t leftovers = 0;
     SavedDay day;
-    if (pool_.live() != 0 || !get(in, version) || version != kSnapshotVersion ||
+    if (pool_.live() != 0 || !get(in, version) || version > kSnapshotVersion ||
+        version < kOldestSnapshot ||
         !get(in, market_id) || market_id != market_id_ || !get(in, last_order_number_) ||
         !get(in, last_exec_id_) || !get(in, last_trade_id_) || !get(in, day) ||
         day.phase > Phase::closing_call || !get(in, leftovers)) {
@@ -324,8 +329,10 @@ class Market {
                         .imbalance_side = indicative.imbalance_side,
                         .has_price = indicative.has_price != 0};
       book.has_traded = indicative.has_traded != 0;
-      // The four ladders, then the two queues of held orders, as they were saved.
-      for (int container = 0; container < 6; ++container) {
+      // The four ladders, the two queues of held orders, then of each side the hidden orders and
+      // those in the middle, as they were saved.
+      const int containers = version == kOldestSnapshot ? 6 : 10;
+      for (int container = 0; container < containers; ++container) {
         std::uint32_t count = 0;
         if (!get(in, count)) {
           return false;
@@ -352,11 +359,20 @@ class Market {
           order.type = order_saved.type;
           order.time_in_force = order_saved.time_in_force;
           order.self_trade_prevention = order_saved.self_trade_prevention;
-          order.all_or_none = order_saved.all_or_none != 0;
+          order.terms = order_saved.terms;
           order.book = static_cast<std::uint16_t>(&book - books_.data());
           loaded.push_back(handle);
-          if (order.leaves < 1) {
+          if (order.leaves < 1 || order.terms > Terms::midpoint ||
+              (order.terms == Terms::iceberg && order.stop_price < 1) ||
+              dark(order) != (container >= 6)) {
             return false;
+          }
+          if (container >= 6) {
+            order.price = order.limit_price;
+            order.terms == Terms::hidden ? book.hidden(order.side).push(pool_, handle)
+                                         : book.middle(order.side).push(pool_, handle);
+            ++book.unseen;
+            continue;
           }
           if (container >= 4) {
             order.held = true;
@@ -423,6 +439,28 @@ class Market {
           ++open;
         }
       }
+      std::uint32_t unseen = 0;
+      const auto count_dark = [&](const auto& orders, Side side, Terms terms) {
+        for (Handle handle = orders.first(); handle != kNone;
+             handle = orders.after(pool_, handle)) {
+          if (pool_[handle].terms != terms || pool_[handle].side != side || pool_[handle].held ||
+              !indexed(handle, book)) {
+            return false;
+          }
+          ++unseen;
+        }
+        return true;
+      };
+      for (const Side side : {Side::buy, Side::sell}) {
+        if (!count_dark(book.hidden(side), side, Terms::hidden) ||
+            !count_dark(book.middle(side), side, Terms::midpoint)) {
+          return false;
+        }
+      }
+      if (unseen != book.unseen) {
+        return false;
+      }
+      open += unseen;
       // During a call the book fills up without matching: only continuous trading keeps it apart.
       const Handle bid = first_divisible(book.bids);
       const Handle ask = first_divisible(book.asks);
@@ -451,7 +489,9 @@ class Market {
  private:
   static constexpr std::uint16_t kNoBook = 0xFFFF;
   static constexpr unsigned kOrderIdBits = 48;
-  static constexpr std::uint32_t kSnapshotVersion = 4;
+  static constexpr std::uint32_t kSnapshotVersion = 5;
+  /// Of the releases before orders that do not show.
+  static constexpr std::uint32_t kOldestSnapshot = 4;
   /// The widest band an operator can set for a symbol: 50 %, in hundredths of a percent.
   static constexpr std::int64_t kMaxBandPercent = 5'000;
 
@@ -509,7 +549,7 @@ class Market {
     OrderType type = OrderType::limit;
     TimeInForce time_in_force = TimeInForce::day;
     SelfTradePrevention self_trade_prevention = SelfTradePrevention::cancel_newest;
-    std::uint8_t all_or_none = 0;
+    Terms terms = Terms::none;
     std::array<std::uint8_t, 3> reserved{};
   };
   static_assert(std::has_unique_object_representations_v<SavedOrder>);
@@ -530,7 +570,19 @@ class Market {
             .type = order.type,
             .time_in_force = order.time_in_force,
             .self_trade_prevention = order.self_trade_prevention,
-            .all_or_none = static_cast<std::uint8_t>(order.all_or_none ? 1 : 0)};
+            .terms = order.terms};
+  }
+
+  /// How many orders a list has, and each of them.
+  void put_all(std::vector<std::byte>& out, const auto& orders) const {
+    std::uint32_t count = 0;
+    for (Handle handle = orders.first(); handle != kNone; handle = orders.after(pool_, handle)) {
+      ++count;
+    }
+    put(out, count);
+    for (Handle handle = orders.first(); handle != kNone; handle = orders.after(pool_, handle)) {
+      put(out, saved(pool_[handle]));
+    }
   }
 
   template <class Value>
@@ -597,6 +649,25 @@ class Market {
     /// during a call, and at-the-open and at-the-close orders.
     Queue held_bids;
     Queue held_asks;
+    /// Orders that rest and are not shown: at a price of their own, and in the middle. How many
+    /// there are, so that a book without any does not look.
+    HiddenList hidden_bids{false};
+    HiddenList hidden_asks{true};
+    Queue middle_bids;
+    Queue middle_asks;
+    std::uint32_t unseen = 0;
+    [[nodiscard]] HiddenList& hidden(Side side) noexcept {
+      return side == Side::buy ? hidden_bids : hidden_asks;
+    }
+    [[nodiscard]] const HiddenList& hidden(Side side) const noexcept {
+      return side == Side::buy ? hidden_bids : hidden_asks;
+    }
+    [[nodiscard]] Queue& middle(Side side) noexcept {
+      return side == Side::buy ? middle_bids : middle_asks;
+    }
+    [[nodiscard]] const Queue& middle(Side side) const noexcept {
+      return side == Side::buy ? middle_bids : middle_asks;
+    }
     Statistics statistics;
     /// What was last published as this symbol's indicative, in the current call.
     Indicative published;
@@ -662,7 +733,9 @@ class Market {
       report.type = input.type;
       report.time_in_force = input.time_in_force;
       report.price = input.price;
-      report.stop_price = input.stop_price;
+      report.stop_price = input.terms == Terms::iceberg ? 0 : input.stop_price;
+      report.display_quantity = input.terms == Terms::iceberg ? input.stop_price : 0;
+      report.terms = input.terms;
       report.quantity = input.quantity;
       emit(report);
       return;
@@ -679,7 +752,7 @@ class Market {
     order.side = input.side;
     order.type = input.type;
     order.time_in_force = input.time_in_force;
-    order.all_or_none = input.all_or_none;
+    order.terms = input.terms;
     order.self_trade_prevention =
         input.self_trade_prevention == SelfTradePrevention::account_default
             ? SelfTradePrevention::cancel_newest
@@ -687,7 +760,7 @@ class Market {
     order.quantity = input.quantity;
     order.leaves = input.quantity;
     order.limit_price = has_limit ? input.price : 0;
-    order.stop_price = is_stop ? input.stop_price : 0;
+    order.stop_price = is_stop || input.terms == Terms::iceberg ? input.stop_price : 0;
     // A good-till-cancel order remembers the trading day it came on instead.
     order.expire_time = input.time_in_force == TimeInForce::good_till_cancel
                             ? static_cast<std::int64_t>(session_)
@@ -767,14 +840,16 @@ class Market {
     const bool keeps_priority = limit_price == order.limit_price &&
                                 stop_price == order.stop_price && leaves <= order.leaves;
     if (keeps_priority) {
-      const Quantity less = order.leaves - leaves;
+      const Quantity shown_before = shown(order);
       order.quantity = input.quantity;
       order.leaves = leaves;
-      // An order held for a cross is on no ladder: there is no level to tell.
-      const Aggregate level =
-          order.held ? Aggregate{} : ladder_of(book, order).reduced(pool_, handle, less);
+      const Quantity less = shown_before - shown(order);
+      // An order held for a cross, or that is not shown, is on no ladder: there is no level to tell.
+      const Aggregate level = order.held || dark(order)
+                                  ? Aggregate{}
+                                  : ladder_of(book, order).reduced(pool_, handle, less);
       emit(describe(order, ExecType::replaced, input.client_order_id, replaced_client_order_id));
-      if (less > 0 && !order.waiting_stop && !order.held) {
+      if (less != 0 && !order.waiting_stop && !order.held && !dark(order)) {
         emit_level(book, order.side, order.price, level);
       }
     } else {
@@ -860,10 +935,19 @@ class Market {
   /// cancelled according to its type and time in force.
   void enter(Book& book, Handle handle) {
     Order& order = pool_[handle];
-    const bool at_market = order.type == OrderType::market || order.type == OrderType::stop;
     order.price = order.limit_price;
     const bool all_or_nothing =
-        order.all_or_none || order.time_in_force == TimeInForce::fill_or_kill;
+        order.terms == Terms::all_or_none || order.time_in_force == TimeInForce::fill_or_kill;
+    if (order.terms == Terms::midpoint) {
+      // It trades in the middle or better, and not at all while there is no middle.
+      const Price middle = middle_of(book);
+      if (middle == 0) {
+        rest_or_go(book, handle);
+        return;
+      }
+      order.price = order.side == Side::buy ? std::min(order.price, middle)
+                                            : std::max(order.price, middle);
+    }
     Sweep result = Sweep::left_over;
     if (!all_or_nothing || sweep(book, handle, true) == Sweep::filled) {
       result = sweep(book, handle, false);
@@ -872,16 +956,78 @@ class Market {
       unindex(handle);
       pool_.release(handle);
     } else if (result == Sweep::left_over) {
-      const bool may_rest = !at_market && order.time_in_force != TimeInForce::immediate_or_cancel &&
-                            order.time_in_force != TimeInForce::fill_or_kill;
-      if (may_rest) {
-        rest(book, handle);
-      } else {
-        emit(describe(order, ExecType::canceled, order.client_order_id, 0));
-        unindex(handle);
-        pool_.release(handle);
+      rest_or_go(book, handle);
+    }
+  }
+
+  /// What is left of an order that could not trade now rests, or is cancelled when it cannot wait.
+  void rest_or_go(Book& book, Handle handle) {
+    Order& order = pool_[handle];
+    const bool at_market = order.type == OrderType::market || order.type == OrderType::stop;
+    if (!at_market && order.time_in_force != TimeInForce::immediate_or_cancel &&
+        order.time_in_force != TimeInForce::fill_or_kill) {
+      rest(book, handle);
+      return;
+    }
+    emit(describe(order, ExecType::canceled, order.client_order_id, 0));
+    unindex(handle);
+    pool_.release(handle);
+  }
+
+  /// The middle between the best bid and the best offer that are shown; 0 when there is none.
+  [[nodiscard]] Price middle_of(const Book& book) const noexcept {
+    const Handle bid = book.bids.best(pool_);
+    const Handle ask = book.asks.best(pool_);
+    if (bid == kNone || ask == kNone || pool_[bid].price >= pool_[ask].price) {
+      return 0;
+    }
+    const Price middle = (pool_[bid].price + pool_[ask].price) / 2;
+    return middle < book.statistics.lower_band || middle > book.statistics.upper_band ? 0 : middle;
+  }
+
+  /// The orders that are not shown, as a sweep meets them: those in the middle at the price it had
+  /// when the sweep began, and the hidden ones at theirs, brought to the band.
+  struct Unseen {
+    Price middle = 0;
+    Handle in_middle = kNone;
+    Handle hidden = kNone;
+  };
+  [[nodiscard]] Unseen unseen_for(const Book& book, Side resting) const noexcept {
+    return book.unseen == 0 ? Unseen{}
+                            : Unseen{.middle = middle_of(book),
+                                     .in_middle = book.middle(resting).first(),
+                                     .hidden = book.hidden(resting).first()};
+  }
+  /// The next of them that comes before a shown order at `lit` (0: there is none), with its price;
+  /// `kNone` when the shown one is next.
+  [[nodiscard]] Handle next_unseen(const Book& book, Unseen& unseen, Side resting, Price lit,
+                                   Price& price) const noexcept {
+    // In the middle: whose own limit allows it. A limit does not change during a sweep.
+    while (unseen.in_middle != kNone &&
+           (unseen.middle == 0 ||
+            better(resting, unseen.middle, pool_[unseen.in_middle].limit_price))) {
+      unseen.in_middle = Queue::after(pool_, unseen.in_middle);
+    }
+    Price hidden = 0;
+    if (unseen.hidden != kNone) {
+      const Price limit = pool_[unseen.hidden].limit_price;
+      hidden = resting == Side::buy ? std::min(limit, book.statistics.upper_band)
+                                    : std::max(limit, book.statistics.lower_band);
+      if (hidden < book.statistics.lower_band || hidden > book.statistics.upper_band) {
+        unseen.hidden = kNone;
+        hidden = 0;
       }
     }
+    const bool middle_first =
+        unseen.in_middle != kNone && (hidden == 0 || !better(resting, hidden, unseen.middle));
+    price = middle_first ? unseen.middle : hidden;
+    if (price == 0 || (lit != 0 && !better(resting, price, lit))) {
+      return kNone;
+    }
+    Handle& next = middle_first ? unseen.in_middle : unseen.hidden;
+    const Handle found = next;
+    next = pool_[found].next;
+    return found;
   }
 
   /// Matches the order against the other side, best price first. With
@@ -904,44 +1050,86 @@ class Market {
       }
     };
 
+    // Of the orders that show only a part: in a rehearsal, what they have behind it at this price,
+    // which comes after everything else that is shown there.
+    Quantity behind = 0;
+    const Side resting_on = opposite(order.side);
+    Unseen unseen = unseen_for(book, resting_on);
+
     Sweep result = Sweep::left_over;
-    for (Handle resting = resting_side.best(pool_); resting != kNone && remaining > 0;) {
+    Handle lit = resting_side.best(pool_);
+    while (remaining > 0) {
+      if (behind > 0 && (lit == kNone || pool_[lit].price != level_price)) {
+        remaining -= std::min(remaining, std::exchange(behind, 0));
+        continue;
+      }
+      Price price = lit != kNone ? pool_[lit].price : 0;
+      Handle resting = lit;
+      bool in_sight = true;
+      if (book.unseen != 0) [[unlikely]] {
+        Price better_price = 0;
+        // Taken from where it is only when it is within reach: it is not looked at twice.
+        if (const Handle dark_one = next_unseen(book, unseen, resting_on, price, better_price);
+            dark_one != kNone) {
+          resting = dark_one;
+          price = better_price;
+          in_sight = false;
+        }
+      }
+      if (resting == kNone) {
+        break;
+      }
       Order& other = pool_[resting];
       if (!rehearsal) {
         // A filled order leaves the indexes and its account's ring: what that
         // touches is asked for now, and is there when the fill has been reported.
         prefetch_unindex(other);
       }
-      if (!at_market &&
-          (order.side == Side::buy ? other.price > order.price : other.price < order.price)) {
+      if (!at_market && (order.side == Side::buy ? price > order.price : price < order.price)) {
         break;
       }
       // Nothing trades outside the bands: that is as far as any order sweeps.
-      if (order.side == Side::buy ? other.price > book.statistics.upper_band
-                                  : other.price < book.statistics.lower_band) {
+      if (order.side == Side::buy ? price > book.statistics.upper_band
+                                  : price < book.statistics.lower_band) {
         break;
       }
-      if (other.price != level_price) {
-        leave_level();
-        level_price = other.price;
+      if (in_sight) {
+        if (price != level_price) {
+          leave_level();
+          level_price = price;
+        }
+        lit = resting_side.after(pool_, resting);
+        if (lit != kNone) {
+          pool_.prefetch(lit);
+        }
       }
-      const Handle next = resting_side.after(pool_, resting);
-      if (next != kNone) {
-        pool_.prefetch(next);
-      }
+      // Out of the book, with what its level shows now.
+      const auto out = [&] {
+        if (in_sight) {
+          level = resting_side.remove(pool_, resting);
+          level_changed = true;
+        } else {
+          forget(book, resting);
+        }
+      };
+      // It shows fewer than it did, or more: another piece of an iceberg order.
+      const auto showed = [&](Quantity before) {
+        if (in_sight) {
+          level = resting_side.reduced(pool_, resting, before - shown(other));
+          level_changed = true;
+        }
+      };
 
       if (other.account_id == order.account_id) {
         // Self-trade prevention, by the incoming order's instruction (§ Market rules).
         const SelfTradePrevention mode = order.self_trade_prevention;
         if (mode == SelfTradePrevention::cancel_oldest) {
           if (!rehearsal) {
-            level = resting_side.remove(pool_, resting);
-            level_changed = true;
+            out();
             emit(describe(other, ExecType::canceled, other.client_order_id, 0));
             unindex(resting);
             pool_.release(resting);
           }
-          resting = next;
           continue;
         }
         result = Sweep::cancelled;
@@ -950,30 +1138,28 @@ class Market {
         }
         if (mode == SelfTradePrevention::decrement_and_cancel) {
           const Quantity less = std::min(remaining, other.leaves);
+          const Quantity before = shown(other);
           other.leaves -= less;
           other.quantity -= less;
-          level = resting_side.reduced(pool_, resting, less);
+          showed(before);
           if (other.leaves == 0) {
-            level = resting_side.remove(pool_, resting);
+            out();
             emit(describe(other, ExecType::canceled, other.client_order_id, 0));
             unindex(resting);
             pool_.release(resting);
           } else {
             emit(describe(other, ExecType::restated, other.client_order_id, 0));
           }
-          level_changed = true;
           remaining -= less;
           order.leaves = remaining;
           order.quantity -= less;
           if (remaining > 0) {
             emit(describe(order, ExecType::restated, order.client_order_id, 0));
             result = Sweep::left_over;
-            resting = next;
             continue;
           }
         } else if (mode == SelfTradePrevention::cancel_both) {
-          level = resting_side.remove(pool_, resting);
-          level_changed = true;
+          out();
           emit(describe(other, ExecType::canceled, other.client_order_id, 0));
           unindex(resting);
           pool_.release(resting);
@@ -985,58 +1171,74 @@ class Market {
         return result;
       }
 
-      if (other.all_or_none && other.leaves > remaining) {
+      if (other.terms == Terms::all_or_none && other.leaves > remaining) {
         // It cannot fill entirely: passed over, and it does not block what is behind it.
-        resting = next;
         continue;
       }
 
-      const Quantity quantity = std::min(remaining, other.leaves);
+      const Quantity before = shown(other);
+      const Quantity quantity = std::min(remaining, before);
       remaining -= quantity;
-      if (!rehearsal) {
-        const Price price = other.price;
-        const std::int64_t notional = price * quantity;
-        other.leaves -= quantity;
-        other.cumulative_quantity += quantity;
-        other.cumulative_notional += notional;
-        order.leaves = remaining;
-        order.cumulative_quantity += quantity;
-        order.cumulative_notional += notional;
-        level = resting_side.reduced(pool_, resting, quantity);
-        if (other.leaves == 0) {
-          level = resting_side.remove(pool_, resting);
-        }
-        level_changed = true;
-
-        const std::uint64_t trade_id = ++last_trade_id_;
-        Report passive = describe(other, ExecType::trade, other.client_order_id, 0);
-        passive.trade_id = trade_id;
-        passive.last_price = price;
-        passive.last_quantity = quantity;
-        emit(passive);
-        Report active = describe(order, ExecType::trade, order.client_order_id, 0);
-        active.trade_id = trade_id;
-        active.last_price = price;
-        active.last_quantity = quantity;
-        active.aggressor = true;
-        emit(active);
-        sink_->trade(Trade{.symbol = book.symbol,
-                           .trade_id = trade_id,
-                           .price = price,
-                           .quantity = quantity,
-                           .aggressor = order.side});
-        record_trade(book, price, quantity, notional);
-        if (other.leaves == 0) {
-          unindex(resting);
-          pool_.release(resting);
+      if (rehearsal) {
+        behind += other.leaves - before;
+        continue;
+      }
+      const std::int64_t notional = price * quantity;
+      other.leaves -= quantity;
+      other.cumulative_quantity += quantity;
+      other.cumulative_notional += notional;
+      order.leaves = remaining;
+      order.cumulative_quantity += quantity;
+      order.cumulative_notional += notional;
+      showed(before);
+      if (other.leaves == 0) {
+        out();
+      } else if (quantity == before) {
+        // Its next piece, behind everybody at this price.
+        resting_side.remove(pool_, resting);
+        level = resting_side.push(pool_, resting, book.grid.index_at_or_below(other.price));
+        if (lit == kNone || pool_[lit].price != price) {
+          lit = resting;
         }
       }
-      resting = next;
+
+      const std::uint64_t trade_id = ++last_trade_id_;
+      Report passive = describe(other, ExecType::trade, other.client_order_id, 0);
+      passive.trade_id = trade_id;
+      passive.last_price = price;
+      passive.last_quantity = quantity;
+      passive.fee = fee_of(price, quantity, false);
+      emit(passive);
+      Report active = describe(order, ExecType::trade, order.client_order_id, 0);
+      active.trade_id = trade_id;
+      active.last_price = price;
+      active.last_quantity = quantity;
+      active.fee = fee_of(price, quantity, true);
+      active.aggressor = true;
+      emit(active);
+      sink_->trade(Trade{.symbol = book.symbol,
+                         .trade_id = trade_id,
+                         .price = price,
+                         .quantity = quantity,
+                         .aggressor = order.side});
+      record_trade(book, price, quantity, notional);
+      if (other.leaves == 0) {
+        unindex(resting);
+        pool_.release(resting);
+      }
     }
     if (!rehearsal) {
       leave_level();
     }
     return remaining == 0 ? Sweep::filled : result;
+  }
+
+  /// Takes an order that is not shown off its list.
+  void forget(Book& book, Handle handle) noexcept {
+    const Order& order = pool_[handle];
+    order.terms == Terms::hidden ? book.hidden(order.side).remove(pool_, handle)
+                                 : book.middle(order.side).remove(pool_, handle);
+    --book.unseen;
   }
 
   /// Puts a stop on its ladder to wait for its price.
@@ -1115,6 +1317,12 @@ class Market {
   void rest(Book& book, Handle handle) {
     Order& order = pool_[handle];
     order.price = order.limit_price;
+    if (dark(order)) {
+      order.terms == Terms::hidden ? book.hidden(order.side).push(pool_, handle)
+                                   : book.middle(order.side).push(pool_, handle);
+      ++book.unseen;
+      return;
+    }
     const Aggregate level = (order.side == Side::buy ? book.bids : book.asks)
                                 .push(pool_, handle, book.grid.index_at_or_below(order.price));
     emit_level(book, order.side, order.price, level);
@@ -1137,6 +1345,10 @@ class Market {
     if (order.held) {
       (order.side == Side::buy ? book.held_bids : book.held_asks).remove(pool_, handle);
       order.held = false;
+      return false;
+    }
+    if (dark(order)) {
+      forget(book, handle);
       return false;
     }
     level = ladder_of(book, order).remove(pool_, handle);
@@ -1522,6 +1734,18 @@ class Market {
           }
         }
       }
+      for (const Side side : {Side::buy, Side::sell}) {
+        const auto collect = [&](const auto& orders) {
+          for (Handle handle = orders.first(); handle != kNone;
+               handle = orders.after(pool_, handle)) {
+            if (expires(pool_[handle])) {
+              scratch_handles_.push_back(handle);
+            }
+          }
+        };
+        collect(book.hidden(side));
+        collect(book.middle(side));
+      }
       if (book.has_traded) {
         book.statistics.previous_close = book.statistics.last;
       }
@@ -1629,7 +1853,7 @@ class Market {
     const Queue& queue = side == Side::buy ? book.held_bids : book.held_asks;
     for (Handle handle = queue.first(); handle != kNone; handle = Queue::after(pool_, handle)) {
       const Order& order = pool_[handle];
-      if (!takes_part(order, kind) || order.all_or_none) {
+      if (!takes_part(order, kind) || order.terms == Terms::all_or_none) {
         continue;
       }
       if (order.type == OrderType::market) {
@@ -1645,19 +1869,34 @@ class Market {
       held_limits_.insert(place, handle);
     }
     auto held = held_limits_.begin();
+    // At one price what is not shown comes last.
+    Handle hidden = book.hidden(side).first();
+    const auto hidden_before = [&](Price price) {
+      for (; hidden != kNone && better(side, pool_[hidden].price, price);
+           hidden = pool_[hidden].next) {
+        for (; held != held_limits_.end() &&
+               !better(side, pool_[hidden].price, pool_[*held].limit_price);
+             ++held) {
+          interest.push_back({*held, within(pool_[*held].limit_price), pool_[*held].leaves, false});
+        }
+        interest.push_back({hidden, within(pool_[hidden].price), pool_[hidden].leaves, false});
+      }
+    };
     const Ladder& ladder = side == Side::buy ? book.bids : book.asks;
     for (Handle handle = ladder.best(pool_); handle != kNone;
          handle = ladder.after(pool_, handle)) {
       const Order& order = pool_[handle];
-      if (order.all_or_none) {
+      if (order.terms == Terms::all_or_none) {
         continue;
       }
+      hidden_before(order.price);
       for (; held != held_limits_.end() && !better(side, order.price, pool_[*held].limit_price);
            ++held) {
         interest.push_back({*held, within(pool_[*held].limit_price), pool_[*held].leaves, false});
       }
       interest.push_back({handle, within(order.price), order.leaves, false});
     }
+    hidden_before(side == Side::buy ? 0 : kMaxPrice + 1);
     for (; held != held_limits_.end(); ++held) {
       interest.push_back({*held, within(pool_[*held].limit_price), pool_[*held].leaves, false});
     }
@@ -1835,12 +2074,13 @@ class Market {
     const Handle handle = interest.handle;
     Order& order = pool_[handle];
     interest.quantity -= quantity;
+    const Quantity before = shown(order);
     order.leaves -= quantity;
     order.cumulative_quantity += quantity;
     order.cumulative_notional += price * quantity;
-    if (!order.held) {
+    if (!order.held && !dark(order)) {
       Ladder& ladder = order.side == Side::buy ? book.bids : book.asks;
-      Aggregate level = ladder.reduced(pool_, handle, quantity);
+      Aggregate level = ladder.reduced(pool_, handle, before - shown(order));
       if (order.leaves == 0) {
         level = ladder.remove(pool_, handle);
       }
@@ -2013,6 +2253,22 @@ class Market {
     if ((has_limit && !book.grid.index(input.price)) ||
         (is_stop && !book.grid.index(input.stop_price))) {
       return RejectReason::invalid_price_increment;
+    }
+    // What is not shown rests in the book: a limit order, and not for a cross. An order in the
+    // middle may also trade there at once or not at all.
+    if (input.terms >= Terms::iceberg) {
+      const bool rests = input.time_in_force == TimeInForce::day ||
+                         input.time_in_force == TimeInForce::good_till_cancel ||
+                         input.time_in_force == TimeInForce::good_till_date;
+      if (input.type != OrderType::limit ||
+          !(rests || (input.terms == Terms::midpoint &&
+                      input.time_in_force == TimeInForce::immediate_or_cancel))) {
+        return RejectReason::tif_not_valid_in_phase;
+      }
+      if (input.terms == Terms::iceberg &&
+          (input.stop_price < 1 || input.stop_price >= input.quantity)) {
+        return RejectReason::invalid_quantity;
+      }
     }
     // An at-the-open order is for the cross that ends a pre-open, and an
     // at-the-close order is taken until the cutoff before the closing cross.
@@ -2218,7 +2474,7 @@ class Market {
   /// The best order of a side that is not all-or-none.
   [[nodiscard]] Handle first_divisible(const Ladder& ladder) const noexcept {
     Handle handle = ladder.best(pool_);
-    while (handle != kNone && pool_[handle].all_or_none) {
+    while (handle != kNone && pool_[handle].terms == Terms::all_or_none) {
       handle = ladder.after(pool_, handle);
     }
     return handle;
@@ -2247,7 +2503,9 @@ class Market {
     report.order_id = order.order_id;
     report.symbol = books_[order.book].symbol;
     report.price = order.limit_price;
-    report.stop_price = order.stop_price;
+    report.stop_price = order.terms == Terms::iceberg ? 0 : order.stop_price;
+    report.display_quantity = order.terms == Terms::iceberg ? order.stop_price : 0;
+    report.terms = order.terms;
     report.quantity = order.quantity;
     report.cumulative_quantity = order.cumulative_quantity;
     report.cumulative_notional = order.cumulative_notional;

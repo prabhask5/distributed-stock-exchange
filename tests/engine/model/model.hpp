@@ -36,7 +36,9 @@ class Model {
     OrderType type = OrderType::limit;
     TimeInForce time_in_force = TimeInForce::day;
     SelfTradePrevention self_trade_prevention = SelfTradePrevention::cancel_newest;
-    bool all_or_none = false;
+    Terms terms = Terms::none;
+    /// Of an iceberg order, the shares it shows at a time.
+    Quantity piece = 0;
     Price limit_price = 0;
     Price stop_price = 0;
     Quantity quantity = 0;
@@ -133,7 +135,11 @@ class Model {
   [[nodiscard]] Order* find_order(const Input& input, Book*& book, RejectReason& reason);
   [[nodiscard]] bool client_id_in_use(std::uint64_t gateway_id, std::uint64_t client_order_id,
                                       std::uint64_t except_order_id) const;
-  /// The resting orders of one side of the book, best first.
+  /// How many shares of an order everybody sees.
+  [[nodiscard]] static Quantity shown(const Order& order);
+  /// The middle between the best shown bid and offer, 0 when there is none.
+  [[nodiscard]] static Price middle_of(const Book& book);
+  /// The resting orders of one side of the book that are shown, best first.
   [[nodiscard]] static std::vector<std::uint64_t> resting(const Book& book, Side side);
   [[nodiscard]] static bool valid_price(const Instrument& instrument, Price price);
   [[nodiscard]] static bool stop_reached(const Order& order, Price last);

@@ -195,7 +195,18 @@ class Stream {
                           : tif <= 88 ? TimeInForce::good_till_date
                           : tif <= 94 ? TimeInForce::at_the_open
                                       : TimeInForce::at_the_close;
-    input.all_or_none = chance(8);
+    input.terms = chance(8) ? Terms::all_or_none : Terms::none;
+    if (chance(18)) {
+      input.terms = static_cast<Terms>(pick(2, 4));
+      if (!chance(4)) {
+        // Mostly one that is taken.
+        input.type = OrderType::limit;
+        input.time_in_force = chance(70) ? TimeInForce::day : TimeInForce::good_till_cancel;
+      }
+      if (input.terms == Terms::iceberg) {
+        input.stop_price = static_cast<Quantity>(pick(1, 40));
+      }
+    }
     input.self_trade_prevention = static_cast<SelfTradePrevention>(pick(0, 4));
     // Good till some moment in the next ten minutes: this trading day's close or one of the next.
     input.expire_time = time_ + static_cast<std::int64_t>(pick(0, 600)) * kNanosecondsPerSecond;

@@ -51,7 +51,7 @@ Input next_input(std::mt19937_64& random, std::uint64_t id) {
     const std::uint64_t type = pick(1, 10);
     input.type = type <= 7 ? OrderType::limit : static_cast<OrderType>(type - 7);
     input.self_trade_prevention = static_cast<SelfTradePrevention>(pick(0, 4));
-    input.all_or_none = pick(1, 10) == 1;
+    input.terms = pick(1, 10) == 1 ? Terms::all_or_none : Terms::none;
   } else if (roll <= 85) {
     input.kind = InputKind::cancel;
     input.original_client_order_id = id - pick(1, 200);

@@ -1175,6 +1175,94 @@ void register_ExecutionReport_type_identifier(
             CompleteStructMember member_report_seq = TypeObjectUtils::build_complete_struct_member(common_report_seq, detail_report_seq);
             TypeObjectUtils::add_complete_struct_member(member_seq_ExecutionReport, member_report_seq);
         }
+        {
+            TypeIdentifierPair type_ids_display;
+            ReturnCode_t return_code_display {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_display =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "dse::wire::OrderDisplay", type_ids_display);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_display)
+            {
+                ::dse::wire::register_OrderDisplay_type_identifier(type_ids_display);
+            }
+            StructMemberFlag member_flags_display = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_display = 0x0000001e;
+            bool common_display_ec {false};
+            CommonStructMember common_display {TypeObjectUtils::build_common_struct_member(member_id_display, member_flags_display, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_display, common_display_ec))};
+            if (!common_display_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure display member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_display = "display";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_display;
+            ann_custom_ExecutionReport.reset();
+            CompleteMemberDetail detail_display = TypeObjectUtils::build_complete_member_detail(name_display, member_ann_builtin_display, ann_custom_ExecutionReport);
+            CompleteStructMember member_display = TypeObjectUtils::build_complete_struct_member(common_display, detail_display);
+            TypeObjectUtils::add_complete_struct_member(member_seq_ExecutionReport, member_display);
+        }
+        {
+            TypeIdentifierPair type_ids_display_quantity;
+            ReturnCode_t return_code_display_quantity {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_display_quantity =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_int64_t", type_ids_display_quantity);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_display_quantity)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "display_quantity Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_display_quantity = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_display_quantity = 0x0000001f;
+            bool common_display_quantity_ec {false};
+            CommonStructMember common_display_quantity {TypeObjectUtils::build_common_struct_member(member_id_display_quantity, member_flags_display_quantity, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_display_quantity, common_display_quantity_ec))};
+            if (!common_display_quantity_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure display_quantity member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_display_quantity = "display_quantity";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_display_quantity;
+            ann_custom_ExecutionReport.reset();
+            CompleteMemberDetail detail_display_quantity = TypeObjectUtils::build_complete_member_detail(name_display_quantity, member_ann_builtin_display_quantity, ann_custom_ExecutionReport);
+            CompleteStructMember member_display_quantity = TypeObjectUtils::build_complete_struct_member(common_display_quantity, detail_display_quantity);
+            TypeObjectUtils::add_complete_struct_member(member_seq_ExecutionReport, member_display_quantity);
+        }
+        {
+            TypeIdentifierPair type_ids_fee;
+            ReturnCode_t return_code_fee {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_fee =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_int64_t", type_ids_fee);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_fee)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "fee Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_fee = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_fee = 0x00000020;
+            bool common_fee_ec {false};
+            CommonStructMember common_fee {TypeObjectUtils::build_common_struct_member(member_id_fee, member_flags_fee, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_fee, common_fee_ec))};
+            if (!common_fee_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure fee member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_fee = "fee";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_fee;
+            ann_custom_ExecutionReport.reset();
+            CompleteMemberDetail detail_fee = TypeObjectUtils::build_complete_member_detail(name_fee, member_ann_builtin_fee, ann_custom_ExecutionReport);
+            CompleteStructMember member_fee = TypeObjectUtils::build_complete_struct_member(common_fee, detail_fee);
+            TypeObjectUtils::add_complete_struct_member(member_seq_ExecutionReport, member_fee);
+        }
         CompleteStructType struct_type_ExecutionReport = TypeObjectUtils::build_complete_struct_type(struct_flags_ExecutionReport, header_ExecutionReport, member_seq_ExecutionReport);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
                 TypeObjectUtils::build_and_register_struct_type_object(struct_type_ExecutionReport, type_name_ExecutionReport.to_string(), type_ids_ExecutionReport))

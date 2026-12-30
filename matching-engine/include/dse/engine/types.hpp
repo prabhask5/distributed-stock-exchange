@@ -39,6 +39,18 @@ enum class SelfTradePrevention : std::uint8_t {
   cancel_both,
   decrement_and_cancel,
 };
+/// What an order asks for besides its price (§ Market rules, "Orders that do not show"): one of
+/// them at most. The values are in journals and snapshots.
+enum class Terms : std::uint8_t {
+  none,
+  all_or_none,
+  /// It shows so many shares at a time, and the rest when those are gone.
+  iceberg,
+  /// It rests at its price and is not shown.
+  hidden,
+  /// It rests, not shown, in the middle between the best bid and the best offer, wherever that is.
+  midpoint,
+};
 enum class RejectReason : std::uint8_t {
   none,
   unknown_symbol,
@@ -90,6 +102,17 @@ enum class TradeCondition : std::uint8_t { regular, opening_cross, closing_cross
 
 [[nodiscard]] constexpr Side opposite(Side side) noexcept {
   return side == Side::buy ? Side::sell : Side::buy;
+}
+
+/// What the exchange takes for a trade, in 1/10,000 of a dollar (§ Market rules, "Fees and
+/// rewards"): who takes from the book pays 0.3 cents a share and who waited in it gets 0.2; of a
+/// price under a dollar the taker pays 0.3 % and nobody gets anything. A cross is free.
+[[nodiscard]] constexpr std::int64_t fee_of(Price price, Quantity quantity, bool aggressor) noexcept {
+  constexpr Price kDollar = 10'000;
+  if (price < kDollar) {
+    return aggressor ? price * quantity * 3 / 1'000 : 0;
+  }
+  return (aggressor ? 30 : -20) * quantity;
 }
 
 /// A symbol of up to eight characters, packed into one integer so that it is
@@ -165,6 +188,7 @@ struct Input {
   std::uint64_t order_id = 0;
   Symbol symbol;
   Price price = 0;
+  /// Of an iceberg order, which is never a stop, the shares it shows at a time.
   Price stop_price = 0;
   Quantity quantity = 0;
   std::int64_t expire_time = 0;
@@ -174,7 +198,7 @@ struct Input {
   TimeInForce time_in_force = TimeInForce::day;
   SelfTradePrevention self_trade_prevention = SelfTradePrevention::account_default;
   MassCancelScope scope = MassCancelScope::symbol_orders;
-  bool all_or_none = false;
+  Terms terms = Terms::none;
   /// Which command an `admin` input is. With it the record is whole words with no bytes left
   /// undefined: it is written to the journal as it is.
   AdminAction admin_action = AdminAction::halt_symbol;
@@ -203,6 +227,10 @@ struct Report {
   Quantity cumulative_quantity = 0;
   Quantity leaves_quantity = 0;
   std::int64_t cumulative_notional = 0;
+  /// Of an iceberg order, the shares it shows at a time.
+  Quantity display_quantity = 0;
+  /// Of a trade: what the exchange takes, less than nothing when it gives (`fee_of`).
+  std::int64_t fee = 0;
   std::uint32_t affected_orders = 0;
   ExecType exec_type = ExecType::order_accepted;
   OrderStatus order_status = OrderStatus::open;
@@ -213,6 +241,7 @@ struct Report {
   /// True on the report of the side that took liquidity; neither side of a cross did.
   bool aggressor = false;
   TradeCondition condition = TradeCondition::regular;
+  Terms terms = Terms::none;
 
   friend bool operator==(const Report&, const Report&) = default;
 };

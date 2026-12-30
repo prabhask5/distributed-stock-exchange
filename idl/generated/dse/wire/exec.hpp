@@ -174,6 +174,12 @@ public:
 
                     m_report_seq = x.m_report_seq;
 
+                    m_display = x.m_display;
+
+                    m_display_quantity = x.m_display_quantity;
+
+                    m_fee = x.m_fee;
+
     }
 
     /*!
@@ -213,6 +219,9 @@ public:
         m_trade_condition = x.m_trade_condition;
         m_affected_orders = x.m_affected_orders;
         m_report_seq = x.m_report_seq;
+        m_display = x.m_display;
+        m_display_quantity = x.m_display_quantity;
+        m_fee = x.m_fee;
     }
 
     /*!
@@ -283,6 +292,12 @@ public:
 
                     m_report_seq = x.m_report_seq;
 
+                    m_display = x.m_display;
+
+                    m_display_quantity = x.m_display_quantity;
+
+                    m_fee = x.m_fee;
+
         return *this;
     }
 
@@ -324,6 +339,9 @@ public:
         m_trade_condition = x.m_trade_condition;
         m_affected_orders = x.m_affected_orders;
         m_report_seq = x.m_report_seq;
+        m_display = x.m_display;
+        m_display_quantity = x.m_display_quantity;
+        m_fee = x.m_fee;
         return *this;
     }
 
@@ -363,7 +381,10 @@ public:
            m_aggressor == x.m_aggressor &&
            m_trade_condition == x.m_trade_condition &&
            m_affected_orders == x.m_affected_orders &&
-           m_report_seq == x.m_report_seq);
+           m_report_seq == x.m_report_seq &&
+           m_display == x.m_display &&
+           m_display_quantity == x.m_display_quantity &&
+           m_fee == x.m_fee);
     }
 
     /*!
@@ -1256,6 +1277,93 @@ public:
     }
 
 
+    /*!
+     * @brief This function sets a value in member display
+     * @param _display New value for member display
+     */
+    eProsima_user_DllExport void display(
+            OrderDisplay _display)
+    {
+        m_display = _display;
+    }
+
+    /*!
+     * @brief This function returns the value of member display
+     * @return Value of member display
+     */
+    eProsima_user_DllExport OrderDisplay display() const
+    {
+        return m_display;
+    }
+
+    /*!
+     * @brief This function returns a reference to member display
+     * @return Reference to member display
+     */
+    eProsima_user_DllExport OrderDisplay& display()
+    {
+        return m_display;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member display_quantity
+     * @param _display_quantity New value for member display_quantity
+     */
+    eProsima_user_DllExport void display_quantity(
+            int64_t _display_quantity)
+    {
+        m_display_quantity = _display_quantity;
+    }
+
+    /*!
+     * @brief This function returns the value of member display_quantity
+     * @return Value of member display_quantity
+     */
+    eProsima_user_DllExport int64_t display_quantity() const
+    {
+        return m_display_quantity;
+    }
+
+    /*!
+     * @brief This function returns a reference to member display_quantity
+     * @return Reference to member display_quantity
+     */
+    eProsima_user_DllExport int64_t& display_quantity()
+    {
+        return m_display_quantity;
+    }
+
+
+    /*!
+     * @brief This function sets a value in member fee
+     * @param _fee New value for member fee
+     */
+    eProsima_user_DllExport void fee(
+            int64_t _fee)
+    {
+        m_fee = _fee;
+    }
+
+    /*!
+     * @brief This function returns the value of member fee
+     * @return Value of member fee
+     */
+    eProsima_user_DllExport int64_t fee() const
+    {
+        return m_fee;
+    }
+
+    /*!
+     * @brief This function returns a reference to member fee
+     * @return Reference to member fee
+     */
+    eProsima_user_DllExport int64_t& fee()
+    {
+        return m_fee;
+    }
+
+
 
 private:
 
@@ -1289,6 +1397,9 @@ private:
     TradeCondition m_trade_condition{TradeCondition::REGULAR};
     uint32_t m_affected_orders{0};
     uint64_t m_report_seq{0};
+    OrderDisplay m_display{OrderDisplay::SHOWN};
+    int64_t m_display_quantity{0};
+    int64_t m_fee{0};
 
 };
 

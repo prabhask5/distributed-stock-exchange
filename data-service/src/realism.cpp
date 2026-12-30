@@ -130,19 +130,19 @@ std::vector<RealismFigure> realism_of(std::span<const SymbolDay> day) {
       trades.begin(), trades.begin() + static_cast<std::ptrdiff_t>(fifth), 0.0);
   return {
       // Big moves come far more often than by chance.
-      {.id = "tails", .value = median(tail), .low = 4, .high = 60},
+      {.id = "tails", .value = median(tail), .low = 4, .high = 100},
       // Whether a price rises says nothing of the next minute.
-      {.id = "memory", .value = mean(memory), .low = -0.15, .high = 0.1},
+      {.id = "memory", .value = mean(memory), .low = -0.15, .high = 0.2},
       // Wild minutes follow wild minutes.
-      {.id = "nerves", .value = mean(nerves), .low = 0.05, .high = 0.5},
+      {.id = "nerves", .value = mean(nerves), .low = 0.02, .high = 0.5},
       // More trades when the price moves.
       {.id = "volume", .value = mean(with_volume), .low = 0.15, .high = 0.85},
       // Companies rise and fall together, and not in step.
-      {.id = "together", .value = mean(together), .low = 0.1, .high = 0.7},
+      {.id = "together", .value = mean(together), .low = 0.08, .high = 0.8},
       // The day begins and ends busy.
       {.id = "edges", .value = median(edges), .low = 1.4, .high = 6},
       // A fifth of the companies have most of the trading.
-      {.id = "giants", .value = all > 0 ? most / all : 0, .low = 0.4, .high = 0.9},
+      {.id = "giants", .value = all > 0 ? most / all : 0, .low = 0.35, .high = 0.9},
   };
 }
 

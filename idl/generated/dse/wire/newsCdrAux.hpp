@@ -61,6 +61,7 @@ constexpr uint32_t dse_wire_ExchangeDay_max_key_cdr_typesize {0UL};
 
 
 
+
 constexpr uint32_t dse_wire_DayMove_max_cdr_typesize {36UL};
 constexpr uint32_t dse_wire_DayMove_max_key_cdr_typesize {0UL};
 

@@ -43,6 +43,7 @@ constexpr uint32_t dse_wire_MarketDataUpdate_max_key_cdr_typesize {0UL};
 
 
 
+
 constexpr uint32_t dse_wire_TradePrint_max_cdr_typesize {40UL};
 constexpr uint32_t dse_wire_TradePrint_max_key_cdr_typesize {0UL};
 
