@@ -560,6 +560,9 @@ class Engine final : public RunningService {
                           .instruments = {}};
         // A map: in symbol order.
         for (const auto& [symbol, instrument] : instruments[market->market_id()]) {
+          if (instrument.gone()) {
+            continue;  // it has left the exchange
+          }
           auto made = instrument_from(instrument);
           if (!made) {
             return Failure(std::format("instrument {}: {}", symbol, made.error()));
@@ -590,9 +593,15 @@ class Engine final : public RunningService {
       }
       text += '\n';
       for (const auto& [symbol, instrument] : reference_instruments_.at(market.market_id())) {
+        if (instrument.gone()) {
+          continue;  // it has left the exchange
+        }
         text += std::format("{} {}", symbol, instrument.tier());
         for (const wire::TickRule& rule : instrument.tick_table()) {
           text += std::format(" {}:{}", rule.from_price(), rule.tick());
+        }
+        if (instrument.splits() != 0) {
+          text += std::format(" split {}", instrument.splits());
         }
         text += '\n';
       }

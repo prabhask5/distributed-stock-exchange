@@ -232,12 +232,24 @@ HTTP_NOTES = {
     " trading day that is over. `404` for a trader there is not.",
     "News": "`GET /api/v1/news`: the last hundred or so headlines, the newest first, with how far each"
     " price has moved since; the `calendar` of companies that say what they earned, for this trading"
-    " day and the next two; a report of each of the last trading days; and the `records` of the"
-    " exchange.",
+    " day and the next two; a report of each of the last trading days, with how much it was like one of"
+    " a real exchange; the `records` of the exchange; and the invented central `bank`.",
     "Movers": "`GET /api/v1/movers?symbol=QUILO&seconds=60`: who bought and who sold a symbol over the"
     " last seconds (300 at most), by the difference, the largest first, in whole dollars; and the"
     " last headline about it. People are one, without a `trader`. `400` for a query that cannot be"
     " read.",
+    "Companies": "`GET /api/v1/companies`: what each company does beside its price: what a share earned"
+    " in the last quarter and is expected to earn in the next, and when the company says so; its"
+    " dividend and its split, when one is to come; the shares that are left to borrow and what that"
+    " costs in a year; the market maker that has to quote in it, and how it kept to that today; and"
+    " when it trades for the last time, for one that cannot pay its lenders. A quarter is four"
+    " trading days here.",
+    "Races": "`GET /api/v1/races?symbol=QUILO`: the last races for an offer that was too cheap or a bid"
+    " that was too high, the newest first, and who came when, in microseconds after there was"
+    " something to see. Without `symbol`, of all companies. `400` for a query that cannot be read.",
+    "Speed": "`GET /api/v1/speed`: the last hour of the exchange, a minute at a time, the newest last:"
+    " the messages a second of all engines, how long an order waited for its answer (the median, and"
+    " what 99 of 100 were within, of the slowest engine), and how many races there were.",
     "ExchangeHistory": "`GET /api/v1/exchange/history`: the exchange by the trading day, the oldest"
     " first, for as long as days are kept: its trades, those with a person on a side, the dollars"
     " in them, and the index when the day began. The last day goes on. `kinds` is what all traders"
@@ -521,6 +533,10 @@ ENDPOINTS = (
      "News", (503,)),
     ("get", "/movers", "getMovers", "Who bought and sold a symbol over the last seconds", (needed(SYMBOL), SECONDS), None,
      "Movers", (400, 429)),
+    ("get", "/companies", "getCompanies", "What the companies do beside their price", (), None, "Companies", (503,)),
+    ("get", "/races", "getRaces", "The last races for a price, and who came when", (SYMBOL,), None,
+     "Races", (400, 429)),
+    ("get", "/speed", "getSpeed", "The last hour of the exchange, a minute at a time", (), None, "Speed", (503,)),
     ("get", "/exchange/history", "getExchangeHistory", "The exchange by the trading day, as long as days are kept", (),
      None, "ExchangeHistory", (503,)),
     ("get", "/account/history", "getAccountHistory", "What the account has made over time", (), None, "AccountHistory",

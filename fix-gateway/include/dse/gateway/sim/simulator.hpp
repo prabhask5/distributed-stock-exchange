@@ -191,6 +191,16 @@ struct Race {
   std::vector<Runner> runners;
 };
 
+/// How a company's lead market maker has kept to its duties so far today (§ Market rules, "Lead
+/// market makers"), as parts of the time it was there to keep them.
+struct Duty {
+  Bot lead = Bot::maker_1;
+  double present = 0;
+  double at_best = 0;
+  /// How far apart its best two prices were, on average, as a part of the price.
+  double apart = 0;
+};
+
 /// Where the simulator's orders go: a gateway's sessions, or a test.
 class Desk {
  public:
@@ -255,6 +265,11 @@ class Simulator {
   void state(std::size_t index, const Shown& shown);
   /// Where a symbol stands as the traders come to it: its price goes on from there.
   void begin(std::size_t index, Price price);
+  /// What a company earns in a year for each share, in the exchange's units (0: nobody knows), and
+  /// the central bank's rate, in hundredths of a percent: what the patient funds reckon with.
+  void business(std::size_t index, Price earns, std::int64_t rate);
+  /// How the symbol's lead market maker keeps to its duties.
+  [[nodiscard]] Duty duty(std::size_t index) const;
   /// What became of a bot's order.
   void event(const Event& event);
   /// A headline is out.

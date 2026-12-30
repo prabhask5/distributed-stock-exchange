@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <string>
 #include <string_view>
@@ -56,6 +57,9 @@ struct OrderTerms {
   /// Whoever gave the order agrees to borrow for it: money for what the cash does not pay, shares
   /// for what the account does not have.
   bool borrow = false;
+  /// A market maker, which borrows shares for a moment and need not find them first (§ Gateway,
+  /// "Borrowing").
+  bool makes_markets = false;
 };
 
 /// What a share of a symbol is worth now, to tell what an account that borrows is worth: its last
@@ -69,6 +73,10 @@ class Marks {
   Marks& operator=(Marks&&) = delete;
   virtual ~Marks() = default;
   [[nodiscard]] virtual std::int64_t mark(SymbolKey symbol) const = 0;
+  /// Shares of a symbol that are left to borrow, by everybody together.
+  [[nodiscard]] virtual std::int64_t borrowable(SymbolKey /*symbol*/) const {
+    return std::numeric_limits<std::int64_t>::max();
+  }
 };
 
 /// § Gateway, "Borrowing": what an account has of its own must be half of all it has a stake in,

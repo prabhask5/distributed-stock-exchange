@@ -1016,6 +1016,36 @@ void register_Instrument_type_identifier(
             CompleteStructMember member_gone = TypeObjectUtils::build_complete_struct_member(common_gone, detail_gone);
             TypeObjectUtils::add_complete_struct_member(member_seq_Instrument, member_gone);
         }
+        {
+            TypeIdentifierPair type_ids_splits;
+            ReturnCode_t return_code_splits {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_splits =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "_uint32_t", type_ids_splits);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_splits)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                        "splits Structure member TypeIdentifier unknown to TypeObjectRegistry.");
+                return;
+            }
+            StructMemberFlag member_flags_splits = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_splits = 0x0000000a;
+            bool common_splits_ec {false};
+            CommonStructMember common_splits {TypeObjectUtils::build_common_struct_member(member_id_splits, member_flags_splits, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_splits, common_splits_ec))};
+            if (!common_splits_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure splits member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_splits = "splits";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_splits;
+            ann_custom_Instrument.reset();
+            CompleteMemberDetail detail_splits = TypeObjectUtils::build_complete_member_detail(name_splits, member_ann_builtin_splits, ann_custom_Instrument);
+            CompleteStructMember member_splits = TypeObjectUtils::build_complete_struct_member(common_splits, detail_splits);
+            TypeObjectUtils::add_complete_struct_member(member_seq_Instrument, member_splits);
+        }
         CompleteStructType struct_type_Instrument = TypeObjectUtils::build_complete_struct_type(struct_flags_Instrument, header_Instrument, member_seq_Instrument);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
                 TypeObjectUtils::build_and_register_struct_type_object(struct_type_Instrument, type_name_Instrument.to_string(), type_ids_Instrument))

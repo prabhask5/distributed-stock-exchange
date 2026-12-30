@@ -85,6 +85,40 @@
               "null"
             ]
           },
+          "display": {
+            "anyOf": [
+              {
+                "type": "string",
+                "oneOf": [
+                  {
+                    "title": "iceberg",
+                    "const": "iceberg"
+                  },
+                  {
+                    "title": "hidden",
+                    "const": "hidden"
+                  },
+                  {
+                    "title": "midpoint",
+                    "const": "midpoint"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "display_quantity": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/int64_t"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "expire_time": {
             "type": [
               "string",
@@ -1051,6 +1085,40 @@
               "null"
             ]
           },
+          "display": {
+            "anyOf": [
+              {
+                "type": "string",
+                "oneOf": [
+                  {
+                    "title": "iceberg",
+                    "const": "iceberg"
+                  },
+                  {
+                    "title": "hidden",
+                    "const": "hidden"
+                  },
+                  {
+                    "title": "midpoint",
+                    "const": "midpoint"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "display_quantity": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/int64_t"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "exec_id": {
             "type": "string"
           },
@@ -1097,6 +1165,12 @@
                 "title": "trade_break",
                 "const": "trade_break"
               }
+            ]
+          },
+          "fee": {
+            "type": [
+              "string",
+              "null"
             ]
           },
           "filled": {
@@ -2312,6 +2386,39 @@
     "Firms": {
       "type": "object",
       "properties": {
+        "closed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "began": {
+                "type": "string"
+              },
+              "capital": {
+                "type": "string"
+              },
+              "ended": {
+                "type": "string"
+              },
+              "followed_by": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/$defs/dse::gateway::api::FirmKind"
+              },
+              "made": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
         "firms": {
           "type": "array",
           "items": {
@@ -2321,97 +2428,7 @@
                 "type": "string"
               },
               "kind": {
-                "type": "string",
-                "oneOf": [
-                  {
-                    "title": "market_maker",
-                    "const": "market_maker"
-                  },
-                  {
-                    "title": "patient",
-                    "const": "patient"
-                  },
-                  {
-                    "title": "impulsive",
-                    "const": "impulsive"
-                  },
-                  {
-                    "title": "momentum",
-                    "const": "momentum"
-                  },
-                  {
-                    "title": "contrarian",
-                    "const": "contrarian"
-                  },
-                  {
-                    "title": "auctions",
-                    "const": "auctions"
-                  },
-                  {
-                    "title": "steady",
-                    "const": "steady"
-                  },
-                  {
-                    "title": "pairs",
-                    "const": "pairs"
-                  },
-                  {
-                    "title": "high_speed",
-                    "const": "high_speed"
-                  },
-                  {
-                    "title": "news",
-                    "const": "news"
-                  },
-                  {
-                    "title": "index_fund",
-                    "const": "index_fund"
-                  },
-                  {
-                    "title": "short_seller",
-                    "const": "short_seller"
-                  },
-                  {
-                    "title": "activist",
-                    "const": "activist"
-                  },
-                  {
-                    "title": "world_events",
-                    "const": "world_events"
-                  },
-                  {
-                    "title": "value",
-                    "const": "value"
-                  },
-                  {
-                    "title": "growth",
-                    "const": "growth"
-                  },
-                  {
-                    "title": "big_blocks",
-                    "const": "big_blocks"
-                  },
-                  {
-                    "title": "cautious",
-                    "const": "cautious"
-                  },
-                  {
-                    "title": "takeovers",
-                    "const": "takeovers"
-                  },
-                  {
-                    "title": "leveraged",
-                    "const": "leveraged"
-                  },
-                  {
-                    "title": "machine",
-                    "const": "machine"
-                  },
-                  {
-                    "title": "giant",
-                    "const": "giant"
-                  }
-                ]
+                "$ref": "#/$defs/dse::gateway::api::FirmKind"
               },
               "last_day": {
                 "type": "array",
@@ -2477,6 +2494,12 @@
               "shares": {
                 "$ref": "#/$defs/int64_t"
               },
+              "since": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "trades": {
                 "$ref": "#/$defs/uint64_t"
               }
@@ -2502,6 +2525,99 @@
       },
       "additionalProperties": false,
       "$defs": {
+        "dse::gateway::api::FirmKind": {
+          "type": "string",
+          "oneOf": [
+            {
+              "title": "market_maker",
+              "const": "market_maker"
+            },
+            {
+              "title": "patient",
+              "const": "patient"
+            },
+            {
+              "title": "impulsive",
+              "const": "impulsive"
+            },
+            {
+              "title": "momentum",
+              "const": "momentum"
+            },
+            {
+              "title": "contrarian",
+              "const": "contrarian"
+            },
+            {
+              "title": "auctions",
+              "const": "auctions"
+            },
+            {
+              "title": "steady",
+              "const": "steady"
+            },
+            {
+              "title": "pairs",
+              "const": "pairs"
+            },
+            {
+              "title": "high_speed",
+              "const": "high_speed"
+            },
+            {
+              "title": "news",
+              "const": "news"
+            },
+            {
+              "title": "index_fund",
+              "const": "index_fund"
+            },
+            {
+              "title": "short_seller",
+              "const": "short_seller"
+            },
+            {
+              "title": "activist",
+              "const": "activist"
+            },
+            {
+              "title": "world_events",
+              "const": "world_events"
+            },
+            {
+              "title": "value",
+              "const": "value"
+            },
+            {
+              "title": "growth",
+              "const": "growth"
+            },
+            {
+              "title": "big_blocks",
+              "const": "big_blocks"
+            },
+            {
+              "title": "cautious",
+              "const": "cautious"
+            },
+            {
+              "title": "takeovers",
+              "const": "takeovers"
+            },
+            {
+              "title": "leveraged",
+              "const": "leveraged"
+            },
+            {
+              "title": "machine",
+              "const": "machine"
+            },
+            {
+              "title": "giant",
+              "const": "giant"
+            }
+          ]
+        },
         "int32_t": {
           "type": "integer",
           "minimum": -2147483648,
@@ -2679,6 +2795,40 @@
                   "null"
                 ]
               },
+              "display": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "oneOf": [
+                      {
+                        "title": "iceberg",
+                        "const": "iceberg"
+                      },
+                      {
+                        "title": "hidden",
+                        "const": "hidden"
+                      },
+                      {
+                        "title": "midpoint",
+                        "const": "midpoint"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "display_quantity": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/int64_t"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "exec_id": {
                 "type": "string"
               },
@@ -2725,6 +2875,12 @@
                     "title": "trade_break",
                     "const": "trade_break"
                   }
+                ]
+              },
+              "fee": {
+                "type": [
+                  "string",
+                  "null"
                 ]
               },
               "filled": {
@@ -2957,6 +3113,40 @@
                   "null"
                 ]
               },
+              "display": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "oneOf": [
+                      {
+                        "title": "iceberg",
+                        "const": "iceberg"
+                      },
+                      {
+                        "title": "hidden",
+                        "const": "hidden"
+                      },
+                      {
+                        "title": "midpoint",
+                        "const": "midpoint"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "display_quantity": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/int64_t"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "exec_id": {
                 "type": "string"
               },
@@ -3003,6 +3193,12 @@
                     "title": "trade_break",
                     "const": "trade_break"
                   }
+                ]
+              },
+              "fee": {
+                "type": [
+                  "string",
+                  "null"
                 ]
               },
               "filled": {
@@ -3470,6 +3666,9 @@
           "items": {
             "type": "object",
             "properties": {
+              "distance_us": {
+                "$ref": "#/$defs/double"
+              },
               "id": {
                 "type": "string"
               },
@@ -3638,6 +3837,12 @@
               "open_orders": {
                 "$ref": "#/$defs/uint32_t"
               },
+              "since": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "small": {
                 "type": "boolean"
               },
@@ -3670,6 +3875,11 @@
       },
       "additionalProperties": false,
       "$defs": {
+        "double": {
+          "type": "number",
+          "minimum": -1.7976931348623157e+308,
+          "maximum": 1.7976931348623157e+308
+        },
         "int32_t": {
           "type": "integer",
           "minimum": -2147483648,
@@ -3827,6 +4037,9 @@
         "trader": {
           "type": "object",
           "properties": {
+            "distance_us": {
+              "$ref": "#/$defs/double"
+            },
             "id": {
               "type": "string"
             },
@@ -3995,6 +4208,12 @@
             "open_orders": {
               "$ref": "#/$defs/uint32_t"
             },
+            "since": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "small": {
               "type": "boolean"
             },
@@ -4026,6 +4245,11 @@
       },
       "additionalProperties": false,
       "$defs": {
+        "double": {
+          "type": "number",
+          "minimum": -1.7976931348623157e+308,
+          "maximum": 1.7976931348623157e+308
+        },
         "int32_t": {
           "type": "integer",
           "minimum": -2147483648,
@@ -4052,6 +4276,37 @@
     "News": {
       "type": "object",
       "properties": {
+        "bank": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "before": {
+                  "type": "string"
+                },
+                "inflation": {
+                  "type": "string"
+                },
+                "next_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "rate": {
+                  "type": "string"
+                },
+                "unemployment": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "calendar": {
           "type": "array",
           "items": {
@@ -4133,6 +4388,27 @@
                     "type": "null"
                   }
                 ]
+              },
+              "realism": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "high": {
+                      "$ref": "#/$defs/double"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "low": {
+                      "$ref": "#/$defs/double"
+                    },
+                    "value": {
+                      "$ref": "#/$defs/double"
+                    }
+                  },
+                  "additionalProperties": false
+                }
               },
               "small_best": {
                 "$ref": "#/$defs/std::vector<dse::gateway::api::DayTrader>"
@@ -4319,6 +4595,11 @@
       },
       "additionalProperties": false,
       "$defs": {
+        "double": {
+          "type": "number",
+          "minimum": -1.7976931348623157e+308,
+          "maximum": 1.7976931348623157e+308
+        },
         "int32_t": {
           "type": "integer",
           "minimum": -2147483648,
@@ -4538,6 +4819,326 @@
         }
       },
       "title": "dse::gateway::api::Movers"
+    },
+    "Companies": {
+      "type": "object",
+      "properties": {
+        "companies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "borrow": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "available": {
+                        "$ref": "#/$defs/int64_t"
+                      },
+                      "borrowed": {
+                        "$ref": "#/$defs/int64_t"
+                      },
+                      "rate_percent": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "dividend": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "string"
+                      },
+                      "time": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "earned": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "expected": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "is_new": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "last_day": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lead": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "at_best_percent": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "present_percent": {
+                        "type": "string"
+                      },
+                      "spread_percent": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "results_time": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sales": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/int64_t"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "split": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "$ref": "#/$defs/uint32_t"
+                      },
+                      "into": {
+                        "$ref": "#/$defs/uint32_t"
+                      },
+                      "time": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "symbol": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "v": {
+          "$ref": "#/$defs/int32_t"
+        }
+      },
+      "additionalProperties": false,
+      "$defs": {
+        "int32_t": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "int64_t": {
+          "type": "integer",
+          "minimum": -9223372036854775808,
+          "maximum": 9223372036854775807
+        },
+        "uint32_t": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "title": "dse::gateway::api::Companies"
+    },
+    "Races": {
+      "type": "object",
+      "properties": {
+        "races": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "price": {
+                "type": "string"
+              },
+              "runners": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "microseconds": {
+                      "$ref": "#/$defs/double"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "pulls": {
+                      "type": "boolean"
+                    },
+                    "quantity": {
+                      "$ref": "#/$defs/int64_t"
+                    },
+                    "trader": {
+                      "type": "string"
+                    },
+                    "won": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "side": {
+                "type": "string",
+                "oneOf": [
+                  {
+                    "title": "buy",
+                    "const": "buy"
+                  },
+                  {
+                    "title": "sell",
+                    "const": "sell"
+                  }
+                ]
+              },
+              "symbol": {
+                "type": "string"
+              },
+              "time": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "v": {
+          "$ref": "#/$defs/int32_t"
+        }
+      },
+      "additionalProperties": false,
+      "$defs": {
+        "double": {
+          "type": "number",
+          "minimum": -1.7976931348623157e+308,
+          "maximum": 1.7976931348623157e+308
+        },
+        "int32_t": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "int64_t": {
+          "type": "integer",
+          "minimum": -9223372036854775808,
+          "maximum": 9223372036854775807
+        }
+      },
+      "title": "dse::gateway::api::Races"
+    },
+    "Speed": {
+      "type": "object",
+      "properties": {
+        "minutes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "ack_p50_us": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/uint32_t"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ack_p99_us": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/uint32_t"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "messages_per_second": {
+                "$ref": "#/$defs/uint64_t"
+              },
+              "races": {
+                "$ref": "#/$defs/uint32_t"
+              },
+              "time": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "v": {
+          "$ref": "#/$defs/int32_t"
+        }
+      },
+      "additionalProperties": false,
+      "$defs": {
+        "int32_t": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "uint32_t": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "uint64_t": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        }
+      },
+      "title": "dse::gateway::api::Speed"
     },
     "ExchangeHistory": {
       "type": "object",

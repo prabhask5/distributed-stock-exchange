@@ -47,6 +47,22 @@ struct FirmInfo {
   /// the most sold last.
   std::vector<FirmShares> last_day;
   std::vector<FirmTrade> last_day_largest;
+  /// When it began.
+  std::optional<std::string> since;
+};
+
+/// A firm that lost nearly everything and was wound up.
+struct ClosedFirmInfo {
+  std::string id;
+  std::string name;
+  FirmKind kind = FirmKind::market_maker;
+  std::string began;
+  std::string ended;
+  /// What it made in all, and what it had to begin with.
+  std::string made;
+  std::string capital;
+  /// Who came after it.
+  std::string followed_by;
 };
 
 /// The body of `GET /api/v1/firms`.
@@ -60,6 +76,8 @@ struct Firms {
   std::optional<std::string> spread_percent;
   /// None where nobody is simulated.
   std::vector<FirmInfo> firms;
+  /// The last that went under, the newest first.
+  std::vector<ClosedFirmInfo> closed;
 };
 
 struct FirmResult {
@@ -110,6 +128,7 @@ class FirmBook {
  public:
   void told(const wire::FirmFigures& figures);
   void told(const wire::ResultChunk& chunk);
+  void told(const wire::ClosedFirms& all) { closed_ = all; }
 
   /// Whether there is something to say at `now` (Unix nanoseconds): a gateway that has just started
   /// waits to be told of the firms before it says that there are none.
@@ -130,12 +149,16 @@ class FirmBook {
     std::uint64_t account_id = 0;
   };
   void rank();
+  /// What the firm of a place is called now, and what its page's address has.
+  [[nodiscard]] std::string id_at(std::size_t firm) const;
+  [[nodiscard]] std::string name_at(std::size_t firm) const;
   [[nodiscard]] static RankedPerson shown(const Person& person, std::size_t place);
 
   /// When it was first asked whether it is settled.
   mutable std::int64_t asked_at_ = 0;
   /// By their order in `sim::kFirms`.
   std::map<std::size_t, wire::FirmFigures> figures_;
+  wire::ClosedFirms closed_;
   /// The chunks of the working-out that is coming in, by their number.
   std::map<std::uint32_t, wire::ResultChunk> coming_;
   /// Those of the last that came whole, best first, and where each account is among them.

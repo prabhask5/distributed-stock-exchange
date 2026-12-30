@@ -53,6 +53,8 @@ A new order. `client_id` is the client's own name for it, unique among its open 
 | `all_or_none` | boolean | optional |
 | `borrow` | boolean | optional |
 | `client_id` | string | optional |
+| `display` | one of `iceberg`, `hidden`, `midpoint` | optional |
+| `display_quantity` | integer | optional |
 | `expire_time` | string | optional |
 | `id` | string |  |
 | `order_type` | one of `limit`, `market`, `stop`, `stop_limit` |  |
@@ -65,7 +67,7 @@ A new order. `client_id` is the client's own name for it, unique among its open 
 | `time_in_force` | one of `day`, `gtc`, `at_the_open`, `ioc`, `fok`, `gtd`, `at_the_close` |  |
 
 ```json
-{"type": "order.new", "v": 1, "id": "o7", "symbol": "QUILO", "side": "sell", "order_type": "limit", "time_in_force": "day", "quantity": 100, "price": "48.25", "borrow": true}
+{"type": "order.new", "v": 1, "id": "o8", "symbol": "QUILO", "side": "sell", "order_type": "limit", "time_in_force": "day", "quantity": 10000, "price": "48.25", "display": "iceberg", "display_quantity": 100}
 ```
 
 ### `order.cancel`
@@ -293,8 +295,11 @@ An execution report: everything that happens to an order of the account, with th
 | `affected` | integer | optional |
 | `average_price` | string | optional |
 | `client_id` | string | optional |
+| `display` | one of `iceberg`, `hidden`, `midpoint` | optional |
+| `display_quantity` | integer | optional |
 | `exec_id` | string |  |
 | `exec_type` | one of `accepted`, `trade`, `canceled`, `replaced`, `rejected`, `expired`, `restated`, `cancel_rejected`, `mass_cancel_done`, `trade_break` |  |
+| `fee` | string | optional |
 | `filled` | integer |  |
 | `last_price` | string | optional |
 | `last_quantity` | integer | optional |

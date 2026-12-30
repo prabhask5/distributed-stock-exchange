@@ -34,6 +34,9 @@ wire::FirmFigures to_wire(const Firm& firm, const Firms& all, std::int64_t now) 
   wire::FirmFigures figures;
   figures.account_id(static_cast<std::uint64_t>(firm.account_id));
   figures.name(firm.name.c_str());
+  figures.firm_name(firm.firm_name.c_str());
+  figures.firm_id(firm.firm_id.c_str());
+  figures.since(firm.since);
   figures.computed_at(now);
   figures.trading_day(all.day);
   figures.all_trades(static_cast<std::uint64_t>(all.trades));

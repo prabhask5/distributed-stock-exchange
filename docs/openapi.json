@@ -520,7 +520,20 @@
                           "quantity": 2400,
                           "price": "48.21"
                         }
-                      ]
+                      ],
+                      "since": "2026-12-01T00:00:00.000000Z"
+                    }
+                  ],
+                  "closed": [
+                    {
+                      "id": "cindervane-capital",
+                      "name": "Cindervane Capital",
+                      "kind": "leveraged",
+                      "began": "2026-12-01T00:00:00.000000Z",
+                      "ended": "2026-12-02T00:00:00.000000Z",
+                      "made": "-55210400.00",
+                      "capital": "60000000.00",
+                      "followed_by": "ashlock-capital"
                     }
                   ]
                 }
@@ -1403,7 +1416,10 @@
                         "week": "88000.00",
                         "month": "88000.00",
                         "all": "88000.00"
-                      }
+                      },
+                      "distance_us": 18.0,
+                      "since": "2026-12-01T00:00:00.000000Z",
+                      "worth": "900088000.00"
                     },
                     {
                       "id": "small-001",
@@ -1419,7 +1435,8 @@
                         "month": "180.25",
                         "all": "455.10"
                       },
-                      "times_broke": 2
+                      "times_broke": 2,
+                      "distance_us": 120000.0
                     }
                   ]
                 }
@@ -1469,7 +1486,8 @@
                       "week": "-31.00",
                       "month": "180.25",
                       "all": "455.10"
-                    }
+                    },
+                    "distance_us": 120000.0
                   },
                   "history": [
                     {
@@ -1614,7 +1632,21 @@
                         "quantity": 50000,
                         "dollars": 2410000
                       },
-                      "headline": "Quilo Systems sells out next year’s chips by lunch"
+                      "headline": "Quilo Systems sells out next year’s chips by lunch",
+                      "realism": [
+                        {
+                          "id": "tails",
+                          "value": 8.21,
+                          "low": 4.0,
+                          "high": 100.0
+                        },
+                        {
+                          "id": "giants",
+                          "value": 0.61,
+                          "low": 0.45,
+                          "high": 0.97
+                        }
+                      ]
                     }
                   ],
                   "records": [
@@ -1630,7 +1662,14 @@
                       "time": "2026-12-02T14:30:00.000000Z",
                       "symbol": "QUILO"
                     }
-                  ]
+                  ],
+                  "bank": {
+                    "rate": "3.25",
+                    "before": "3.00",
+                    "inflation": "2.41",
+                    "unemployment": "4.52",
+                    "next_time": "2026-12-02T18:03:00.000000Z"
+                  }
                 }
               }
             }
@@ -1722,6 +1761,170 @@
           },
           "429": {
             "$ref": "#/components/responses/TooMany"
+          }
+        }
+      }
+    },
+    "/companies": {
+      "get": {
+        "operationId": "getCompanies",
+        "summary": "What the companies do beside their price",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Companies"
+                },
+                "example": {
+                  "v": 1,
+                  "companies": [
+                    {
+                      "symbol": "QUILO",
+                      "earned": "0.72",
+                      "expected": "0.80",
+                      "sales": 412000000,
+                      "results_time": "2026-12-02T16:10:00.000000Z",
+                      "dividend": {
+                        "amount": "0.25",
+                        "time": "2026-12-04T14:30:00.000000Z"
+                      },
+                      "split": {
+                        "into": 4,
+                        "from": 1,
+                        "time": "2026-12-04T14:30:00.000000Z"
+                      },
+                      "borrow": {
+                        "available": 2210400,
+                        "borrowed": 310000,
+                        "rate_percent": "1.35"
+                      },
+                      "lead": {
+                        "id": "halden-pryce",
+                        "name": "Halden Pryce",
+                        "present_percent": "99.20",
+                        "at_best_percent": "71.40",
+                        "spread_percent": "0.08"
+                      }
+                    },
+                    {
+                      "symbol": "ZEPHA",
+                      "earned": "-0.12",
+                      "expected": "-0.20",
+                      "sales": 38000000,
+                      "borrow": {
+                        "available": 0,
+                        "borrowed": 900000,
+                        "rate_percent": "64.00"
+                      },
+                      "last_day": "2026-12-02T14:30:00.000000Z",
+                      "is_new": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/races": {
+      "get": {
+        "operationId": "getRaces",
+        "summary": "The last races for a price, and who came when",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Races"
+                },
+                "example": {
+                  "v": 1,
+                  "races": [
+                    {
+                      "symbol": "QUILO",
+                      "time": "2026-12-02T14:30:00.123456Z",
+                      "side": "buy",
+                      "price": "48.21",
+                      "runners": [
+                        {
+                          "trader": "nanowick",
+                          "name": "Nanowick",
+                          "pulls": false,
+                          "microseconds": 7.4,
+                          "won": true,
+                          "quantity": 300
+                        },
+                        {
+                          "trader": "halden-pryce",
+                          "name": "Halden Pryce",
+                          "pulls": true,
+                          "microseconds": 19.1,
+                          "won": false,
+                          "quantity": 0
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        }
+      }
+    },
+    "/speed": {
+      "get": {
+        "operationId": "getSpeed",
+        "summary": "The last hour of the exchange, a minute at a time",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Speed"
+                },
+                "example": {
+                  "v": 1,
+                  "minutes": [
+                    {
+                      "time": "2026-12-02T14:30:00.000000Z",
+                      "messages_per_second": 1840,
+                      "ack_p50_us": 74,
+                      "ack_p99_us": 2200,
+                      "races": 21
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
           }
         }
       }
@@ -2553,6 +2756,72 @@
           "v": {
             "type": "integer"
           },
+          "closed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "began": {
+                  "type": "string"
+                },
+                "capital": {
+                  "type": "string"
+                },
+                "ended": {
+                  "type": "string"
+                },
+                "followed_by": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "market_maker",
+                    "patient",
+                    "impulsive",
+                    "momentum",
+                    "contrarian",
+                    "auctions",
+                    "steady",
+                    "pairs",
+                    "high_speed",
+                    "news",
+                    "index_fund",
+                    "short_seller",
+                    "activist",
+                    "world_events",
+                    "value",
+                    "growth",
+                    "big_blocks",
+                    "cautious",
+                    "takeovers",
+                    "leveraged",
+                    "machine",
+                    "giant"
+                  ]
+                },
+                "made": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "began",
+                "capital",
+                "ended",
+                "followed_by",
+                "id",
+                "kind",
+                "made",
+                "name"
+              ]
+            }
+          },
           "firms": {
             "type": "array",
             "items": {
@@ -2656,6 +2925,9 @@
                 "shares": {
                   "type": "integer"
                 },
+                "since": {
+                  "type": "string"
+                },
                 "trades": {
                   "type": "integer",
                   "minimum": 0
@@ -2689,6 +2961,7 @@
         },
         "required": [
           "v",
+          "closed",
           "firms",
           "trades",
           "with_people"
@@ -2854,6 +3127,17 @@
                 "client_id": {
                   "type": "string"
                 },
+                "display": {
+                  "type": "string",
+                  "enum": [
+                    "iceberg",
+                    "hidden",
+                    "midpoint"
+                  ]
+                },
+                "display_quantity": {
+                  "type": "integer"
+                },
                 "exec_id": {
                   "type": "string"
                 },
@@ -2871,6 +3155,9 @@
                     "mass_cancel_done",
                     "trade_break"
                   ]
+                },
+                "fee": {
+                  "type": "string"
                 },
                 "filled": {
                   "type": "integer"
@@ -3000,6 +3287,17 @@
                 "client_id": {
                   "type": "string"
                 },
+                "display": {
+                  "type": "string",
+                  "enum": [
+                    "iceberg",
+                    "hidden",
+                    "midpoint"
+                  ]
+                },
+                "display_quantity": {
+                  "type": "integer"
+                },
                 "exec_id": {
                   "type": "string"
                 },
@@ -3017,6 +3315,9 @@
                     "mass_cancel_done",
                     "trade_break"
                   ]
+                },
+                "fee": {
+                  "type": "string"
                 },
                 "filled": {
                   "type": "integer"
@@ -3316,6 +3617,9 @@
             "items": {
               "type": "object",
               "properties": {
+                "distance_us": {
+                  "type": "number"
+                },
                 "id": {
                   "type": "string"
                 },
@@ -3388,6 +3692,9 @@
                   "type": "integer",
                   "minimum": 0
                 },
+                "since": {
+                  "type": "string"
+                },
                 "small": {
                   "type": "boolean"
                 },
@@ -3404,6 +3711,7 @@
                 }
               },
               "required": [
+                "distance_us",
                 "id",
                 "kind",
                 "made",
@@ -3529,6 +3837,9 @@
           "trader": {
             "type": "object",
             "properties": {
+              "distance_us": {
+                "type": "number"
+              },
               "id": {
                 "type": "string"
               },
@@ -3601,6 +3912,9 @@
                 "type": "integer",
                 "minimum": 0
               },
+              "since": {
+                "type": "string"
+              },
               "small": {
                 "type": "boolean"
               },
@@ -3617,6 +3931,7 @@
               }
             },
             "required": [
+              "distance_us",
               "id",
               "kind",
               "made",
@@ -3640,6 +3955,32 @@
         "properties": {
           "v": {
             "type": "integer"
+          },
+          "bank": {
+            "type": "object",
+            "properties": {
+              "before": {
+                "type": "string"
+              },
+              "inflation": {
+                "type": "string"
+              },
+              "next_time": {
+                "type": "string"
+              },
+              "rate": {
+                "type": "string"
+              },
+              "unemployment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "before",
+              "inflation",
+              "rate",
+              "unemployment"
+            ]
           },
           "calendar": {
             "type": "array",
@@ -3757,6 +4098,32 @@
                     "trader"
                   ]
                 },
+                "realism": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "high": {
+                        "type": "number"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "low": {
+                        "type": "number"
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "high",
+                      "id",
+                      "low",
+                      "value"
+                    ]
+                  }
+                },
                 "small_best": {
                   "type": "array",
                   "items": {
@@ -3872,6 +4239,7 @@
                 "best",
                 "dollars",
                 "down",
+                "realism",
                 "small_best",
                 "small_worst",
                 "time",
@@ -4154,6 +4522,253 @@
           "seconds",
           "sellers",
           "symbol"
+        ]
+      },
+      "Companies": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "companies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "borrow": {
+                  "type": "object",
+                  "properties": {
+                    "available": {
+                      "type": "integer"
+                    },
+                    "borrowed": {
+                      "type": "integer"
+                    },
+                    "rate_percent": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "available",
+                    "borrowed",
+                    "rate_percent"
+                  ]
+                },
+                "dividend": {
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string"
+                    },
+                    "time": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "time"
+                  ]
+                },
+                "earned": {
+                  "type": "string"
+                },
+                "expected": {
+                  "type": "string"
+                },
+                "is_new": {
+                  "type": "boolean"
+                },
+                "last_day": {
+                  "type": "string"
+                },
+                "lead": {
+                  "type": "object",
+                  "properties": {
+                    "at_best_percent": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "present_percent": {
+                      "type": "string"
+                    },
+                    "spread_percent": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "at_best_percent",
+                    "id",
+                    "name",
+                    "present_percent",
+                    "spread_percent"
+                  ]
+                },
+                "results_time": {
+                  "type": "string"
+                },
+                "sales": {
+                  "type": "integer"
+                },
+                "split": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "into": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "time": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "into",
+                    "time"
+                  ]
+                },
+                "symbol": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          }
+        },
+        "required": [
+          "v",
+          "companies"
+        ]
+      },
+      "Races": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "races": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "price": {
+                  "type": "string"
+                },
+                "runners": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "microseconds": {
+                        "type": "number"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "pulls": {
+                        "type": "boolean"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      },
+                      "trader": {
+                        "type": "string"
+                      },
+                      "won": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "microseconds",
+                      "name",
+                      "pulls",
+                      "quantity",
+                      "trader",
+                      "won"
+                    ]
+                  }
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "buy",
+                    "sell"
+                  ]
+                },
+                "symbol": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "price",
+                "runners",
+                "side",
+                "symbol",
+                "time"
+              ]
+            }
+          }
+        },
+        "required": [
+          "v",
+          "races"
+        ]
+      },
+      "Speed": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "minutes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ack_p50_us": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "ack_p99_us": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "messages_per_second": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "races": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "time": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "messages_per_second",
+                "races",
+                "time"
+              ]
+            }
+          }
+        },
+        "required": [
+          "v",
+          "minutes"
         ]
       },
       "ExchangeHistory": {

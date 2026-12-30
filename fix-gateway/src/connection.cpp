@@ -226,7 +226,10 @@ struct Connection::State final : Ports {
                                                             : book->statistics.previous_close();
     return SymbolInfo{.market_id = found->second,
                       .far_band = book != nullptr ? book->upper_band : 0,
-                      .last = last};
+                      .last = last,
+                      .borrowable = borrowable.contains(key)
+                                        ? borrowable.at(key)
+                                        : std::numeric_limits<std::int64_t>::max()};
   }
 
   [[nodiscard]] std::vector<std::uint16_t> markets(std::int64_t now) const override {
@@ -431,6 +434,13 @@ struct Connection::State final : Ports {
   dds::Reader<wire::Fortune> fortunes;
   dds::Reader<wire::ExchangeDays> exchange_days;
   dds::Reader<wire::MarginCall> margin_calls;
+  dds::Writer<wire::RaceRun> say_race;
+  dds::Reader<wire::RaceRun> races;
+  dds::Writer<wire::Quoting> say_quoting;
+  dds::Reader<wire::Quoting> quoting;
+  dds::Reader<wire::ClosedFirms> closed_firms;
+  /// Shares that are left to borrow, by symbol, as the data service last counted them.
+  std::unordered_map<SymbolKey, std::int64_t> borrowable;
   WorldEvents* world_events = nullptr;
   bool met_firms = false;
   FirmEvents* firm_events = nullptr;
@@ -588,6 +598,11 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
   auto fortunes = participant.reader(dds::kFortunes);
   auto exchange_days = participant.reader(dds::kExchangeDays);
   auto margin_calls = participant.reader(dds::kMarginCalls);
+  auto say_race = participant.writer(dds::kRaces);
+  auto races = participant.reader(dds::kRaces);
+  auto say_quoting = participant.writer(dds::kQuoting);
+  auto quoting = participant.reader(dds::kQuoting);
+  auto closed_firms = participant.reader(dds::kClosedFirms);
   auto requests = participant.writer(dds::kRpcRequests, shard.front());
   auto replies = participant.reader(dds::kRpcReplies, shard);
   auto events = participant.reader(dds::kAccountEvents, shard);
@@ -615,7 +630,12 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
                                    pauses ? nullptr : &pauses.error(),
                                    fortunes ? nullptr : &fortunes.error(),
                                    exchange_days ? nullptr : &exchange_days.error(),
-                                   margin_calls ? nullptr : &margin_calls.error()}) {
+                                   margin_calls ? nullptr : &margin_calls.error(),
+                                   say_race ? nullptr : &say_race.error(),
+                                   races ? nullptr : &races.error(),
+                                   say_quoting ? nullptr : &say_quoting.error(),
+                                   quoting ? nullptr : &quoting.error(),
+                                   closed_firms ? nullptr : &closed_firms.error()}) {
     if (error != nullptr) {
       return std::unexpected(*error);
     }
@@ -638,6 +658,11 @@ std::expected<std::unique_ptr<Connection>, std::string> Connection::create(
   state->pauses = std::move(*pauses);
   state->fortunes = std::move(*fortunes);
   state->exchange_days = std::move(*exchange_days);
+  state->say_race = *say_race;
+  state->races = std::move(*races);
+  state->say_quoting = *say_quoting;
+  state->quoting = std::move(*quoting);
+  state->closed_firms = std::move(*closed_firms);
   state->margin_calls = std::move(*margin_calls);
   state->requests = *requests;
   state->replies = std::move(*replies);
@@ -682,6 +707,14 @@ std::size_t Connection::poll(std::int64_t now) {
     const wire::Instrument& instrument = record.body().instrument();
     state.meet(instrument.market_id());
     const SymbolKey key = symbol_key(instrument.symbol().c_str());
+    if (instrument.gone()) {
+      // It has left the exchange: nobody here knows it any more.
+      std::erase_if(state.instruments, [&](const wire::Instrument& listed) {
+        return symbol_key(listed.symbol().c_str()) == key;
+      });
+      state.known.erase(key);
+      return;
+    }
     if (!state.known.contains(key)) {
       state.instruments.push_back(instrument);
     } else {
@@ -744,7 +777,16 @@ std::size_t Connection::poll(std::int64_t now) {
   }
   if (WorldEvents* const world = state.world_events; world != nullptr) {
     // The companies first: a headline is of them.
-    taken += state.companies.take([&](const wire::Company& company) { world->company(company); });
+    taken += state.companies.take([&](const wire::Company& company) {
+      if (company.lendable() > 0 || company.lent() > 0) {
+        state.borrowable[symbol_key(company.symbol().c_str())] =
+            std::max<std::int64_t>(0, company.lendable() - company.lent());
+      }
+      world->company(company);
+    });
+    taken += state.races.take([&](const wire::RaceRun& race) { world->race(race); });
+    taken += state.quoting.take([&](const wire::Quoting& quoting) { world->quoting(quoting); });
+    taken += state.closed_firms.take([&](const wire::ClosedFirms& all) { world->closed(all); });
     taken += state.news.take([&](const wire::Headline& headline) { world->headline(headline); });
     taken += state.remarks.take([&](const wire::Said& each) { world->said(each); });
     taken += state.records.take([&](const wire::RecordSet& record) { world->record(record); });
@@ -855,6 +897,13 @@ void Connection::ask_for(const wire::Headline& headline) {
 
 void Connection::tell(const wire::Said& said) {
   [[maybe_unused]] const bool written = state_->speak.write(said);
+}
+
+void Connection::tell(const wire::RaceRun& race) {
+  [[maybe_unused]] const bool written = state_->say_race.write(race);
+}
+void Connection::tell(const wire::Quoting& quoting) {
+  [[maybe_unused]] const bool written = state_->say_quoting.write(quoting);
 }
 
 void Connection::firm_events(FirmEvents* events) noexcept { state_->firm_events = events; }

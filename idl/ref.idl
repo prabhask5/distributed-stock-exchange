@@ -65,6 +65,8 @@ struct Instrument {
   /// The company has left the exchange (§ News, "Companies come and go"): it does not trade, and is
   /// told of so that what there was of it keeps its name.
   boolean gone;
+  /// How often its shares have been split or put together: a price of before was of other shares.
+  uint32 splits;
 };
 
 enum ReferenceKind {

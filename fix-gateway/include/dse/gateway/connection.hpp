@@ -71,6 +71,9 @@ class WorldEvents {
   virtual void fortune(const wire::Fortune& fortune) = 0;
   virtual void exchange_days(const wire::ExchangeDays& days) = 0;
   virtual void margin_call(const wire::MarginCall& call) = 0;
+  virtual void race(const wire::RaceRun& race) = 0;
+  virtual void quoting(const wire::Quoting& quoting) = 0;
+  virtual void closed(const wire::ClosedFirms& all) = 0;
 };
 
 /// One gateway's end of the exchange. Single-threaded: `poll` takes
@@ -151,6 +154,8 @@ class Connection {
   /// Asks for a headline to be out, and tells what a simulated trader says of a trade.
   void ask_for(const wire::Headline& headline);
   void tell(const wire::Said& said);
+  void tell(const wire::RaceRun& race);
+  void tell(const wire::Quoting& quoting);
   /// Whether the reference data has the symbol.
   [[nodiscard]] bool listed(SymbolKey symbol) const noexcept;
   /// Every instrument of the reference data, as last told.

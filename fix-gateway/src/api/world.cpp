@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <map>
 #include <ranges>
 #include <utility>
 
@@ -11,6 +12,8 @@
 #include "dse/gateway/api/reference.hpp"
 #include "dse/gateway/risk.hpp"
 #include "dse/gateway/sim/firms.hpp"
+#include "dse/gateway/sim/simulator.hpp"
+#include "dse/world/weather.hpp"
 
 namespace dse::gateway::api {
 namespace {
@@ -19,8 +22,6 @@ constexpr std::int64_t kSecond = 1'000'000'000;
 constexpr std::int64_t kDay = 86'400 * kSecond;
 constexpr std::int64_t kPricesPerDollar = 10'000;
 constexpr std::size_t kFirms = sim::kFirms.size();
-/// The first of the firms have a stock of every company to sell from that is no measure of them.
-constexpr std::size_t kStocked = 10;
 
 static_assert(static_cast<std::size_t>(TraderKind::giant) ==
               static_cast<std::size_t>(sim::Style::giant));
@@ -28,12 +29,6 @@ static_assert(static_cast<std::size_t>(TraderKind::saver) ==
               static_cast<std::size_t>(sim::Style::giant) + sim::kSmallKinds);
 
 [[nodiscard]] bool small(std::size_t place) { return place >= kFirms; }
-[[nodiscard]] std::string id_at(std::size_t place) {
-  return small(place) ? sim::small_bot(place - kFirms) : std::string{sim::kFirms.at(place).id};
-}
-[[nodiscard]] std::string name_at(std::size_t place) {
-  return small(place) ? sim::small_name(place - kFirms) : std::string{sim::kFirms.at(place).name};
-}
 /// The kinds of firm are those of `sim::Style`, and those of small trader come after them.
 [[nodiscard]] TraderKind kind_at(std::size_t place) {
   const std::size_t number = small(place)
@@ -50,9 +45,8 @@ static_assert(static_cast<std::size_t>(TraderKind::saver) ==
 
 [[nodiscard]] std::int64_t dollars(std::int64_t notional) { return notional / kPricesPerDollar; }
 
-[[nodiscard]] std::string cents(std::int64_t amount) {
-  return price_text(amount * (kPricesPerDollar / 100));
-}
+/// In whole cents: a company's earnings have no more.
+[[nodiscard]] std::int64_t cent(std::int64_t amount) { return amount / 100 * 100; }
 
 [[nodiscard]] std::string percent_between(std::int64_t from, std::int64_t to) {
   return percent_text(from > 0 ? (to - from) * 10'000 / from : 0);
@@ -66,7 +60,32 @@ static_assert(static_cast<std::size_t>(TraderKind::saver) ==
   return book->statistics.last() > 0 ? book->statistics.last() : book->statistics.previous_close();
 }
 
-[[nodiscard]] Remark remark_of(const wire::Said& said, std::size_t place) {
+[[nodiscard]] HeadlineKind kind_of(wire::HeadlineKind kind) {
+  return static_cast<HeadlineKind>(static_cast<std::uint32_t>(kind));
+}
+
+}  // namespace
+
+std::string World::id_at(std::size_t place) const {
+  if (small(place)) {
+    return sim::small_bot(place - kFirms);
+  }
+  const auto known = traders_.find(place);
+  return known != traders_.end() && known->second.figures.firm_id().size() > 0
+             ? std::string{known->second.figures.firm_id().c_str()}
+             : std::string{sim::kFirms.at(place).id};
+}
+std::string World::name_at(std::size_t place) const {
+  if (small(place)) {
+    return sim::small_name(place - kFirms);
+  }
+  const auto known = traders_.find(place);
+  return known != traders_.end() && known->second.figures.firm_name().size() > 0
+             ? std::string{known->second.figures.firm_name().c_str()}
+             : std::string{sim::kFirms.at(place).name};
+}
+
+Remark World::remark_of(const wire::Said& said, std::size_t place) const {
   const bool traded = said.quantity() > 0;
   return {.time = time_text(said.at()),
           .trader = id_at(place),
@@ -79,12 +98,6 @@ static_assert(static_cast<std::size_t>(TraderKind::saver) ==
           .quantity = said.quantity(),
           .price = price_text(said.price())};
 }
-
-[[nodiscard]] HeadlineKind kind_of(wire::HeadlineKind kind) {
-  return static_cast<HeadlineKind>(static_cast<std::uint32_t>(kind));
-}
-
-}  // namespace
 
 std::optional<std::size_t> World::place_of(std::string_view bot) {
   const auto* const firm = std::ranges::find(sim::kFirms, bot, &sim::FirmName::bot);
@@ -118,6 +131,160 @@ void World::told(const wire::Fortune& fortune) {
 
 void World::told(const wire::Company& company) {
   companies_.insert_or_assign(company.symbol().c_str(), company);
+}
+
+void World::told(const wire::Quoting& quoting) {
+  quoting_.insert_or_assign(quoting.symbol().c_str(), quoting);
+}
+
+void World::told(const wire::RaceRun& race) {
+  RaceInfo info{.symbol = race.symbol().c_str(),
+                .time = time_text(race.at()),
+                .side = side_of(race.side()),
+                .price = price_text(race.price()),
+                .runners = {}};
+  for (const wire::RaceRunner& runner : race.runners()) {
+    // One of a later version's simulator is passed over: this one has no name for it.
+    if (const auto place = place_of(runner.trader().c_str())) {
+      info.runners.push_back({.trader = id_at(*place),
+                              .name = name_at(*place),
+                              .pulls = runner.pulls(),
+                              .microseconds = static_cast<double>(runner.nanoseconds()) / 1'000,
+                              .won = runner.won(),
+                              .quantity = runner.quantity()});
+    }
+  }
+  ++races_now_;
+  constexpr std::size_t kOfOne = 8;
+  constexpr std::size_t kOfAll = 30;
+  auto& own = races_[info.symbol];
+  own.push_front(info);
+  own.resize(std::min(own.size(), kOfOne));
+  all_races_.push_front(std::move(info));
+  all_races_.resize(std::min(all_races_.size(), kOfAll));
+}
+
+Races World::races(std::string_view symbol) const {
+  Races body;
+  if (symbol.empty()) {
+    body.races.assign(all_races_.begin(), all_races_.end());
+  } else if (const auto own = races_.find(symbol); own != races_.end()) {
+    body.races.assign(own->second.begin(), own->second.end());
+  }
+  return body;
+}
+
+void World::measured(std::int64_t now, std::uint64_t messages_per_second, std::uint32_t ack_p50_us,
+                     std::uint32_t ack_p99_us) {
+  constexpr std::int64_t kMinute = 60 * kSecond;
+  constexpr std::size_t kHour = 60;
+  if (now / kMinute == minute_) {
+    return;
+  }
+  // The first is what is seen now, before a minute is over.
+  minute_ = now / kMinute;
+  minutes_.push_back({.time = time_text(minute_ * kMinute),
+                      .messages_per_second = messages_per_second,
+                      .ack_p50_us = ack_p99_us > 0 ? std::optional{ack_p50_us} : std::nullopt,
+                      .ack_p99_us = ack_p99_us > 0 ? std::optional{ack_p99_us} : std::nullopt,
+                      .races = std::exchange(races_now_, 0)});
+  while (minutes_.size() > kHour) {
+    minutes_.pop_front();
+  }
+}
+
+std::optional<std::pair<std::int64_t, std::int64_t>> World::trading_of(std::int64_t trading_day,
+                                                                       std::int64_t now) const {
+  if (!schedule_) {
+    return std::nullopt;
+  }
+  // From phase to phase, for as many days as anything is known ahead of.
+  constexpr int kDaysAhead = 8;
+  constexpr int kPhases = 6;
+  std::int64_t at = now;
+  for (int step = 0; step < kPhases * kDaysAhead; ++step) {
+    const trading::PhaseWindow window = trading::phase_at(*schedule_, at);
+    if (window.trading_day > trading_day) {
+      return std::nullopt;
+    }
+    if (window.trading_day == trading_day && window.phase == trading::Phase::continuous) {
+      return std::pair{window.begin, window.end};
+    }
+    at = window.end;
+  }
+  return std::nullopt;
+}
+
+Companies World::companies(std::int64_t now) const {
+  Companies body;
+  const std::int64_t today = schedule_ ? trading::phase_at(*schedule_, now).trading_day : 0;
+  const auto begins = [&](std::int64_t trading_day) {
+    const auto window = trading_day > 0 ? trading_of(trading_day, now) : std::nullopt;
+    return window ? std::optional{time_text(window->first)} : std::nullopt;
+  };
+  std::map<std::int64_t, std::optional<std::pair<std::int64_t, std::int64_t>>> days;
+  for (const wire::Instrument& instrument : instruments_) {
+    CompanyInfo info{.symbol = instrument.symbol().c_str()};
+    if (const auto found = companies_.find(info.symbol);
+        found != companies_.end() && !found->second.fund()) {
+      const wire::Company& company = found->second;
+      if (company.sales() > 0) {
+        const std::int64_t day = company.results_day();
+        if (!days.contains(day)) {
+          days[day] = trading_of(day, now);
+        }
+        std::int64_t earned = company.earned();
+        if (const auto& window = days.at(day)) {
+          const std::int64_t at =
+              window->first + ((window->second - window->first) / 10'000 * company.results_at_bp());
+          info.results_time = time_text(at);
+          if (at <= now) {
+            // It has said so today: the night turns the page.
+            earned = company.will_say();
+          }
+        } else if (day == today) {
+          earned = company.will_say();
+        }
+        info.earned = company.earned() != 0 ? std::optional{price_text(cent(earned))} : std::nullopt;
+        info.expected = price_text(cent(company.expected()));
+        info.sales = company.sales();
+      }
+      if (company.dividend() > 0) {
+        if (auto at = begins(company.dividend_day())) {
+          info.dividend = DividendInfo{.amount = price_text(company.dividend()), .time = *at};
+        }
+      }
+      if (company.split_into() > 0) {
+        if (auto at = begins(company.split_day())) {
+          info.split = SplitInfo{
+              .into = company.split_into(), .from = company.split_from(), .time = *at};
+        }
+      }
+      if (company.lendable() > 0) {
+        info.borrow = BorrowInfo{
+            .available = std::max<std::int64_t>(0, company.lendable() - company.lent()),
+            .borrowed = company.lent(),
+            .rate_percent = percent_text(company.lending_bp())};
+      }
+      info.last_day = begins(company.last_day());
+      constexpr std::int64_t kNewFor = 20;
+      if (company.since_day() > 0 && today - company.since_day() < kNewFor) {
+        info.is_new = true;
+      }
+    }
+    if (const auto quoting = quoting_.find(info.symbol); quoting != quoting_.end()) {
+      if (const auto place = place_of(quoting->second.lead().c_str())) {
+        info.lead = LeadMaker{.id = id_at(*place),
+                              .name = name_at(*place),
+                              .present_percent = percent_text(quoting->second.present_bp()),
+                              .at_best_percent = percent_text(quoting->second.at_best_bp()),
+                              .spread_percent = percent_text(quoting->second.apart_bp())};
+      }
+    }
+    body.companies.push_back(std::move(info));
+  }
+  std::ranges::sort(body.companies, {}, &CompanyInfo::symbol);
+  return body;
 }
 
 void World::told(const wire::RecordSet& record) {
@@ -463,12 +630,16 @@ TraderInfo World::info(std::size_t place) const {
           .kind = kind_at(place),
           .trades = known.figures.trades(),
           .open_orders = known.figures.open_orders(),
-          .worth = has != nullptr && place >= kStocked ? std::optional{price_text(has->equity())}
-                                                       : std::nullopt,
+          .worth = has != nullptr ? std::optional{price_text(has->equity())} : std::nullopt,
           .made = made_over(has, known.figures.made()),
           .times_broke = has != nullptr && has->times_broke() > 0
                              ? std::optional{has->times_broke()}
-                             : std::nullopt};
+                             : std::nullopt,
+          .distance_us =
+              static_cast<double>(sim::Simulator::distance(static_cast<sim::Bot>(place))) / 1'000,
+          .since = !small(place) && known.figures.since() > 0
+                       ? std::optional{time_text(known.figures.since())}
+                       : std::nullopt};
 }
 
 Traders World::traders() const {
@@ -574,32 +745,59 @@ News World::news(std::int64_t now, const Books& /*books*/) const {
     body.headlines.push_back(shown(headline));
   }
   if (schedule_ && !instruments_.empty()) {
-    constexpr int kDaysAhead = 3;
-    const std::vector<sim::Subject> all = subjects(nullptr);
-    std::int64_t day = -1;
-    std::int64_t at = now;
-    int days = 0;
-    // From phase to phase, to the continuous trading of each of the days.
-    for (int step = 0; step < 6 * kDaysAhead && days < kDaysAhead; ++step) {
-      const trading::PhaseWindow window = trading::phase_at(*schedule_, at);
-      if (window.phase == trading::Phase::continuous && window.trading_day != day) {
-        day = window.trading_day;
-        ++days;
-        for (const sim::Results& results : sim::results_of(day, all)) {
-          const auto due =
-              window.begin + static_cast<std::int64_t>(
-                                 results.at * static_cast<double>(window.end - window.begin));
-          body.calendar.push_back(
-              {.symbol = results.symbol,
-               .time = time_text(due),
-               .expected = cents(results.expected),
-               .earned = due <= now ? std::optional{cents(results.earned)} : std::nullopt});
-        }
-      }
-      at = window.end;
+    const std::int64_t today = trading::phase_at(*schedule_, now).trading_day;
+    constexpr std::int64_t kDaysAhead = 3;
+    std::map<std::int64_t, std::optional<std::pair<std::int64_t, std::int64_t>>> days;
+    for (std::int64_t day = today; day < today + kDaysAhead; ++day) {
+      days[day] = trading_of(day, now);
     }
+    for (const wire::Instrument& instrument : instruments_) {
+      const auto found = companies_.find(instrument.symbol().c_str());
+      if (found == companies_.end() || found->second.fund() || found->second.sales() == 0) {
+        continue;
+      }
+      const wire::Company& company = found->second;
+      const auto window = days.find(company.results_day());
+      if (window == days.end() || !window->second) {
+        continue;
+      }
+      const auto [begin, end] = *window->second;
+      const std::int64_t due = begin + ((end - begin) / 10'000 * company.results_at_bp());
+      body.calendar.push_back(
+          {.symbol = company.symbol().c_str(),
+           .time = time_text(due),
+           .expected = price_text(cent(company.expected())),
+           .earned = due <= now ? std::optional{price_text(cent(company.will_say()))}
+                                : std::nullopt});
+    }
+    std::ranges::sort(body.calendar, {}, &ResultsDate::time);
+    // The bank says what it has decided in the afternoon: until then its rate is that of before.
+    const auto said_at = [&](std::int64_t day) -> std::optional<std::int64_t> {
+      const auto window = trading_of(day, now);
+      return window ? std::optional{window->first +
+                                    static_cast<std::int64_t>(
+                                        sim::kBankAt *
+                                        static_cast<double>(window->second - window->first))}
+                    : std::nullopt;
+    };
+    const world::Economy economy = world::economy_of(today);
+    const auto at_today = economy.meets ? said_at(today) : std::nullopt;
+    const bool waits = at_today && *at_today > now;
+    BankInfo bank{.rate = percent_text(waits ? economy.before : economy.rate),
+                  .before = percent_text(waits ? world::economy_of(today - 1).before
+                                               : economy.before),
+                  .inflation = percent_text(economy.inflation),
+                  .unemployment = percent_text(economy.unemployment),
+                  .next_time = std::nullopt};
+    for (std::int64_t day = waits ? today : today + 1; day <= today + 6 && !bank.next_time; ++day) {
+      if (world::economy_of(day).meets) {
+        const auto at = said_at(day);
+        bank.next_time = at ? std::optional{time_text(*at)} : std::nullopt;
+      }
+    }
+    body.bank = std::move(bank);
   }
-  const auto traders_of = [](const auto& rows) {
+  const auto traders_of = [this](const auto& rows) {
     std::vector<DayTrader> shown_rows;
     for (const wire::DayTrader& row : rows) {
       if (const auto place = place_of(row.name().c_str())) {
@@ -641,6 +839,13 @@ News World::news(std::int64_t now, const Books& /*books*/) const {
                                   .side = side_of(day.largest_side()),
                                   .quantity = day.largest_quantity(),
                                   .dollars = dollars(day.largest_notional())};
+    }
+    for (const wire::RealismFigure& figure : day.realism()) {
+      constexpr double kParts = 10'000;
+      report.realism.push_back({.id = figure.id().c_str(),
+                                .value = static_cast<double>(figure.value()) / kParts,
+                                .low = static_cast<double>(figure.low()) / kParts,
+                                .high = static_cast<double>(figure.high()) / kParts});
     }
     body.days.push_back(std::move(report));
   }
@@ -769,7 +974,9 @@ std::optional<wire::Headline> World::let_out(const HeadlineRequest& request,
   }
   sim::Random random(seed);
   const std::vector<sim::Subject> all = subjects(nullptr);
-  auto headline = sim::tell(*story, all, random, request.symbol.value_or(std::string{}));
+  const auto trader = place_of(story->trader);
+  auto headline = sim::tell(*story, all, random, request.symbol.value_or(std::string{}),
+                            trader ? name_at(*trader) : std::string{});
   if (headline) {
     headline->by_owner(true);
   }
@@ -796,6 +1003,9 @@ std::string write(const ExchangeHistory& body) {
 }
 std::string write(const News& body) { return glz::write_json(body).value_or(std::string{}); }
 std::string write(const Movers& body) { return glz::write_json(body).value_or(std::string{}); }
+std::string write(const Companies& body) { return glz::write_json(body).value_or(std::string{}); }
+std::string write(const Races& body) { return glz::write_json(body).value_or(std::string{}); }
+std::string write(const Speed& body) { return glz::write_json(body).value_or(std::string{}); }
 std::string write(const Stories& body) { return glz::write_json(body).value_or(std::string{}); }
 
 std::optional<HeadlineRequest> read_headline_request(std::string_view json) {

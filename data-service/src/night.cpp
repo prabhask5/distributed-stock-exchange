@@ -14,6 +14,7 @@
 #include "dse/data/invented.hpp"
 #include "dse/data/realism.hpp"
 #include "dse/wire/account.hpp"
+#include "dse/world/firms.hpp"
 #include "dse/world/weather.hpp"
 
 namespace dse::data {
@@ -353,6 +354,7 @@ class Settling {
         }
       }
       // From today a share is worth that much less: it has been paid out.
+      const std::int64_t less = -(one.dividend * 10'000 / std::max<std::int64_t>(one.price, 1));
       if (auto done = reprice(one, one.price - one.dividend); !done) {
         return done;
       }
@@ -360,6 +362,10 @@ class Settling {
           std::format("{} a share, to whoever had it at yesterday's close. The price begins the "
                       "day that much lower.",
                       money(one.dividend)));
+      wire::HeadlineEffect effect;
+      effect.symbol(one.symbol);
+      effect.shift_bp(static_cast<std::int32_t>(less));
+      night_.headlines.back().effects().push_back(effect);
       one.dividend = 0;
       one.dividend_day = 0;
     }
@@ -394,6 +400,11 @@ class Settling {
       one.split_into = 0;
       one.split_from = 0;
       one.split_day = 0;
+      if (auto done = run(*database_, "UPDATE companies SET splits = splits + 1 WHERE symbol = ?",
+                          {one.symbol});
+          !done) {
+        return done;
+      }
       changed(one.market_id);
     }
     return {};
@@ -984,10 +995,11 @@ class Settling {
           }
           has = capital;
         }
+        const auto* const first = std::ranges::find(world::kFirms, firm.bot, &world::FirmName::bot);
         if (auto done = run(*database_,
                             "INSERT INTO firm_lives (bot, life, name, id, began, capital)"
-                            " VALUES (?, 1, '', '', ?, ?)",
-                            {firm.bot, now_, has});
+                            " VALUES (?, 1, ?, ?, ?, ?)",
+                            {firm.bot, std::string{first->name}, std::string{first->id}, now_, has});
             !done) {
           return done;
         }
@@ -1057,7 +1069,7 @@ class Settling {
       }
     }
     say(wire::HeadlineKind::TRADER_NEWS,
-        name.empty() ? std::string("A firm has gone under") : std::format("{} has gone under", name),
+        std::format("{} has gone under", name),
         std::format("It has lost nearly everything. What it had was sold. {} begins in its place "
                     "with {}.",
                     next, money(capital)));

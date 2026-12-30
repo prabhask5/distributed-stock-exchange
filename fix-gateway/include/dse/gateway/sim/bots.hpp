@@ -31,6 +31,10 @@ using Ask = std::function<std::uint64_t(wire::ServiceRequest)>;
 struct Voice {
   std::function<void(const wire::Headline&)> headline;
   std::function<void(const wire::Said&)> said;
+  /// Several of them ran for the same thing.
+  std::function<void(const wire::RaceRun&)> raced;
+  /// How a company's lead market maker keeps to its duties.
+  std::function<void(const wire::Quoting&)> quoting;
 };
 
 class Bots {
@@ -50,6 +54,8 @@ class Bots {
 
   /// A headline is out: the traders hear of it when everybody does.
   void heard(const wire::Headline& headline);
+  /// The firm behind a bot is called so now.
+  void named(std::string_view bot, std::string_view name);
   /// What is to be known of a company beside its listing.
   void told(const wire::Company& company);
 

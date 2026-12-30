@@ -32,7 +32,8 @@ class Floor {
  public:
   /// The account `account_id` is the simulated trader known by `bot`; one this version does not
   /// know is on the floor as nobody.
-  void meet(std::uint64_t account_id, std::string_view bot);
+  /// `id` is what its page's address has now; empty for the first of its kind.
+  void meet(std::uint64_t account_id, std::string_view bot, std::string_view id = {});
   void traded(const wire::FloorSecond& second);
   /// The last price of a symbol, told as often as it is asked for: `turn` keeps one a second.
   void price(std::string_view symbol, std::int64_t last);
@@ -78,13 +79,15 @@ class Floor {
   static void add(Ring& ring, std::int64_t second, std::size_t side, const wire::FloorCell& cell);
   [[nodiscard]] static Cell at(const Ring& ring, std::int64_t second, std::size_t side);
   /// The id of a side; none for people.
-  [[nodiscard]] static std::optional<std::string> id_of(std::size_t side);
+  [[nodiscard]] std::optional<std::string> id_of(std::size_t side) const;
   [[nodiscard]] const Ring* ring(std::string_view symbol) const;
   void look_for_events();
   void look_for_moves();
   void say(FloorEvent event);
 
   std::map<std::uint64_t, std::size_t> firms_;
+  /// What the page of each firm has in its address, once it is not that of the first of its kind.
+  std::array<std::string, sim::kFirms.size()> ids_;
   std::map<std::string, Ring, std::less<>> rings_;
   std::map<std::string, Prices, std::less<>> prices_;
   std::int64_t last_ = 0;

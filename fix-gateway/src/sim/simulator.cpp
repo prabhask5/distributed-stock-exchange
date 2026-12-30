@@ -113,6 +113,9 @@ constexpr double kInventorySeconds = 90;
 /// Half of what a maker leaves between its bid and its offer, as a part of an ordinary day's move.
 constexpr double kHalfSpread = 0.0045;
 
+/// A lead market maker's bid and offer may be this far apart, as a part of the price.
+constexpr double kDutyWidth = 0.04;
+
 constexpr std::int64_t kQuotedLots = 3;
 constexpr std::size_t kMakers = 3;
 /// A maker quotes 4, 5 or 6 levels a side.
@@ -208,6 +211,12 @@ struct Symbol {
   /// A headline is new.
   double alert = 0;
   double stirred = 0;
+  /// Seconds of trading that its lead maker has had, and of those with both its quotes near the
+  /// price, and with one at the best; and how far apart they were.
+  double watched = 0;
+  double present = 0;
+  double at_best = 0;
+  double apart = 0;
   Drift fits_short;
   Drift fits_long;
   std::int64_t raced_at = 0;
@@ -422,7 +431,7 @@ struct Simulator::State {
   std::uint64_t send(Bot bot, const Order& made, Ref ref) {
     Order order = made;
     order.bot = bot;
-    order.borrow = !is_small(bot) && bot > Bot::pairs;
+    order.borrow = !is_small(bot);
     order.tag = ++tags.at(static_cast<std::size_t>(bot));
     open.emplace(std::pair{bot, order.tag}, ref);
     sent_at = post({.what = Message::What::place, .order = order}, last);
@@ -725,8 +734,8 @@ struct Simulator::State {
       const std::int64_t mine = side == Side::buy ? shown.bid_size : shown.ask_size;
       const std::int64_t theirs = side == Side::buy ? shown.ask_size : shown.bid_size;
       const Price best = side == Side::buy ? shown.best_bid : shown.best_ask;
-      // The first maker stays: somebody has to.
-      if (m != 0 && quote.price == best && mine * 4 < theirs) {
+      // The lead maker stays: it has to.
+      if (m != lead_of(index) && quote.price == best && mine * 4 < theirs) {
         quote.status = Status::cancelling;
         quote.sent_at = now;
         quote.not_before = now + static_cast<std::int64_t>(random.between(0.2, 1.5) *
@@ -774,6 +783,42 @@ struct Simulator::State {
                         std::max<std::int64_t>(1, std::llround(symbol.size * 4))},
            {.symbol = index, .side = side});
     }
+  }
+
+  /// Each company has one of the makers as its lead: which quotes in it almost always, and near the
+  /// price, whatever happens.
+  [[nodiscard]] static std::size_t lead_of(std::size_t index) { return index % kMakers; }
+
+  /// Once a second: whether the lead maker does what it has to.
+  void watch_the_lead(std::size_t index) {
+    Symbol& symbol = book[index];
+    const Shown& shown = symbol.shown;
+    if (shown.phase == Phase::closed) {
+      symbol.watched = symbol.present = symbol.at_best = symbol.apart = 0;
+    }
+    if (shown.phase != Phase::continuous || shown.limit_state || shown.last <= 0) {
+      return;
+    }
+    symbol.watched += 1;
+    std::array<Price, 2> nearest{0, 0};
+    for (const Side side : {Side::buy, Side::sell}) {
+      Price& best = nearest.at(side_index(side));
+      for (const Quote& quote : symbol.makers.at(lead_of(index)).quotes.at(side_index(side))) {
+        const bool stands = (quote.status == Status::live || quote.status == Status::pending) &&
+                            quote.price > 0;
+        if (stands && (best == 0 || (side == Side::buy ? quote.price > best : quote.price < best))) {
+          best = quote.price;
+        }
+      }
+    }
+    const auto [bid, ask] = nearest;
+    const auto last_price = static_cast<double>(shown.last);
+    if (bid == 0 || ask == 0 || static_cast<double>(ask - bid) > kDutyWidth * last_price) {
+      return;
+    }
+    symbol.present += 1;
+    symbol.apart += static_cast<double>(ask - bid) / last_price;
+    symbol.at_best += bid >= shown.best_bid || ask <= shown.best_ask ? 1 : 0;
   }
 
   // --- races ----------------------------------------------------------------------------------
@@ -1307,6 +1352,7 @@ void Simulator::tick(std::int64_t now) {
     if (second) {
       symbol.keep_pace();
       State::remember(symbol);
+      s.watch_the_lead(index);
       s.momentum(index);
       s.contrarian(index);
       s.auctions(index);
@@ -1337,6 +1383,19 @@ void Simulator::begin(std::size_t index, Price price) {
   symbol.log_close = symbol.believed;
   symbol.begun = true;
   state_->minds.begin(index, price, symbol.sigma);
+}
+
+void Simulator::business(std::size_t index, Price earns, std::int64_t rate) {
+  state_->minds.business(index, earns, rate);
+}
+
+Duty Simulator::duty(std::size_t index) const {
+  const Symbol& symbol = state_->book.at(index);
+  const double watched = std::max(symbol.watched, 1.0);
+  return {.lead = static_cast<Bot>(State::lead_of(index)),
+          .present = symbol.present / watched,
+          .at_best = symbol.at_best / watched,
+          .apart = symbol.present > 0 ? symbol.apart / symbol.present : 0};
 }
 
 void Simulator::state(std::size_t index, const Shown& shown) {
@@ -1412,11 +1471,23 @@ void Simulator::news(const News& news) {
   News heard = news;
   std::erase_if(heard.effects,
                 [&](const News::Effect& effect) { return effect.symbol >= s.book.size(); });
+  // What is said of the fund is said of the whole market: each company, as far as it goes with it.
+  for (const News::Effect& effect : std::vector<News::Effect>(heard.effects)) {
+    if (!s.book[effect.symbol].listing.fund) {
+      continue;
+    }
+    for (std::size_t index = 0; index < s.book.size(); ++index) {
+      if (!s.book[index].listing.fund) {
+        heard.effects.push_back({.symbol = index, .shift = effect.shift * s.book[index].beta});
+      }
+    }
+  }
+  const bool of_everything = heard.effects.size() > news.effects.size();
   for (News::Effect& effect : heard.effects) {
     Symbol& symbol = s.book[effect.symbol];
     // The same story is less to a large, calm company than to a small one: but for an offer to buy
     // it, which is what it is.
-    if (!news.takeover) {
+    if (!news.takeover && !of_everything && std::abs(news.mood) < 0.14) {
       effect.shift *= std::clamp(symbol.sigma / 0.055, 0.2, 1.0);
     }
     symbol.stirred = std::min(1.0, symbol.stirred + (std::abs(effect.shift) / symbol.sigma * 0.4));

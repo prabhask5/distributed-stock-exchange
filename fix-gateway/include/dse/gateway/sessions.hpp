@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -83,6 +84,8 @@ struct SymbolInfo {
   std::int64_t far_band = 0;
   /// What a share last traded at, or closed at the day before; 0 when neither is known.
   std::int64_t last = 0;
+  /// Shares that are left to borrow (§ Gateway, "Borrowing"); any number while nobody has said.
+  std::int64_t borrowable = std::numeric_limits<std::int64_t>::max();
 };
 
 /// What `Sessions` needs of the world around it: the engines, the data
@@ -114,6 +117,8 @@ struct SessionOptions {
   /// The session waits, for as long as it takes, until its account is on no other gateway, and is
   /// not passed on to one: of several gateways that each open it, one has it at a time.
   bool only_here = false;
+  /// The account is a market maker's.
+  bool makes_markets = false;
   /// What a FIX session logged on with: it has one session at a time, over all gateways.
   std::uint64_t credential_id = 0;
 };

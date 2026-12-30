@@ -350,17 +350,34 @@ struct Prices {
   return wire::SelfTradePrevention::ACCOUNT_DEFAULT;
 }
 
-/// `ExecInst` is a list of letters with spaces between; `G` is all-or-none.
-[[nodiscard]] bool all_or_none(const FIX::Message& message) {
+/// `ExecInst` is a list of letters with spaces between; `G` is all-or-none, `M` in the middle
+/// between the best bid and the best offer.
+[[nodiscard]] bool instructed(const FIX::Message& message, std::string_view letter) {
   std::string_view text = text_of(message, tag::ExecInst);
   while (!text.empty()) {
     const std::size_t space = text.find(' ');
-    if (text.substr(0, space) == "G") {
+    if (text.substr(0, space) == letter) {
       return true;
     }
     text = space == std::string_view::npos ? std::string_view{} : text.substr(space + 1);
   }
   return false;
+}
+
+/// How much of the order others see (§ Market rules): `MaxFloor` is the shares that are shown at a
+/// time, and none for a hidden order.
+void read_display(const FIX::Message& message, wire::OrderNew& order, Fault& fault) {
+  if (instructed(message, "M")) {
+    order.display(wire::OrderDisplay::MIDPOINT);
+  } else if (const std::string* text = field(message, tag::MaxFloor); text != nullptr) {
+    std::int64_t shown = 0;
+    if (parse_decimal(*text, 0, shown) != Number::ok || shown < 0) {
+      unreadable(fault, tag::MaxFloor);
+      return;
+    }
+    order.display(shown == 0 ? wire::OrderDisplay::HIDDEN : wire::OrderDisplay::ICEBERG);
+    order.display_quantity(shown);
+  }
 }
 
 // ---- out ------------------------------------------------------------------
@@ -618,7 +635,8 @@ NewOrder new_order(const FIX::Message& message) {
   order.price(prices.price);
   order.stop_price(prices.stop_price);
   order.time_in_force(read_time_in_force(message, result.fault));
-  order.all_or_none(all_or_none(message));
+  order.all_or_none(instructed(message, "G"));
+  read_display(message, order, result.fault);
   order.self_trade_prevention(read_self_trade(message, result.fault));
   if (order.time_in_force() == wire::TimeInForce::GOOD_TILL_DATE) {
     const std::string* expires = field(message, tag::ExpireTime);
@@ -737,6 +755,11 @@ Encoded encode(const wire::ExecutionReport& report, const ReportText& text, FIX:
   if (const char time_in_force = time_in_force_char(report.time_in_force()); time_in_force != 0) {
     put_char(out, tag::TimeInForce, time_in_force);
   }
+  if (report.display() == wire::OrderDisplay::MIDPOINT) {
+    put_char(out, tag::ExecInst, 'M');
+  } else if (report.display() != wire::OrderDisplay::SHOWN) {
+    put_number(out, tag::MaxFloor, report.display_quantity());
+  }
   if (!standing && (report.exec_type() == wire::ExecType::TRADE ||
                     report.exec_type() == wire::ExecType::TRADE_BREAK)) {
     put_number(out, tag::LastQty, report.last_quantity());
@@ -744,6 +767,11 @@ Encoded encode(const wire::ExecutionReport& report, const ReportText& text, FIX:
     put_number(out, tag::TrdMatchID, report.trade_id());
     if (report.trade_condition() == wire::TradeCondition::REGULAR) {
       put_number(out, tag::LastLiquidityInd, report.aggressor() ? 2 : 1);
+    }
+    if (report.fee() != 0) {
+      // Dollars in all, less than nothing for what the exchange pays.
+      out.setField(tag::Commission, price_text(report.fee()));
+      put_char(out, tag::CommType, '3');
     }
   }
   put_number(out, tag::LeavesQty, report.leaves_quantity());

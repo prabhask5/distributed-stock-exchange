@@ -1031,6 +1031,14 @@ struct WebSocketApi::State {
              "a gtd order needs expire_time, as 2026-12-02T21:00:00Z");
       return;
     }
+    if (asked.display && (asked.order_type != OrderType::limit || asked.all_or_none.value_or(false))) {
+      refuse(id, asked.id, code::kBadMessage, "display is of a limit order that is not all or none");
+      return;
+    }
+    if (asked.display_quantity.has_value() != (asked.display == Display::iceberg)) {
+      refuse(id, asked.id, code::kBadMessage, "an iceberg needs display_quantity, and no other order");
+      return;
+    }
     wire::OrderNew body;
     body.symbol(asked.symbol.c_str());
     body.side(asked.side == Side::buy ? wire::Side::BUY : wire::Side::SELL);
@@ -1042,6 +1050,10 @@ struct WebSocketApi::State {
     body.self_trade_prevention(to_wire(asked.self_trade.value_or(SelfTrade::account)));
     body.expire_time(expires.value_or(0));
     body.all_or_none(asked.all_or_none.value_or(false));
+    if (asked.display) {
+      body.display(static_cast<wire::OrderDisplay>(static_cast<std::uint32_t>(*asked.display) + 1));
+      body.display_quantity(asked.display_quantity.value_or(0));
+    }
     body.client_order_id(remember(connection, {.text = name,
                                                .kind = Named::Kind::order,
                                                .side = body.side(),

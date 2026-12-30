@@ -47,6 +47,10 @@ struct TraderInfo {
   MadeOver made;
   /// How many times it lost everything and began anew. Left out for never.
   std::optional<std::uint32_t> times_broke;
+  /// How long its messages take to the exchange, usually, in microseconds.
+  double distance_us = 0;
+  /// When the firm began. Left out for the small traders.
+  std::optional<std::string> since;
 };
 
 /// The body of `GET /api/v1/traders`: every simulated trader, the firms first.
@@ -114,7 +118,7 @@ struct ExchangeHistory {
 struct ResultsDate {
   std::string symbol;
   std::string time;
-  /// What a share is expected to have earned.
+  /// What a share is expected to have earned in the quarter; less than nothing for a loss.
   std::string expected;
   /// Once it is out.
   std::optional<std::string> earned;
@@ -125,6 +129,25 @@ struct DayTrader {
   std::string name;
   std::string made;
   std::uint64_t trades = 0;
+};
+/// How much a day was like one of a real exchange (§ News, "How real a day was"), by one measure.
+struct RealismFigure {
+  std::string id;
+  double value = 0;
+  /// What real exchanges have.
+  double low = 0;
+  double high = 0;
+};
+/// The invented central bank and the economy it looks at.
+struct BankInfo {
+  /// In percent, as everything here.
+  std::string rate;
+  /// Until its last meeting.
+  std::string before;
+  std::string inflation;
+  std::string unemployment;
+  /// When it says what it decides next.
+  std::optional<std::string> next_time;
 };
 struct DayMove {
   std::string symbol;
@@ -152,6 +175,8 @@ struct DayReport {
   std::optional<DayLargest> largest;
   /// The headline that moved the most.
   std::optional<std::string> headline;
+  /// Empty for a day that was not measured.
+  std::vector<RealismFigure> realism;
 };
 
 /// The body of `GET /api/v1/news`.
@@ -164,6 +189,109 @@ struct News {
   /// The last days, the newest first.
   std::vector<DayReport> days;
   std::vector<RecordInfo> records;
+  /// Left out until the exchange's hours are known.
+  std::optional<BankInfo> bank;
+};
+
+struct DividendInfo {
+  /// For a share.
+  std::string amount;
+  /// The first trading day on which who buys does not get it.
+  std::string time;
+};
+struct SplitInfo {
+  /// `into` shares for every `from`.
+  std::uint32_t into = 0;
+  std::uint32_t from = 0;
+  std::string time;
+};
+struct BorrowInfo {
+  /// Shares that are left to borrow, and how many are borrowed.
+  std::int64_t available = 0;
+  std::int64_t borrowed = 0;
+  /// What that costs in a year.
+  std::string rate_percent;
+};
+/// The market maker that has to quote in a company, and how it kept to that on this trading day.
+struct LeadMaker {
+  /// The firm.
+  std::string id;
+  std::string name;
+  /// Of the time: that it had a bid and an offer close enough to each other, and one of them was
+  /// the best there was.
+  std::string present_percent;
+  std::string at_best_percent;
+  /// How far apart the two were on average.
+  std::string spread_percent;
+};
+/// What a company does and has done, beside its price.
+struct CompanyInfo {
+  std::string symbol;
+  /// Dollars a share in the last quarter that is known, and what everybody expects of the next.
+  std::optional<std::string> earned;
+  std::optional<std::string> expected;
+  /// Whole dollars, in a quarter.
+  std::optional<std::int64_t> sales;
+  /// When it says so.
+  std::optional<std::string> results_time;
+  std::optional<DividendInfo> dividend;
+  std::optional<SplitInfo> split;
+  std::optional<BorrowInfo> borrow;
+  std::optional<LeadMaker> lead;
+  /// It cannot pay its lenders: it trades for the last time on the trading day that begins then.
+  std::optional<std::string> last_day;
+  /// It came to the exchange in the last weeks.
+  std::optional<bool> is_new;
+};
+
+/// The body of `GET /api/v1/companies`, by symbol. The fund has a lead maker and nothing else.
+struct Companies {
+  int v = kVersion;
+  std::vector<CompanyInfo> companies;
+};
+
+struct RaceRunner {
+  std::string trader;
+  std::string name;
+  /// It wanted to take its own order away; the others wanted to trade with it.
+  bool pulls = false;
+  /// How long after there was something to see its message arrived.
+  double microseconds = 0;
+  bool won = false;
+  std::int64_t quantity = 0;
+};
+/// Several traders ran for the same offer or bid.
+struct RaceInfo {
+  std::string symbol;
+  std::string time;
+  /// What those who wanted to trade did.
+  Side side = Side::buy;
+  std::string price;
+  /// The first to arrive first.
+  std::vector<RaceRunner> runners;
+};
+/// The body of `GET /api/v1/races?symbol=`: the last races, the newest first; of one company when
+/// one is asked for.
+struct Races {
+  int v = kVersion;
+  std::vector<RaceInfo> races;
+};
+
+/// One minute of the whole exchange.
+struct SpeedMinute {
+  std::string time;
+  /// Of all engines together.
+  std::uint64_t messages_per_second = 0;
+  /// From an order's leaving a gateway to its answer's being there: the median, and what 99 of 100
+  /// were within, of the slowest engine.
+  std::optional<std::uint32_t> ack_p50_us;
+  std::optional<std::uint32_t> ack_p99_us;
+  std::uint32_t races = 0;
+};
+/// The body of `GET /api/v1/speed`: the last hour, the newest minute last.
+struct Speed {
+  int v = kVersion;
+  std::vector<SpeedMinute> minutes;
 };
 
 struct Mover {
@@ -218,6 +346,8 @@ class World {
   void told(const wire::ExchangeDays& days) { days_kept_ = days; }
   void told(const wire::Company& company);
   void told(const wire::RecordSet& record);
+  void told(const wire::RaceRun& race);
+  void told(const wire::Quoting& quoting);
   void told(const wire::DayReport& day);
   void told(const wire::WholePause& pause) { pause_ = pause; }
   /// True when it is new: one that is told again was sent already.
@@ -240,6 +370,12 @@ class World {
   [[nodiscard]] News news(std::int64_t now, const Books& books) const;
   [[nodiscard]] Movers movers(std::string_view symbol, std::uint32_t seconds,
                               std::int64_t now) const;
+  [[nodiscard]] Companies companies(std::int64_t now) const;
+  [[nodiscard]] Races races(std::string_view symbol) const;
+  [[nodiscard]] Speed speed() const { return {.minutes = {minutes_.begin(), minutes_.end()}}; }
+  /// What the exchange does at this moment: kept for each minute.
+  void measured(std::int64_t now, std::uint64_t messages_per_second, std::uint32_t ack_p50_us,
+                std::uint32_t ack_p99_us);
   [[nodiscard]] static Stories stories();
   /// The story as a headline of the owner's. Nothing for one there is not.
   [[nodiscard]] std::optional<wire::Headline> let_out(const HeadlineRequest& request,
@@ -281,6 +417,14 @@ class World {
 
   [[nodiscard]] static std::optional<std::size_t> place_of(std::string_view bot);
   [[nodiscard]] TraderInfo info(std::size_t place) const;
+  /// What the trader of a place is called now, and what its page's address has: a firm that goes
+  /// under is followed by another.
+  [[nodiscard]] std::string id_at(std::size_t place) const;
+  [[nodiscard]] std::string name_at(std::size_t place) const;
+  [[nodiscard]] Remark remark_of(const wire::Said& said, std::size_t place) const;
+  /// When a trading day's continuous trading begins and ends; nothing for one too far ahead.
+  [[nodiscard]] std::optional<std::pair<std::int64_t, std::int64_t>> trading_of(
+      std::int64_t trading_day, std::int64_t now) const;
   [[nodiscard]] static MadeOver made_over(const wire::Fortune* fortune, std::int64_t today);
   [[nodiscard]] static std::vector<MadePoint> points(const wire::Fortune& fortune);
   [[nodiscard]] IndexInfo index(const Books& books) const;
@@ -296,6 +440,13 @@ class World {
   std::vector<wire::Instrument> instruments_;
   std::optional<trading::Schedule> schedule_;
   wire::ExchangeDays days_kept_;
+  std::map<std::string, wire::Quoting, std::less<>> quoting_;
+  /// The newest first: of every company the last few, and of all together the last.
+  std::map<std::string, std::deque<RaceInfo>, std::less<>> races_;
+  std::deque<RaceInfo> all_races_;
+  std::deque<SpeedMinute> minutes_;
+  std::int64_t minute_ = 0;
+  std::uint32_t races_now_ = 0;
   std::map<std::uint32_t, wire::RecordSet> records_;
   std::map<std::int64_t, wire::DayReport> reports_;
   wire::WholePause pause_;
@@ -319,6 +470,9 @@ class World {
 [[nodiscard]] std::string write(const ExchangeHistory& body);
 [[nodiscard]] std::string write(const News& body);
 [[nodiscard]] std::string write(const Movers& body);
+[[nodiscard]] std::string write(const Companies& body);
+[[nodiscard]] std::string write(const Races& body);
+[[nodiscard]] std::string write(const Speed& body);
 [[nodiscard]] std::string write(const Stories& body);
 [[nodiscard]] std::optional<HeadlineRequest> read_headline_request(std::string_view json);
 

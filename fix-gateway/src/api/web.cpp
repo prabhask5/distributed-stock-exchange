@@ -1038,6 +1038,16 @@ struct WebApi::State {
                                            : Movers{.symbol = *symbol, .seconds = seconds}));
   }
 
+  // NOLINTNEXTLINE(readability-make-member-function-const)
+  void races(const ApiRequest& request, const ApiRespond& respond) {
+    const auto symbol = symbol_of(request, false);
+    if (!symbol) {
+      respond(error("400 Bad Request", "bad request"));
+      return;
+    }
+    answer(respond, write(world != nullptr ? world->races(*symbol) : Races{}));
+  }
+
   void account_history(const ApiRequest& request, const ApiRespond& respond) {
     const auto secret = credential(request);
     if (!secret) {
@@ -1553,6 +1563,7 @@ void WebApi::handle(const ApiRequest& request, const ApiRespond& respond, std::i
       Route{.path = "/firms/results", .method = "GET", .handler = &State::firm_results},
       Route{.path = "/traders/one", .method = "GET", .handler = &State::trader},
       Route{.path = "/movers", .method = "GET", .handler = &State::movers},
+      Route{.path = "/races", .method = "GET", .handler = &State::races},
       Route{.path = "/stories", .method = "GET", .handler = &State::stories},
       Route{.path = "/headlines", .method = "POST", .handler = &State::let_out},
       Route{.path = "/account/history", .method = "GET", .handler = &State::account_history},

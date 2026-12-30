@@ -100,6 +100,9 @@ class PortMarks final : public Marks {
   [[nodiscard]] std::int64_t mark(SymbolKey symbol) const override {
     return ports_->symbol(symbol).value_or(SymbolInfo{}).last;
   }
+  [[nodiscard]] std::int64_t borrowable(SymbolKey symbol) const override {
+    return ports_->symbol(symbol).value_or(SymbolInfo{.borrowable = 0}).borrowable;
+  }
 
  private:
   const Ports* ports_;
@@ -1449,7 +1452,9 @@ void Sessions::submit(SessionId id, wire::OrderNew order, std::int64_t now, bool
                                                           .buy = order.side() == wire::Side::BUY,
                                                           .quantity = order.quantity(),
                                                           .reserve_price = reserve,
-                                                          .borrow = borrow},
+                                                          .borrow = borrow,
+                                                          .makes_markets =
+                                                              session->options.makes_markets},
                                                          &marks);
   if (verdict != wire::RejectReason::NONE) {
     refuse(verdict);

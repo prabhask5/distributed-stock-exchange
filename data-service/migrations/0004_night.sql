@@ -66,6 +66,8 @@ ALTER TABLE companies ADD COLUMN dividend_day INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE companies ADD COLUMN split_into INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE companies ADD COLUMN split_from INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE companies ADD COLUMN split_day INTEGER NOT NULL DEFAULT 0;
+-- How often its shares have been split or put together.
+ALTER TABLE companies ADD COLUMN splits INTEGER NOT NULL DEFAULT 0;
 
 -- Companies that are to come to the exchange.
 CREATE TABLE coming (

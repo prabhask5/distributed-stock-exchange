@@ -23,29 +23,29 @@ constexpr std::array<Trait, 13> kTraits{{
     {.bot = Bot::news, .plans = 2, .minutes = 8, .share = 0.05, .threshold = 0.35,
      .misreads = 0.3, .from = 0, .to = 20, .often = 6},
     {.bot = Bot::world_events, .plans = 4, .minutes = 45, .share = 0.05, .threshold = 0.5,
-     .misreads = 0.45, .from = 3, .to = 60, .often = 1.6},
+     .misreads = 0.45, .from = 3, .to = 60, .often = 1.6, .reckons = 0.4, .pays = 0},
     {.bot = Bot::value, .plans = 5, .minutes = 90, .share = 0.05, .threshold = 0.9,
-     .misreads = 0.35, .from = 40, .to = 150, .often = 1.2},
+     .misreads = 0.35, .from = 40, .to = 150, .often = 1.2, .reckons = 1, .pays = -0.12},
     {.bot = Bot::growth, .plans = 5, .minutes = 60, .share = 0.05, .threshold = 0.45,
-     .misreads = 0.6, .from = 5, .to = 60, .often = 1.4, .follows = 0.5},
+     .misreads = 0.6, .from = 5, .to = 60, .often = 1.4, .reckons = 0.4, .pays = 0.25, .follows = 0.5},
     {.bot = Bot::activist, .plans = 1, .minutes = 240, .share = 0.08, .threshold = 1.2,
-     .misreads = 0.4, .from = 60, .to = 120, .often = 0.6},
+     .misreads = 0.4, .from = 60, .to = 120, .often = 0.6, .reckons = 0.8, .pays = 0.05},
     {.bot = Bot::short_seller, .plans = 3, .minutes = 50, .share = 0.05, .threshold = 0.7,
-     .misreads = 0.5, .from = 4, .to = 60, .often = 1.4, .only = -1},
+     .misreads = 0.5, .from = 4, .to = 60, .often = 1.4, .reckons = 0.6, .pays = -0.1, .only = -1},
     {.bot = Bot::big_blocks, .plans = 6, .minutes = 35, .share = 0.06, .threshold = 0,
      .misreads = 0.4, .from = 20, .to = 60, .often = 0.6, .for_others = true},
     {.bot = Bot::steady, .plans = 4, .minutes = 150, .share = 0.04, .threshold = 0,
      .misreads = 0.4, .from = 0, .to = 0, .often = 0, .for_others = true},
     {.bot = Bot::cautious, .plans = 3, .minutes = 80, .share = 0.03, .threshold = 0.6,
-     .misreads = 0.35, .from = 10, .to = 60, .often = 1.0},
+     .misreads = 0.35, .from = 10, .to = 60, .often = 1.0, .reckons = 0.6, .pays = -0.05},
     {.bot = Bot::takeovers, .plans = 2, .minutes = 60, .share = 0.05, .threshold = 0.8,
-     .misreads = 0.2, .from = 1, .to = 60, .often = 1.5},
+     .misreads = 0.2, .from = 1, .to = 60, .often = 1.5, .reckons = 0.5, .pays = 0.05},
     {.bot = Bot::leveraged, .plans = 3, .minutes = 25, .share = 0.05, .threshold = 0.3,
      .misreads = 0.7, .from = 6, .to = 60, .often = 1.4, .follows = 0.9},
     {.bot = Bot::machine, .plans = 6, .minutes = 6, .share = 0.05, .threshold = 0.2,
      .misreads = 0.3, .from = 0.2, .to = 30, .often = 1.6, .follows = -0.3},
     {.bot = Bot::giant, .plans = 2, .minutes = 200, .share = 0.09, .threshold = 0.6,
-     .misreads = 0.3, .from = 90, .to = 120, .often = 0.4},
+     .misreads = 0.3, .from = 90, .to = 120, .often = 0.4, .reckons = 0.8, .pays = 0.1},
 }};
 /// A fund changes its mind: half the way to where the price is in this many days, and by this much
 /// of an ordinary day's move on its own.
@@ -119,6 +119,7 @@ Minds::Minds(std::size_t symbols, std::uint64_t seed, double rate)
       purses_(kBots),
       opinions_(kTraits.size(), std::vector<double>(symbols, 0)),
       sigmas_(symbols, 0),
+      reckoned_(symbols, 0),
       closed_out_(symbols, false) {
   for (Purse& purse : purses_) {
     purse.shares.resize(symbols);
@@ -134,6 +135,13 @@ void Minds::begin(std::size_t symbol, Price price, double sigma) {
     opinions.at(symbol) =
         std::log(static_cast<double>(std::max<Price>(price, 1))) + (sigma * random_.normal());
   }
+}
+
+void Minds::business(std::size_t symbol, Price earns, std::int64_t rate) {
+  // Twenty times what a share earns in a year when the bank's rate is three percent, fewer when
+  // money costs more. Who loses money is worth what somebody hopes: nobody can reckon it.
+  const double times = std::clamp(1 / (0.02 + (static_cast<double>(rate) / 10'000)), 8.0, 34.0);
+  reckoned_.at(symbol) = earns <= 0 ? 0 : std::log(static_cast<double>(earns) * times);
 }
 
 Price Minds::opinion(Bot bot, std::size_t symbol) const {
@@ -274,10 +282,17 @@ void Minds::think(double seconds, double day_seconds, std::span<const Seen> seen
     }
     const double price = std::log(static_cast<double>(seen[i].shown.last));
     const double own = kResearch * seen[i].sigma * std::sqrt(step);
-    for (std::vector<double>& opinions : opinions_) {
-      if (opinions[i] != 0) {
-        opinions[i] += (toward * (price - opinions[i])) + (own * random_.normal());
+    for (std::size_t fund = 0; fund < opinions_.size(); ++fund) {
+      double& opinion = opinions_[fund][i];
+      if (opinion == 0) {
+        continue;
       }
+      // The price makes most change their minds in the end; what a company earns, those who reckon.
+      const Trait& trait = kTraits.at(fund);
+      const double by_business = reckoned_[i] == 0 ? 0 : 0.35 * trait.reckons;
+      const double anchor =
+          ((1 - by_business) * price) + (by_business * (reckoned_[i] + trait.pays));
+      opinion += (toward * (anchor - opinion)) + (own * random_.normal());
     }
   }
 }

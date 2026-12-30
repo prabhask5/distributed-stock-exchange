@@ -65,6 +65,10 @@ struct Trait {
   double from = 5;
   double to = 60;
   double often = 1.5;
+  /// How much it goes by what a company earns, and not by what the price has been: from 0 to 1. Such
+  /// a fund pays this much more or less than most for what a share earns.
+  double reckons = 0;
+  double pays = 0;
   /// It goes with what the price does (1), or not (0).
   double follows = 0;
   /// It only sells (-1) or only buys (1) for its opinion.
@@ -80,6 +84,8 @@ class Minds {
 
   /// Where a symbol stands as they come to it: their opinions are around it.
   void begin(std::size_t symbol, Price price, double sigma);
+  /// What a share earns in a year (0: nobody knows) and the bank's rate, in hundredths of a percent.
+  void business(std::size_t symbol, Price earns, std::int64_t rate);
   void news(const News& news, std::int64_t now);
   /// What a trader has: told when it begins, and kept from its fills after that.
   void has(Bot bot, double cash, std::span<const std::int64_t> shares);
@@ -147,6 +153,9 @@ class Minds {
   /// By fund and symbol, the logarithm of the price it would pay; 0 while it has none.
   std::vector<std::vector<double>> opinions_;
   std::vector<double> sigmas_;
+  /// The logarithm of what a share is worth by what it earns, for a fund that reckons as most do; 0
+  /// while nobody knows.
+  std::vector<double> reckoned_;
   std::vector<std::vector<Plan>> plans_;
   std::vector<bool> closed_out_;
 };

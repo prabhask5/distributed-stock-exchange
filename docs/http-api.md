@@ -99,13 +99,14 @@ Whose the session cookie or the `Authorization: Bearer dse_…` token is: the ac
 
 | Member | Type | |
 |---|---|---|
-| `firms` | list of object: `id` (string), `kind` (one of `market_maker`, `patient`, `impulsive`, `momentum`, `contrarian`, `auctions`, `steady`, `pairs`, `high_speed`, `news`, `index_fund`, `short_seller`, `activist`, `world_events`, `value`, `growth`, `big_blocks`, `cautious`, `takeovers`, `leveraged`, `machine`, `giant`), `last_day` (list of object: `quantity` (integer), `symbol` (string)), `last_day_largest` (list of object: `price` (string), `quantity` (integer), `side` (one of `buy`, `sell`), `symbol` (string)), `made` (string), `minutes` (list of integer), `name` (string), `open_orders` (integer), `shares` (integer), `trades` (integer) |  |
+| `closed` | list of object: `began` (string), `capital` (string), `ended` (string), `followed_by` (string), `id` (string), `kind` (one of `market_maker`, `patient`, `impulsive`, `momentum`, `contrarian`, `auctions`, `steady`, `pairs`, `high_speed`, `news`, `index_fund`, `short_seller`, `activist`, `world_events`, `value`, `growth`, `big_blocks`, `cautious`, `takeovers`, `leveraged`, `machine`, `giant`), `made` (string), `name` (string) |  |
+| `firms` | list of object: `id` (string), `kind` (one of `market_maker`, `patient`, `impulsive`, `momentum`, `contrarian`, `auctions`, `steady`, `pairs`, `high_speed`, `news`, `index_fund`, `short_seller`, `activist`, `world_events`, `value`, `growth`, `big_blocks`, `cautious`, `takeovers`, `leveraged`, `machine`, `giant`), `last_day` (list of object: `quantity` (integer), `symbol` (string)), `last_day_largest` (list of object: `price` (string), `quantity` (integer), `side` (one of `buy`, `sell`), `symbol` (string)), `made` (string), `minutes` (list of integer), `name` (string), `open_orders` (integer), `shares` (integer), `since` (string), `trades` (integer) |  |
 | `spread_percent` | string | optional |
 | `trades` | integer |  |
 | `with_people` | integer |  |
 
 ```json
-{"v": 1, "trades": 812345, "with_people": 1498, "spread_percent": "0.42", "firms": [{"id": "halden-pryce", "name": "Halden Pryce", "kind": "market_maker", "trades": 402110, "shares": 51200400, "made": "18220.50", "open_orders": 144, "minutes": [840, 912, 877], "last_day": [{"symbol": "QUILO", "quantity": 4200}, {"symbol": "ZEPHA", "quantity": -1800}], "last_day_largest": [{"symbol": "QUILO", "side": "buy", "quantity": 2400, "price": "48.21"}]}]}
+{"v": 1, "trades": 812345, "with_people": 1498, "spread_percent": "0.42", "firms": [{"id": "halden-pryce", "name": "Halden Pryce", "kind": "market_maker", "trades": 402110, "shares": 51200400, "made": "18220.50", "open_orders": 144, "minutes": [840, 912, 877], "last_day": [{"symbol": "QUILO", "quantity": 4200}, {"symbol": "ZEPHA", "quantity": -1800}], "last_day_largest": [{"symbol": "QUILO", "side": "buy", "quantity": 2400, "price": "48.21"}], "since": "2026-12-01T00:00:00.000000Z"}], "closed": [{"id": "cindervane-capital", "name": "Cindervane Capital", "kind": "leveraged", "began": "2026-12-01T00:00:00.000000Z", "ended": "2026-12-02T00:00:00.000000Z", "made": "-55210400.00", "capital": "60000000.00", "followed_by": "ashlock-capital"}]}
 ```
 
 ## `GET /api/v1/firms/results`
@@ -131,7 +132,7 @@ Whose the session cookie or the `Authorization: Bearer dse_…` token is: the ac
 | Member | Type | |
 |---|---|---|
 | `next` | string | optional |
-| `orders` | list of object: `v` (integer), `affected` (integer), `average_price` (string), `client_id` (string), `exec_id` (string), `exec_type` (one of `accepted`, `trade`, `canceled`, `replaced`, `rejected`, `expired`, `restated`, `cancel_rejected`, `mass_cancel_done`, `trade_break`), `filled` (integer), `last_price` (string), `last_quantity` (integer), `leaves` (integer), `order_id` (string), `order_type` (one of `limit`, `market`, `stop`, `stop_limit`), `original_client_id` (string), `price` (string), `quantity` (integer), `reason` (string), `side` (one of `buy`, `sell`), `status` (one of `open`, `partially_filled`, `filled`, `canceled`, `rejected`, `expired`), `stop_price` (string), `symbol` (string), `text` (string), `time` (string), `time_in_force` (one of `day`, `gtc`, `at_the_open`, `ioc`, `fok`, `gtd`, `at_the_close`), `trade_id` (string) |  |
+| `orders` | list of object: `v` (integer), `affected` (integer), `average_price` (string), `client_id` (string), `display` (one of `iceberg`, `hidden`, `midpoint`), `display_quantity` (integer), `exec_id` (string), `exec_type` (one of `accepted`, `trade`, `canceled`, `replaced`, `rejected`, `expired`, `restated`, `cancel_rejected`, `mass_cancel_done`, `trade_break`), `fee` (string), `filled` (integer), `last_price` (string), `last_quantity` (integer), `leaves` (integer), `order_id` (string), `order_type` (one of `limit`, `market`, `stop`, `stop_limit`), `original_client_id` (string), `price` (string), `quantity` (integer), `reason` (string), `side` (one of `buy`, `sell`), `status` (one of `open`, `partially_filled`, `filled`, `canceled`, `rejected`, `expired`), `stop_price` (string), `symbol` (string), `text` (string), `time` (string), `time_in_force` (one of `day`, `gtc`, `at_the_open`, `ioc`, `fok`, `gtd`, `at_the_close`), `trade_id` (string) |  |
 
 ```json
 {"v": 1, "orders": [{"v": 1, "exec_type": "accepted", "exec_id": "E1-4411", "order_id": "88213", "symbol": "QUILO", "side": "buy", "order_type": "limit", "time_in_force": "day", "status": "open", "quantity": 100, "price": "48.10", "leaves": 100, "filled": 0, "time": "2026-12-02T14:30:00.123456Z"}]}
@@ -143,7 +144,7 @@ Whose the session cookie or the `Authorization: Bearer dse_…` token is: the ac
 
 | Member | Type | |
 |---|---|---|
-| `executions` | list of object: `v` (integer), `affected` (integer), `average_price` (string), `client_id` (string), `exec_id` (string), `exec_type` (one of `accepted`, `trade`, `canceled`, `replaced`, `rejected`, `expired`, `restated`, `cancel_rejected`, `mass_cancel_done`, `trade_break`), `filled` (integer), `last_price` (string), `last_quantity` (integer), `leaves` (integer), `order_id` (string), `order_type` (one of `limit`, `market`, `stop`, `stop_limit`), `original_client_id` (string), `price` (string), `quantity` (integer), `reason` (string), `side` (one of `buy`, `sell`), `status` (one of `open`, `partially_filled`, `filled`, `canceled`, `rejected`, `expired`), `stop_price` (string), `symbol` (string), `text` (string), `time` (string), `time_in_force` (one of `day`, `gtc`, `at_the_open`, `ioc`, `fok`, `gtd`, `at_the_close`), `trade_id` (string) |  |
+| `executions` | list of object: `v` (integer), `affected` (integer), `average_price` (string), `client_id` (string), `display` (one of `iceberg`, `hidden`, `midpoint`), `display_quantity` (integer), `exec_id` (string), `exec_type` (one of `accepted`, `trade`, `canceled`, `replaced`, `rejected`, `expired`, `restated`, `cancel_rejected`, `mass_cancel_done`, `trade_break`), `fee` (string), `filled` (integer), `last_price` (string), `last_quantity` (integer), `leaves` (integer), `order_id` (string), `order_type` (one of `limit`, `market`, `stop`, `stop_limit`), `original_client_id` (string), `price` (string), `quantity` (integer), `reason` (string), `side` (one of `buy`, `sell`), `status` (one of `open`, `partially_filled`, `filled`, `canceled`, `rejected`, `expired`), `stop_price` (string), `symbol` (string), `text` (string), `time` (string), `time_in_force` (one of `day`, `gtc`, `at_the_open`, `ioc`, `fok`, `gtd`, `at_the_close`), `trade_id` (string) |  |
 | `next` | string | optional |
 
 ```json
@@ -206,10 +207,10 @@ What a terminal needs to know of the exchange before anyone is signed in: whethe
 
 | Member | Type | |
 |---|---|---|
-| `traders` | list of object: `id` (string), `kind` (one of `market_maker`, `patient`, `impulsive`, `momentum`, `contrarian`, `auctions`, `steady`, `pairs`, `high_speed`, `news`, `index_fund`, `short_seller`, `activist`, `world_events`, `value`, `growth`, `big_blocks`, `cautious`, `takeovers`, `leveraged`, `machine`, `giant`, `dip_buyer`, `chaser`, `panicker`, `holder`, `day_trader`, `rumour_follower`, `superfan`, `chart_reader`, `penny_hunter`, `copycat`, `gambler`, `saver`), `made` (object: `all` (string), `day` (string), `month` (string), `week` (string)), `name` (string), `open_orders` (integer), `small` (boolean), `times_broke` (integer), `trades` (integer), `worth` (string) |  |
+| `traders` | list of object: `distance_us` (number), `id` (string), `kind` (one of `market_maker`, `patient`, `impulsive`, `momentum`, `contrarian`, `auctions`, `steady`, `pairs`, `high_speed`, `news`, `index_fund`, `short_seller`, `activist`, `world_events`, `value`, `growth`, `big_blocks`, `cautious`, `takeovers`, `leveraged`, `machine`, `giant`, `dip_buyer`, `chaser`, `panicker`, `holder`, `day_trader`, `rumour_follower`, `superfan`, `chart_reader`, `penny_hunter`, `copycat`, `gambler`, `saver`), `made` (object: `all` (string), `day` (string), `month` (string), `week` (string)), `name` (string), `open_orders` (integer), `since` (string), `small` (boolean), `times_broke` (integer), `trades` (integer), `worth` (string) |  |
 
 ```json
-{"v": 1, "traders": [{"id": "halden-pryce", "name": "Halden Pryce", "small": false, "kind": "market_maker", "trades": 18042, "open_orders": 96, "made": {"day": "20412.00", "week": "88000.00", "month": "88000.00", "all": "88000.00"}}, {"id": "small-001", "name": "dipqueen_dot", "small": true, "kind": "dip_buyer", "trades": 41, "open_orders": 0, "worth": "5455.10", "made": {"day": "12.40", "week": "-31.00", "month": "180.25", "all": "455.10"}, "times_broke": 2}]}
+{"v": 1, "traders": [{"id": "halden-pryce", "name": "Halden Pryce", "small": false, "kind": "market_maker", "trades": 18042, "open_orders": 96, "made": {"day": "20412.00", "week": "88000.00", "month": "88000.00", "all": "88000.00"}, "distance_us": 18.0, "since": "2026-12-01T00:00:00.000000Z", "worth": "900088000.00"}, {"id": "small-001", "name": "dipqueen_dot", "small": true, "kind": "dip_buyer", "trades": 41, "open_orders": 0, "worth": "5455.10", "made": {"day": "12.40", "week": "-31.00", "month": "180.25", "all": "455.10"}, "times_broke": 2, "distance_us": 120000.0}]}
 ```
 
 ## `GET /api/v1/traders/one`
@@ -221,25 +222,26 @@ What a terminal needs to know of the exchange before anyone is signed in: whethe
 | `diary` | list of object: `name` (string), `price` (string), `quantity` (integer), `side` (one of `buy`, `sell`), `small` (boolean), `symbol` (string), `time` (string), `trader` (string), `why` (one of `quote`, `impulse`, `news`, `rise`, `fall`, `cheap`, `dear`, `plan`, `auction`, `pair`, `habit`, `rumour`, `forced`) |  |
 | `history` | list of object: `made` (string), `time` (string) |  |
 | `last_day` | list of object: `quantity` (integer), `symbol` (string) |  |
-| `trader` | object: `id` (string), `kind` (one of `market_maker`, `patient`, `impulsive`, `momentum`, `contrarian`, `auctions`, `steady`, `pairs`, `high_speed`, `news`, `index_fund`, `short_seller`, `activist`, `world_events`, `value`, `growth`, `big_blocks`, `cautious`, `takeovers`, `leveraged`, `machine`, `giant`, `dip_buyer`, `chaser`, `panicker`, `holder`, `day_trader`, `rumour_follower`, `superfan`, `chart_reader`, `penny_hunter`, `copycat`, `gambler`, `saver`), `made` (object: `all` (string), `day` (string), `month` (string), `week` (string)), `name` (string), `open_orders` (integer), `small` (boolean), `times_broke` (integer), `trades` (integer), `worth` (string) |  |
+| `trader` | object: `distance_us` (number), `id` (string), `kind` (one of `market_maker`, `patient`, `impulsive`, `momentum`, `contrarian`, `auctions`, `steady`, `pairs`, `high_speed`, `news`, `index_fund`, `short_seller`, `activist`, `world_events`, `value`, `growth`, `big_blocks`, `cautious`, `takeovers`, `leveraged`, `machine`, `giant`, `dip_buyer`, `chaser`, `panicker`, `holder`, `day_trader`, `rumour_follower`, `superfan`, `chart_reader`, `penny_hunter`, `copycat`, `gambler`, `saver`), `made` (object: `all` (string), `day` (string), `month` (string), `week` (string)), `name` (string), `open_orders` (integer), `since` (string), `small` (boolean), `times_broke` (integer), `trades` (integer), `worth` (string) |  |
 
 ```json
-{"v": 1, "trader": {"id": "small-001", "name": "dipqueen_dot", "small": true, "kind": "dip_buyer", "trades": 41, "open_orders": 0, "worth": "5455.10", "made": {"day": "12.40", "week": "-31.00", "month": "180.25", "all": "455.10"}}, "history": [{"time": "2026-12-01T00:00:00.000000Z", "made": "410.00"}, {"time": "2026-12-02T14:30:00.000000Z", "made": "455.10"}], "diary": [{"time": "2026-12-02T14:30:00.000000Z", "trader": "small-001", "name": "dipqueen_dot", "small": true, "why": "fall", "symbol": "QUILO", "side": "buy", "quantity": 12, "price": "48.20"}], "last_day": [{"symbol": "QUILO", "quantity": 12}]}
+{"v": 1, "trader": {"id": "small-001", "name": "dipqueen_dot", "small": true, "kind": "dip_buyer", "trades": 41, "open_orders": 0, "worth": "5455.10", "made": {"day": "12.40", "week": "-31.00", "month": "180.25", "all": "455.10"}, "distance_us": 120000.0}, "history": [{"time": "2026-12-01T00:00:00.000000Z", "made": "410.00"}, {"time": "2026-12-02T14:30:00.000000Z", "made": "455.10"}], "diary": [{"time": "2026-12-02T14:30:00.000000Z", "trader": "small-001", "name": "dipqueen_dot", "small": true, "why": "fall", "symbol": "QUILO", "side": "buy", "quantity": 12, "price": "48.20"}], "last_day": [{"symbol": "QUILO", "quantity": 12}]}
 ```
 
 ## `GET /api/v1/news`
 
-`GET /api/v1/news`: the last hundred or so headlines, the newest first, with how far each price has moved since; the `calendar` of companies that say what they earned, for this trading day and the next two; a report of each of the last trading days; and the `records` of the exchange.
+`GET /api/v1/news`: the last hundred or so headlines, the newest first, with how far each price has moved since; the `calendar` of companies that say what they earned, for this trading day and the next two; a report of each of the last trading days, with how much it was like one of a real exchange; the `records` of the exchange; and the invented central `bank`.
 
 | Member | Type | |
 |---|---|---|
+| `bank` | object: `before` (string), `inflation` (string), `next_time` (string), `rate` (string), `unemployment` (string) | optional |
 | `calendar` | list of object: `earned` (string), `expected` (string), `symbol` (string), `time` (string) |  |
-| `days` | list of object: `best` (list of object: `id` (string), `made` (string), `name` (string), `trades` (integer)), `dollars` (integer), `down` (list of object: `change_percent` (string), `close` (string), `symbol` (string)), `headline` (string), `largest` (object: `dollars` (integer), `quantity` (integer), `side` (one of `buy`, `sell`), `symbol` (string), `trader` (string)), `small_best` (list of object: `id` (string), `made` (string), `name` (string), `trades` (integer)), `small_worst` (list of object: `id` (string), `made` (string), `name` (string), `trades` (integer)), `time` (string), `trades` (integer), `up` (list of object: `change_percent` (string), `close` (string), `symbol` (string)), `worst` (list of object: `id` (string), `made` (string), `name` (string), `trades` (integer)) |  |
+| `days` | list of object: `best` (list of object: `id` (string), `made` (string), `name` (string), `trades` (integer)), `dollars` (integer), `down` (list of object: `change_percent` (string), `close` (string), `symbol` (string)), `headline` (string), `largest` (object: `dollars` (integer), `quantity` (integer), `side` (one of `buy`, `sell`), `symbol` (string), `trader` (string)), `realism` (list of object: `high` (number), `id` (string), `low` (number), `value` (number)), `small_best` (list of object: `id` (string), `made` (string), `name` (string), `trades` (integer)), `small_worst` (list of object: `id` (string), `made` (string), `name` (string), `trades` (integer)), `time` (string), `trades` (integer), `up` (list of object: `change_percent` (string), `close` (string), `symbol` (string)), `worst` (list of object: `id` (string), `made` (string), `name` (string), `trades` (integer)) |  |
 | `headlines` | list of object: `about` (list of object: `good` (boolean), `moved_percent` (string), `symbol` (string)), `by_owner` (boolean), `detail` (string), `id` (string), `kind` (one of `company`, `industry`, `economy`, `world`, `trader`, `results`, `exchange`), `time` (string), `title` (string), `trader` (string) |  |
 | `records` | list of object: `before` (string), `record` (one of `busiest_second`, `busiest_minute`, `largest_trade`, `best_day`, `worst_day`, `highest_index`, `biggest_rise`, `biggest_fall`), `symbol` (string), `time` (string), `trader` (string), `value` (string) |  |
 
 ```json
-{"v": 1, "headlines": [{"id": "7301", "time": "2026-12-02T14:30:00.000000Z", "kind": "company", "title": "Quilo Systems sells out next year\u2019s chips by lunch", "detail": "Every factory is booked until spring.", "about": [{"symbol": "QUILO", "good": true, "moved_percent": "3.10"}]}], "calendar": [{"symbol": "ZEPHA", "time": "2026-12-02T14:30:00.000000Z", "expected": "1.32", "earned": "1.41"}, {"symbol": "QUILO", "time": "2026-12-02T16:10:00.000000Z", "expected": "0.80"}], "days": [{"time": "2026-12-02T14:30:00.000000Z", "trades": 13204410, "dollars": 981220400, "best": [{"id": "halden-pryce", "name": "Halden Pryce", "made": "20412.00", "trades": 120}], "worst": [{"id": "quickfall-trading", "name": "Quickfall Trading", "made": "-18200.00", "trades": 120}], "small_best": [{"id": "small-001", "name": "dipqueen_dot", "made": "120.00", "trades": 120}], "small_worst": [{"id": "small-007", "name": "snarl_forever", "made": "-88.00", "trades": 120}], "up": [{"symbol": "QUILO", "close": "49.70", "change_percent": "3.10"}], "down": [{"symbol": "ZEPHA", "close": "98.00", "change_percent": "-2.00"}], "largest": {"trader": "Stonemere Bank", "symbol": "QUILO", "side": "buy", "quantity": 50000, "dollars": 2410000}, "headline": "Quilo Systems sells out next year\u2019s chips by lunch"}], "records": [{"record": "busiest_second", "value": "1204", "before": "980", "time": "2026-12-02T14:30:00.000000Z"}, {"record": "biggest_rise", "value": "9.80", "time": "2026-12-02T14:30:00.000000Z", "symbol": "QUILO"}]}
+{"v": 1, "headlines": [{"id": "7301", "time": "2026-12-02T14:30:00.000000Z", "kind": "company", "title": "Quilo Systems sells out next year\u2019s chips by lunch", "detail": "Every factory is booked until spring.", "about": [{"symbol": "QUILO", "good": true, "moved_percent": "3.10"}]}], "calendar": [{"symbol": "ZEPHA", "time": "2026-12-02T14:30:00.000000Z", "expected": "1.32", "earned": "1.41"}, {"symbol": "QUILO", "time": "2026-12-02T16:10:00.000000Z", "expected": "0.80"}], "days": [{"time": "2026-12-02T14:30:00.000000Z", "trades": 13204410, "dollars": 981220400, "best": [{"id": "halden-pryce", "name": "Halden Pryce", "made": "20412.00", "trades": 120}], "worst": [{"id": "quickfall-trading", "name": "Quickfall Trading", "made": "-18200.00", "trades": 120}], "small_best": [{"id": "small-001", "name": "dipqueen_dot", "made": "120.00", "trades": 120}], "small_worst": [{"id": "small-007", "name": "snarl_forever", "made": "-88.00", "trades": 120}], "up": [{"symbol": "QUILO", "close": "49.70", "change_percent": "3.10"}], "down": [{"symbol": "ZEPHA", "close": "98.00", "change_percent": "-2.00"}], "largest": {"trader": "Stonemere Bank", "symbol": "QUILO", "side": "buy", "quantity": 50000, "dollars": 2410000}, "headline": "Quilo Systems sells out next year\u2019s chips by lunch", "realism": [{"id": "tails", "value": 8.21, "low": 4.0, "high": 100.0}, {"id": "giants", "value": 0.61, "low": 0.45, "high": 0.97}]}], "records": [{"record": "busiest_second", "value": "1204", "before": "980", "time": "2026-12-02T14:30:00.000000Z"}, {"record": "biggest_rise", "value": "9.80", "time": "2026-12-02T14:30:00.000000Z", "symbol": "QUILO"}], "bank": {"rate": "3.25", "before": "3.00", "inflation": "2.41", "unemployment": "4.52", "next_time": "2026-12-02T18:03:00.000000Z"}}
 ```
 
 ## `GET /api/v1/movers`
@@ -257,6 +259,42 @@ What a terminal needs to know of the exchange before anyone is signed in: whethe
 
 ```json
 {"v": 1, "symbol": "QUILO", "seconds": 60, "change_percent": "3.10", "buyers": [{"trader": "farrow-gale", "name": "Farrow Gale", "small": false, "bought": 180200, "sold": 0, "trades": 9}], "sellers": [{"name": "People", "small": false, "bought": 0, "sold": 4820, "trades": 1}], "headline": {"id": "7301", "time": "2026-12-02T14:30:00.000000Z", "kind": "company", "title": "Quilo Systems sells out next year\u2019s chips by lunch", "detail": "Every factory is booked until spring.", "about": [{"symbol": "QUILO", "good": true, "moved_percent": "3.10"}]}}
+```
+
+## `GET /api/v1/companies`
+
+`GET /api/v1/companies`: what each company does beside its price: what a share earned in the last quarter and is expected to earn in the next, and when the company says so; its dividend and its split, when one is to come; the shares that are left to borrow and what that costs in a year; the market maker that has to quote in it, and how it kept to that today; and when it trades for the last time, for one that cannot pay its lenders. A quarter is four trading days here.
+
+| Member | Type | |
+|---|---|---|
+| `companies` | list of object: `borrow` (object: `available` (integer), `borrowed` (integer), `rate_percent` (string)), `dividend` (object: `amount` (string), `time` (string)), `earned` (string), `expected` (string), `is_new` (boolean), `last_day` (string), `lead` (object: `at_best_percent` (string), `id` (string), `name` (string), `present_percent` (string), `spread_percent` (string)), `results_time` (string), `sales` (integer), `split` (object: `from` (integer), `into` (integer), `time` (string)), `symbol` (string) |  |
+
+```json
+{"v": 1, "companies": [{"symbol": "QUILO", "earned": "0.72", "expected": "0.80", "sales": 412000000, "results_time": "2026-12-02T16:10:00.000000Z", "dividend": {"amount": "0.25", "time": "2026-12-04T14:30:00.000000Z"}, "split": {"into": 4, "from": 1, "time": "2026-12-04T14:30:00.000000Z"}, "borrow": {"available": 2210400, "borrowed": 310000, "rate_percent": "1.35"}, "lead": {"id": "halden-pryce", "name": "Halden Pryce", "present_percent": "99.20", "at_best_percent": "71.40", "spread_percent": "0.08"}}, {"symbol": "ZEPHA", "earned": "-0.12", "expected": "-0.20", "sales": 38000000, "borrow": {"available": 0, "borrowed": 900000, "rate_percent": "64.00"}, "last_day": "2026-12-02T14:30:00.000000Z", "is_new": true}]}
+```
+
+## `GET /api/v1/races`
+
+`GET /api/v1/races?symbol=QUILO`: the last races for an offer that was too cheap or a bid that was too high, the newest first, and who came when, in microseconds after there was something to see. Without `symbol`, of all companies. `400` for a query that cannot be read.
+
+| Member | Type | |
+|---|---|---|
+| `races` | list of object: `price` (string), `runners` (list of object: `microseconds` (number), `name` (string), `pulls` (boolean), `quantity` (integer), `trader` (string), `won` (boolean)), `side` (one of `buy`, `sell`), `symbol` (string), `time` (string) |  |
+
+```json
+{"v": 1, "races": [{"symbol": "QUILO", "time": "2026-12-02T14:30:00.123456Z", "side": "buy", "price": "48.21", "runners": [{"trader": "nanowick", "name": "Nanowick", "pulls": false, "microseconds": 7.4, "won": true, "quantity": 300}, {"trader": "halden-pryce", "name": "Halden Pryce", "pulls": true, "microseconds": 19.1, "won": false, "quantity": 0}]}]}
+```
+
+## `GET /api/v1/speed`
+
+`GET /api/v1/speed`: the last hour of the exchange, a minute at a time, the newest last: the messages a second of all engines, how long an order waited for its answer (the median, and what 99 of 100 were within, of the slowest engine), and how many races there were.
+
+| Member | Type | |
+|---|---|---|
+| `minutes` | list of object: `ack_p50_us` (integer), `ack_p99_us` (integer), `messages_per_second` (integer), `races` (integer), `time` (string) |  |
+
+```json
+{"v": 1, "minutes": [{"time": "2026-12-02T14:30:00.000000Z", "messages_per_second": 1840, "ack_p50_us": 74, "ack_p99_us": 2200, "races": 21}]}
 ```
 
 ## `GET /api/v1/exchange/history`
