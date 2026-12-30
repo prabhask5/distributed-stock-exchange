@@ -1,6 +1,8 @@
 #include "dse/data/copies.hpp"
 
+#include <fcntl.h>
 #include <sodium.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -34,6 +36,10 @@ constexpr std::int64_t kAgainAfter = 500'000'000;
 constexpr std::int64_t kAgainAtMost = 4'000'000'000;
 /// A file that nobody asked for any more is deleted.
 constexpr std::int64_t kFileUnused = 60'000'000'000;
+/// How often a database that is written to a file goes on to the disk, and how much of one that
+/// comes in.
+constexpr std::chrono::milliseconds kWriteOutEvery{100};
+constexpr std::uint64_t kWriteOutBytes = std::uint64_t{8} << 20U;
 /// There is a file of this name while a copy leads and no other is in step with it: whatever it
 /// was told last, nobody else was.
 constexpr const char* kAlone = "leads-alone";
@@ -53,27 +59,46 @@ Point from_wire(const wire::CopyPosition& position) {
           .seq = static_cast<std::int64_t>(position.seq())};
 }
 
+/// The SHA-256 of what comes a piece at a time.
+class Digest {
+ public:
+  Digest() { crypto_hash_sha256_init(&state_); }
+  void add(const void* bytes, std::size_t size) {
+    crypto_hash_sha256_update(&state_, static_cast<const unsigned char*>(bytes), size);
+  }
+  [[nodiscard]] std::vector<std::uint8_t> done() {
+    std::vector<std::uint8_t> digest(crypto_hash_sha256_BYTES);
+    crypto_hash_sha256_final(&state_, digest.data());
+    return digest;
+  }
+
+ private:
+  crypto_hash_sha256_state state_{};
+};
+
+/// Puts on the disk what was written to a file so far. Gigabytes that wait in memory go there all
+/// at once with the next commit of the database beside them, which then takes seconds.
+void write_out(const std::filesystem::path& path) {
+  const int file = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+  if (file >= 0) {
+    ::fdatasync(file);
+    ::close(file);
+  }
+}
+
 /// The SHA-256 of a file; nothing if it cannot be read.
 std::optional<std::vector<std::uint8_t>> digest_of(const std::filesystem::path& path) {
   std::ifstream file(path, std::ios::binary);
-  crypto_hash_sha256_state state{};
-  crypto_hash_sha256_init(&state);
+  Digest digest;
   std::vector<char> bytes(std::size_t{1} << 20U);
   while (file) {
     file.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-    crypto_hash_sha256_update(
-        &state,
-        reinterpret_cast<
-            const unsigned char*>(  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
-            bytes.data()),
-        static_cast<unsigned long long>(file.gcount()));
+    digest.add(bytes.data(), static_cast<std::size_t>(file.gcount()));
   }
   if (!file.eof()) {
     return std::nullopt;
   }
-  std::vector<std::uint8_t> digest(crypto_hash_sha256_BYTES);
-  crypto_hash_sha256_final(&state, digest.data());
-  return digest;
+  return digest.done();
 }
 
 /// The leader's database as of a moment, in a file: made beside what the service does, then sent
@@ -114,6 +139,10 @@ struct Receiving {
   std::uint64_t asked_to = 0;
   std::int64_t asked_at = 0;
   std::vector<std::uint8_t> digest;
+  /// Of what has come: a database of gigabytes is not read again when the last of it is here, which
+  /// would take longer than a leader may be silent.
+  Digest so_far;
+  std::uint64_t written_out = 0;
   std::ofstream file;
 };
 
@@ -174,6 +203,8 @@ struct Copies::State {
   /// When somebody last heard anyone but this copy lead; 0 for never.
   std::int64_t elsewhere_at = 0;
   std::int64_t said_at = 0;
+  /// The last turn of this one.
+  std::int64_t turned_at = 0;
 
   // As the leader:
   /// Commits up to this one were told to whoever asked for them with no copy having them.
@@ -187,6 +218,21 @@ struct Copies::State {
   std::int64_t arriving_seq = 0;
   std::vector<std::uint8_t> arriving;
   std::optional<Receiving> receiving;
+
+  /// A process that stood still, or was busy with something else, has heard nobody meanwhile: that
+  /// is not the others' silence, and they have their time from now on.
+  void turn(std::int64_t now) {
+    const std::int64_t away = turned_at == 0 ? 0 : now - turned_at;
+    turned_at = now;
+    if (away < options.silence / 2) {
+      return;
+    }
+    heard_leader = std::min(now, heard_leader + away);
+    since = std::min(now, since + away);
+    for (auto& [id, other] : others) {
+      other.heard_at = std::min(now, other.heard_at + away);
+    }
+  }
 
   // --- saying ----------------------------------------------------------------------
 
@@ -564,6 +610,12 @@ struct Copies::State {
     sending->used_at = now;
     LOG_INFO(log::logger(), "a copy needs the whole database: it is written to a file");
     sending->making = std::thread([raw = sending.get(), from = store->file()] {
+      const std::jthread to_the_disk([&](const std::stop_token& enough) {
+        while (!enough.stop_requested()) {
+          std::this_thread::sleep_for(kWriteOutEvery);
+          write_out(raw->path);
+        }
+      });
       const auto done = [&]() -> std::expected<void, std::string> {
         auto database = Database::open(from);
         if (!database) {
@@ -679,7 +731,13 @@ struct Copies::State {
         reinterpret_cast<const char*>(  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
             part.bytes().data()),
         static_cast<std::streamsize>(part.bytes().size()));
+    file.so_far.add(part.bytes().data(), part.bytes().size());
     file.have += part.bytes().size();
+    if (file.have - file.written_out >= kWriteOutBytes) {
+      file.file.flush();
+      write_out(options.directory / kArriving);
+      file.written_out = file.have;
+    }
     file.asked_at = now;
     if (file.have < file.size) {
       if (file.have >= std::min(file.asked_to, file.size)) {
@@ -689,8 +747,7 @@ struct Copies::State {
     }
     file.file.close();
     const bool written = !file.file.fail();
-    const auto digest = digest_of(options.directory / kArriving);
-    const bool whole = written && digest && *digest == file.digest;
+    const bool whole = written && file.so_far.done() == file.digest;
     receiving.reset();
     if (whole) {
       LOG_INFO(log::logger(), "the leader's database has arrived: {} bytes", part.size());
@@ -793,6 +850,7 @@ Copies::~Copies() = default;
 
 void Copies::hear(const wire::CopyMessage& message, std::int64_t now) {
   State& state = *state_;
+  state.turn(now);
   const std::uint64_t from = message.from_copy();
   state.twin =
       state.twin || (from == state.options.id && message.from_life() != state.options.life);
@@ -838,6 +896,7 @@ void Copies::hear(const wire::CopyMessage& message, std::int64_t now) {
 
 void Copies::tick(std::int64_t now) {
   State& state = *state_;
+  state.turn(now);
   if (state.leaving_since != 0 || state.arrived) {
     return;
   }
