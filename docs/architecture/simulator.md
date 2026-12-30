@@ -30,7 +30,7 @@ To the people who trade with them the first 24 are **firms**: each has an invent
 
 Every message has a way to go: `Simulator::distance` says how long one of a trader's takes to the exchange, from 7 µs (the high-speed firm) and 9 to 15 µs (the makers) over 0.07 to 60 ms (the funds) to 60 to 250 ms (small traders), a little different each time. Messages are sent in the order in which they would arrive. So speed decides who trades:
 
-**Races.** When what the makers believe has moved past a quote that still stands, everybody who can see it runs: the makers to take their quotes away, the fast firms and some funds to trade with them. Who arrives first has it. About one a minute a company. The gateway that runs the bots tells each on `dse.race.v1` with who ran, when each arrived and what it got, and the website shows them in slow motion.
+**Races.** When what the makers believe has moved past a quote that still stands, everybody who can see it runs: the makers to take their quotes away, the fast firms and some funds to trade with them. Who arrives first has it. Some ten a minute over the whole exchange, most of them in the companies that move the most. The gateway that runs the bots tells each on `dse.race.v1` with who ran, when each arrived and what it got, and the website shows them in slow motion.
 
 What is measured here is the simulation's own time: the nanoseconds of a race are not the machine's. How fast the machine is stands on [Performance](performance.md).
 

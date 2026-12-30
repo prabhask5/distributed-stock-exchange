@@ -8,7 +8,12 @@ DSE (Distributed Stock Exchange) is a whole stock exchange in software: order bo
 
 <p>
   <img src="docs/images/floor.png" width="49%" alt="The floor: firms at their desks, small traders on foot, and a line for each trade" />
-  <img src="docs/images/trade.png" width="49%" alt="The trade screen: the order form, the chart, the book and the tape" />
+  <img src="docs/images/trade.png" width="49%" alt="The trade screen: the order form, the book as it stood over the last two minutes with every trade on it, and what the company earns" />
+</p>
+
+<p>
+  <img src="docs/images/speed.png" width="49%" alt="Speed: a race for a price in slow motion, and how many microseconds each firm is from the exchange" />
+  <img src="docs/images/wire.png" width="49%" alt="The wire: what the traders say, and the results, dividends and bank meetings to come" />
 </p>
 
 <p>

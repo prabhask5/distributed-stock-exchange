@@ -3,7 +3,6 @@
 
 import { token } from '@dse/tokens';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { tapes } from '../../data/store';
 import { price, tickAt } from '../../format';
 import { extent, kFirstMs, kKeptMs, kLookMs, light, looksAt } from './depth';
 import { instrument } from './state';
@@ -54,25 +53,22 @@ function draw(canvas: HTMLCanvasElement, symbol: string): boolean {
   });
   pen.globalAlpha = 1;
   // What traded: up for a buyer who did not wait, down for a seller.
-  const start = all[0]?.at ?? end;
   pen.fillStyle = token('text');
   pen.strokeStyle = token('ground');
-  for (const print of tapes.peek()[symbol] ?? []) {
-    const at = Date.parse(print.time);
-    if (at < start || at > end) {
-      continue;
-    }
-    const size = Math.min(9, 2.5 + Math.sqrt(print.quantity) / 6);
+  for (const { at, traded } of all) {
     const x = across(at);
-    const y = up(Number(print.price));
-    const way = print.aggressor === 'buy' ? -1 : 1;
-    pen.beginPath();
-    pen.moveTo(x, y + way * size);
-    pen.lineTo(x - size * 0.8, y - way * size * 0.6);
-    pen.lineTo(x + size * 0.8, y - way * size * 0.6);
-    pen.closePath();
-    pen.fill();
-    pen.stroke();
+    for (const { price: paid, buys, quantity } of traded) {
+      const size = Math.min(9, 2.5 + Math.sqrt(quantity) / 6);
+      const y = up(Number(paid));
+      const way = buys ? -1 : 1;
+      pen.beginPath();
+      pen.moveTo(x, y + way * size);
+      pen.lineTo(x - size * 0.8, y - way * size * 0.6);
+      pen.lineTo(x + size * 0.8, y - way * size * 0.6);
+      pen.closePath();
+      pen.fill();
+      pen.stroke();
+    }
   }
   // The prices, about every fifty pixels.
   pen.fillStyle = token('text-dim');

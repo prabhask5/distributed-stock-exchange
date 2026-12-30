@@ -25,10 +25,32 @@ describe('the book over time', () => {
     expect(looksAt('ZEPHA')).toHaveLength(1);
   });
 
+  it('has what traded between two looks, together for each price and side', () => {
+    const print = (id: number, aggressor: 'buy' | 'sell', quantity: number) => ({
+      trade_id: String(id),
+      time: '2026-12-02T14:30:00Z',
+      price: '48.22',
+      quantity,
+      aggressor,
+      condition: 'regular' as const,
+    });
+    const before = [print(1, 'buy', 500)];
+    look(book('KORVI', '48.20', '48.22'), 1_000, before);
+    expect(looksAt('KORVI')[0]?.traded).toEqual([]);
+    const more = [print(4, 'sell', 7), print(3, 'buy', 20), print(2, 'buy', 100), ...before];
+    look(book('KORVI', '48.20', '48.22'), 1_250, more);
+    look(book('KORVI', '48.20', '48.22'), 1_500, more);
+    expect(looksAt('KORVI')[1]?.traded).toEqual([
+      { price: '48.22', buys: false, quantity: 7 },
+      { price: '48.22', buys: true, quantity: 120 },
+    ]);
+    expect(looksAt('KORVI')[2]?.traded).toEqual([]);
+  });
+
   it('shows every price that matters, with a little room', () => {
     const shown = extent([
-      { at: 0, bids: [level('48.20', 100)], asks: [level('48.30', 400)] },
-      { at: 250, bids: [level('48.25', 100)], asks: [level('48.40', 200)] },
+      { at: 0, bids: [level('48.20', 100)], asks: [level('48.30', 400)], traded: [] },
+      { at: 250, bids: [level('48.25', 100)], asks: [level('48.40', 200)], traded: [] },
     ]);
     expect(shown?.low).toBeLessThan(48.2);
     expect(shown?.high).toBeGreaterThan(48.3);

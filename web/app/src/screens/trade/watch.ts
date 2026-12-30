@@ -2,7 +2,7 @@
 
 import { effect } from '@preact/signals';
 import type { Book } from '../../data/protocol';
-import { books } from '../../data/store';
+import { books, tapes } from '../../data/store';
 import { kLookMs, look } from './depth';
 
 /** Looks at the book of `symbol` for as long as the returned function has not been called. */
@@ -13,7 +13,7 @@ export function watch(symbol: string): () => void {
   });
   const every = setInterval(() => {
     if (now !== undefined) {
-      look(now, Date.now());
+      look(now, Date.now(), tapes.peek()[symbol]);
     }
   }, kLookMs);
   return () => {

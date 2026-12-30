@@ -1,13 +1,20 @@
 // The book over time (§ Website): how the book of the symbol that is open has stood since then,
 // and where each price of it is in a picture. Nothing here draws.
 
-import type { Book, Level } from '../../data/protocol';
+import type { Book, Level, Trade } from '../../data/protocol';
 
 /** A look at the book, `at` milliseconds of the clock. */
 export interface Look {
   at: number;
   bids: readonly Level[];
   asks: readonly Level[];
+  /** What traded since the look before, together for each price and side. */
+  traded: readonly Traded[];
+}
+export interface Traded {
+  price: string;
+  buys: boolean;
+  quantity: number;
 }
 
 /** How often the book is looked at, how long that is kept, and how deep it goes. */
@@ -19,17 +26,38 @@ const kDeep = 12;
 
 const looks: Look[] = [];
 let of = '';
+/** The newest print of the last look. */
+let seen = 0;
 
 export function looksAt(symbol: string): readonly Look[] {
   return symbol === of ? looks : [];
 }
 
-export function look(book: Book, at: number): void {
-  if (book.symbol !== of) {
+export function look(book: Book, at: number, tape: readonly Trade[] = []): void {
+  const first = book.symbol !== of;
+  if (first) {
     of = book.symbol;
     looks.length = 0;
   }
-  looks.push({ at, bids: book.bids.slice(0, kDeep), asks: book.asks.slice(0, kDeep) });
+  // The tape has the newest first; what traded before the first look is of no look.
+  const newest = Number(tape[0]?.trade_id ?? seen);
+  const traded = new Map<string, Traded>();
+  for (const print of tape) {
+    if (first || Number(print.trade_id) <= seen) {
+      break;
+    }
+    const buys = print.aggressor === 'buy';
+    const key = `${print.price} ${buys ? 'buy' : 'sell'}`;
+    const before = traded.get(key)?.quantity ?? 0;
+    traded.set(key, { price: print.price, buys, quantity: before + print.quantity });
+  }
+  seen = newest;
+  looks.push({
+    at,
+    bids: book.bids.slice(0, kDeep),
+    asks: book.asks.slice(0, kDeep),
+    traded: [...traded.values()],
+  });
   while (looks.length > 0 && at - (looks[0]?.at ?? at) > kKeptMs) {
     looks.shift();
   }
