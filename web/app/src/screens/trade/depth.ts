@@ -18,6 +18,9 @@ interface Traded {
   quantity: number;
 }
 
+/** What a look needs to know of a trade. */
+type Print = Pick<Trade, 'trade_id' | 'price' | 'aggressor' | 'quantity'>;
+
 /** How often the book is looked at, how long that is kept, and how deep it goes. */
 export const kLookMs = 250;
 export const kKeptMs = 120_000;
@@ -34,7 +37,7 @@ export function looksAt(symbol: string): readonly Look[] {
   return symbol === of ? looks : [];
 }
 
-export function look(book: Book, at: number, tape: readonly Trade[] = []): void {
+export function look(book: Book, at: number, tape: readonly Print[] = []): void {
   const first = book.symbol !== of;
   if (first) {
     of = book.symbol;
