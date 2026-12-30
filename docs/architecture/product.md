@@ -4,7 +4,7 @@ Who the exchange is for, and what a visitor can do on it.
 
 ## Who it is for
 
-1. **Visitors to the public instance** (the reference deployment runs at a public URL; the repository uses `exchange.example.com`). They arrive with no account, place a trade within seconds, and come away understanding how an exchange works.
+1. **Visitors to the public instance**, [exchange.prabhas.io](https://exchange.prabhas.io) (everywhere else the repository says `exchange.example.com`). They arrive with no account, place a trade within seconds, and come away understanding how an exchange works.
 2. **Programmers** who run an exchange of their own and point a trading bot at it: a documented WebSocket API and a genuine FIX 4.4 session. The public instance is a website: it does not offer credentials or take FIX from outside.
 3. **People reading the code**, who want to see how a low-latency distributed system is put together, measured and tested.
 4. **Self-hosters** who want their own exchange: `docker compose up`, or one app per component on any container host, with any topology.
@@ -21,7 +21,6 @@ Who the exchange is for, and what a visitor can do on it.
 - **Reset** the account to the starting balance.
 - A **leaderboard** of human accounts by return over the current trading day, a week, a month and all time (bots excluded; display names are GitHub logins or generated guest names).
 - **How it works page**: the live topology (gateways, engines with the markets they own, data services, their health and message rates), the path of an order through the system, and links to the code.
-
 - **Watch the exchange live**: a big board of every company, the trading floor, the wire with every headline and who moved which price, and a control room with how it runs and how it went over time. 24 firms and 120 small traders can each be followed: how it decides, its diary, what it has made since it began ([News](news.md), [Simulator](simulator.md)).
 - **Borrow**: buy with borrowed money or sell short, up to twice what the account is worth, with positions closed by the exchange when it owes too much ([Gateway](gateway.md), "Borrowing").
 

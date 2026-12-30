@@ -2,7 +2,7 @@
 
 Each component is its own image, built from its Dockerfile in this repository, so any container host can run the exchange. Two shapes are supported, and nothing in the repository names a particular host:
 
-- **One app per component** on a platform that builds from the repository (the public instance): each component deploys and rolls back alone, a push rebuilds only what it changed, and the gateway gets pull request previews. Swarm-style services give health-checked updates with automatic rollback.
+- **One app per component** on a platform that builds from the repository: each component deploys and rolls back alone, a push rebuilds only what it changed, and the gateway gets pull request previews. Swarm-style services give health-checked updates with automatic rollback.
 - **`deploy/compose.yml`**, one service per component, for any host that runs a compose file, a plain server included.
 
 ## Images
@@ -36,13 +36,13 @@ Written step by step in `docs/deploy-docker.md`. For all three: built from the r
 
 `deploy/compose.yml` runs one of each component, `restart: unless-stopped`, for any host that takes a compose file.
 
-| Service | Volume at `/var/lib/dse` | Published | Settings and secrets |
-|---|---|---|---|
-| `data-service` | `database` | nothing | `deploy/data-service.env` (optional) |
-| `matching-engine` | `journal` | nothing | `deploy/matching-engine.env` (optional) |
-| `fix-gateway` | none | `PUBLISH_HTTP` (8080), `PUBLISH_FIX` (9878) | `deploy/fix-gateway.env` (optional) |
+| Service | Volume at `/var/lib/dse` | Published |
+|---|---|---|
+| `data-service` | `database` | nothing |
+| `matching-engine` | `journal` | nothing |
+| `fix-gateway` | none | `PUBLISH_HTTP` (8080), `PUBLISH_FIX` (9878) |
 
-- `DSE_DISCOVERY=data-service:11811` and `DSE_MODE=gateway` are set in the file; the `*.env` files are never committed.
+- **What makes the parts one exchange is in the file** (`DSE_DISCOVERY=data-service:11811`, `DSE_MODE=gateway`), **and what somebody may want otherwise is not**: that goes into `.env` beside it, which every component is given whole. Each takes the settings that are its own and passes over the others'. A `<service>.env` is read after it. Neither is ever committed.
 - A deploy is `docker compose -f deploy/compose.yml up -d --build`; one component alone by naming it. Compose stops a container before starting its replacement, which the data service and engine need; the gateway's clients are logged out and log on again (15 s grace period). The one-app-per-component shape replaces the gateway with no gap.
 
 ## Preview deployments
@@ -67,14 +67,9 @@ FIX is raw TCP, so it cannot go through an HTTP proxy or Cloudflare's free proxy
 
 `GET /api/v1/status` on the public domain for an uptime monitor; `/metrics` on each component's internal health port for Prometheus.
 
-## What an operator sets up once
+## What only the host shows
 
-1. GitHub: give the host access to the repository; create a GitHub OAuth app for the production domain; a GHCR token with `write:packages` if the host keeps images in a registry for rollbacks.
-2. DNS: `exchange` (proxied or not), `fix.exchange` (DNS-only), `*.preview` (DNS-only, wildcard) pointing at the server.
-3. The host: create the three apps per `docs/deploy-docker.md`; enable rollbacks; add the Traefik TCP file; set secrets (`DSE_SESSION_SECRET`, `DSE_GITHUB_CLIENT_ID`/`SECRET`, optional `DSE_TURNSTILE_SECRET`).
-4. For previews: the label `preview` in the repository.
-
-What only the host itself shows is looked at once, when it is set up: a push to `main` deploys only the components whose watch paths changed; a labelled pull request gets a working preview; each component rolls back to its earlier image.
+`docs/deploy-docker.md` is the operator's guide. Three things depend on the platform and are looked at once when an exchange is set up on it: a push to `main` deploys only the components whose watch paths changed; a labelled pull request gets a working preview; each component rolls back to its earlier image.
 
 ## What the tests hold
 

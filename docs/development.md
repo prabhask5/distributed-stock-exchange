@@ -32,6 +32,18 @@ python3 -m pytest tests/fix           # the FIX suites, against build/dev (DSE_B
 pnpm -C web install && pnpm -C web test && pnpm -C web lint
 ```
 
+The binaries land in `build/<preset>/`. A data service and an engine beside each other, by hand:
+
+```bash
+export DSE_DISCOVERY=127.0.0.1:11811
+DSE_DATA_DIR=/tmp/dse/data DSE_SEED_DIR="$PWD/deploy/seed" DSE_DISCOVERY_SERVER=$DSE_DISCOVERY \
+  DSE_HEALTH_ADDR=127.0.0.1:8081 build/dev/data-service/dse-data-service &
+DSE_DATA_DIR=/tmp/dse/engine DSE_HEALTH_ADDR=127.0.0.1:8082 build/dev/matching-engine/dse-matching-engine &
+DSE_HEALTH_ADDR=127.0.0.1:8082 build/dev/matching-engine/dse-matching-engine healthcheck   # "ok" once it has its markets
+```
+
+`GET /health` on that address says `ok`, `starting: <what>` or `degraded: <why>`; `GET /metrics` is Prometheus text. A service given a configuration with mistakes prints every one and exits with status 2.
+
 The terminal's browser tests run beside the image, on a machine with Node and the browsers (`npx playwright install` in `web/`):
 
 ```bash
@@ -57,3 +69,16 @@ Follow [CLAUDE.md](../CLAUDE.md), section 3: read the page of what you touch, wr
 3. Make it: `standards release patch` (or `minor`, `major`), the same on the dashboard, or push a tag `v1.2.3`. Every suite runs and the images are built for both architectures beside them. When all of it has passed, the images are put on GHCR and the release is out with the compose file: from then on it can be deployed.
 
 Nothing is changed in the repository for a version: the images are told theirs. The version in `CMakeLists.txt` is what a build from source says, with `+source` behind it.
+
+## Where things are
+
+```
+fix-gateway/  matching-engine/  data-service/   the three services
+common/       code they share: configuration, logging, metrics, the health listener, the trading schedule, DDS messaging
+idl/          the messages between the services, and the C++ generated from them
+web/          the website (pnpm workspace)
+deploy/       the toolchain image, the all-in-one entrypoint, compose and Traefik examples, the seed data
+tests/        every test, benchmark and fuzz target
+scripts/      the generators of what is committed
+docs/         the guides, and docs/architecture/: how each area works
+```

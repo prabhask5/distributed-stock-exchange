@@ -22,6 +22,9 @@ namespace {
 
 constexpr std::string_view kPrefix = "DSE_";
 constexpr std::string_view kConfigVariable = "DSE_CONFIG";
+// What a deployment says to Compose and to the image's supervisor, in the environment that every
+// component is given (§ Deployment).
+constexpr std::array<std::string_view, 2> kOfTheDeployment = {"DSE_MODE", "DSE_VERSION"};
 constexpr std::uint32_t kMaxDomainId = 232;  // the highest DDS domain id whose ports fit in 16 bits
 constexpr std::size_t kMaxNodeNameLength = 63;
 constexpr std::size_t kMaxInterfaceLength = 15;  // IFNAMSIZ - 1, and the longest IPv4 address
@@ -1114,6 +1117,9 @@ std::expected<LoadedConfig, std::vector<std::string>> load(Component component,
     }
     const auto* const option = std::ranges::find(kOptions, variable, &Option::variable);
     if (option == kOptions.end()) {
+      if (std::ranges::contains(kOfTheDeployment, variable)) {
+        continue;
+      }
       loaded.warnings.push_back(std::format("{}: unknown variable, ignored", variable));
       continue;
     }

@@ -4,7 +4,15 @@ The gateway takes FIX 4.4 clients on `DSE_FIX_ADDR` (default port 9878). Any FIX
 
 ## A credential
 
-A credential is made over the web API, for the account that asks, and its password is shown once. The [README](../README.md#a-fix-credential) has the three commands.
+A credential is made over the web API, for the account that asks, and its password is shown once. This makes a guest account and a credential for it:
+
+```bash
+json=(-H 'Origin: http://localhost:8080' -H 'Content-Type: application/json')
+session=$(curl -si -X POST "${json[@]}" -d '{}' http://localhost:8080/api/v1/auth/guest | sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\).*/\1/p')
+curl -s -X POST "${json[@]}" -H "Cookie: $session" -d '{"label":"my bot"}' http://localhost:8080/api/v1/credentials/fix
+```
+
+The session in the cookie is that account from then on: a browser that has it sees the same orders. `POST /api/v1/credentials/tokens` makes a token for the [web API](http-api.md) in the same way.
 
 ## Connecting
 

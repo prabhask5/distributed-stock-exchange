@@ -25,7 +25,7 @@ If the services must cross a network you do not own, connect them through a VPN 
 
 The exchange holds each visitor, and all of them together, to its limits, and stays up under a flood of requests, connections, guest accounts and orders. Three things around it are yours to set:
 
-- **Limits on the containers**, on a server that does other things too, so that the exchange can never take all of it. In Compose, for each service: `cpus: 0.75`, `mem_limit: 768m`, `pids_limit: 256`, `cpu_shares: 512` (other containers come first when the processor is busy), and a log that is rotated (`logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }`). An exchange with the simulator uses a small part of that.
+- **Limits on the containers**, on a server that does other things too, so that the exchange can never take all of it. In Compose, for each service: `cpus: 1.5`, `mem_limit: 768m`, `pids_limit: 256`, `cpu_shares: 512` (other containers come first when the processor is busy), and a log that is rotated (`logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }`). The whole exchange with its simulated traders uses about half a processor and 400 MB, so these only matter when something is wrong. They go into `compose.override.yml` beside `compose.yml`, which Compose takes by itself.
 - **Something in front of it.** The proxy and the line to your server are used before the exchange sees a request, and no limit of its own protects them. Behind Cloudflare, let the server be reached only through it (a tunnel, or a firewall that admits only Cloudflare), and add a rate limiting rule for the site.
 - **Turnstile** (above), if guest accounts are being made by programs: the hourly total then keeps people out as well.
 
