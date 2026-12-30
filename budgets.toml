@@ -92,10 +92,10 @@ max = 120
 what = "A book update to all of them: from the first of the timed clients having it to the last, 99th percentile over 30 s, four event loops, the engine, the load and the 10,000 clients on the same host"
 
 [[budget]]
-name = "data.behind"
-unit = "reports"
-max = 500
-what = "Reports the data service has yet to record when 10 s of 10,000 orders a second (20,000 reports a second) end: a fortieth of a second's worth at most, so its queue does not grow"
+name = "data.catchup"
+unit = "ms"
+max = 1500
+what = "How long after 10 s of 10,000 orders a second (20,000 reports a second) end until the data service has recorded them all: the second between two commits and the commit, so its queue does not grow"
 
 [[budget]]
 name = "deployment.sim.cpu"

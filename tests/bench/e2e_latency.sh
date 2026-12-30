@@ -141,7 +141,8 @@ if [[ -f "$work/loadgen.out" ]]; then
 fi
 refused=$(awk '$1 == "e2e.session.refused" { print $2 }' "$work/loadgen.out" 2>/dev/null || true)
 # The data service records every report (§ Data service): how far behind the engine it is when the
-# load ends, and how long it takes to have them all. Each order that reached the engine is two
+# load ends, and how long it takes to have them all. Up to a second of them waits for the next
+# commit, so it is the time that says whether the queue grows. Each order that reached the engine is two
 # reports, its acceptance and its cancel; one the gateway refused is none.
 behind() {
   python3 - "$1" "$2" "$(((rate * seconds - ${refused:-0}) * 2))" <<'PYTHON'
