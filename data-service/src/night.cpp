@@ -177,18 +177,18 @@ class Settling {
     if (*been != 0) {
       return Night{};
     }
-    const std::array steps{&Settling::read_companies, &Settling::fees,   &Settling::interest,
-                           &Settling::dividends,      &Settling::splits, &Settling::leaving,
-                           &Settling::arriving,       &Settling::businesses,
-                           &Settling::who_fails,      &Settling::write_companies,
-                           &Settling::firms,          &Settling::tell_everybody};
+    const std::array steps{
+        &Settling::read_companies,  &Settling::fees,       &Settling::interest,
+        &Settling::dividends,       &Settling::splits,     &Settling::leaving,
+        &Settling::arriving,        &Settling::businesses, &Settling::who_fails,
+        &Settling::write_companies, &Settling::firms,      &Settling::tell_everybody};
     for (const auto step : steps) {
       if (auto done = (this->*step)(); !done) {
         return Error(std::move(done.error()));
       }
     }
-    if (auto kept = run(*database_, "INSERT INTO nights (trading_day, at) VALUES (?, ?)",
-                        {day_, now_});
+    if (auto kept =
+            run(*database_, "INSERT INTO nights (trading_day, at) VALUES (?, ?)", {day_, now_});
         !kept) {
       return Error(std::move(kept.error()));
     }
@@ -256,12 +256,12 @@ class Settling {
                  Row one{.symbol = row.text(0), .name = row.text(1), .sector = row.text(2)};
                  int at = 3;
                  for (std::int64_t* const field :
-                      {&one.market_id,   &one.volatility, &one.price,        &one.shares,
-                       &one.base,        &one.sales,      &one.margin_bp,    &one.growth_bp,
-                       &one.earned,      &one.expected,   &one.results_day,  &one.results_at_bp,
-                       &one.will_say,    &one.will_expect, &one.losses,      &one.weak_days,
-                       &one.dividend,    &one.dividend_day, &one.split_into, &one.split_from,
-                       &one.split_day,   &one.last_day,   &one.status}) {
+                      {&one.market_id, &one.volatility,   &one.price,       &one.shares,
+                       &one.base,      &one.sales,        &one.margin_bp,   &one.growth_bp,
+                       &one.earned,    &one.expected,     &one.results_day, &one.results_at_bp,
+                       &one.will_say,  &one.will_expect,  &one.losses,      &one.weak_days,
+                       &one.dividend,  &one.dividend_day, &one.split_into,  &one.split_from,
+                       &one.split_day, &one.last_day,     &one.status}) {
                    *field = row.integer(at++);
                  }
                  companies_.push_back(std::move(one));
@@ -277,11 +277,12 @@ class Settling {
                           " weak_days = ?14, dividend = ?15, dividend_day = ?16, split_into = ?17,"
                           " split_from = ?18, split_day = ?19, last_day = ?20, status = ?21"
                           " WHERE symbol = ?1",
-                          {one.symbol, one.shares, one.base, one.sales, one.margin_bp,
-                           one.growth_bp, one.earned, one.expected, one.results_day,
-                           one.results_at_bp, one.will_say, one.will_expect, one.losses,
-                           one.weak_days, one.dividend, one.dividend_day, one.split_into,
-                           one.split_from, one.split_day, one.last_day, one.status});
+                          {one.symbol,      one.shares,        one.base,      one.sales,
+                           one.margin_bp,   one.growth_bp,     one.earned,    one.expected,
+                           one.results_day, one.results_at_bp, one.will_say,  one.will_expect,
+                           one.losses,      one.weak_days,     one.dividend,  one.dividend_day,
+                           one.split_into,  one.split_from,    one.split_day, one.last_day,
+                           one.status});
           !done) {
         return done;
       }
@@ -319,9 +320,7 @@ class Settling {
   Done interest() {
     const std::int64_t rate = world::economy_of(day_).rate + kOverTheBank;
     std::vector<std::pair<std::int64_t, std::int64_t>> owed;
-    const auto owes = [&](Statement& row) {
-      owed.emplace_back(row.integer(0), row.integer(1));
-    };
+    const auto owes = [&](Statement& row) { owed.emplace_back(row.integer(0), row.integer(1)); };
     if (auto read = ask(*database_,
                         "SELECT account_id, CAST(-cash AS REAL) * ?1 / 10000 / ?2 FROM balances"
                         " WHERE cash < 0",
@@ -367,10 +366,9 @@ class Settling {
     for (const Row& one : companies_) {
       found[one.symbol] = {0, 0};
     }
-    if (auto read = ask(*database_, kLending, {},
-                        [&](Statement& row) {
-                          found[row.text(0)] = {row.integer(1), row.integer(2)};
-                        });
+    if (auto read =
+            ask(*database_, kLending, {},
+                [&](Statement& row) { found[row.text(0)] = {row.integer(1), row.integer(2)}; });
         !read) {
       return Error(std::move(read.error()));
     }
@@ -390,11 +388,10 @@ class Settling {
       }
       // Who owes shares pays it to whom they belong.
       std::vector<std::pair<std::int64_t, std::int64_t>> holders;
-      if (auto read = ask(*database_, "SELECT account_id, quantity FROM positions WHERE symbol = ?",
-                          {one.symbol},
-                          [&](Statement& row) {
-                            holders.emplace_back(row.integer(0), row.integer(1));
-                          });
+      if (auto read =
+              ask(*database_, "SELECT account_id, quantity FROM positions WHERE symbol = ?",
+                  {one.symbol},
+                  [&](Statement& row) { holders.emplace_back(row.integer(0), row.integer(1)); });
           !read) {
         return read;
       }
@@ -504,14 +501,14 @@ class Settling {
           !done) {
         return done;
       }
-      if (auto done = quantity == 0
-                          ? run(*database_,
-                                "DELETE FROM positions WHERE account_id = ? AND symbol = ?",
-                                {held.account_id, one.symbol})
-                          : run(*database_,
-                                "UPDATE positions SET quantity = ?3 WHERE account_id = ?1"
-                                " AND symbol = ?2",
-                                {held.account_id, one.symbol, quantity});
+      if (auto done =
+              quantity == 0
+                  ? run(*database_, "DELETE FROM positions WHERE account_id = ? AND symbol = ?",
+                        {held.account_id, one.symbol})
+                  : run(*database_,
+                        "UPDATE positions SET quantity = ?3 WHERE account_id = ?1"
+                        " AND symbol = ?2",
+                        {held.account_id, one.symbol, quantity});
           !done) {
         return done;
       }
@@ -552,11 +549,10 @@ class Settling {
         continue;
       }
       std::vector<std::pair<std::int64_t, std::int64_t>> holders;
-      if (auto read = ask(*database_, "SELECT account_id, quantity FROM positions WHERE symbol = ?",
-                          {one.symbol},
-                          [&](Statement& row) {
-                            holders.emplace_back(row.integer(0), row.integer(1));
-                          });
+      if (auto read =
+              ask(*database_, "SELECT account_id, quantity FROM positions WHERE symbol = ?",
+                  {one.symbol},
+                  [&](Statement& row) { holders.emplace_back(row.integer(0), row.integer(1)); });
           !read) {
         return read;
       }
@@ -574,8 +570,10 @@ class Settling {
       }
       one.status = 2;
       ++left;
-      if (auto done = run(*database_, "UPDATE instruments SET revision = revision + 1"
-                          " WHERE symbol = ?", {one.symbol});
+      if (auto done = run(*database_,
+                          "UPDATE instruments SET revision = revision + 1"
+                          " WHERE symbol = ?",
+                          {one.symbol});
           !done) {
         return done;
       }
@@ -615,8 +613,7 @@ class Settling {
     }
     const double factor = (worth_left / base_left) / (worth / base);
     for (Row& one : companies_) {
-      one.base = std::max<std::int64_t>(
-          1, std::llround(static_cast<double>(one.base) * factor));
+      one.base = std::max<std::int64_t>(1, std::llround(static_cast<double>(one.base) * factor));
     }
     return {};
   }
@@ -667,8 +664,9 @@ class Settling {
     const std::int64_t price = std::llround(chances_.between(8, 60)) * kDollar;
     const std::int64_t day = day_ + 1 + place;
     say(wire::HeadlineKind::EXCHANGE_NEWS, std::format("{} is coming to the exchange", one.name),
-        std::format("Its shares, {}, are offered at {}. They trade {}, from the opening auction on.",
-                    one.symbol, money(price), place == 0 ? "tomorrow" : "in a few days"));
+        std::format(
+            "Its shares, {}, are offered at {}. They trade {}, from the opening auction on.",
+            one.symbol, money(price), place == 0 ? "tomorrow" : "in a few days"));
     return run(*database_, "INSERT INTO coming (symbol, day, price) VALUES (?, ?, ?)",
                {std::string(one.symbol), day, price});
   }
@@ -713,10 +711,10 @@ class Settling {
           base += static_cast<double>(other.shares) * static_cast<double>(other.base);
         }
       }
-      one.base = worth > 0 && base > 0
-                     ? std::max<std::int64_t>(
-                           1, std::llround(static_cast<double>(price) * base / worth))
-                     : price;
+      one.base =
+          worth > 0 && base > 0
+              ? std::max<std::int64_t>(1, std::llround(static_cast<double>(price) * base / worth))
+              : price;
       if (auto done = run(*database_,
                           "INSERT INTO instruments (symbol, market_id, display_name, sector, tier,"
                           " round_lot, reference_price, volatility) VALUES (?, ?, ?, ?, 2, 100, ?,"
@@ -736,8 +734,7 @@ class Settling {
         return done;
       }
       changed(*market);
-      say(wire::HeadlineKind::EXCHANGE_NEWS,
-          std::format("{} trades for the first time", one.name),
+      say(wire::HeadlineKind::EXCHANGE_NEWS, std::format("{} trades for the first time", one.name),
           std::format("{} begins with the opening auction, around {}.", symbol, money(price)));
       companies_.push_back(std::move(one));
     }
@@ -769,11 +766,11 @@ class Settling {
   void next_quarter(Row& one) {
     one.results_at_bp = 600 + static_cast<std::int64_t>(chances_.next() % 8'600);
     // What an ordinary surprise is of: a sixtieth of the price is a good quarter's earnings.
-    const double usual = std::max(std::abs(static_cast<double>(one.expected)),
-                                  static_cast<double>(one.price) / 80);
+    const double usual =
+        std::max(std::abs(static_cast<double>(one.expected)), static_cast<double>(one.price) / 80);
     const double tail = chances_.of(0.12) ? 3 : 1;
-    one.will_say = std::llround(static_cast<double>(one.expected) +
-                                (usual * 0.09 * tail * chances_.normal()));
+    one.will_say =
+        std::llround(static_cast<double>(one.expected) + (usual * 0.09 * tail * chances_.normal()));
     // Business goes with the times, and back to where it usually is.
     const world::Climate climate = world::weather_of(day_).climate;
     const double times = climate == world::Climate::boom    ? 250
@@ -840,8 +837,7 @@ class Settling {
       const std::int64_t wanted = one.price / (80 * kDollar);
       one.split_into = wanted >= 18 ? 20 : wanted >= 9 ? 10 : 5;
       one.split_from = 1;
-    } else if (one.weak_days >= kWeakDays && one.price >= kDollar / 8 &&
-               one.shares >= 5'000'000) {
+    } else if (one.weak_days >= kWeakDays && one.price >= kDollar / 8 && one.shares >= 5'000'000) {
       one.split_into = 1;
       one.split_from = 10;
     } else {
@@ -858,8 +854,7 @@ class Settling {
   /// Now and then a company cannot pay its lenders: one that keeps losing money sooner, and a
   /// large calm one hardly ever.
   Done who_fails() {
-    const auto lately = number(*database_,
-                               "SELECT COALESCE(MAX(last_day), 0) FROM companies");
+    const auto lately = number(*database_, "SELECT COALESCE(MAX(last_day), 0) FROM companies");
     if (!lately) {
       return Error(lately.error());
     }
@@ -873,8 +868,7 @@ class Settling {
       }
       const double nervous = static_cast<double>(one.volatility) / 5'000;
       const double risk = (0.0009 * nervous * nervous) + (one.losses >= 3 ? 0.02 : 0) +
-                          (one.weak_days >= 12 ? 0.05 : 0) +
-                          (one.price < kDollar / 8 ? 0.3 : 0);
+                          (one.weak_days >= 12 ? 0.05 : 0) + (one.price < kDollar / 8 ? 0.3 : 0);
       if (!chances_.of(risk)) {
         continue;
       }
@@ -885,9 +879,9 @@ class Settling {
       one.split_into = 0;
       one.split_from = 0;
       one.split_day = 0;
-      wire::Headline headline = say(
-          wire::HeadlineKind::COMPANY_NEWS, std::format("{} cannot pay its lenders", one.name),
-          "It goes to court to be wound up. Today is the last day on which its shares trade.");
+      wire::Headline headline =
+          say(wire::HeadlineKind::COMPANY_NEWS, std::format("{} cannot pay its lenders", one.name),
+              "It goes to court to be wound up. Today is the last day on which its shares trade.");
       wire::HeadlineEffect effect;
       effect.symbol(one.symbol);
       effect.shift_bp(-8'800);
@@ -909,22 +903,22 @@ class Settling {
       std::int64_t price = 0;
     };
     std::vector<Held> all;
-    if (auto read = ask(*database_,
-                        std::format("WITH prices AS ({}), given AS (SELECT symbol, SUM(quantity) AS"
-                                    " quantity FROM adjustments WHERE account_id = ?1 AND symbol IS"
-                                    " NOT NULL AND reason = 'credit' GROUP BY symbol)"
-                                    " SELECT pr.symbol, COALESCE(p.quantity, 0),"
-                                    " COALESCE(g.quantity, 0), pr.price FROM prices pr"
-                                    " LEFT JOIN positions p ON p.symbol = pr.symbol"
-                                    "  AND p.account_id = ?1"
-                                    " LEFT JOIN given g ON g.symbol = pr.symbol"
-                                    " WHERE p.quantity IS NOT NULL OR g.quantity IS NOT NULL",
-                                    kPrices),
-                        {account_id},
-                        [&](Statement& row) {
-                          all.push_back({row.text(0), row.integer(1), row.integer(2),
-                                         row.integer(3)});
-                        });
+    if (auto read =
+            ask(*database_,
+                std::format("WITH prices AS ({}), given AS (SELECT symbol, SUM(quantity) AS"
+                            " quantity FROM adjustments WHERE account_id = ?1 AND symbol IS"
+                            " NOT NULL AND reason = 'credit' GROUP BY symbol)"
+                            " SELECT pr.symbol, COALESCE(p.quantity, 0),"
+                            " COALESCE(g.quantity, 0), pr.price FROM prices pr"
+                            " LEFT JOIN positions p ON p.symbol = pr.symbol"
+                            "  AND p.account_id = ?1"
+                            " LEFT JOIN given g ON g.symbol = pr.symbol"
+                            " WHERE p.quantity IS NOT NULL OR g.quantity IS NOT NULL",
+                            kPrices),
+                {account_id},
+                [&](Statement& row) {
+                  all.push_back({row.text(0), row.integer(1), row.integer(2), row.integer(3)});
+                });
         !read) {
       return read;
     }
@@ -940,15 +934,15 @@ class Settling {
             !done) {
           return done;
         }
-        if (auto done = run(*database_, "UPDATE balances SET cash = cash + ?2 WHERE account_id = ?1",
-                            {account_id, held.given * held.price});
+        if (auto done =
+                run(*database_, "UPDATE balances SET cash = cash + ?2 WHERE account_id = ?1",
+                    {account_id, held.given * held.price});
             !done) {
           return done;
         }
       }
       const std::int64_t traded = held.quantity - held.given;
-      if (auto done =
-              adjust(account_id, "delisted", traded * held.price, held.symbol, -traded);
+      if (auto done = adjust(account_id, "delisted", traded * held.price, held.symbol, -traded);
           !done) {
         return done;
       }
@@ -957,8 +951,8 @@ class Settling {
         !done) {
       return done;
     }
-    const auto left = number(*database_, "SELECT cash FROM balances WHERE account_id = ?",
-                             {account_id});
+    const auto left =
+        number(*database_, "SELECT cash FROM balances WHERE account_id = ?", {account_id});
     if (!left) {
       return Error(left.error());
     }
@@ -1013,10 +1007,11 @@ class Settling {
           has = capital;
         }
         const auto* const first = std::ranges::find(world::kFirms, firm.bot, &world::FirmName::bot);
-        if (auto done = run(*database_,
-                            "INSERT INTO firm_lives (bot, life, name, id, began, capital)"
-                            " VALUES (?, 1, ?, ?, ?, ?)",
-                            {firm.bot, std::string{first->name}, std::string{first->id}, now_, has});
+        if (auto done =
+                run(*database_,
+                    "INSERT INTO firm_lives (bot, life, name, id, began, capital)"
+                    " VALUES (?, 1, ?, ?, ?, ?)",
+                    {firm.bot, std::string{first->name}, std::string{first->id}, now_, has});
             !done) {
           return done;
         }
@@ -1038,8 +1033,7 @@ class Settling {
         return Error(brought.error());
       }
       if (auto done = succeed(firm.account_id, *kind, firm.life,
-                              firm.equity - firm.capital - *brought,
-                              firm.name, capital);
+                              firm.equity - firm.capital - *brought, firm.name, capital);
           !done) {
         return done;
       }
@@ -1082,13 +1076,15 @@ class Settling {
     }
     std::string id;
     for (const char letter : next) {
-      id += letter == ' ' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
+      id +=
+          letter == ' ' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
     }
     if (auto done = wind_up(account_id, capital); !done) {
       return done;
     }
     // What it makes from here is the new firm's.
-    for (const auto& [sql, values] : std::initializer_list<std::pair<std::string_view, std::vector<Value>>>{
+    for (const auto& [sql, values] :
+         std::initializer_list<std::pair<std::string_view, std::vector<Value>>>{
              {"UPDATE firm_lives SET ended = ?3, made = ?4 WHERE bot = ?1 AND life = ?2",
               {std::string(kind.bot), life, now_, made}},
              {"INSERT INTO firm_lives (bot, life, name, id, began, capital) VALUES (?, ?, ?, ?, ?,"
@@ -1111,8 +1107,7 @@ class Settling {
         return done;
       }
     }
-    say(wire::HeadlineKind::TRADER_NEWS,
-        std::format("{} has gone under", name),
+    say(wire::HeadlineKind::TRADER_NEWS, std::format("{} has gone under", name),
         std::format("It has lost nearly everything. What it had was sold. {} begins in its place "
                     "with {}.",
                     next, money(capital)));
@@ -1120,7 +1115,8 @@ class Settling {
     return {};
   }
 
-  // --- telling ------------------------------------------------------------------------------------
+  // --- telling
+  // ------------------------------------------------------------------------------------
 
   Done tell_everybody() {
     constexpr std::int64_t kAccountChanged =
@@ -1131,9 +1127,9 @@ class Settling {
       }
     }
     for (const auto& [market_id, changed] : markets_) {
-      if (auto done = run(*database_,
-                          "UPDATE markets SET revision = revision + 1 WHERE market_id = ?",
-                          {market_id});
+      if (auto done =
+              run(*database_, "UPDATE markets SET revision = revision + 1 WHERE market_id = ?",
+                  {market_id});
           !done) {
         return done;
       }
@@ -1182,7 +1178,9 @@ std::int64_t lending_rate(std::int64_t lent, std::int64_t lendable) noexcept {
   // A third of a percent while there are plenty, and very much for the last ones.
   constexpr double kPlenty = 30;
   const double used =
-      lendable <= 0 ? 1 : std::clamp(static_cast<double>(lent) / static_cast<double>(lendable), 0.0, 1.0);
+      lendable <= 0
+          ? 1
+          : std::clamp(static_cast<double>(lent) / static_cast<double>(lendable), 0.0, 1.0);
   return std::llround(kPlenty + (8'000 * std::pow(used, 6)));
 }
 
@@ -1268,29 +1266,30 @@ std::expected<void, std::string> keep_realism(Database& database, std::int64_t t
     return been ? Done{} : Error(been.error());
   }
   constexpr std::int64_t kMinute = 60'000'000'000;
-  const auto minutes = static_cast<std::size_t>(std::max<std::int64_t>(0, (closed - opened) / kMinute));
+  const auto minutes =
+      static_cast<std::size_t>(std::max<std::int64_t>(0, (closed - opened) / kMinute));
   std::map<std::string, SymbolDay> days;
-  if (auto read = ask(database,
-                      "SELECT k.symbol, k.start_time, k.close, k.volume, k.notional, c.fund"
-                      " FROM companies c JOIN candles k ON k.symbol = c.symbol"
-                      " AND k.interval_seconds = 60 AND k.start_time >= ?1 AND k.start_time < ?2"
-                      " ORDER BY k.symbol, k.start_time",
-                      {opened, closed},
-                      [&](Statement& row) {
-                        SymbolDay& day = days[row.text(0)];
-                        day.fund = row.integer(5) != 0;
-                        const auto at = static_cast<std::size_t>((row.integer(1) - opened) / kMinute);
-                        // A minute without a trade: the price is where it was.
-                        while (day.closes.size() < std::min(at, minutes)) {
-                          day.closes.push_back(day.closes.empty()
-                                                   ? static_cast<double>(row.integer(2))
-                                                   : day.closes.back());
-                          day.volumes.push_back(0);
-                        }
-                        day.closes.push_back(static_cast<double>(row.integer(2)));
-                        day.volumes.push_back(static_cast<double>(row.integer(3)));
-                        day.dollars += static_cast<double>(row.integer(4)) / 1e4;
-                      });
+  if (auto read =
+          ask(database,
+              "SELECT k.symbol, k.start_time, k.close, k.volume, k.notional, c.fund"
+              " FROM companies c JOIN candles k ON k.symbol = c.symbol"
+              " AND k.interval_seconds = 60 AND k.start_time >= ?1 AND k.start_time < ?2"
+              " ORDER BY k.symbol, k.start_time",
+              {opened, closed},
+              [&](Statement& row) {
+                SymbolDay& day = days[row.text(0)];
+                day.fund = row.integer(5) != 0;
+                const auto at = static_cast<std::size_t>((row.integer(1) - opened) / kMinute);
+                // A minute without a trade: the price is where it was.
+                while (day.closes.size() < std::min(at, minutes)) {
+                  day.closes.push_back(day.closes.empty() ? static_cast<double>(row.integer(2))
+                                                          : day.closes.back());
+                  day.volumes.push_back(0);
+                }
+                day.closes.push_back(static_cast<double>(row.integer(2)));
+                day.volumes.push_back(static_cast<double>(row.integer(3)));
+                day.dollars += static_cast<double>(row.integer(4)) / 1e4;
+              });
       !read) {
     return read;
   }

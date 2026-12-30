@@ -2,10 +2,11 @@
 // with the companies of a seed, as fast as it goes. Prints the figures of § Realism and what the
 // market did; what the simulator's numbers are chosen with.
 //
-//   dse-realism <seed directory> [days] [seed] [rate] [first trading day] [news, 0 or 1] [all, 0 or 1]
+//   dse-realism <seed directory> [days] [seed] [rate] [first trading day] [news, 0 or 1] [all, 0 or
+//   1]
 //
-// Its last lines are for budgets.toml: of a day's figures, the most that were outside, and how far on
-// the way prices were five minutes after a headline, on the day that was slowest.
+// Its last lines are for budgets.toml: of a day's figures, the most that were outside, and how far
+// on the way prices were five minutes after a headline, on the day that was slowest.
 
 #include <algorithm>
 #include <cmath>
@@ -36,29 +37,30 @@ int main(int argc, char** argv) {
                          .fund = one.fund});
   }
   const data::SeedMarket& market = seed->markets.front();
-  test::SimulatedDays days(companies,
-                           {.kind = engine::ScheduleKind::compressed,
-                            .closed_seconds = 60,
-                            .pre_open_seconds = 120,
-                            .continuous_seconds = market.continuous_seconds,
-                            .closing_call_seconds = 180,
-                            .closing_cutoff_seconds = 30},
-                           {.seed = static_cast<std::uint64_t>(number(3, 1)), .rate = number(4, 100)},
-                           static_cast<std::int64_t>(number(5, 62'000)));
+  test::SimulatedDays days(
+      companies,
+      {.kind = engine::ScheduleKind::compressed,
+       .closed_seconds = 60,
+       .pre_open_seconds = 120,
+       .continuous_seconds = market.continuous_seconds,
+       .closing_call_seconds = 180,
+       .closing_cutoff_seconds = 30},
+      {.seed = static_cast<std::uint64_t>(number(3, 1)), .rate = number(4, 100)},
+      static_cast<std::int64_t>(number(5, 62'000)));
   days.with_news = number(6, 1) != 0;
   std::ptrdiff_t outside = 0;
   double answered = 1;
   for (int day = 0; day < static_cast<int>(number(2, 1)); ++day) {
     const test::DayResult result = days.run_a_day();
-    std::println("day {}: {} trades ({:.0f}/s), {} messages ({:.1f} a trade), {} refused, mood {:.2f}",
-                 day + 1, result.trades, static_cast<double>(result.trades) / result.seconds,
-                 result.messages,
-                 static_cast<double>(result.messages) / static_cast<double>(result.trades),
-                 result.refused, result.mood);
+    std::println(
+        "day {}: {} trades ({:.0f}/s), {} messages ({:.1f} a trade), {} refused, mood {:.2f}",
+        day + 1, result.trades, static_cast<double>(result.trades) / result.seconds,
+        result.messages, static_cast<double>(result.messages) / static_cast<double>(result.trades),
+        result.refused, result.mood);
     const auto figures = data::realism_of(result.symbols);
     outside = std::max(outside, std::ranges::count_if(figures, [](const data::RealismFigure& one) {
-                return !one.within();
-              }));
+                         return !one.within();
+                       }));
     answered = std::min(answered, days.answered());
     for (const data::RealismFigure& figure : figures) {
       std::println("  {:9} {:7.3f}  [{}, {}] {}", figure.id, figure.value, figure.low, figure.high,
@@ -79,9 +81,10 @@ int main(int argc, char** argv) {
     std::println("");
     std::println("  five minutes after a headline a price has gone {:.0f} % of the way",
                  100 * days.answered());
-    std::println("  {} races, {:.1f} runners each, the maker first in {:.0f} %", races,
-                 static_cast<double>(runners) / static_cast<double>(std::max<std::size_t>(races, 1)),
-                 100.0 * static_cast<double>(pulled) / static_cast<double>(std::max<std::size_t>(races, 1)));
+    std::println(
+        "  {} races, {:.1f} runners each, the maker first in {:.0f} %", races,
+        static_cast<double>(runners) / static_cast<double>(std::max<std::size_t>(races, 1)),
+        100.0 * static_cast<double>(pulled) / static_cast<double>(std::max<std::size_t>(races, 1)));
     double lead = 0;
     for (std::size_t i = 0; i < companies.size(); ++i) {
       const auto duty = days.simulator().duty(i);

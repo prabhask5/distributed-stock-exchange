@@ -21,7 +21,7 @@ The pages, by area:
 | [Gateway](docs/architecture/gateway.md) | Sessions, FIX 4.4, pre-trade risk, market-data fan-out, several gateways |
 | [Web API](docs/architecture/web-api.md) | HTTP and WebSocket, accounts and sign-in |
 | [Website](docs/architecture/website.md) | Every screen, the design, its budgets |
-| [Simulator](docs/architecture/simulator.md) | The simulated traders and their prices |
+| [Simulator](docs/architecture/simulator.md) | The simulated traders, and how the price comes of what they do |
 | [News](docs/architecture/news.md) | Headlines and how a price follows them, the index, moods, records |
 | [Performance](docs/architecture/performance.md) | Techniques, budgets, benchmarks |
 | [Deployment](docs/architecture/deployment.md) | Images, one app per component, previews, rollbacks, FIX over TLS |
@@ -240,11 +240,11 @@ A connection whose upgrade request showed a session cookie or an API token is al
 
 ## The simulator
 
-`dse_gateway_sim` (`fix-gateway/include/dse/gateway/sim/simulator.hpp`) is the model and the bots, and knows nothing else: it is told the time, what each symbol shows (best bid and offer, last price, bands, limit state, phase) and what became of its orders, and it says what to send through a `Desk`. The funds and the small traders are decided for by `sim::Minds` (`minds.hpp`), and what happens in the world is `sim::NewsDesk`'s (`stories.hpp`, [News](docs/architecture/news.md)). Its randomness is its own split of a 64-bit Mersenne twister from the seed, so the same seed and the same calls give the same orders on any machine (`Simulator.TheSameSeedAndTheSameCallsGiveTheSameOrders`).
+`dse_gateway_sim` (`fix-gateway/include/dse/gateway/sim/simulator.hpp`) is the bots, and knows nothing else: it is told the time, what each symbol shows (best bid and offer and their sizes, last price, bands, limit state, phase) and what became of its orders, and it says what to send through a `Desk`. The funds and the small traders are decided for by `sim::Minds` (`minds.hpp`), and what happens in the world is `sim::NewsDesk`'s (`stories.hpp`, [News](docs/architecture/news.md)). There is no price in it that the market is made to follow: each fund has an opinion, the makers learn from their trades. Its randomness is its own split of a 64-bit Mersenne twister from the seed, so the same seed and the same calls give the same orders on any machine (`Simulator.TheSameSeedAndTheSameCallsGiveTheSameOrders`).
 
-In a gateway, `dse_gateway_bots` (`sim::Bots`) is the desk: on the core thread, it asks the data service for the bots' accounts (`CREATE_BOT`), opens a session of kind `bot` for each (its own rate tier, the same risk checks as anyone), and then each turn shows the simulator the gateway's books and lets it think ten times a second. A report of a bot's order becomes the simulator's event; a session that ends (the gateway drains, the data service did not answer) stops the bots and starts them again five seconds later. Of several gateways with `DSE_SIM=on` one runs them: the sessions are opened one after the other and only where the account is (`only_here`), so whoever has the first bot's account goes on to the rest, and the others wait at the first. Their orders are cancelled when their sessions end.
+In a gateway, `dse_gateway_bots` (`sim::Bots`) is the desk: on the core thread, it asks the data service for the bots' accounts (`CREATE_BOT`), opens a session of kind `bot` for each (its own rate tier, the same risk checks as anyone), and then each turn shows the simulator the gateway's books and lets it think ten times a second. A report of a bot's order becomes the simulator's event; a session that ends (the gateway drains, the data service did not answer) stops the bots and starts them again five seconds later. Of several gateways with `DSE_SIM=on` one runs them: the sessions are opened one after the other and only where the account is (`only_here`), so whoever has the first bot's account goes on to the rest, and the others wait at the first. Their orders are cancelled when their sessions end. When companies come, leave or are split, the bots begin again with the new list.
 
-In the simulated-week test the desk is the matching engine itself, in process, with a `MarketView` of its outputs for what the bots are shown: five compressed days of six symbols in about a second and a half.
+In the simulated-week test the desk is the matching engine itself, in process, with a `MarketView` of its outputs for what the bots are shown: five compressed days of six symbols. `dse-realism` (`tests/bench`) does the same for whole days of the whole seed and measures how much they are like a real market's.
 
 The numbers and the decisions are in [Simulator](docs/architecture/simulator.md).
 

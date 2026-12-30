@@ -695,10 +695,9 @@ std::size_t Connection::poll(std::int64_t now) {
     state.referred_at = now;
     // A copy of the data service may still tell of how it was: the newest counts.
     const bool is_market = record.kind() == wire::ReferenceKind::MARKET_RECORD;
-    std::uint32_t& newest =
-        state.revisions[{is_market ? record.body().market().market_id() : std::uint16_t{0},
-                         is_market ? SymbolKey{}
-                                   : symbol_key(record.body().instrument().symbol().c_str())}];
+    std::uint32_t& newest = state.revisions[{
+        is_market ? record.body().market().market_id() : std::uint16_t{0},
+        is_market ? SymbolKey{} : symbol_key(record.body().instrument().symbol().c_str())}];
     if (record.revision() < newest) {
       return;
     }

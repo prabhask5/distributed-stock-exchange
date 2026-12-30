@@ -693,8 +693,8 @@ class Engine final : public RunningService {
       }
       LOG_INFO(log::logger(),
                "a market's hours or instruments have changed: the journal of before is in {}, "
-                  "and the markets go on from what the data service has recorded",
-                  aside.string());
+               "and the markets go on from what the data service has recorded",
+               aside.string());
     }
     if (before != described_) {
       std::filesystem::create_directories(config_.data_dir, failed);

@@ -90,7 +90,7 @@ Real markets have things in common that random numbers do not ([Cont 2001](https
 | `edges` | The first and the last tenth of the day against its middle, in trading | 1.4 to 6 |
 | `giants` | The part of all dollars that the largest fifth of the companies has | 0.45 to 0.97 |
 
-The ranges are wide on purpose: what single days of real markets do lies within them, and what an exchange of random numbers does lies outside. (Prices of 2.x, which followed a hidden random walk, failed `together` and `giants`.) `dse-realism` (`tests/bench/realism.cpp`) runs whole days of the simulator against the real matching engine, with the real news desk, in a minute or two each, and prints the figures: what the numbers here were chosen with. The `budgets` suite runs two days of it and fails when more than one figure is outside its range, or prices stop following the news, so no release goes out with a market that has stopped being one.
+The ranges are wide on purpose: what single days of real markets do lies within them, and what an exchange of random numbers does lies outside. `dse-realism` (`tests/bench/realism.cpp`) runs whole days of the simulator against the real matching engine, with the real news desk, in a minute or two each, and prints the figures: what the numbers here were chosen with. The `budgets` suite runs two days of it and fails when more than one figure is outside its range, or prices stop following the news, so no release goes out with a market that has stopped being one.
 
 ## What the tests hold
 

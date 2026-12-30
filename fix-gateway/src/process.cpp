@@ -709,8 +709,7 @@ class Gateway final : public RunningService,
     if (!stream_) {
       return;
     }
-    stream_->floor().meet(figures.account_id(), figures.name().c_str(),
-                          figures.firm_id().c_str());
+    stream_->floor().meet(figures.account_id(), figures.name().c_str(), figures.firm_id().c_str());
     stream_->world().told(figures);
     if (const auto* const first = std::ranges::find(
             sim::kFirms, std::string_view{figures.name().c_str()}, &sim::FirmName::bot);

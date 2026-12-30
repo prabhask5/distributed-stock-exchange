@@ -126,8 +126,8 @@ std::vector<RealismFigure> realism_of(std::span<const SymbolDay> day) {
   std::ranges::sort(dollars, std::greater{});
   const double all = std::accumulate(dollars.begin(), dollars.end(), 0.0);
   const std::size_t fifth = std::max<std::size_t>(1, dollars.size() / 5);
-  const double most = std::accumulate(
-      dollars.begin(), dollars.begin() + static_cast<std::ptrdiff_t>(fifth), 0.0);
+  const double most =
+      std::accumulate(dollars.begin(), dollars.begin() + static_cast<std::ptrdiff_t>(fifth), 0.0);
   return {
       // Big moves come far more often than by chance.
       {.id = "tails", .value = median(tail), .low = 4, .high = 200},

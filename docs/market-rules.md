@@ -15,7 +15,9 @@ An order can be allowed to borrow: money, to buy more than your cash covers, or 
 
 - **To take on more**, your own money must be at least half of all you have a stake in. With $100,000 you can hold $200,000 of shares, or sell $200,000 short.
 - **To keep it**, your own money must stay above a quarter of the shares you hold and three tenths of those you owe. Below that the exchange closes positions for you, the largest first, until there is room again.
-- Buying back what you owe is always allowed. Borrowing costs nothing here.
+- Buying back what you owe is always allowed.
+- **Borrowed money costs** the central bank's rate and 1.5 % more a year, taken each night.
+- **Borrowed shares cost** from 0.3 % a year when there are plenty to 80 % when nearly all are lent; the page of a company says what its shares cost now. There may be none left: then nobody can sell it short until somebody buys back.
 
 A short sale loses when the price rises, and there is no limit to how far that can go.
 
@@ -39,6 +41,30 @@ A short sale loses when the price rises, and there is no limit to how far that c
 | **At the close** | The closing auction only. It is taken until two minutes before that auction. |
 
 **All or none** can be added to an order: it trades in full or not at all, and waits until it can. Most real exchanges no longer have it.
+
+### Orders that do not show
+
+Everybody sees the book, so a large order in it tells everybody something. A limit order can keep that to itself:
+
+| It shows | What that means |
+|---|---|
+| **All of it** | The ordinary order. |
+| **A part** (an *iceberg*) | A piece at a time. When a piece has traded the next is shown, at the back of the queue. |
+| **Nothing** (*hidden*) | It is in no figure of the book. At one price, every order that shows goes before it. |
+| **Nothing, in the middle** (*midpoint*) | It trades at the price halfway between the best bid and the best offer, never beyond your limit, and moves with them. Both sides save half the spread. |
+
+Your trades are printed like everybody's: a price where the book showed nothing is how others find out.
+
+## Fees and rewards
+
+An order that trades at once takes from the book, one that waited gives to it. The exchange charges the first and pays a part of it to the second, as US exchanges do:
+
+| | At $1.00 or more | Below $1.00 |
+|---|---|---|
+| **You took** | 0.3 cents a share | 0.3 % |
+| **You waited** | you get 0.2 cents a share | nothing |
+
+Auctions are free. What your day's trades come to is settled in the night, with interest and dividends; the *Fills* list has the fee of each trade.
 
 ## Who trades first
 
@@ -64,6 +90,21 @@ A whole day passes in eight hours, three to a day of the calendar. Trading goes 
 **An auction** picks the one price at which the most shares trade. If several do, it takes the one that leaves the fewest shares over, then the one closest to the last price, then the higher. While orders are being collected, the price the auction would have now is shown every second.
 
 An exchange that hosts this software can run the hours of New York instead.
+
+## The night
+
+While the market is closed the exchange settles: fees and rewards, interest on what you owe, and what companies have decided.
+
+- **A dividend** is paid to whoever holds the shares at the close of the day that was named. Whoever owes them pays it.
+- **A split** gives you more shares, each worth that much less. What you have in all stays the same. Orders in that company are cancelled.
+- **A company that fails** trades for one last day, and then its shares are worth nothing. Whoever sold it short owes nothing.
+- **New companies** are listed, up to 100, with an opening auction like any other day's.
+
+When a company comes, leaves or is split, the orders of its market that would have outlived the day are cancelled too.
+
+## Lead market makers
+
+Each company has one simulated market maker as its lead. It has promised to be there: a bid and an offer of a round lot at least, no more than 4 % apart, all day. The page of a company says how it has kept that: how much of the day it was there, how often at the best price, and how far apart.
 
 ## Price bands and pauses
 

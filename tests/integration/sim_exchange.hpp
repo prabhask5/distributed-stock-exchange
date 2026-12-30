@@ -110,8 +110,9 @@ struct Harness final : gateway::sim::Desk {
   Harness(std::vector<Seeded> seeded, const engine::Schedule& day)
       : listed(std::move(seeded)),
         view(kMarket, symbols()),
-        market({.market_id = kMarket, .max_orders = 400'000, .ladder_levels = 8192, .schedule = day},
-               instruments(), sink) {
+        market(
+            {.market_id = kMarket, .max_orders = 400'000, .ladder_levels = 8192, .schedule = day},
+            instruments(), sink) {
     sink.view = &view;
     sink.timers = &timers;
   }
@@ -260,8 +261,9 @@ struct Harness final : gateway::sim::Desk {
         case ExecType::trade: {
           Purse& purse = purses[bot];
           const std::int64_t way = report.side == engine::Side::buy ? 1 : -1;
-          purse.cash -= static_cast<double>((way * report.last_quantity * report.last_price) + report.fee) /
-                        10'000;
+          purse.cash -=
+              static_cast<double>((way * report.last_quantity * report.last_price) + report.fee) /
+              10'000;
           purse.fees += static_cast<double>(report.fee) / 10'000;
           purse.shares[report.symbol.key] += way * report.last_quantity;
           simulator.event({.what = Event::What::fill,

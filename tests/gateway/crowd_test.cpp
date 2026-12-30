@@ -141,8 +141,9 @@ TEST(Stories, ResultsSayWhatAPersonWouldSayOfThem) {
                "Korvina Pharma loses money, which nobody expected");
   EXPECT_STREQ(told(-2'000, -700).title().c_str(), "Korvina Pharma loses less than feared");
   EXPECT_STREQ(told(-2'000, -7'000).title().c_str(), "Korvina Pharma loses more than feared");
-  EXPECT_STREQ(told(-2'000, -700).detail().c_str(),
-               "-$0.07 a share. Everybody expected -$0.20. It expects -$0.07 for the next quarter.");
+  EXPECT_STREQ(
+      told(-2'000, -700).detail().c_str(),
+      "-$0.07 a share. Everybody expected -$0.20. It expects -$0.07 for the next quarter.");
   EXPECT_GT(told(-2'000, -700).effects().front().shift_bp(), 0);
   EXPECT_LT(told(8'000, 7'000).effects().front().shift_bp(), 0);
 }
@@ -150,9 +151,9 @@ TEST(Stories, ResultsSayWhatAPersonWouldSayOfThem) {
 TEST(Stories, TheBankSaysWhatItDecidedAndEveryCompanyHearsIt) {
   Random random(1);
   const std::vector<Subject> companies = subjects();
-  const wire::Headline up = tell_bank(
-      {.inflation = 310, .unemployment = 410, .rate = 350, .before = 300, .meets = true},
-      companies, random);
+  const wire::Headline up =
+      tell_bank({.inflation = 310, .unemployment = 410, .rate = 350, .before = 300, .meets = true},
+                companies, random);
   EXPECT_STREQ(up.title().c_str(), "The Reserve raises its rate to 3.50%");
   EXPECT_THAT(up.detail().c_str(), HasSubstr("3.10%"));
   const auto shift = [](const wire::Headline& headline, std::string_view symbol) {
@@ -177,7 +178,8 @@ TEST(Stories, TheBankIsHeardOfOnEveryDayOnWhichItMeets) {
   NewsDesk desk(5);
   for (std::int64_t day = 62'000; day < 62'012; ++day) {
     for (int at = 0; at < 1'000; ++at) {
-      for (const wire::Headline& headline : desk.turn(day, at / 1'000.0, 0.001, 22'740, companies)) {
+      for (const wire::Headline& headline :
+           desk.turn(day, at / 1'000.0, 0.001, 22'740, companies)) {
         const std::string title = headline.title().c_str();
         decided += title.starts_with("The Reserve") ? 1 : 0;
         numbers += title.starts_with("Prices rise by") || title.ends_with("out of work") ? 1 : 0;

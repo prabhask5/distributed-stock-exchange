@@ -151,6 +151,12 @@ inline constexpr std::array<Invented, 131> kInvented{{
 
 /// Of a new firm the first word; the second says how it trades (`second_word`).
 inline constexpr std::array<std::string_view, 39> kFirmNames{
-    "Wexmoor", "Tarnhollow", "Birchgrave", "Copperlane", "Dunhallow", "Elmsworthy", "Foxdene", "Grayscarp", "Hollinbeck", "Inglemere", "Jarrowby", "Kettlewick", "Lindenmoor", "Marshgate", "Netherby", "Pellworth", "Quarrington", "Ravensmere", "Stillwick", "Undercliffe", "Vexmoor", "Yewdale", "Zennorby", "Ashgrove", "Bramblegate", "Dapplewood", "Eastmarch", "Fallowfield", "Greywether", "Heronsgate", "Mistlethwaite", "Nightjar", "Silverlode", "Tidebrook", "Umbermoor", "Vinterhall", "Wraxley", "Highmoor", "Brindlecombe"};
+    "Wexmoor",       "Tarnhollow",  "Birchgrave",  "Copperlane",  "Dunhallow",   "Elmsworthy",
+    "Foxdene",       "Grayscarp",   "Hollinbeck",  "Inglemere",   "Jarrowby",    "Kettlewick",
+    "Lindenmoor",    "Marshgate",   "Netherby",    "Pellworth",   "Quarrington", "Ravensmere",
+    "Stillwick",     "Undercliffe", "Vexmoor",     "Yewdale",     "Zennorby",    "Ashgrove",
+    "Bramblegate",   "Dapplewood",  "Eastmarch",   "Fallowfield", "Greywether",  "Heronsgate",
+    "Mistlethwaite", "Nightjar",    "Silverlode",  "Tidebrook",   "Umbermoor",   "Vinterhall",
+    "Wraxley",       "Highmoor",    "Brindlecombe"};
 
 }  // namespace dse::data

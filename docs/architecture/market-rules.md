@@ -33,6 +33,24 @@ The rule tests are tables (`tests/engine/rules/*.toml`, TOML because the project
 - **Whether an order can fill completely** (fill-or-kill, incoming all-or-none) is decided by walking the book exactly as the sweep would: best price first, passing over all-or-none orders too large for what is still needed at that point. Meeting an order of its own account counts as not being able to, unless the instruction is cancel oldest (that order would be cancelled and the walk goes on).
 - **Stops.** A stop whose price the last trade has already reached when it arrives (or when a replace moves it there) enters at once. Otherwise it waits, and after each input the stops reached by that input's trades enter: buy stops at or below the highest of those trades, from the lowest stop price up, then sell stops at or above the lowest, from the highest down; first come first at one price. They enter one after the other after the input is fully processed (no recursion inside a sweep), and the trades they make can reach further stops. A triggered stop is not reported as such: its fills, or the cancel of what a stop market order could not fill, say so. Stops trigger on auction prints too.
 
+## Orders that do not show
+
+`display` (`DisplayKind` in `idl/common.idl`; in the engine one of the `Terms`, so that all-or-none and these exclude each other), of limit orders that may wait: day, good-till-cancel and good-till-date; a midpoint order may be immediate-or-cancel too. Any other is refused `TIF not valid in this phase`.
+
+- **Iceberg** (`display_quantity`, less than the order's quantity, or `invalid quantity`). In the book it shows a piece. When a piece is gone the next goes to the back of its level's queue, and the level's update says what is shown. The first piece may be smaller, so that the last is whole: 250 with pieces of 100 begins with 50. An order that sweeps the level meets every piece in its turn.
+- **Hidden.** In no level, no count and no snapshot. At one price it comes after all that show; a better price of its own comes before a worse one that shows.
+- **Midpoint.** Its price is the middle between the best bid and offer that show, to a hundredth of a cent, never beyond its own limit. It trades with what arrives, or, itself arriving, with what rests there or better. It rests in no level; without a middle (a side is empty, the book is crossed or the middle is outside the bands) it waits. A sweep takes the middle as it was when the sweep began.
+- **In a cross** a hidden or iceberg order takes part with all of its quantity, at its limit; a midpoint order does not take part.
+- **Reports** to who placed it say what it is; prints say nothing.
+
+## Fees and rewards
+
+`fee_of` (`types.hpp`), in each trade's report: the aggressor pays $0.0030 a share and the resting order gets $0.0020 at $1.00 and above; below, the aggressor pays 0.3 % and nobody gets anything. A cross is free. The engine works it out so that every report says it; it is paid in the night ([Data service](data-service.md)), so that a balance does not move by tenths of a cent all day.
+
+## Lead market makers
+
+The simulator's three makers share the companies out as leads. The promise: a two-sided quote of a round lot at least, no wider than 4 % of the price, whenever the company trades. `Simulator::duty` counts, over the day, how much of it the lead was there, how much at the best price and how far apart; the gateway that runs the bots publishes that for each company every second (`dse.quoting.v1`), and `GET /companies` has it.
+
 ## Priority and matching
 
 - **Price, then time.** Within a level, first in first out by sequencer stamp. Executions happen at the resting order's price.
@@ -130,8 +148,9 @@ Reasons are an enumeration with fixed text (golden-tested), shared by FIX `58`/`
 
 ## What the tests hold
 
-- A rule test per row and bullet above, written as a table of input streams and expected outputs (`tests/engine/rules/*.toml`, run by one data-driven test, `Table/Rules.EngineAndModelDoWhatTheTableSays`): `priority.toml`, `orders.toml`, `cancel-replace.toml`, `self-trade.toml`, `rejections.toml`, `trading-day.toml`, `bands.toml`, `market-data.toml` (95 cases). The rejections the gateway decides (buying power, shares, order size, rate limit, protocol version) are tested with the gateway.
+- A rule test per row and bullet above, written as a table of input streams and expected outputs (`tests/engine/rules/*.toml`, run by one data-driven test, `Table/Rules.EngineAndModelDoWhatTheTableSays`): `priority.toml`, `orders.toml`, `cancel-replace.toml`, `self-trade.toml`, `rejections.toml`, `trading-day.toml`, `bands.toml`, `market-data.toml`, `unseen.toml` (104 cases). The rejections the gateway decides (buying power, shares, order size, rate limit, protocol version) are tested with the gateway.
 - Auction tests cover every tie-break, market-order priority, and empty or one-sided books; the indicative price published in the last second equals the cross price when nothing changes. `tests/engine/rules/trading-day.toml`: "among prices that trade the same, the cross takes the one that leaves the least unmatched", "…the one closest to the previous close", "and among those equally close, the higher", "in a cross market and at-the-open orders are filled before limit orders at the same price", "with one side only there is no cross…", "the last indicative before the cross is the price and quantity of the cross" (18 cases in all).
+- Iceberg, hidden and midpoint orders: who goes first, what is shown, and what a sweep pays. `tests/engine/rules/unseen.toml` (8 cases), and the differential test's streams have them.
 - Limit state and pause timings verified with a fake clock across band doublings. `tests/engine/rules/bands.toml`: "after fifteen session-seconds of limit state the symbol pauses for five session-minutes and reopens with a cross", "limit state ends when the quote at the band is gone, and no pause follows", "when the bands narrow, a bid that is now at the upper band puts the symbol in limit state, and the pause follows", "when the bands widen, the quote is no longer at a band: limit state ends and its timer does nothing", "a pause that has not ended when continuous trading does ends with it…" (23 cases in all); `SessionTime.*`, `Bands.*`.
 - Cancel/replace priority rules verified with a book where priority decides who fills. `tests/engine/rules/cancel-replace.toml` ("a replace that only lowers the quantity keeps its place in the queue", "a replace that raises the quantity goes to the back of the queue", and twelve more).
 - All four self-trade prevention modes, including partial fills. `tests/engine/rules/self-trade.toml` (seven cases).

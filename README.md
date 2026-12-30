@@ -20,9 +20,12 @@ DSE (Distributed Stock Exchange) is a whole stock exchange in software: order bo
 ## What it does
 
 - **Trades like a US exchange.** The best price goes first, then whoever came first. Limit, market, stop and stop-limit orders, for the day, until cancelled, or for an auction only. Opening and closing auctions, price bands, pauses, and circuit breakers for the whole market. [The rules](docs/market-rules.md).
-- **Somebody to trade with, and to beat.** 24 simulated firms and 120 small traders make some 500 trades a second, under the same rules as you: market makers, a news desk, a short seller, one that lives on borrowed money, one that panics at the first red number. Each has a page with how it decides and what it has made. [How they work](docs/architecture/simulator.md).
-- **A world that moves it.** Companies report results, ports close, a fund has to sell. A headline never sets a price: the traders read it, and their orders do. [How news works](docs/architecture/news.md).
-- **Borrowing and short selling**, with positions closed for you when you owe too much.
+- **Somebody to trade with, and to beat.** 24 simulated firms and 120 small traders send a thousand orders a second under the same rules as you: market makers who learn from who trades with them, a high-speed firm that lives on microseconds, funds that work large orders in pieces all day, one that borrows too much. A firm that loses its money closes, and another takes its place. Each has a page with how it decides and what it has made. [How they work](docs/architecture/simulator.md).
+- **Prices that nobody sets.** There is no hidden number behind a price: it is what the orders made of it. It can run too far, be wrong for a day, or crash.
+- **A world that moves it.** Companies earn, pay dividends, split their shares, fail, and new ones are listed. A central bank meets, analysts change their minds, ports close. A headline never sets a price: the traders read it, and their orders do. [How news works](docs/architecture/news.md).
+- **Like a real one, and measured.** Every day is compared with what real markets have in common, and no release goes out when the comparison fails. [How real it is](docs/architecture/simulator.md#how-real-it-is).
+- **Orders that hide.** Show a part of your order, nothing of it, or wait unseen in the middle of the spread. Whoever waits in the book is paid for it, whoever takes from it pays.
+- **Borrowing and short selling**, at a price that goes up when few shares are left to borrow, with positions closed for you when you owe too much.
 - **A trading day in eight hours**, so there are three a day, whatever your time zone.
 - **Nothing accepted is lost.** Every order is written to disk before it is acknowledged. A service that is killed comes back in the state it was in, and whoever missed a message asks for it by number.
 
@@ -31,13 +34,14 @@ DSE (Distributed Stock Exchange) is a whole stock exchange in software: order bo
 | Page | What is there |
 |---|---|
 | **Big board** | Every company, as large as it is worth, and what the traders are doing |
-| **Trade** | The order form, chart, order book and tape of one company |
+| **Trade** | The order form, chart, order book and tape of one company; the book over time; your place in the queue; what the company earns |
 | **Markets** | Every company with its price, change and volume, and the biggest movers |
 | **Portfolio** | What you hold, what you have made, and every trade of yours |
 | **Leaderboard** | The people, and the people against the simulated firms |
 | **Traders** | Every simulated trader: how it decides, its diary, what it has made |
 | **Floor** | The trades as they happen, between desks and people on foot |
-| **Wire** | Headlines, who moved which price, company results, the last day, the records |
+| **Wire** | Headlines, who moved which price, what is to come, the last day and how real it was, the records |
+| **Speed** | How far each trader is from the exchange, and races for a price in slow motion |
 | **Control room**, **How it works** | The exchange itself, live: its services, its speed, and the path of an order |
 
 ## Run your own
@@ -101,7 +105,7 @@ They are C++23 and talk over [Fast DDS](https://github.com/eProsima/Fast-DDS); t
 | Orders one engine thread matches | 6 to 12 million a second |
 | Order to acknowledgement through gateway and engine, 10,000 a second | 70 to 175 µs, median |
 | The same from a FIX client | 0.2 to 0.5 ms, median |
-| The whole exchange with its simulated traders, 550 trades a second | a fifth to a half of a processor, 370 MB |
+| The whole exchange with its simulated traders, 1,000 orders and 130 trades a second | a third to a half of a processor, 370 MB |
 
 Every change is measured on GitHub's four-processor runners and held to [`budgets.toml`](budgets.toml). [Performance](docs/performance.md) has every number and how to measure it.
 

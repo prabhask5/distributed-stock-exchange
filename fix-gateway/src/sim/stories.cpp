@@ -244,7 +244,8 @@ constexpr std::array kStories{
           .from = -4,
           .to = -2.5,
           .others = "Financials:+4",
-          .mood = -0.3, .due_only = true},
+          .mood = -0.3,
+          .due_only = true},
     Story{.id = "rates-down",
           .kind = ECONOMY_NEWS,
           .title = "The Reserve cuts interest rates",
@@ -253,7 +254,8 @@ constexpr std::array kStories{
           .from = 2,
           .to = 3.5,
           .others = "Financials:-1",
-          .mood = 0.3, .due_only = true},
+          .mood = 0.3,
+          .due_only = true},
     Story{.id = "jobs",
           .kind = ECONOMY_NEWS,
           .title = "Fewer people are out of work than expected",
@@ -261,7 +263,8 @@ constexpr std::array kStories{
           .sector = kEverything,
           .from = 1,
           .to = 2.5,
-          .mood = 0.2, .due_only = true},
+          .mood = 0.2,
+          .due_only = true},
     Story{.id = "prices",
           .kind = ECONOMY_NEWS,
           .title = "Everything costs more again",
@@ -269,7 +272,8 @@ constexpr std::array kStories{
           .sector = kEverything,
           .from = -2.5,
           .to = -1,
-          .mood = -0.2, .due_only = true},
+          .mood = -0.2,
+          .due_only = true},
     // The world.
     Story{.id = "border",
           .kind = WORLD_NEWS,
@@ -535,8 +539,7 @@ wire::Headline tell_results(const Subject& subject, Random& random) {
   };
   // What is the same in cents is the same to everybody.
   const bool as_much = cents(subject.will_say) == cents(subject.expected);
-  const auto difference =
-      as_much ? 0.0 : static_cast<double>(subject.will_say - subject.expected);
+  const auto difference = as_much ? 0.0 : static_cast<double>(subject.will_say - subject.expected);
   const double usual = std::max(static_cast<double>(std::abs(subject.expected)),
                                 static_cast<double>(subject.price) / 90);
   const double surprise = usual > 0 ? difference / usual : 0;
@@ -546,23 +549,23 @@ wire::Headline tell_results(const Subject& subject, Random& random) {
   headline.id(any_id(random));
   headline.kind(COMPANY_RESULTS);
   const std::string title =
-      subject.will_say >= 0
-          ? std::format("{} earns {}", subject.name,
-                        as_much        ? "as much as expected"
-                        : surprise > 0 ? "more than expected"
-                                       : "less than expected")
-      : subject.expected >= 0
-          ? std::format("{} loses money, which nobody expected", subject.name)
-          : std::format("{} loses {}", subject.name,
-                        as_much        ? "as much as expected"
-                        : surprise > 0 ? "less than feared"
-                                       : "more than feared");
+      subject.will_say >= 0   ? std::format("{} earns {}", subject.name,
+                                          as_much        ? "as much as expected"
+                                            : surprise > 0 ? "more than expected"
+                                                           : "less than expected")
+      : subject.expected >= 0 ? std::format("{} loses money, which nobody expected", subject.name)
+                              : std::format("{} loses {}", subject.name,
+                                            as_much        ? "as much as expected"
+                                            : surprise > 0 ? "less than feared"
+                                                           : "more than feared");
   headline.title(title.c_str());
-  headline.detail(std::format("{} a share. Everybody expected {}. It expects {} for the next quarter.",
-                              dollars_of(subject.will_say), dollars_of(subject.expected),
-                              dollars_of(subject.will_expect))
-                      .c_str());
-  const double percent = std::clamp((surprise * 40) + (std::clamp(ahead, -0.3, 0.3) * 12), -14.0, 14.0);
+  headline.detail(
+      std::format("{} a share. Everybody expected {}. It expects {} for the next quarter.",
+                  dollars_of(subject.will_say), dollars_of(subject.expected),
+                  dollars_of(subject.will_expect))
+          .c_str());
+  const double percent =
+      std::clamp((surprise * 40) + (std::clamp(ahead, -0.3, 0.3) * 12), -14.0, 14.0);
   add(headline, subject, percent);
   headline.mood_bp(static_cast<std::int32_t>(std::lround(std::clamp(surprise, -0.5, 0.5) * 1'500)));
   return headline;
@@ -575,7 +578,8 @@ wire::Headline tell_bank(const world::Economy& economy, std::span<const Subject>
   headline.kind(ECONOMY_NEWS);
   const std::int64_t change = economy.rate - economy.before;
   if (change == 0) {
-    headline.title(std::format("The Reserve leaves its rate at {}", percent_of(economy.rate)).c_str());
+    headline.title(
+        std::format("The Reserve leaves its rate at {}", percent_of(economy.rate)).c_str());
     headline.detail(std::format("Prices rise by {} a year, and {} are out of work.",
                                 percent_of(economy.inflation), percent_of(economy.unemployment))
                         .c_str());
@@ -587,11 +591,10 @@ wire::Headline tell_bank(const world::Economy& economy, std::span<const Subject>
   headline.title(std::format("The Reserve {} its rate to {}", change > 0 ? "raises" : "cuts",
                              percent_of(economy.rate))
                      .c_str());
-  headline.detail(
-      std::format("It was {}. Prices rise by {} a year, and {} are out of work.",
-                  percent_of(economy.before), percent_of(economy.inflation),
-                  percent_of(economy.unemployment))
-          .c_str());
+  headline.detail(std::format("It was {}. Prices rise by {} a year, and {} are out of work.",
+                              percent_of(economy.before), percent_of(economy.inflation),
+                              percent_of(economy.unemployment))
+                      .c_str());
   const Story* const like = story(change > 0 ? "rates-up" : "rates-down");
   add_to_all(headline, subjects, random.between(like->from, like->to) * much, like->others, random);
   headline.mood_bp(static_cast<std::int32_t>(std::lround(like->mood * much * 10'000)));
@@ -635,15 +638,16 @@ std::optional<wire::Headline> tell_analyst(std::span<const Subject> subjects, Ra
   if (company == nullptr || company->price <= 0) {
     return std::nullopt;
   }
-  const std::string_view house = kHouses.at(static_cast<std::size_t>(
-      random.uniform() * static_cast<double>(kHouses.size())));
+  const std::string_view house =
+      kHouses.at(static_cast<std::size_t>(random.uniform() * static_cast<double>(kHouses.size())));
   // What it earns in a year, eighteen times or so, against what it costs; and who asks for an
   // opinion gets one: they like most of what they look at.
   const double price = static_cast<double>(company->price);
   const double worth = company->expected > 0
                            ? static_cast<double>(company->expected) * 4 * random.between(15, 22)
                            : price * random.between(0.7, 1.1);
-  const double ratio = std::clamp(0.55 + (0.45 * worth / price), 0.6, 1.6) * random.between(0.95, 1.12);
+  const double ratio =
+      std::clamp(0.55 + (0.45 * worth / price), 0.6, 1.6) * random.between(0.95, 1.12);
   const auto target = static_cast<std::int64_t>(price * ratio / 10'000) * 10'000;
   if (target <= 0) {
     return std::nullopt;
@@ -653,7 +657,8 @@ std::optional<wire::Headline> tell_analyst(std::span<const Subject> subjects, Ra
   headline.kind(COMPANY_NEWS);
   const char* const says = ratio > 1.12 ? "buy" : ratio < 0.94 ? "sell" : "hold";
   headline.title(std::format("{} says to {} {}", house, says, company->name).c_str());
-  headline.detail(std::format("It thinks that a share is worth ${} in a year.", target / 10'000).c_str());
+  headline.detail(
+      std::format("It thinks that a share is worth ${} in a year.", target / 10'000).c_str());
   add(headline, *company, std::clamp((ratio - 1.02) * 12, -4.0, 4.0));
   return headline;
 }

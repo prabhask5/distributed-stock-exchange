@@ -245,7 +245,8 @@ Companies World::companies(std::int64_t now) const {
         } else if (day == today) {
           earned = company.will_say();
         }
-        info.earned = company.earned() != 0 ? std::optional{price_text(cent(earned))} : std::nullopt;
+        info.earned =
+            company.earned() != 0 ? std::optional{price_text(cent(earned))} : std::nullopt;
         info.expected = price_text(cent(company.expected()));
         info.sales = company.sales();
       }
@@ -256,15 +257,15 @@ Companies World::companies(std::int64_t now) const {
       }
       if (company.split_into() > 0) {
         if (auto at = begins(company.split_day())) {
-          info.split = SplitInfo{
-              .into = company.split_into(), .from = company.split_from(), .time = *at};
+          info.split =
+              SplitInfo{.into = company.split_into(), .from = company.split_from(), .time = *at};
         }
       }
       if (company.lendable() > 0) {
-        info.borrow = BorrowInfo{
-            .available = std::max<std::int64_t>(0, company.lendable() - company.lent()),
-            .borrowed = company.lent(),
-            .rate_percent = percent_text(company.lending_bp())};
+        info.borrow =
+            BorrowInfo{.available = std::max<std::int64_t>(0, company.lendable() - company.lent()),
+                       .borrowed = company.lent(),
+                       .rate_percent = percent_text(company.lending_bp())};
       }
       info.last_day = begins(company.last_day());
       constexpr std::int64_t kNewFor = 20;
@@ -763,12 +764,12 @@ News World::news(std::int64_t now, const Books& /*books*/) const {
       }
       const auto [begin, end] = *window->second;
       const std::int64_t due = begin + ((end - begin) / 10'000 * company.results_at_bp());
-      body.calendar.push_back(
-          {.symbol = company.symbol().c_str(),
-           .time = time_text(due),
-           .expected = price_text(cent(company.expected())),
-           .earned = due <= now ? std::optional{price_text(cent(company.will_say()))}
-                                : std::nullopt});
+      body.calendar.push_back({.symbol = company.symbol().c_str(),
+                               .time = time_text(due),
+                               .expected = price_text(cent(company.expected())),
+                               .earned = due <= now
+                                             ? std::optional{price_text(cent(company.will_say()))}
+                                             : std::nullopt});
     }
     std::ranges::sort(body.calendar, {}, &ResultsDate::time);
     // The bank says what it has decided in the afternoon: until then its rate is that of before.
@@ -783,12 +784,12 @@ News World::news(std::int64_t now, const Books& /*books*/) const {
     const world::Economy economy = world::economy_of(today);
     const auto at_today = economy.meets ? said_at(today) : std::nullopt;
     const bool waits = at_today && *at_today > now;
-    BankInfo bank{.rate = percent_text(waits ? economy.before : economy.rate),
-                  .before = percent_text(waits ? world::economy_of(today - 1).before
-                                               : economy.before),
-                  .inflation = percent_text(economy.inflation),
-                  .unemployment = percent_text(economy.unemployment),
-                  .next_time = std::nullopt};
+    BankInfo bank{
+        .rate = percent_text(waits ? economy.before : economy.rate),
+        .before = percent_text(waits ? world::economy_of(today - 1).before : economy.before),
+        .inflation = percent_text(economy.inflation),
+        .unemployment = percent_text(economy.unemployment),
+        .next_time = std::nullopt};
     for (std::int64_t day = waits ? today : today + 1; day <= today + 6 && !bank.next_time; ++day) {
       if (world::economy_of(day).meets) {
         const auto at = said_at(day);

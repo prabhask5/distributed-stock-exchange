@@ -67,8 +67,8 @@ struct Story {
 [[nodiscard]] const Story* story(std::string_view id) noexcept;
 
 /// The story as a headline, of `symbol` or of a company it draws. `trader` is what the simulated
-/// trader it is about is called now; empty for the first of its kind. Nothing when the exchange has no
-/// company it could be of.
+/// trader it is about is called now; empty for the first of its kind. Nothing when the exchange has
+/// no company it could be of.
 [[nodiscard]] std::optional<wire::Headline> tell(const Story& story,
                                                  std::span<const Subject> subjects, Random& random,
                                                  std::string_view symbol = {},

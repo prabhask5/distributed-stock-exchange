@@ -312,8 +312,8 @@ std::expected<bool, std::string> Ledger::apply(const Execution& e) {
   for (const std::int64_t value :
        {e.side, e.type, e.time_in_force, e.price, e.stop_price, e.quantity, e.last_price,
         e.last_quantity, e.cumulative_quantity, e.leaves_quantity, e.cumulative_notional,
-        e.trade_id, e.aggressor, e.trade_condition, e.affected_orders, e.fee,
-        e.display, e.display_quantity}) {
+        e.trade_id, e.aggressor, e.trade_condition, e.affected_orders, e.fee, e.display,
+        e.display_quantity}) {
     insert.bind(++parameter, value);
   }
   if (auto inserted = insert.run(); !inserted) {

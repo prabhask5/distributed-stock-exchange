@@ -270,10 +270,9 @@ class Market {
     std::uint32_t leftovers = 0;
     SavedDay day;
     if (pool_.live() != 0 || !get(in, version) || version > kSnapshotVersion ||
-        version < kOldestSnapshot ||
-        !get(in, market_id) || market_id != market_id_ || !get(in, last_order_number_) ||
-        !get(in, last_exec_id_) || !get(in, last_trade_id_) || !get(in, day) ||
-        day.phase > Phase::closing_call || !get(in, leftovers)) {
+        version < kOldestSnapshot || !get(in, market_id) || market_id != market_id_ ||
+        !get(in, last_order_number_) || !get(in, last_exec_id_) || !get(in, last_trade_id_) ||
+        !get(in, day) || day.phase > Phase::closing_call || !get(in, leftovers)) {
       return false;
     }
     leftovers_.clear();
@@ -844,7 +843,8 @@ class Market {
       order.quantity = input.quantity;
       order.leaves = leaves;
       const Quantity less = shown_before - shown(order);
-      // An order held for a cross, or that is not shown, is on no ladder: there is no level to tell.
+      // An order held for a cross, or that is not shown, is on no ladder: there is no level to
+      // tell.
       const Aggregate level = order.held || dark(order)
                                   ? Aggregate{}
                                   : ladder_of(book, order).reduced(pool_, handle, less);
@@ -945,8 +945,8 @@ class Market {
         rest_or_go(book, handle);
         return;
       }
-      order.price = order.side == Side::buy ? std::min(order.price, middle)
-                                            : std::max(order.price, middle);
+      order.price =
+          order.side == Side::buy ? std::min(order.price, middle) : std::max(order.price, middle);
     }
     Sweep result = Sweep::left_over;
     if (!all_or_nothing || sweep(book, handle, true) == Sweep::filled) {

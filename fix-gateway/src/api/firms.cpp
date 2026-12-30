@@ -119,18 +119,18 @@ Firms FirmBook::firms(const std::vector<wire::Instrument>& instruments, const Bo
     const sim::FirmName& name = sim::kFirms.at(firm);
     body.trades = std::max(body.trades, figures.all_trades());
     body.with_people = std::max(body.with_people, figures.with_people());
-    FirmInfo info{.id = id_at(firm),
-                  .name = name_at(firm),
-                  .kind = kind_of(name.style),
-                  .trades = figures.trades(),
-                  .shares = figures.shares(),
-                  .made = price_text(figures.made()),
-                  .open_orders = figures.open_orders(),
-                  .minutes = {figures.minutes().begin(), figures.minutes().end()},
-                  .last_day = {},
-                  .last_day_largest = {},
-                  .since = figures.since() > 0 ? std::optional{time_text(figures.since())}
-                                               : std::nullopt};
+    FirmInfo info{
+        .id = id_at(firm),
+        .name = name_at(firm),
+        .kind = kind_of(name.style),
+        .trades = figures.trades(),
+        .shares = figures.shares(),
+        .made = price_text(figures.made()),
+        .open_orders = figures.open_orders(),
+        .minutes = {figures.minutes().begin(), figures.minutes().end()},
+        .last_day = {},
+        .last_day_largest = {},
+        .since = figures.since() > 0 ? std::optional{time_text(figures.since())} : std::nullopt};
     for (const wire::FirmShares& shares : figures.last_day_shares()) {
       info.last_day.push_back({.symbol = shares.symbol().c_str(), .quantity = shares.quantity()});
     }

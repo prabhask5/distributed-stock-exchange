@@ -52,12 +52,9 @@ constexpr int kDays = 5;
 #endif
 
 const std::vector<test::Seeded> kSymbols{
-    {"QUILO", "Industrials", 482'000, 3000},
-    {"ZEPHA", "Industrials", 8'725'000, 2500},
-    {"NIMBQ", "Technology", 231'800, 5000},
-    {"WYNDL", "Technology", 94'400, 4500},
-    {"TALLO", "Materials", 21'000, 6000},
-    {"MIRRW", "Financials", 1'124'000, 2000},
+    {"QUILO", "Industrials", 482'000, 3000}, {"ZEPHA", "Industrials", 8'725'000, 2500},
+    {"NIMBQ", "Technology", 231'800, 5000},  {"WYNDL", "Technology", 94'400, 4500},
+    {"TALLO", "Materials", 21'000, 6000},    {"MIRRW", "Financials", 1'124'000, 2000},
 };
 
 TEST(SimulatedWeek, EverySymbolIsTwoSidedSpreadsAreNarrowAndBandsAreSometimesReached) {

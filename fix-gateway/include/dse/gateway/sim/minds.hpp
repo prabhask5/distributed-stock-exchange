@@ -57,7 +57,8 @@ struct Trait {
   int plans = 2;
   double minutes = 40;
   double share = 0.06;
-  /// How far the price has to be from its opinion before it does something, in ordinary days' moves.
+  /// How far the price has to be from its opinion before it does something, in ordinary days'
+  /// moves.
   double threshold = 0.5;
   /// How differently from the others it reads a headline, and from when to when, in seconds, it
   /// trades on one at once.
@@ -65,8 +66,8 @@ struct Trait {
   double from = 5;
   double to = 60;
   double often = 1.5;
-  /// How much it goes by what a company earns, and not by what the price has been: from 0 to 1. Such
-  /// a fund pays this much more or less than most for what a share earns.
+  /// How much it goes by what a company earns, and not by what the price has been: from 0 to 1.
+  /// Such a fund pays this much more or less than most for what a share earns.
   double reckons = 0;
   double pays = 0;
   /// It goes with what the price does (1), or not (0).
@@ -84,7 +85,8 @@ class Minds {
 
   /// Where a symbol stands as they come to it: their opinions are around it.
   void begin(std::size_t symbol, Price price, double sigma);
-  /// What a share earns in a year (0: nobody knows) and the bank's rate, in hundredths of a percent.
+  /// What a share earns in a year (0: nobody knows) and the bank's rate, in hundredths of a
+  /// percent.
   void business(std::size_t symbol, Price earns, std::int64_t rate);
   void news(const News& news, std::int64_t now);
   /// What a trader has: told when it begins, and kept from its fills after that.
@@ -93,7 +95,8 @@ class Minds {
   /// The whole market breaks: everybody wants out, by this much (0 to 1).
   void panic(double much) noexcept { panic_ = much; }
 
-  /// `seconds` have passed, of a day of `day_seconds`: calls `wish` with what each trader wants now.
+  /// `seconds` have passed, of a day of `day_seconds`: calls `wish` with what each trader wants
+  /// now.
   void act(std::int64_t now, double seconds, double day_seconds, std::span<const Seen> seen,
            const std::function<void(const Wish&)>& wish);
 
@@ -128,7 +131,8 @@ class Minds {
   /// How far the price is below what a fund thinks, in ordinary days' moves.
   [[nodiscard]] double wants(std::size_t fund, std::size_t symbol, const Seen& seen) const;
   /// How much more a fund may take on in a symbol: 0 at its limit.
-  [[nodiscard]] double room(Bot bot, std::size_t symbol, Side side, std::span<const Seen> seen) const;
+  [[nodiscard]] double room(Bot bot, std::size_t symbol, Side side,
+                            std::span<const Seen> seen) const;
   void think(double seconds, double day_seconds, std::span<const Seen> seen);
   void after_the_news(std::int64_t now, double seconds, std::span<const Seen> seen,
                       const Ask& wish);

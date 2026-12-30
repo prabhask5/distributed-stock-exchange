@@ -107,7 +107,8 @@ enum class TradeCondition : std::uint8_t { regular, opening_cross, closing_cross
 /// What the exchange takes for a trade, in 1/10,000 of a dollar (§ Market rules, "Fees and
 /// rewards"): who takes from the book pays 0.3 cents a share and who waited in it gets 0.2; of a
 /// price under a dollar the taker pays 0.3 % and nobody gets anything. A cross is free.
-[[nodiscard]] constexpr std::int64_t fee_of(Price price, Quantity quantity, bool aggressor) noexcept {
+[[nodiscard]] constexpr std::int64_t fee_of(Price price, Quantity quantity,
+                                            bool aggressor) noexcept {
   constexpr Price kDollar = 10'000;
   if (price < kDollar) {
     return aggressor ? price * quantity * 3 / 1'000 : 0;

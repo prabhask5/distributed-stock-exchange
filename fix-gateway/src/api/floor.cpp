@@ -251,10 +251,7 @@ void Floor::look_for_events() {
       }
       if (begins(name.style) && anew && last_ - began_at_.at(firm) >= kBetweenBeginnings) {
         began_at_.at(firm) = last_;
-        say({.firm = *id_of(firm),
-             .kind = FloorEventKind::began,
-             .symbol = symbol,
-             .side = side});
+        say({.firm = *id_of(firm), .kind = FloorEventKind::began, .symbol = symbol, .side = side});
       }
       const std::int64_t much = std::max(cell.bought, cell.sold);
       if (name.style != sim::Style::market_maker && much > largest.dollars) {
@@ -271,9 +268,7 @@ void Floor::look_for_events() {
   }
   if (crossed > 0) {
     if (last_ - crossed_at_ > kQuiet) {
-      say({.firm = *id_of(crosser),
-           .kind = FloorEventKind::crossed,
-           .symbols = crossed});
+      say({.firm = *id_of(crosser), .kind = FloorEventKind::crossed, .symbols = crossed});
     }
     crossed_at_ = last_;
   }

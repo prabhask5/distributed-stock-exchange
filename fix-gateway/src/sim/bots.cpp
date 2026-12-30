@@ -314,7 +314,9 @@ struct Bots::State : Desk {
     }
     duty_next = (duty_next + 1) % symbols.size();
     const Duty duty = simulator->duty(duty_next);
-    const auto part = [](double of) { return static_cast<std::uint32_t>(std::lround(of * 10'000)); };
+    const auto part = [](double of) {
+      return static_cast<std::uint32_t>(std::lround(of * 10'000));
+    };
     wire::Quoting quoting;
     quoting.symbol(simulator->listing(duty_next).symbol.c_str());
     quoting.lead(bot_name(duty.lead).c_str());
@@ -526,13 +528,13 @@ struct Bots::State : Desk {
         }
       } else if (!seat.open) {
         seat.open = true;
-        seat.session = sessions->open({.account_id = seat.account_id,
-                                       .kind = SessionKind::bot,
-                                       .cancel_on_disconnect = true,
-                                       .only_here = true,
-                                       .makes_markets = seat.bot <= Bot::maker_3 ||
-                                                        seat.bot == Bot::high_speed},
-                                      seat, now);
+        seat.session = sessions->open(
+            {.account_id = seat.account_id,
+             .kind = SessionKind::bot,
+             .cancel_on_disconnect = true,
+             .only_here = true,
+             .makes_markets = seat.bot <= Bot::maker_3 || seat.bot == Bot::high_speed},
+            seat, now);
       }
       if (++under_way == kOpenedAtOnce || &seat == &seats.front()) {
         break;

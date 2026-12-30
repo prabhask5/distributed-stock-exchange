@@ -1031,12 +1031,15 @@ struct WebSocketApi::State {
              "a gtd order needs expire_time, as 2026-12-02T21:00:00Z");
       return;
     }
-    if (asked.display && (asked.order_type != OrderType::limit || asked.all_or_none.value_or(false))) {
-      refuse(id, asked.id, code::kBadMessage, "display is of a limit order that is not all or none");
+    if (asked.display &&
+        (asked.order_type != OrderType::limit || asked.all_or_none.value_or(false))) {
+      refuse(id, asked.id, code::kBadMessage,
+             "display is of a limit order that is not all or none");
       return;
     }
     if (asked.display_quantity.has_value() != (asked.display == Display::iceberg)) {
-      refuse(id, asked.id, code::kBadMessage, "an iceberg needs display_quantity, and no other order");
+      refuse(id, asked.id, code::kBadMessage,
+             "an iceberg needs display_quantity, and no other order");
       return;
     }
     wire::OrderNew body;

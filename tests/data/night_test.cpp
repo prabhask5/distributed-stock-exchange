@@ -81,9 +81,10 @@ struct Exchange {
   std::map<std::string, std::int64_t> prices() {
     std::map<std::string, std::int64_t> all;
     auto rows = database
-                    .prepare("SELECT i.symbol, COALESCE(NULLIF(p.last, 0), i.reference_price) FROM"
-                             " instruments i JOIN companies c ON c.symbol = i.symbol LEFT JOIN"
-                             " last_prices p ON p.symbol = i.symbol WHERE c.status != 2")
+                    .prepare(
+                        "SELECT i.symbol, COALESCE(NULLIF(p.last, 0), i.reference_price) FROM"
+                        " instruments i JOIN companies c ON c.symbol = i.symbol LEFT JOIN"
+                        " last_prices p ON p.symbol = i.symbol WHERE c.status != 2")
                     .value();
     while (rows.step().value()) {
       all[rows.text(0)] = rows.integer(1);
@@ -167,13 +168,13 @@ TEST(Night, ASplitChangesTheNumberOfSharesAndNothingElse) {
   const std::int64_t person = exchange.made(exchange.person);
   const std::int64_t fund = exchange.made(value);
   const std::int64_t index = index_of(exchange.database)->value;
-  const std::int64_t held = exchange.number(
-      "SELECT quantity FROM positions WHERE symbol = 'DRAXL' AND account_id = " +
-      std::to_string(value));
-  ASSERT_TRUE(exchange.database.execute("UPDATE companies SET split_into = 10, split_from = 1,"
-                                        " split_day = " +
-                                        std::to_string(exchange.day + 1) +
-                                        " WHERE symbol = 'DRAXL'"));
+  const std::int64_t held =
+      exchange.number("SELECT quantity FROM positions WHERE symbol = 'DRAXL' AND account_id = " +
+                      std::to_string(value));
+  ASSERT_TRUE(
+      exchange.database.execute("UPDATE companies SET split_into = 10, split_from = 1,"
+                                " split_day = " +
+                                std::to_string(exchange.day + 1) + " WHERE symbol = 'DRAXL'"));
   EXPECT_TRUE(exchange.night().listing_changed);
   EXPECT_EQ(exchange.prices()["DRAXL"], 90 * kDollar);
   EXPECT_EQ(exchange.number("SELECT quantity FROM positions WHERE symbol = 'DRAXL' AND"
@@ -312,7 +313,8 @@ TEST(Night, HundredsOfThemKeepTheBooks) {
     for (auto& [symbol, price] : prices) {
       const double sigma = symbol == "WHOLE" ? 0.01 : 0.045;
       price = std::max<std::int64_t>(
-          1'00, std::llround(static_cast<double>(price) * std::exp(sigma * normal(random))) / 100 * 100);
+          1'00,
+          std::llround(static_cast<double>(price) * std::exp(sigma * normal(random))) / 100 * 100);
       exchange.price(symbol, price);
       if (random() % 4 == 0) {
         const std::int64_t quantity = 1 + static_cast<std::int64_t>(random() % 900);
@@ -352,10 +354,10 @@ TEST(Night, HundredsOfThemKeepTheBooks) {
   RecordProperty("came", static_cast<int>(came));
   RecordProperty("split", static_cast<int>(split));
   RecordProperty("paid", static_cast<int>(paid));
-  std::printf("left %zu, came %zu, split %zu, nights with a dividend %zu, listed now %lld\n", left,
-              came, split, paid,
-              static_cast<long long>(
-                  exchange.number("SELECT COUNT(*) FROM companies WHERE status != 2")));
+  std::printf(
+      "left %zu, came %zu, split %zu, nights with a dividend %zu, listed now %lld\n", left, came,
+      split, paid,
+      static_cast<long long>(exchange.number("SELECT COUNT(*) FROM companies WHERE status != 2")));
   EXPECT_GE(left, 3U);
   EXPECT_GE(came + 6, 2 * left) << "two for each, but for the last ones that are on their way";
   EXPECT_GE(split, 1U);

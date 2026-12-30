@@ -62,7 +62,10 @@ Design rules for wire types:
 | `dse.news.ask.v1` | `Headline` (one that is to be out) | gateway → data service | — | reliable, volatile, keep-last 64 |
 | `dse.news.v1` | `Headline` | data service → all | — | reliable, transient-local, keep-last 128 |
 | `dse.said.v1` | `Said` (a simulated trader's trade, and why) | gateway → gateway | — | reliable, transient-local, keep-last 512 |
-| `dse.company.v1`, `dse.record.v1` | `Company` (shares, index base), `RecordSet` | data service → gateway | — | reliable, transient-local, keep-last 1 per company or record |
+| `dse.race.v1` | `RaceRun` (a race for a quote: who ran, when each arrived and what it got) | gateway → gateway | — | reliable, transient-local, keep-last 64 |
+| `dse.quoting.v1` | `Quoting` (how a company's lead market maker has kept its promise today) | gateway → gateway | — | reliable, transient-local, keep-last 1 per company |
+| `dse.closed.v1` | `ClosedFirms` (the simulated firms that went under) | data service → gateway | — | reliable, transient-local, keep-last 1 |
+| `dse.company.v1`, `dse.record.v1` | `Company` (shares, index base, its business, what it has announced, its shares there are to borrow), `RecordSet` | data service → gateway | — | reliable, transient-local, keep-last 1 per company or record |
 | `dse.day.v1` | `DayReport` (a trading day that is over) | data service → gateway | — | reliable, transient-local, keep-last 8 |
 | `dse.pause.v1` | `WholePause` (the whole market is paused, or goes on) | data service → gateway | — | reliable, transient-local, keep-last 1 |
 | `dse.fortune.v1` | `Fortune` (what an account has made, by the day) | data service → gateway | — | reliable, transient-local, keep-last 1 per account; said every minute |

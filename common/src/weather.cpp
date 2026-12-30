@@ -43,11 +43,11 @@ constexpr std::int64_t kMeetsEvery = 6;
     case Climate::calm:
       return chance < 0.86 ? Climate::calm : chance < 0.95 ? Climate::lively : Climate::boom;
     case Climate::lively:
-      return chance < 0.70   ? Climate::lively
-             : chance < 0.82 ? Climate::calm
-             : chance < 0.90 ? Climate::boom
+      return chance < 0.70    ? Climate::lively
+             : chance < 0.82  ? Climate::calm
+             : chance < 0.90  ? Climate::boom
              : chance < 0.995 ? Climate::slump
-                             : Climate::crash;
+                              : Climate::crash;
     case Climate::boom:
       return chance < 0.84 ? Climate::boom : chance < 0.992 ? Climate::lively : Climate::crash;
     case Climate::slump:
@@ -112,14 +112,13 @@ Economy economy_of(std::int64_t trading_day) noexcept {
     if (!known.meets) {
       continue;
     }
-    const double wanted =
-        300 + (1.5 * (inflation - 200)) - (unemployment - 450);
+    const double wanted = 300 + (1.5 * (inflation - 200)) - (unemployment - 450);
     known.before = known.rate;
     constexpr double kStep = 25;
-    const double steps = std::clamp(
-        std::round((wanted - static_cast<double>(known.rate)) * 0.4 / kStep), -3.0, 3.0);
-    known.rate = std::clamp<std::int64_t>(known.rate + static_cast<std::int64_t>(steps * kStep), 0,
-                                          1'500);
+    const double steps =
+        std::clamp(std::round((wanted - static_cast<double>(known.rate)) * 0.4 / kStep), -3.0, 3.0);
+    known.rate =
+        std::clamp<std::int64_t>(known.rate + static_cast<std::int64_t>(steps * kStep), 0, 1'500);
   }
   known.inflation = std::llround(inflation);
   known.unemployment = std::llround(unemployment);

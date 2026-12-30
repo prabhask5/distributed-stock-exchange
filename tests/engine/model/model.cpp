@@ -543,8 +543,8 @@ std::vector<std::uint64_t> Model::participants(const Book& book, Side side, Cros
   };
   std::vector<Ranked> ranked;
   for (const auto& [order_id, order] : book.orders) {
-    if (order.side != side || order.terms == Terms::all_or_none ||
-        order.terms == Terms::midpoint || order.leaves == 0) {
+    if (order.side != side || order.terms == Terms::all_or_none || order.terms == Terms::midpoint ||
+        order.leaves == 0) {
       continue;
     }
     if (order.held) {
@@ -559,7 +559,9 @@ std::vector<std::uint64_t> Model::participants(const Book& book, Side side, Cros
                       .worse = at_market           ? 0
                                : side == Side::buy ? -order.limit_price
                                                    : order.limit_price,
-                      .from_book = order.held ? 0 : order.terms == Terms::hidden ? 2 : 1,
+                      .from_book = order.held                     ? 0
+                                   : order.terms == Terms::hidden ? 2
+                                                                  : 1,
                       .queued = order.queued,
                       .order_id = order_id});
   }
@@ -1062,8 +1064,8 @@ Model::Outcome Model::sweep(Book& book, std::uint64_t order_id) {
       Price price = one.limit_price;
       int kind = 0;
       if (one.terms == Terms::midpoint) {
-        if (middle == 0 || (one.side == Side::buy ? one.limit_price < middle
-                                                  : one.limit_price > middle)) {
+        if (middle == 0 ||
+            (one.side == Side::buy ? one.limit_price < middle : one.limit_price > middle)) {
           continue;
         }
         price = middle;

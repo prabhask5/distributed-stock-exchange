@@ -69,7 +69,8 @@ struct Execution {
   std::int64_t aggressor = 0;
   std::int64_t trade_condition = 0;
   std::int64_t affected_orders = 0;
-  /// What the exchange takes for the trade, less than nothing for a reward; and how the order shows.
+  /// What the exchange takes for the trade, less than nothing for a reward; and how the order
+  /// shows.
   std::int64_t fee = 0;
   std::int64_t display = 0;
   std::int64_t display_quantity = 0;

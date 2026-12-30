@@ -24,9 +24,9 @@ inline constexpr std::int64_t kBotCash = 1'000'000'000'000 * 10'000LL;
 inline constexpr std::int64_t kBotShares = 100'000'000;
 
 /// What a simulated trader begins with, by its name: a firm with a
-/// firm's money, and a fund (`fund-…`) with a stake in every company too, but for the one that sells
-/// what it does not have and the one that lives on borrowed money; a small trader (`small-001`)
-/// with a few thousand dollars and nothing else.
+/// firm's money, and a fund (`fund-…`) with a stake in every company too, but for the one that
+/// sells what it does not have and the one that lives on borrowed money; a small trader
+/// (`small-001`) with a few thousand dollars and nothing else.
 struct Beginnings {
   std::int64_t cash = kBotCash;
   std::int64_t shares = kBotShares;

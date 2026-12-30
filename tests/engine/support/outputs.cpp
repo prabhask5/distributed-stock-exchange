@@ -1,8 +1,8 @@
 #include "outputs.hpp"
 
-#include <cstdlib>
 #include <array>
 #include <charconv>
+#include <cstdlib>
 #include <format>
 #include <sstream>
 

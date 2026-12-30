@@ -700,8 +700,8 @@ TEST(EngineProcess, AMarketThatHasChangedIsTakenUpWithoutTheProcessEnding) {
   EXPECT_TRUE(eventually(
       [&] { return said("starting again: a market's hours or instruments have changed"); },
       std::chrono::seconds(20)));
-  EXPECT_TRUE(eventually([&] { return said("the journal of before is in"); },
-                         std::chrono::seconds(20)))
+  EXPECT_TRUE(
+      eventually([&] { return said("the journal of before is in"); }, std::chrono::seconds(20)))
       << engine.process->standard_output();
   ASSERT_TRUE(engine.ready()) << engine.process->standard_error();
   ASSERT_TRUE(connected(exchange, 1));

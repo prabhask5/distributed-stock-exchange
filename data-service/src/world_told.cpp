@@ -237,30 +237,32 @@ struct WorldTold::State {
       return;
     }
     const trading::PhaseWindow window = trading::phase_at(*schedule, now);
-    const std::int64_t settled = std::min<std::int64_t>(60 * kSecond, (window.end - window.begin) / 10);
+    const std::int64_t settled =
+        std::min<std::int64_t>(60 * kSecond, (window.end - window.begin) / 10);
     if (window.phase != trading::Phase::closed || window.trading_day == night_of ||
         now - window.begin < settled) {
       return;
     }
     // Yesterday's continuous trading, which ended before the closing call.
-    const std::int64_t before =
-        window.begin - (schedule->closing_call_seconds * kSecond) - kSecond;
+    const std::int64_t before = window.begin - (schedule->closing_call_seconds * kSecond) - kSecond;
     const trading::PhaseWindow yesterday = trading::phase_at(*schedule, before);
     Night night;
-    const auto done = store->write_for_good([&](Database& database) -> std::expected<void, std::string> {
-      if (yesterday.phase == trading::Phase::continuous) {
-        if (auto kept = keep_realism(database, yesterday.trading_day, yesterday.begin, yesterday.end);
-            !kept) {
-          return kept;
-        }
-      }
-      auto settled_now = settle_the_night(database, window.trading_day, now);
-      if (!settled_now) {
-        return std::unexpected(settled_now.error());
-      }
-      night = std::move(*settled_now);
-      return {};
-    });
+    const auto done =
+        store->write_for_good([&](Database& database) -> std::expected<void, std::string> {
+          if (yesterday.phase == trading::Phase::continuous) {
+            if (auto kept =
+                    keep_realism(database, yesterday.trading_day, yesterday.begin, yesterday.end);
+                !kept) {
+              return kept;
+            }
+          }
+          auto settled_now = settle_the_night(database, window.trading_day, now);
+          if (!settled_now) {
+            return std::unexpected(settled_now.error());
+          }
+          night = std::move(*settled_now);
+          return {};
+        });
     if (!done) {
       LOG_ERROR(log::logger(), "the night before trading day {} was not settled: {}",
                 window.trading_day, done.error());
@@ -290,8 +292,7 @@ struct WorldTold::State {
   /// Each company with its business and what there is of it to borrow, when that has changed.
   void mind_the_companies(std::int64_t now) {
     const std::int64_t day = schedule ? trading::phase_at(*schedule, now).trading_day : 0;
-    const auto all =
-        store->read([day](Database& database) { return companies_of(database, day); });
+    const auto all = store->read([day](Database& database) { return companies_of(database, day); });
     if (!all) {
       return;
     }
@@ -299,9 +300,8 @@ struct WorldTold::State {
           return !company.fund() && company.sales() == 0;
         })) {
       // Told the next time.
-      if (const auto done = store->write_for_good([day, now](Database& database) {
-            return begin_businesses(database, day, now);
-          });
+      if (const auto done = store->write_for_good(
+              [day, now](Database& database) { return begin_businesses(database, day, now); });
           !done) {
         LOG_WARNING(log::logger(), "the companies have no business yet: {}", done.error());
       }
@@ -557,10 +557,10 @@ std::expected<std::unique_ptr<WorldTold>, std::string> WorldTold::create(
   auto calls = participant.writer(dds::kMarginCalls);
   for (const std::string* error :
        {asked ? nullptr : &asked.error(), news ? nullptr : &news.error(),
-        companies ? nullptr : &companies.error(), closed ? nullptr : &closed.error(), records ? nullptr : &records.error(),
-        days ? nullptr : &days.error(), pauses ? nullptr : &pauses.error(),
-        fortunes ? nullptr : &fortunes.error(), exchange ? nullptr : &exchange.error(),
-        calls ? nullptr : &calls.error()}) {
+        companies ? nullptr : &companies.error(), closed ? nullptr : &closed.error(),
+        records ? nullptr : &records.error(), days ? nullptr : &days.error(),
+        pauses ? nullptr : &pauses.error(), fortunes ? nullptr : &fortunes.error(),
+        exchange ? nullptr : &exchange.error(), calls ? nullptr : &calls.error()}) {
     if (error != nullptr) {
       return std::unexpected(*error);
     }

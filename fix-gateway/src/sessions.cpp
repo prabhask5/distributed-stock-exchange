@@ -1447,15 +1447,15 @@ void Sessions::submit(SessionId id, wire::OrderNew order, std::int64_t now, bool
   }
   const std::uint64_t ours = state.next_id(now);
   const PortMarks marks(*state.ports);
-  const wire::RejectReason verdict = account.risk->place({.client_order_id = ours,
-                                                          .symbol = key,
-                                                          .buy = order.side() == wire::Side::BUY,
-                                                          .quantity = order.quantity(),
-                                                          .reserve_price = reserve,
-                                                          .borrow = borrow,
-                                                          .makes_markets =
-                                                              session->options.makes_markets},
-                                                         &marks);
+  const wire::RejectReason verdict =
+      account.risk->place({.client_order_id = ours,
+                           .symbol = key,
+                           .buy = order.side() == wire::Side::BUY,
+                           .quantity = order.quantity(),
+                           .reserve_price = reserve,
+                           .borrow = borrow,
+                           .makes_markets = session->options.makes_markets},
+                          &marks);
   if (verdict != wire::RejectReason::NONE) {
     refuse(verdict);
     return;

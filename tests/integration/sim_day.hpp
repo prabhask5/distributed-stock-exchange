@@ -81,8 +81,8 @@ class SimulatedDays {
     for (std::size_t i = 0; i < companies_.size(); ++i) {
       if (const auto held = purse.shares.find(Symbol(companies_[i].symbol).key);
           held != purse.shares.end()) {
-        all += static_cast<double>(held->second) *
-               static_cast<double>(exchange_.shown(i).last) / 10'000;
+        all += static_cast<double>(held->second) * static_cast<double>(exchange_.shown(i).last) /
+               10'000;
       }
     }
     return all;
@@ -140,8 +140,8 @@ class SimulatedDays {
             const std::int64_t shares = counted(i).shares;
             result.symbols[i].closes.push_back(static_cast<double>(shown.last));
             result.symbols[i].volumes.push_back(static_cast<double>(shares - traded[i]));
-            result.symbols[i].dollars += static_cast<double>(shares - traded[i]) *
-                                         static_cast<double>(shown.last) / 10'000;
+            result.symbols[i].dollars +=
+                static_cast<double>(shares - traded[i]) * static_cast<double>(shown.last) / 10'000;
             traded[i] = shares;
           }
           if (before[i] == 0) {
@@ -295,10 +295,11 @@ class SimulatedDays {
       told.emplace_back(second, headline.title().c_str());
       for (const gateway::sim::News::Effect& effect : news.effects) {
         if (!companies_[effect.symbol].fund && news.effects.size() < 10) {
-          answers_.push_back({.symbol = effect.symbol,
-                              .due = second + kAnswered,
-                              .shift = std::log1p(effect.shift) * simulator_.heard_as(effect.symbol, news),
-                              .from = std::log(static_cast<double>(exchange_.shown(effect.symbol).last))});
+          answers_.push_back(
+              {.symbol = effect.symbol,
+               .due = second + kAnswered,
+               .shift = std::log1p(effect.shift) * simulator_.heard_as(effect.symbol, news),
+               .from = std::log(static_cast<double>(exchange_.shown(effect.symbol).last))});
         }
       }
       simulator_.news(news);

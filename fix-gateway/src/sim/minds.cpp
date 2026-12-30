@@ -20,32 +20,145 @@ constexpr double kUsualRate = 100;
 
 /// The funds with opinions of their own (§ Simulator, "The funds").
 constexpr std::array<Trait, 13> kTraits{{
-    {.bot = Bot::news, .plans = 2, .minutes = 8, .share = 0.05, .threshold = 0.35,
-     .misreads = 0.3, .from = 0, .to = 20, .often = 6},
-    {.bot = Bot::world_events, .plans = 4, .minutes = 45, .share = 0.05, .threshold = 0.5,
-     .misreads = 0.45, .from = 3, .to = 60, .often = 1.6, .reckons = 0.4, .pays = 0},
-    {.bot = Bot::value, .plans = 5, .minutes = 90, .share = 0.05, .threshold = 0.9,
-     .misreads = 0.35, .from = 40, .to = 150, .often = 1.2, .reckons = 1, .pays = -0.12},
-    {.bot = Bot::growth, .plans = 5, .minutes = 60, .share = 0.05, .threshold = 0.45,
-     .misreads = 0.6, .from = 5, .to = 60, .often = 1.4, .reckons = 0.4, .pays = 0.25, .follows = 0.5},
-    {.bot = Bot::activist, .plans = 1, .minutes = 240, .share = 0.08, .threshold = 1.2,
-     .misreads = 0.4, .from = 60, .to = 120, .often = 0.6, .reckons = 0.8, .pays = 0.05},
-    {.bot = Bot::short_seller, .plans = 3, .minutes = 50, .share = 0.05, .threshold = 0.7,
-     .misreads = 0.5, .from = 4, .to = 60, .often = 1.4, .reckons = 0.6, .pays = -0.1, .only = -1},
-    {.bot = Bot::big_blocks, .plans = 6, .minutes = 35, .share = 0.06, .threshold = 0,
-     .misreads = 0.4, .from = 20, .to = 60, .often = 0.6, .for_others = true},
-    {.bot = Bot::steady, .plans = 4, .minutes = 150, .share = 0.04, .threshold = 0,
-     .misreads = 0.4, .from = 0, .to = 0, .often = 0, .for_others = true},
-    {.bot = Bot::cautious, .plans = 3, .minutes = 80, .share = 0.03, .threshold = 0.6,
-     .misreads = 0.35, .from = 10, .to = 60, .often = 1.0, .reckons = 0.6, .pays = -0.05},
-    {.bot = Bot::takeovers, .plans = 2, .minutes = 60, .share = 0.05, .threshold = 0.8,
-     .misreads = 0.2, .from = 1, .to = 60, .often = 1.5, .reckons = 0.5, .pays = 0.05},
-    {.bot = Bot::leveraged, .plans = 3, .minutes = 25, .share = 0.05, .threshold = 0.3,
-     .misreads = 0.7, .from = 6, .to = 60, .often = 1.4, .follows = 0.9},
-    {.bot = Bot::machine, .plans = 6, .minutes = 6, .share = 0.05, .threshold = 0.2,
-     .misreads = 0.3, .from = 0.2, .to = 30, .often = 1.6, .follows = -0.3},
-    {.bot = Bot::giant, .plans = 2, .minutes = 200, .share = 0.09, .threshold = 0.6,
-     .misreads = 0.3, .from = 90, .to = 120, .often = 0.4, .reckons = 0.8, .pays = 0.1},
+    {.bot = Bot::news,
+     .plans = 2,
+     .minutes = 8,
+     .share = 0.05,
+     .threshold = 0.35,
+     .misreads = 0.3,
+     .from = 0,
+     .to = 20,
+     .often = 6},
+    {.bot = Bot::world_events,
+     .plans = 4,
+     .minutes = 45,
+     .share = 0.05,
+     .threshold = 0.5,
+     .misreads = 0.45,
+     .from = 3,
+     .to = 60,
+     .often = 1.6,
+     .reckons = 0.4,
+     .pays = 0},
+    {.bot = Bot::value,
+     .plans = 5,
+     .minutes = 90,
+     .share = 0.05,
+     .threshold = 0.9,
+     .misreads = 0.35,
+     .from = 40,
+     .to = 150,
+     .often = 1.2,
+     .reckons = 1,
+     .pays = -0.12},
+    {.bot = Bot::growth,
+     .plans = 5,
+     .minutes = 60,
+     .share = 0.05,
+     .threshold = 0.45,
+     .misreads = 0.6,
+     .from = 5,
+     .to = 60,
+     .often = 1.4,
+     .reckons = 0.4,
+     .pays = 0.25,
+     .follows = 0.5},
+    {.bot = Bot::activist,
+     .plans = 1,
+     .minutes = 240,
+     .share = 0.08,
+     .threshold = 1.2,
+     .misreads = 0.4,
+     .from = 60,
+     .to = 120,
+     .often = 0.6,
+     .reckons = 0.8,
+     .pays = 0.05},
+    {.bot = Bot::short_seller,
+     .plans = 3,
+     .minutes = 50,
+     .share = 0.05,
+     .threshold = 0.7,
+     .misreads = 0.5,
+     .from = 4,
+     .to = 60,
+     .often = 1.4,
+     .reckons = 0.6,
+     .pays = -0.1,
+     .only = -1},
+    {.bot = Bot::big_blocks,
+     .plans = 6,
+     .minutes = 35,
+     .share = 0.06,
+     .threshold = 0,
+     .misreads = 0.4,
+     .from = 20,
+     .to = 60,
+     .often = 0.6,
+     .for_others = true},
+    {.bot = Bot::steady,
+     .plans = 4,
+     .minutes = 150,
+     .share = 0.04,
+     .threshold = 0,
+     .misreads = 0.4,
+     .from = 0,
+     .to = 0,
+     .often = 0,
+     .for_others = true},
+    {.bot = Bot::cautious,
+     .plans = 3,
+     .minutes = 80,
+     .share = 0.03,
+     .threshold = 0.6,
+     .misreads = 0.35,
+     .from = 10,
+     .to = 60,
+     .often = 1.0,
+     .reckons = 0.6,
+     .pays = -0.05},
+    {.bot = Bot::takeovers,
+     .plans = 2,
+     .minutes = 60,
+     .share = 0.05,
+     .threshold = 0.8,
+     .misreads = 0.2,
+     .from = 1,
+     .to = 60,
+     .often = 1.5,
+     .reckons = 0.5,
+     .pays = 0.05},
+    {.bot = Bot::leveraged,
+     .plans = 3,
+     .minutes = 25,
+     .share = 0.05,
+     .threshold = 0.3,
+     .misreads = 0.7,
+     .from = 6,
+     .to = 60,
+     .often = 1.4,
+     .follows = 0.9},
+    {.bot = Bot::machine,
+     .plans = 6,
+     .minutes = 6,
+     .share = 0.05,
+     .threshold = 0.2,
+     .misreads = 0.3,
+     .from = 0.2,
+     .to = 30,
+     .often = 1.6,
+     .follows = -0.3},
+    {.bot = Bot::giant,
+     .plans = 2,
+     .minutes = 200,
+     .share = 0.09,
+     .threshold = 0.6,
+     .misreads = 0.3,
+     .from = 90,
+     .to = 120,
+     .often = 0.4,
+     .reckons = 0.8,
+     .pays = 0.1},
 }};
 /// A fund changes its mind: half the way to where the price is in this many days, and by this much
 /// of an ordinary day's move on its own.
@@ -149,8 +262,7 @@ Price Minds::opinion(Bot bot, std::size_t symbol) const {
   if (trait == kTraits.end()) {
     return 0;
   }
-  const double thought =
-      opinions_[static_cast<std::size_t>(trait - kTraits.begin())].at(symbol);
+  const double thought = opinions_[static_cast<std::size_t>(trait - kTraits.begin())].at(symbol);
   return thought == 0 ? 0 : static_cast<Price>(std::llround(std::exp(thought)));
 }
 
@@ -169,9 +281,12 @@ void Minds::news(const News& news, std::int64_t now) {
     // One company after another, the one that is hit hardest first.
     const auto worst = std::ranges::min_element(news.effects, {}, &News::Effect::shift);
     const auto borrower = std::ranges::find(kTraits, Bot::leveraged, &Trait::bot);
-    plans_[static_cast<std::size_t>(borrower - kTraits.begin())].front() = {
-        .on = true, .symbol = worst->symbol, .side = Side::sell, .left = 400, .share = 0.6,
-        .forced = true};
+    plans_[static_cast<std::size_t>(borrower - kTraits.begin())].front() = {.on = true,
+                                                                            .symbol = worst->symbol,
+                                                                            .side = Side::sell,
+                                                                            .left = 400,
+                                                                            .share = 0.6,
+                                                                            .forced = true};
   }
 }
 
@@ -322,7 +437,8 @@ void Minds::after_the_news(std::int64_t now, double seconds, std::span<const See
           continue;
         }
         const Side side = towards(want);
-        const double most = std::max(1.0, symbol.flow * 2.5) * room(trait.bot, effect.symbol, side, seen);
+        const double most =
+            std::max(1.0, symbol.flow * 2.5) * room(trait.bot, effect.symbol, side, seen);
         if (most < 1) {
           continue;
         }
@@ -331,7 +447,9 @@ void Minds::after_the_news(std::int64_t now, double seconds, std::span<const See
               .symbol = effect.symbol,
               .side = side,
               .quantity = symbol.round_lot * random_.lots(static_cast<std::int64_t>(most) + 2),
-              .why = with ? Why::news : want > 0 ? Why::cheap : Why::dear});
+              .why = with       ? Why::news
+                     : want > 0 ? Why::cheap
+                                : Why::dear});
       }
     }
   }
@@ -361,7 +479,8 @@ void Minds::large_orders(double seconds, double day_seconds, std::span<const See
         }
         if (std::abs(want) <= trait.threshold || (trait.only != 0 && want * trait.only < 0)) {
           // Who has sold what it does not have buys it back when it is no longer dear.
-          const bool back = trait.only < 0 && want > 0 && purses_.at(index_of(trait.bot)).shares[at] < 0;
+          const bool back =
+              trait.only < 0 && want > 0 && purses_.at(index_of(trait.bot)).shares[at] < 0;
           if (!back) {
             continue;
           }
@@ -380,8 +499,8 @@ void Minds::large_orders(double seconds, double day_seconds, std::span<const See
       }
       plan.left -= seconds;
       const double want = wants(fund, plan.symbol, symbol);
-      const bool enough = !trait.for_others && !plan.forced &&
-                          want * (plan.side == Side::buy ? 1 : -1) < 0.1;
+      const bool enough =
+          !trait.for_others && !plan.forced && want * (plan.side == Side::buy ? 1 : -1) < 0.1;
       if (plan.left <= 0 || enough) {
         plan.on = false;
         continue;
@@ -406,7 +525,7 @@ void Minds::large_orders(double seconds, double day_seconds, std::span<const See
             .side = plan.side,
             .quantity = lots * symbol.round_lot,
             .why = plan.forced || (trait.bot == Bot::leveraged && panic_ > 0) ? Why::forced
-                   : trait.for_others                                        ? Why::plan
+                   : trait.for_others                                         ? Why::plan
                    : trait.follows > 0 && symbol.moved * (plan.side == Side::buy ? 1 : -1) > 0
                        ? (plan.side == Side::buy ? Why::rise : Why::fall)
                    : plan.side == Side::buy ? Why::cheap
@@ -477,7 +596,8 @@ void Minds::small(std::int64_t now, double seconds, std::span<const Seen> seen, 
     const bool stirred =
         habit.stirred > 0 && shaken > 0.015 && youngest >= habit.from && youngest < habit.to;
     // A mood, good or bad, makes everybody trade more.
-    const double a_minute = stirred ? habit.stirred : habit.calm * (1 + std::abs(mood_) + (4 * panic_));
+    const double a_minute =
+        stirred ? habit.stirred : habit.calm * (1 + std::abs(mood_) + (4 * panic_));
     if (random_.chance(std::min(0.9, a_minute / 60 * seconds * rate_))) {
       small_one(index, now, seen, wish);
     }
