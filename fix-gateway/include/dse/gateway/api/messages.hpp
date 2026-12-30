@@ -210,7 +210,7 @@ enum class KickReason : std::uint8_t {
 /// Channels: `book:SYM` or `book:SYM:DEPTH` (depth 1 to 50, default 10),
 /// `trades:SYM`, `stats:SYM`, `candles:SYM:INTERVAL` (seconds: 1, 60, 300 or
 /// 3600), `market:NAME`, `account`, `floor`, `floor:*`, `floor:SYM`, `world` or `world:trades`. At
-/// most 64 at a time on a connection.
+/// most 256 at a time on a connection.
 struct Subscribe {
   int v = kVersion;
   std::string id;

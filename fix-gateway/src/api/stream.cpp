@@ -882,7 +882,8 @@ struct WebSocketApi::State {
       more += connection.subscriptions.contains(channel.topic) ? 0 : 1;
     }
     if (connection.subscriptions.size() + more > kMaxSubscriptions) {
-      refuse(id, request.id, code::kTooManySubscriptions, "a connection may have 64 subscriptions");
+      refuse(id, request.id, code::kTooManySubscriptions,
+             "a connection may have 256 subscriptions");
       return;
     }
     sender->send(id, write(ServerMessage{Ack{.v = kVersion, .id = request.id}}));

@@ -719,8 +719,7 @@ void Model::new_order(const Input& input) {
   } else if (phase_ == Phase::closed) {
     reason = RejectReason::market_closed;
   } else if (input.quantity < 1 || input.quantity > kMaxQuantity) {
-    reason =
-        RejectReason::invalid_quantity;
+    reason = RejectReason::invalid_quantity;
   } else if ((has_limit(input.type) && !valid_price(book->instrument, input.price)) ||
              (is_stop(input.type) && !valid_price(book->instrument, input.stop_price))) {
     reason = RejectReason::invalid_price_increment;

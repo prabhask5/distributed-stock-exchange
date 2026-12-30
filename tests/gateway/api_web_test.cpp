@@ -1591,7 +1591,7 @@ TEST(ApiWeb, WithTurnstileAGuestIsMadeOnlyForAVisitorCloudflareSaysItPassed) {
   EXPECT_EQ(gate.desk.asked[0].body().account_change().action(), wire::AccountAction::CREATE_GUEST);
 }
 
-// --- the account's settings, and what a reset does first (§ Market rules and § Data service) -------------
+// --- the account's settings, and what a reset does first (§ Market rules and § Data service)
 
 TEST(ApiWeb, TheAccountsSelfTradeSettingIsChangedByItsOwnerAndSaidWithTheAccount) {
   Desk desk;

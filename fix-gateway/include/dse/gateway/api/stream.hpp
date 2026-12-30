@@ -88,8 +88,9 @@ struct WsAccounts {
   std::vector<std::string> trusted_proxies;
 };
 
-/// Subscriptions a connection may have at a time (§ Web API).
-inline constexpr std::size_t kMaxSubscriptions = 64;
+/// Subscriptions a connection may have at a time (§ Web API): the website follows the price of
+/// every company there can be, and what is on the screen.
+inline constexpr std::size_t kMaxSubscriptions = 256;
 /// Connections one account may have (§ Security).
 inline constexpr std::size_t kMaxConnectionsPerAccount = 5;
 /// Messages about the account that wait while the connection's account is

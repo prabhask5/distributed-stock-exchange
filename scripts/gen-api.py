@@ -316,7 +316,7 @@ def describe(node, definitions):
 NOTES = {
     "subscribe": "Asks for channels: `book:SYM` or `book:SYM:DEPTH` (depth 1 to 50, default 10),"
     " `trades:SYM`, `stats:SYM`, `candles:SYM:INTERVAL` (seconds: 1, 60, 300 or 3600), `market:NAME`,"
-    " `account`, `floor`, `floor:*`, `floor:SYM`, `world` or `world:trades`. At most 64 at a time on a connection; a request is taken whole or not at all."
+    " `account`, `floor`, `floor:*`, `floor:SYM`, `world` or `world:trades`. At most 256 at a time on a connection; a request is taken whole or not at all."
     " `book` brings `book.snapshot` and `book.update`; `trades` brings `trade`; `stats` brings"
     " `stats` (at once, and when a figure changes) and `imbalance`; `market` brings `phase`;"
     " `floor:SYM`, or `floor:*` for every symbol together, brings `floor.snapshot` and then a"

@@ -24,7 +24,8 @@ gtest_discover_tests(dse_unit_common PROPERTIES LABELS unit)
 
 add_executable(dse_unit_idl unit/idl/roundtrip_test.cpp)
 target_compile_definitions(dse_unit_idl PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-target_link_libraries(dse_unit_idl PRIVATE dse_idl dse_dds dse_warnings GTest::gtest GTest::gtest_main)
+target_link_libraries(dse_unit_idl PRIVATE dse_idl dse_dds dse_warnings GTest::gtest
+                                           GTest::gtest_main)
 gtest_discover_tests(dse_unit_idl PROPERTIES LABELS unit)
 
 add_executable(dse_unit_dds unit/dds/follower_test.cpp unit/dds/sequence_test.cpp
@@ -258,7 +259,8 @@ if(NOT DSE_SANITIZER)
   # How much a day of the simulator is like a real one (§ Realism).
   add_executable(dse-realism bench/realism.cpp)
   target_include_directories(dse-realism PRIVATE integration)
-  target_link_libraries(dse-realism PRIVATE dse_data dse_engine dse_gateway_bots dse_gateway_sim dse_warnings GTest::gtest)
+  target_link_libraries(dse-realism PRIVATE dse_data dse_engine dse_gateway_bots dse_gateway_sim
+                                            dse_warnings GTest::gtest)
   # Orders at a fixed rate through a running exchange (§ Performance): tests/bench/e2e_latency.sh.
   add_executable(dse-loadgen bench/loadgen.cpp)
   target_link_libraries(dse-loadgen PRIVATE dse_gateway_fix dse_gateway_io dse_warnings

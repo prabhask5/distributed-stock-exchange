@@ -1,7 +1,8 @@
 // The book over time (§ Website): how the book of the symbol that is open has stood since then,
 // and where each price of it is in a picture. Nothing here draws.
 
-import type { Book, Level, Trade } from '../../data/protocol';
+import type { Trade } from '@dse/api';
+import type { Book, Level } from '../../data/protocol';
 
 /** A look at the book, `at` milliseconds of the clock. */
 export interface Look {
@@ -11,7 +12,7 @@ export interface Look {
   /** What traded since the look before, together for each price and side. */
   traded: readonly Traded[];
 }
-export interface Traded {
+interface Traded {
   price: string;
   buys: boolean;
   quantity: number;
