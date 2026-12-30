@@ -253,6 +253,27 @@ TEST(Night, AFirmThatHasLostNearlyEverythingIsFollowedByAnother) {
 // Two years of nights, with prices that wander and people who trade: money and shares add up on
 // every one, the index does not move for a company that comes or leaves, and there are never more
 // companies than there may be.
+TEST(Night, ACompanyHasABusinessBeforeTheFirstNightAndKeepsItInIt) {
+  Exchange exchange;
+  const auto about = [&](std::string_view symbol) {
+    for (const wire::Company& one : companies_of(exchange.database, exchange.day).value()) {
+      if (symbol == one.symbol().c_str()) {
+        return one;
+      }
+    }
+    return wire::Company{};
+  };
+  EXPECT_EQ(about("QUILO").sales(), 0);
+  ASSERT_TRUE(begin_businesses(exchange.database, exchange.day, exchange.now()).has_value());
+  const wire::Company begun = about("QUILO");
+  EXPECT_GT(begun.sales(), 0);
+  EXPECT_GE(begun.results_day(), exchange.day);
+  EXPECT_EQ(about("WHOLE").sales(), 0);
+  // Asked again, nothing changes.
+  ASSERT_TRUE(begin_businesses(exchange.database, exchange.day, exchange.now()).has_value());
+  EXPECT_EQ(about("QUILO"), begun);
+}
+
 TEST(Night, HundredsOfThemKeepTheBooks) {
   Exchange exchange;
   std::mt19937_64 random(5);

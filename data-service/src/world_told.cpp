@@ -295,6 +295,17 @@ struct WorldTold::State {
     if (!all) {
       return;
     }
+    if (schedule && std::ranges::any_of(*all, [](const wire::Company& company) {
+          return !company.fund() && company.sales() == 0;
+        })) {
+      // Told the next time.
+      if (const auto done = store->write_for_good([day, now](Database& database) {
+            return begin_businesses(database, day, now);
+          });
+          !done) {
+        LOG_WARNING(log::logger(), "the companies have no business yet: {}", done.error());
+      }
+    }
     for (const wire::Company& company : *all) {
       wire::Company& before = told_companies[company.symbol().c_str()];
       if (before != company) {

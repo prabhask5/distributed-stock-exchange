@@ -530,7 +530,13 @@ Size size_of(const Story& story) noexcept {
 wire::Headline tell_results(const Subject& subject, Random& random) {
   // How much more or less it is than thought, against what a company of this price usually earns:
   // about a sixtieth of it in a quarter.
-  const auto difference = static_cast<double>(subject.will_say - subject.expected);
+  const auto cents = [](std::int64_t amount) {
+    return std::llround(static_cast<double>(amount) / 100);
+  };
+  // What is the same in cents is the same to everybody.
+  const bool as_much = cents(subject.will_say) == cents(subject.expected);
+  const auto difference =
+      as_much ? 0.0 : static_cast<double>(subject.will_say - subject.expected);
   const double usual = std::max(static_cast<double>(std::abs(subject.expected)),
                                 static_cast<double>(subject.price) / 90);
   const double surprise = usual > 0 ? difference / usual : 0;
@@ -539,7 +545,6 @@ wire::Headline tell_results(const Subject& subject, Random& random) {
   wire::Headline headline;
   headline.id(any_id(random));
   headline.kind(COMPANY_RESULTS);
-  const bool as_much = std::abs(surprise) < 0.005;
   const std::string title =
       subject.will_say >= 0
           ? std::format("{} earns {}", subject.name,

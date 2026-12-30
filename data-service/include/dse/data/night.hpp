@@ -34,6 +34,11 @@ struct Night {
                                                                  std::int64_t trading_day,
                                                                  std::int64_t now);
 
+/// Gives the companies that have no business yet one, without waiting for a night.
+[[nodiscard]] std::expected<void, std::string> begin_businesses(Database& database,
+                                                                std::int64_t trading_day,
+                                                                std::int64_t now);
+
 /// Every company that is listed, with its business, and what there is of it to borrow.
 [[nodiscard]] std::expected<std::vector<wire::Company>, std::string> companies_of(
     Database& database, std::int64_t trading_day);

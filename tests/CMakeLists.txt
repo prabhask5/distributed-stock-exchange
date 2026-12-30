@@ -15,9 +15,10 @@ add_executable(
   unit/common/health_test.cpp
   unit/common/http_test.cpp
   unit/common/metrics_test.cpp
-  unit/common/net_test.cpp)
+  unit/common/net_test.cpp
+  unit/common/weather_test.cpp)
 target_compile_definitions(dse_unit_common PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-target_link_libraries(dse_unit_common PRIVATE dse_common dse_warnings GTest::gmock
+target_link_libraries(dse_unit_common PRIVATE dse_common dse_world dse_warnings GTest::gmock
                                               GTest::gtest_main)
 gtest_discover_tests(dse_unit_common PROPERTIES LABELS unit)
 

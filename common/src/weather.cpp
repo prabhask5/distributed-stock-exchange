@@ -7,9 +7,14 @@
 namespace dse::world {
 namespace {
 
-/// The trading day from which the days are gone through to know what one is like. Fixed, so that a
-/// day is the same whenever it is asked about.
-constexpr std::int64_t kFirstDay = 60'000;
+/// The trading day from which the days are gone through to know what one is like: the same one for
+/// a thousand days on end, and so long before the first of them that what it began with is
+/// forgotten. So a day is the same whenever it is asked about, and is soon worked out however many
+/// there have been.
+[[nodiscard]] constexpr std::int64_t first_day_for(std::int64_t trading_day) noexcept {
+  constexpr std::int64_t kBlock = 1'024;
+  return ((trading_day / kBlock) - 1) * kBlock;
+}
 constexpr std::int64_t kMeetsEvery = 6;
 
 [[nodiscard]] constexpr std::uint64_t mixed(std::uint64_t value) noexcept {
@@ -57,7 +62,7 @@ constexpr std::int64_t kMeetsEvery = 6;
 
 Weather weather_of(std::int64_t trading_day) noexcept {
   Climate climate = Climate::calm;
-  for (std::int64_t day = std::min(kFirstDay, trading_day - 60); day <= trading_day; ++day) {
+  for (std::int64_t day = first_day_for(trading_day); day <= trading_day; ++day) {
     climate = after(climate, draw(day, 1));
   }
   Weather weather{.climate = climate};
@@ -97,7 +102,7 @@ Economy economy_of(std::int64_t trading_day) noexcept {
   double inflation = 220;
   double unemployment = 450;
   Economy known;
-  for (std::int64_t day = std::min(kFirstDay, trading_day - 60); day <= trading_day; ++day) {
+  for (std::int64_t day = first_day_for(trading_day); day <= trading_day; ++day) {
     const auto tight = static_cast<double>(known.rate - 300);
     inflation += (0.02 * (220 - inflation)) - (0.012 * tight) + (14 * normal(day, 11));
     unemployment += (0.02 * (450 - unemployment)) + (0.008 * tight) + (9 * normal(day, 12));

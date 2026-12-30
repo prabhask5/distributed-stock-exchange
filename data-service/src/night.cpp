@@ -160,6 +160,20 @@ class Settling {
     return std::move(night_);
   }
 
+  /// The companies that have none yet get a business: an exchange of before there were any has one
+  /// from its first moment, and not from its first night.
+  Done only_businesses() {
+    if (auto done = read_companies(); !done) {
+      return done;
+    }
+    for (Row& one : companies_) {
+      if (one.sales == 0) {
+        begin_business(one);
+      }
+    }
+    return write_companies();
+  }
+
  private:
   // --- cash and shares ------------------------------------------------------------------------
 
@@ -800,7 +814,7 @@ class Settling {
     one.split_day = day_ + 3;
     say(wire::HeadlineKind::EXCHANGE_NEWS,
         one.split_from == 1
-            ? std::format("{} will split its shares {} for one", one.name, one.split_into)
+            ? std::format("{} will split its shares {} for 1", one.name, one.split_into)
             : std::format("{} will put {} shares together into one", one.name, one.split_from),
         "In three trading days. It changes what a share costs, and not what anybody has.");
   }
@@ -1141,6 +1155,11 @@ std::int64_t lending_rate(std::int64_t lent, std::int64_t lendable) noexcept {
   const double used =
       lendable <= 0 ? 1 : std::clamp(static_cast<double>(lent) / static_cast<double>(lendable), 0.0, 1.0);
   return std::llround(kPlenty + (8'000 * std::pow(used, 6)));
+}
+
+std::expected<void, std::string> begin_businesses(Database& database, std::int64_t trading_day,
+                                                  std::int64_t now) {
+  return Settling(database, trading_day, now).only_businesses();
 }
 
 std::expected<std::vector<wire::Company>, std::string> companies_of(Database& database,
