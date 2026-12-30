@@ -195,10 +195,11 @@ TEST(Stories, AFirmIsCalledWhatItIsCalledNow) {
   const std::vector<Subject> companies = subjects();
   const Story* const forced = story("forced");
   ASSERT_NE(forced, nullptr);
-  EXPECT_STREQ(tell(*forced, companies, random).value().title().c_str(),
-               "Cindervane Capital is forced to sell");
-  EXPECT_STREQ(tell(*forced, companies, random, {}, "Ashlock Capital").value().title().c_str(),
-               "Ashlock Capital is forced to sell");
+  const auto first = tell(*forced, companies, random).value_or(wire::Headline{});
+  const auto now =
+      tell(*forced, companies, random, {}, "Ashlock Capital").value_or(wire::Headline{});
+  EXPECT_STREQ(first.title().c_str(), "Cindervane Capital is forced to sell");
+  EXPECT_STREQ(now.title().c_str(), "Ashlock Capital is forced to sell");
 }
 
 /// What comes when it is due, whatever came before it.

@@ -65,8 +65,7 @@ struct Exchange {
     e.last_price = price;
     e.trade_id = report_seq;
     e.fee = fee;
-    ASSERT_TRUE(ledger.has_value());
-    ASSERT_EQ(ledger->apply(e), true);
+    EXPECT_TRUE(ledger && ledger->apply(e) == true);
   }
   void price(const std::string& symbol, std::int64_t last) {
     ASSERT_TRUE(database.execute(

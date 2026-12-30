@@ -687,7 +687,7 @@ TEST(EngineProcess, AMarketThatHasChangedIsTakenUpWithoutTheProcessEnding) {
     });
     return record.has_value();
   }));
-  wire::ReferenceRecord split = record.value();
+  wire::ReferenceRecord split = record.value_or(wire::ReferenceRecord{});
   split.body().instrument().splits(1);
   split.revision(split.revision() + 1);
   auto writer = exchange.gateway->writer(dds::kReference).value();
