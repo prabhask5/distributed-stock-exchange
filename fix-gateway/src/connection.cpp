@@ -499,14 +499,18 @@ struct Connection::State final : Ports {
   void hear(Node node, std::uint64_t messages, std::int64_t now) {
     Heard& entry = heard[{node.kind, node.id}];
     constexpr std::int64_t kSecond = 1'000'000'000;
-    if (entry.at != 0 && now > entry.at && messages >= entry.messages) {
+    // One that was only starting had not found out yet how much it did before: what it says next
+    // is all of that, and not what it did in a second.
+    const bool started = entry.node.health != Node::Health::starting &&
+                         std::ranges::equal(entry.node.markets, node.markets);
+    if (entry.at != 0 && now > entry.at && messages >= entry.messages && started) {
       // To the nearest message a second.
       const std::int64_t elapsed = now - entry.at;
       node.rate = static_cast<std::uint64_t>(
           ((static_cast<std::int64_t>(messages - entry.messages) * kSecond) + (elapsed / 2)) /
           elapsed);
     } else {
-      node.rate = entry.node.rate;
+      node.rate = started ? entry.node.rate : 0;
     }
     if (entry.at != 0 && now == entry.at) {
       return;  // heard twice in one turn: nothing to tell a rate by

@@ -4,7 +4,9 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <span>
 #include <string>
+#include <vector>
 
 #include "dse/data/credentials.hpp"
 #include "dse/data/store.hpp"
@@ -24,6 +26,14 @@ namespace dse::data {
 /// verified the long way.
 [[nodiscard]] wire::ServiceReply answer(Store& store, const wire::ServiceRequest& request,
                                         std::int64_t now = 0, CredentialChecker* checker = nullptr);
+
+/// Whether a request is for a lease, which `answer_leases` takes.
+[[nodiscard]] bool is_lease(const wire::ServiceRequest& request);
+
+/// The answers to requests for leases, in their order: the same as `answer` gives to one after the
+/// other, with one commit for all of them.
+[[nodiscard]] std::vector<wire::ServiceReply> answer_leases(
+    Store& store, std::span<const wire::ServiceRequest> requests, std::int64_t now);
 
 class RpcServer {
  public:

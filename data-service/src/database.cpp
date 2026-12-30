@@ -53,6 +53,7 @@ std::expected<Database, std::string> Database::open(const std::filesystem::path&
   const std::string_view settings =
       access == Access::read_write
           ? "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;"
+            "PRAGMA wal_autocheckpoint=16384;"
           : "PRAGMA query_only=ON; PRAGMA foreign_keys=ON;";
   if (auto set = database.execute(settings); !set) {
     return std::unexpected(std::format("cannot set up {}: {}", file.string(), set.error()));
@@ -93,6 +94,11 @@ std::expected<Statement, std::string> Database::prepare(std::string_view sql) {
     return std::unexpected(std::format("{} in: {}", error(), sql));
   }
   return Statement(statement);
+}
+
+void Database::checkpoint() {
+  // One that cannot be made now, or not of everything, is made next time.
+  sqlite3_wal_checkpoint_v2(handle_, nullptr, SQLITE_CHECKPOINT_PASSIVE, nullptr, nullptr);
 }
 
 std::expected<void, std::string> Database::sync_commits(bool synced) {

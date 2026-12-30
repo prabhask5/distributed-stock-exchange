@@ -3,10 +3,14 @@
 
 #include <deque>
 #include <random>
+#include <span>
+#include <vector>
 
 #include "dse/data/accounts.hpp"
 #include "dse/data/leases.hpp"
 #include "dse/data/migrations.hpp"
+#include "dse/data/rpc.hpp"
+#include "dse/data/store.hpp"
 #include "support.hpp"
 
 // § Data service, leases: an account is active on one gateway at a time.
@@ -153,6 +157,69 @@ TEST(Lease, OnlyAnAccountSomeoneCanUseIsHeld) {
                 .status,
             ChangeStatus::done);
   EXPECT_FALSE(books.ask(LeaseAction::acquire, kA, 1).known);
+}
+
+wire::ServiceRequest asks(wire::LeaseAction action, std::int64_t account, std::int64_t gateway,
+                          std::uint64_t correlation) {
+  wire::LeaseRequest body;
+  body.action(action);
+  body.account_id(static_cast<std::uint64_t>(account));
+  body.gateway_id(static_cast<std::uint64_t>(gateway));
+  wire::ServiceRequest request;
+  request.protocol_version(wire::PROTOCOL_VERSION);
+  request.requester_id(static_cast<std::uint64_t>(gateway));
+  request.correlation_id(correlation);
+  request.body().lease(body);
+  return request;
+}
+
+// A gateway renews all it holds every five seconds, and each commit that is answered has to be on
+// another copy first. One for each account took longer than that on a slow disk: the gateway that
+// runs the simulated traders lost its leases and nothing was traded until they had run out.
+TEST(Lease, ThoseThatAreAskedForTogetherAreOneCommitAndEachIsAnswered) {
+  const Scratch scratch;
+  const auto store = Store::open(scratch.file(), {.kept_commits = 1'000'000}).value();
+  std::vector<wire::ServiceRequest> requests;
+  for (std::uint64_t i = 1; i <= 100; ++i) {
+    std::int64_t account = 0;
+    ASSERT_TRUE(store->write_now([&](Database& database) {
+      return change_account(database, {.action = AccountAction::create_guest, .request_key = i},
+                            kStart)
+          .transform([&](const auto& made) { account = made.account_id; });
+    }));
+    requests.push_back(asks(wire::LeaseAction::ACQUIRE, account, kA, i));
+  }
+  const std::uint64_t first = requests.front().body().lease().account_id();
+  requests.push_back(asks(wire::LeaseAction::ACQUIRE, static_cast<std::int64_t>(first), kB, 101));
+  requests.push_back(asks(wire::LeaseAction::RENEW, 999'999, kA, 102));
+  requests.push_back(asks(wire::LeaseAction::ACQUIRE, static_cast<std::int64_t>(first), 0, 103));
+  int commits = 0;
+  store->when_written([&](std::int64_t /*seq*/) {
+    ++commits;
+    return true;
+  });
+
+  const auto replies = answer_leases(*store, requests, kStart);
+  EXPECT_EQ(commits, 1);
+  ASSERT_EQ(replies.size(), requests.size());
+  for (std::size_t i = 0; i < replies.size(); ++i) {
+    EXPECT_EQ(replies[i].correlation_id(), i + 1);
+    EXPECT_EQ(replies[i].requester_id(), requests[i].requester_id());
+  }
+  for (std::size_t i = 0; i < 100; ++i) {
+    ASSERT_EQ(replies[i].status(), wire::RpcStatus::RPC_OK);
+    EXPECT_TRUE(replies[i].body().lease().granted());
+    EXPECT_EQ(replies[i].body().lease().expires_at(), kStart + kLeaseTime);
+  }
+  EXPECT_FALSE(replies[100].body().lease().granted()) << "the first one's, asked just before";
+  EXPECT_EQ(replies[100].body().lease().holder_gateway_id(), static_cast<std::uint64_t>(kA));
+  EXPECT_EQ(replies[101].status(), wire::RpcStatus::RPC_NOT_FOUND);
+  EXPECT_EQ(replies[102].status(), wire::RpcStatus::RPC_INVALID);
+
+  store->when_written([](std::int64_t /*seq*/) { return false; });
+  for (const auto& reply : answer_leases(*store, std::span(requests).first(3), kStart + kSecond)) {
+    EXPECT_EQ(reply.status(), wire::RpcStatus::RPC_BUSY) << "another copy leads: nobody has it";
+  }
 }
 
 // § Data service: handover between gateways never lets two accept orders for the

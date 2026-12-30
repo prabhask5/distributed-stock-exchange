@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <filesystem>
 #include <thread>
 
 #include "dse/data/store.hpp"
@@ -159,6 +160,28 @@ TEST(Store, AnImmediateWriteIsCommittedWhenItReturnsAndSoIsEverythingBeforeIt) {
   EXPECT_THAT(failed.error(), HasSubstr("UNIQUE"));
   EXPECT_EQ(count(*store), 3);
   EXPECT_EQ(store->counters().failed_writes, 1U);
+}
+
+// The writer has no part in it, for moving waits for the disk: the file alone, without its log, has
+// what was committed, soon and while the store is open.
+TEST(Store, WhatIsCommittedGoesFromTheLogIntoTheFileByItself) {
+  const Scratch scratch;
+  const auto store = open(scratch);
+  ASSERT_NE(store, nullptr);
+  ASSERT_TRUE(store->write_now(insert(1)));
+  const std::filesystem::path alone = scratch.file().string() + ".alone";
+  const auto in_the_file = [&] {
+    std::filesystem::copy_file(scratch.file(), alone,
+                               std::filesystem::copy_options::overwrite_existing);
+    auto database = Database::open(alone, Database::Access::read_write);
+    auto row = database->prepare("SELECT COUNT(*) FROM notes");
+    return row && row->step().value_or(false) ? row->integer(0) : 0;
+  };
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+  while (in_the_file() == 0 && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
+  EXPECT_EQ(in_the_file(), 1);
 }
 
 TEST(Store, AFailingWriteLosesOnlyItselfNotItsBatch) {
