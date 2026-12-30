@@ -128,9 +128,9 @@ export function Rules() {
       <section class={css.part} aria-labelledby="makers">
         <h2 id="makers">Lead market makers</h2>
         <p>
-          Each company has a simulated market maker that has promised to be there all day, with a bid
-          and an offer at most 4 % apart. How well it keeps that is on the trade screen, under the
-          company's name.
+          Each company has a simulated market maker that has promised to be there all day, with a
+          bid and an offer at most 4 % apart. How well it keeps that is on the trade screen, under
+          the company's name.
         </p>
       </section>
     </div>

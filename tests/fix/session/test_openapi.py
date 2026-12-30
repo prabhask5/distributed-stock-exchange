@@ -31,7 +31,7 @@ def wrong(value, schema, where="the body"):
     """What is wrong with a value by its schema: as much of JSON Schema as the description uses. A
     member it does not name is wrong too: the description is of everything there is."""
     schema = resolve(schema)
-    kinds = {"object": dict, "array": list, "string": str, "integer": int, "boolean": bool}
+    kinds = {"object": dict, "array": list, "string": str, "integer": int, "boolean": bool, "number": (int, float)}
     kind = schema["type"]
     if not isinstance(value, kinds[kind]) or (kind == "integer" and isinstance(value, bool)):
         return [f"{where} is no {kind}: {value!r}"]

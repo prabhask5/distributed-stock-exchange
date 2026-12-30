@@ -59,10 +59,13 @@ A credential has one session at a time. The account's other credentials, and the
 | `OrdType` (40) | `1` market, `2` limit, `3` stop, `4` stop limit |
 | `Price` (44), `StopPx` (99) | At most four decimals; needed where the type needs them |
 | `TimeInForce` (59) | `0` day, `1` GTC, `2` at the open, `3` IOC, `4` FOK, `6` GTD (with `126`), `7` at the close |
-| `ExecInst` (18) | `G` all or none |
+| `ExecInst` (18) | `G` all or none, `M` unseen in the middle of the spread |
+| `MaxFloor` (111) | The shares that others see at a time; `0` for an order that nobody sees |
 | `7928` | If it would meet your own order: `N` cancel the newest, `O` the oldest, `B` both, `D` decrement and cancel |
 
 What these do is in [the market rules](market-rules.md).
+
+A trade is told with what it cost: `Commission` (12), in dollars for the whole trade (`13=3`), below zero when you waited in the book and are paid for it. `LastLiquidityInd` (851) says which: `1` waited, `2` took. The money moves in the night.
 
 A cancel or replacement names its order by `OrigClOrdID` (41), the latest id in its chain. An order that an earlier session placed has no `ClOrdID` any more: it is told to you by `OrderID` (37), and a cancel names it by that.
 
