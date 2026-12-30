@@ -7,14 +7,18 @@
 #include <deque>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <random>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "dse/common/log.hpp"
 #include "dse/data/accounts.hpp"
 #include "dse/data/copies.hpp"
+#include "dse/data/pulse.hpp"
+#include "dse/data/standstill.hpp"
 #include "dse/data/store.hpp"
 #include "support.hpp"
 
@@ -635,6 +639,83 @@ wire::CopyMessage from_leader(std::uint64_t copy, std::uint32_t schema) {
   message.from_life(1);
   message.body().leads(leads);
   return message;
+}
+
+TEST(Copies, OneThatStoodStillDoesNotTakeThatForTheLeadersSilence) {
+  const Scratch scratch;
+  const auto store = Store::open(scratch.file(), {.kept_commits = 1'000'000}).value();
+  Copies copy(
+      {.id = 2, .life = 7, .of = 2, .directory = scratch.directory()}, *store,
+      [](const wire::CopyMessage& /*message*/) {}, 0);
+  std::int64_t now = 100 * kMs;
+  copy.hear(from_leader(1, static_cast<std::uint32_t>(Store::schema())), now);
+  copy.tick(now);
+  ASSERT_EQ(copy.role(), Copies::Role::following);
+  // Busy with something of its own for much longer than anyone waits for a leader.
+  now += 60'000 * kMs;
+  copy.tick(now);
+  EXPECT_EQ(copy.role(), Copies::Role::following);
+  // From here on it listens, and the leader does not say anything.
+  const std::int64_t back = now;
+  while (copy.role() == Copies::Role::following && now - back < 60'000 * kMs) {
+    now += 20 * kMs;
+    copy.tick(now);
+  }
+  EXPECT_EQ(copy.role(), Copies::Role::leading);
+  EXPECT_GE(now - back, 19'000 * kMs) << "it lacks what the leader had, and waits for it";
+}
+
+/// What a pulse has sent, from its own thread too.
+struct Sent {
+  std::mutex mutex;
+  std::size_t count = 0;
+  LeaderPulse::Send send() {
+    return [this](const wire::CopyMessage& /*message*/) {
+      const std::scoped_lock lock(mutex);
+      ++count;
+    };
+  }
+  std::size_t so_far() {
+    const std::scoped_lock lock(mutex);
+    return count;
+  }
+};
+
+TEST(LeaderPulse, ALeaderThatWaitsForItsDiskIsStillHeardAndNotForEver) {
+  Sent sent;
+  LeaderPulse pulse(sent.send(), {.every = std::chrono::milliseconds(10),
+                                  .longest = std::chrono::milliseconds(300)});
+  pulse.say(from_leader(1, 1));
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  EXPECT_GE(sent.so_far(), 3U);
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  const std::size_t then = sent.so_far();
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  EXPECT_EQ(sent.so_far(), then) << "one that does not come back is let go of";
+}
+
+TEST(LeaderPulse, OneThatLeadsNoMoreIsQuiet) {
+  Sent sent;
+  LeaderPulse pulse(sent.send(), {.every = std::chrono::milliseconds(10),
+                                  .longest = std::chrono::milliseconds(10'000)});
+  pulse.say(from_leader(1, 1));
+  wire::CopyMessage stands;
+  stands.body().stands(wire::CopyStands{});
+  pulse.say(stands);
+  const std::size_t then = sent.so_far();
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  EXPECT_EQ(sent.so_far(), then);
+}
+
+TEST(Standstill, IsNoticedOnceAndABusyThreadIsNone) {
+  using std::chrono::milliseconds;
+  Standstill standstill(milliseconds(2'000), milliseconds(20));
+  std::this_thread::sleep_for(milliseconds(2'200));
+  EXPECT_FALSE(standstill.happened()) << "only this thread was away";
+  Standstill late(milliseconds(100), milliseconds(60'000));  // its thread comes much too late
+  std::this_thread::sleep_for(milliseconds(150));
+  EXPECT_TRUE(late.happened());
+  EXPECT_FALSE(late.happened());
 }
 
 TEST(Copies, OneThatHearsItsOwnNumberFromAnotherSaysSo) {

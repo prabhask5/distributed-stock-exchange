@@ -18,11 +18,13 @@
 #include "dse/data/firms_told.hpp"
 #include "dse/data/leaderboard.hpp"
 #include "dse/data/ledger.hpp"
+#include "dse/data/pulse.hpp"
 #include "dse/data/recorder.hpp"
 #include "dse/data/reference.hpp"
 #include "dse/data/retention.hpp"
 #include "dse/data/rpc.hpp"
 #include "dse/data/seed.hpp"
+#include "dse/data/standstill.hpp"
 #include "dse/data/store.hpp"
 #include "dse/data/world_told.hpp"
 #include "dse/dds/node.hpp"
@@ -39,6 +41,9 @@ constexpr std::string_view kNumberFile = "copy-number";
 constexpr std::chrono::nanoseconds kUnheardFor = std::chrono::seconds(15);
 /// Joining anew interrupts the gateways for a moment: not more often than this.
 constexpr std::int64_t kRejoinEvery = 60'000'000'000;
+/// A process that stood still for this long may have been let go of by the others: its lease is 5
+/// s, and it says a fifth of that before the next that it is there (§ Messaging).
+constexpr std::chrono::milliseconds kStoodStillFor{3'500};
 /// How the writes went is looked at this often; a batch that took this long is said.
 constexpr std::int64_t kWritesSaidEvery = 10'000'000'000;
 constexpr std::chrono::milliseconds kSlowBatch{2'000};
@@ -315,18 +320,18 @@ class DataService final : public RunningService {
           " COALESCE(SUM(report_seq), 0) FROM applied)");
       return row && row->step().value_or(false) ? static_cast<std::uint64_t>(row->integer(0)) : 0;
     });
+    pulse_ =
+        std::make_unique<LeaderPulse>([to = to_copies_](const wire::CopyMessage& message) mutable {
+          // One that does not get there is said again.
+          [[maybe_unused]] const bool written = to.write(message);
+        });
     copies_ = std::make_unique<Copies>(
         CopiesOptions{.id = number_,
                       .life = life_ = any_number(),
                       .of = config_->discovery.size(),
                       .directory = config_->data_dir,
                       .recorded = recorded},
-        *store_,
-        [this](const wire::CopyMessage& message) {
-          // One that does not get there is said again.
-          [[maybe_unused]] const bool written = to_copies_.write(message);
-        },
-        steady_now());
+        *store_, [this](const wire::CopyMessage& message) { pulse_->say(message); }, steady_now());
     return {};
   }
 
@@ -338,6 +343,7 @@ class DataService final : public RunningService {
     firms_told_.reset();
     world_told_.reset();
     copies_.reset();
+    pulse_.reset();
     publisher_.reset();
     participant_.reset();
   }
@@ -610,6 +616,14 @@ class DataService final : public RunningService {
   void run() {
     while (!stopping_) {
       health_->beat();
+      if (standstill_.happened()) {
+        // The others have let go of it meanwhile, and it does not hear them (§ Messaging). Before
+        // it thinks anything of their silence.
+        LOG_WARNING(log::logger(), "this process stood still for seconds: joining anew");
+        if (!join_anew()) {
+          return;
+        }
+      }
       if (copies_) {
         if (const auto minded = mind_copies(); !minded) {
           stop_->fail(minded.error());
@@ -659,14 +673,7 @@ class DataService final : public RunningService {
         LOG_WARNING(log::logger(),
                     "the engines are connected and have not answered for {} s: joining anew",
                     std::chrono::duration_cast<std::chrono::seconds>(kUnheardFor).count());
-        rejoined_->increment();
-        rejoin_after_ = steady_now() + kRejoinEvery;
-        auto joined = join();
-        if (joined && !copied_) {
-          joined = lead();
-        }
-        if (!joined) {
-          stop_->fail(std::format("could not join the exchange anew: {}", joined.error()));
+        if (!join_anew()) {
           return;
         }
         continue;
@@ -674,6 +681,20 @@ class DataService final : public RunningService {
       say_how_it_is(turn);
     }
     hand_over();
+  }
+
+  /// False when it cannot, and the service stops.
+  [[nodiscard]] bool join_anew() {
+    rejoined_->increment();
+    rejoin_after_ = steady_now() + kRejoinEvery;
+    auto joined = join();
+    if (joined && !copied_) {
+      joined = lead();
+    }
+    if (!joined) {
+      stop_->fail(std::format("could not join the exchange anew: {}", joined.error()));
+    }
+    return joined.has_value();
   }
 
   /// The leaderboard, and letting go of what is not kept: the leader's, with its writes.
@@ -816,6 +837,7 @@ class DataService final : public RunningService {
   dds::Writer<wire::CopyMessage> to_copies_;
   dds::Reader<wire::CopyMessage> from_copies_;
   dds::Reader<wire::NodeStatus> nodes_;
+  std::unique_ptr<LeaderPulse> pulse_;
   std::unique_ptr<Copies> copies_;
   std::unique_ptr<RpcServer> rpc_;
   /// Longer-lived than the recorder, which tells it what it hears.
@@ -843,6 +865,7 @@ class DataService final : public RunningService {
   std::uint64_t lost_ = 0;
   std::uint64_t changes_ = 0;
   std::int64_t rejoin_after_ = 0;
+  Standstill standstill_{kStoodStillFor};
   Store::Counters said_;
   std::int64_t say_after_ = 0;
   std::thread thread_;

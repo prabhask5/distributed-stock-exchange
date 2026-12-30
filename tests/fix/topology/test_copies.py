@@ -3,6 +3,7 @@ live and answer what is only read, and one of them leads when it is gone."""
 
 import json
 import shutil
+import signal
 import sqlite3
 import subprocess
 import time
@@ -145,6 +146,52 @@ def test_another_copy_leads_when_the_one_that_led_is_killed_and_nothing_is_lost(
                 shutil.rmtree(exchange.started[gone][2]["DSE_DATA_DIR"])
             exchange.again(gone)
             in_step(exchange, 1)
+        trader.check()
+        trader.close()
+    finally:
+        exchange.stop()
+
+
+def test_one_that_stood_still_does_not_lead_beside_the_other():
+    exchange = Exchange(data_services=2)
+
+    def stand_still(name, seconds):
+        process = exchange.started[name][0]
+        process.send_signal(signal.SIGSTOP)
+        time.sleep(seconds)
+        process.send_signal(signal.SIGCONT)
+
+    def both_lead_for(seconds):
+        # How long more than one of them says that it leads, from now on.
+        both, last = 0.0, time.monotonic()
+        until = last + seconds
+        while last < until:
+            time.sleep(0.02)
+            leads = [exchange.metric(name, "dse_data_leads") for name in data_services(exchange)]
+            now = time.monotonic()
+            both += now - last if leads.count(1) > 1 else 0
+            last = now
+        return both
+
+    try:
+        in_step(exchange, 1)
+        trader = Trader(exchange)
+        trader.trade()
+        first = leader(exchange)
+        second = next(name for name in data_services(exchange) if name != first)
+        # The one that follows: when it goes on, the other has let go of it, and still leads.
+        stand_still(second, 7)
+        assert both_lead_for(6) < 0.5, exchange.logs()
+        in_step(exchange, 1)
+        assert leader(exchange) == first, exchange.logs()
+        trader.trade()
+        trader.check()
+        # The one that leads: the other does since, and it follows as soon as it goes on.
+        stand_still(first, 7)
+        assert both_lead_for(6) < 1.5, exchange.logs()
+        in_step(exchange, 1)
+        assert leader(exchange) == second, exchange.logs()
+        trader.trade()
         trader.check()
         trader.close()
     finally:
