@@ -252,6 +252,14 @@ TEST(Config, WarnsAboutUnknownDseVariablesAndIgnoresOtherVariables) {
   EXPECT_THAT(loaded->warnings, ElementsAre("DSE_HEALTH_ADR: unknown variable, ignored"));
 }
 
+TEST(Config, SaysNothingOfWhatIsTheDeploymentsInAnEnvironmentTheyShare) {
+  const auto loaded = load_config(
+      Component::data_service,
+      {{"DSE_MODE", "gateway"}, {"DSE_VERSION", "1.2.0"}, {"DSE_OWNER", ""}, {"DSE_SIM", "on"}});
+  ASSERT_TRUE(loaded.has_value());
+  EXPECT_THAT(loaded->warnings, ElementsAre());
+}
+
 TEST(Config, FileOverridesDefaults) {
   const auto loaded = load_config(Component::matching_engine, {},
                                   "health_addr = \"127.0.0.1:9100\"\n"

@@ -1,6 +1,8 @@
-# Distributed Stock Exchange
+# DSE: a stock exchange you can play
 
-A stock exchange you can play. It is a real FIX 4.4 exchange with an order book, auctions, price bands and halts, built as three C++ services that talk over Fast DDS, and a website where anyone gets $100,000 of play money and trades invented companies against other visitors and simulated traders.
+DSE (Distributed Stock Exchange) is a whole stock exchange in software: order books, opening and closing auctions, price bands and halts, news that moves the market, and a website where anyone gets $100,000 of play money to trade invented companies. Behind it are three C++ services you can run yourself, on a laptop with one command or on a server for everybody.
+
+**[Play it → exchange.prabhas.io](https://exchange.prabhas.io)** No sign-up: one press makes your account. Nothing in it is real, not the money and not the companies.
 
 ![The big board: every company, as large as it is worth, and what is happening beside it](docs/images/board.png)
 
@@ -17,13 +19,56 @@ A stock exchange you can play. It is a real FIX 4.4 exchange with an order book,
 
 ## What it does
 
-- **Trades like a US exchange.** Price-time priority; limit, market, stop and stop-limit orders; day, GTC, GTD, IOC, FOK, at the open and at the close; all or none; cancel/replace; no trading with yourself. A trading day with opening and closing auctions, price bands, pauses, halts and circuit breakers for the whole market ([the rules](docs/market-rules.md)).
-- **Never loses an accepted order.** Every order is written to a journal before it is acknowledged. A service that is killed starts again in the state it was in, and whoever missed a message asks for it by number.
-- **A website for people** ([web/](web/)): one press for an account, or sign-in with GitHub. A quick tour, live charts and books, every order type, short selling, a portfolio, a leaderboard, and a page that shows the exchange as it runs. At a desk and on a phone.
-- **Interfaces for programs**: [FIX 4.4](docs/fix-api.md), a [WebSocket](docs/websocket-api.md) and an [HTTP API](docs/http-api.md), which is described as [OpenAPI](docs/openapi.json) too.
-- **Always someone to trade with, and someone to beat.** 24 simulated firms and 120 small traders make some 500 trades a second under the same rules as people ([how](docs/architecture/simulator.md)): market makers, a news desk, a short seller, one that lives on borrowed money, one that panics at the first red number. Each has a page with how it decides and what it has made since it began.
-- **A world that moves it.** Companies say what they earned, ports close, a fund has to sell ([how](docs/architecture/news.md)). No headline sets a price: the traders read it and trade. The Big board, the Floor, the Wire and the Control room show it as it happens, and who moved what.
-- **Any topology.** One container, one for each service, or several gateways, engines and live copies of the data service, found over DDS.
+- **Trades like a US exchange.** The best price goes first, then whoever came first. Limit, market, stop and stop-limit orders, for the day, until cancelled, or for an auction only. Opening and closing auctions, price bands, pauses, and circuit breakers for the whole market. [The rules](docs/market-rules.md).
+- **Somebody to trade with, and to beat.** 24 simulated firms and 120 small traders make some 500 trades a second, under the same rules as you: market makers, a news desk, a short seller, one that lives on borrowed money, one that panics at the first red number. Each has a page with how it decides and what it has made. [How they work](docs/architecture/simulator.md).
+- **A world that moves it.** Companies report results, ports close, a fund has to sell. A headline never sets a price: the traders read it, and their orders do. [How news works](docs/architecture/news.md).
+- **Borrowing and short selling**, with positions closed for you when you owe too much.
+- **A trading day in eight hours**, so there are three a day, whatever your time zone.
+- **Nothing accepted is lost.** Every order is written to disk before it is acknowledged. A service that is killed comes back in the state it was in, and whoever missed a message asks for it by number.
+
+### On the website
+
+| Page | What is there |
+|---|---|
+| **Big board** | Every company, as large as it is worth, and what the traders are doing |
+| **Trade** | The order form, chart, order book and tape of one company |
+| **Markets** | Every company with its price, change and volume, and the biggest movers |
+| **Portfolio** | What you hold, what you have made, and every trade of yours |
+| **Leaderboard** | The people, and the people against the simulated firms |
+| **Traders** | Every simulated trader: how it decides, its diary, what it has made |
+| **Floor** | The trades as they happen, between desks and people on foot |
+| **Wire** | Headlines, who moved which price, company results, the last day, the records |
+| **Control room**, **How it works** | The exchange itself, live: its services, its speed, and the path of an order |
+
+## Run your own
+
+With [Docker](https://docs.docker.com/get-docker/), this is the whole exchange, traders and website included:
+
+```bash
+docker run --rm -p 8080:8080 ghcr.io/prabhask5/dse-fix-gateway
+```
+
+Open <http://localhost:8080>. It is gone when you stop it. To keep one:
+
+```bash
+mkdir dse && cd dse
+curl -fLO https://raw.githubusercontent.com/prabhask5/distributed-stock-exchange/main/deploy/compose.yml
+docker compose up -d
+```
+
+It needs about half a processor, 500 MB of memory and 10 GB of disk, on `amd64` or `arm64`. **[Running your own](docs/deploy-docker.md)** goes on from there:
+
+- [a public exchange on your own domain](docs/deploy-docker.md#a-public-exchange-step-by-step), step by step, with HTTPS;
+- [updates and backups](docs/deploy-docker.md#updating);
+- [your own companies and hours](docs/deploy-docker.md#your-own-companies-and-hours);
+- [sign-in with GitHub](docs/deploy-docker.md#sign-in-with-github);
+- [several gateways, engines and data services](docs/deploy-docker.md#more-gateways).
+
+Every setting is in [Configuration](docs/configuration.md).
+
+## Trade with a program
+
+An exchange of your own takes orders from programs too: over [FIX 4.4](docs/fix-api.md), the protocol real exchanges speak, over a [WebSocket](docs/websocket-api.md), or read it over the [HTTP API](docs/http-api.md) ([OpenAPI](docs/openapi.json)). The public one is for people at its website, and takes no FIX.
 
 ## How it is built
 
@@ -46,9 +91,9 @@ flowchart LR
 | [Matching engine](matching-engine/README.md) | One or more markets: puts orders in sequence, journals them, matches them |
 | [Data service](data-service/README.md) | The record: accounts, executions, trades, candles, in SQLite |
 
-[ARCHITECTURE.md](ARCHITECTURE.md) explains how each part works and why, with a page for each area in [docs/architecture/](docs/architecture/).
+They are C++23 and talk over [Fast DDS](https://github.com/eProsima/Fast-DDS); the website is Preact and TypeScript. All three can run in one container or on machines of their own, and there can be several of each.
 
-## How fast it is
+### How fast it is
 
 | What | Measured |
 |---|---|
@@ -58,91 +103,19 @@ flowchart LR
 | The same from a FIX client | 0.2 to 0.5 ms, median |
 | The whole exchange with its simulated traders, 550 trades a second | a fifth to a half of a processor, 370 MB |
 
-Measured by CI on GitHub's four-processor runners, and held there by [`budgets.toml`](budgets.toml). [docs/performance.md](docs/performance.md) has every number and how to measure it.
+Every change is measured on GitHub's four-processor runners and held to [`budgets.toml`](budgets.toml). [Performance](docs/performance.md) has every number and how to measure it.
 
-## Run it
+## Documentation
 
-```bash
-docker run --rm -p 8080:8080 -p 9878:9878 ghcr.io/prabhask5/dse-fix-gateway
-```
-
-That is the whole exchange in one container. Open `http://localhost:8080`. For one container for each service, with the [compose file](deploy/compose.yml) of the newest release:
-
-```bash
-curl -fLO https://github.com/prabhask5/distributed-stock-exchange/releases/latest/download/compose.yml
-docker compose -f compose.yml up -d
-```
-
-From source, in a clone of this repository (the compiler comes as an image; about four minutes the first time):
-
-```bash
-docker compose -f deploy/compose.yml up -d --build
-```
-
-[docs/deploy-docker.md](docs/deploy-docker.md) covers all of these, several gateways and engines, and a reverse proxy with TLS. Read [docs/security.md](docs/security.md) before it faces the internet. [docs/configuration.md](docs/configuration.md) lists every setting.
-
-### A FIX credential
-
-Made over the web API; the secret is shown once:
-
-```bash
-json=(-H 'Origin: http://localhost:8080' -H 'Content-Type: application/json')
-session=$(curl -si -X POST "${json[@]}" -d '{}' http://localhost:8080/api/v1/auth/guest | sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\).*/\1/p')
-curl -s -X POST "${json[@]}" -H "Cookie: $session" -d '{"label":"my bot"}' http://localhost:8080/api/v1/credentials/fix
-```
-
-## Development
-
-Docker and [the `standards` command](https://github.com/prabhask5/standards#on-your-computer) are the only requirements. The compiler, build tools and every dependency live in a toolchain image.
-
-```bash
-standards check              # what a change can affect: format, lint, tests
-standards run cmake-unit     # one suite as CI runs it; `standards suites` lists them
-standards run budgets        # the benchmarks, against budgets.toml
-```
-
-The binaries land in `build/<preset>/`. To build by hand, start a shell in the toolchain image and use the CMake presets:
-
-```bash
-docker run --rm -it -v "$PWD":/src -w /src "$(cat deploy/toolchain.ref)" bash
-cmake --preset dev && cmake --build --preset dev && ctest --preset dev
-```
-
-Run the data service and an engine beside it, and ask for their health:
-
-```bash
-export DSE_DISCOVERY=127.0.0.1:11811
-DSE_DATA_DIR=/tmp/dse/data DSE_SEED_DIR="$PWD/deploy/seed" DSE_DISCOVERY_SERVER=$DSE_DISCOVERY \
-  DSE_HEALTH_ADDR=127.0.0.1:8081 build/dev/data-service/dse-data-service &
-DSE_DATA_DIR=/tmp/dse/engine DSE_HEALTH_ADDR=127.0.0.1:8082 build/dev/matching-engine/dse-matching-engine &
-DSE_HEALTH_ADDR=127.0.0.1:8082 build/dev/matching-engine/dse-matching-engine healthcheck   # "ok" once it has its markets
-```
-
-The data service seeds its database and hosts the discovery server; the engine waits for the markets, starts them from the last prices, and from then on keeps its own journal in its data directory.
-
-Each service is configured by environment variables, optionally overlaid on a TOML file; [docs/configuration.md](docs/configuration.md) lists them. A service given an invalid configuration prints every error and exits with status 2.
-
-| Endpoint (on `DSE_HEALTH_ADDR`) | Answer |
+| For | Read |
 |---|---|
-| `GET /health` | `200 ok` when ready, otherwise `503 starting: <what>` or `503 degraded: <why>` |
-| `GET /metrics` | Prometheus text |
+| Playing | [The market's rules](docs/market-rules.md) |
+| Running your own | [Running your own](docs/deploy-docker.md), [Running it safely](docs/security.md), [Configuration](docs/configuration.md) |
+| Writing a trading program | [FIX](docs/fix-api.md), [WebSocket](docs/websocket-api.md), [HTTP](docs/http-api.md) |
+| Knowing how it works | [ARCHITECTURE.md](ARCHITECTURE.md), and [a page for each area](docs/architecture/) |
+| Changing it | [Development](docs/development.md), [CONTRIBUTING.md](CONTRIBUTING.md), [the rules of the code](CLAUDE.md) |
 
-[docs/development.md](docs/development.md) has every command; [ARCHITECTURE.md](ARCHITECTURE.md) explains how it works; [CLAUDE.md](CLAUDE.md) holds the rules. [CONTRIBUTING.md](CONTRIBUTING.md) says how to send a change.
-
-## Repository
-
-```
-fix-gateway/  matching-engine/  data-service/   the three services
-common/       code they share: configuration, logging, metrics, the health listener, the trading schedule, DDS messaging
-idl/          the messages between the services, and the C++ generated from them
-web/          the web terminal (pnpm workspace)
-deploy/       the toolchain image, the all-in-one entrypoint, compose and Traefik examples, the seed data
-tests/        every test, benchmark and fuzz target
-scripts/      the generators of what is committed
-docs/         the guides, and docs/architecture/: how each area works
-```
-
-Vulnerabilities: see [SECURITY.md](SECURITY.md).
+A question or a bug: [open an issue](https://github.com/prabhask5/distributed-stock-exchange/issues). A vulnerability: [SECURITY.md](SECURITY.md).
 
 ## License
 

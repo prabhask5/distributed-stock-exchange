@@ -12,6 +12,8 @@
 name: dse-topology
 
 x-service: &service
+  # Settings go into .env beside this file, which is optional: every program is given all of it.
+  env_file: [{ path: .env, required: false }]
   # Hardened as § Security asks: nothing written outside the volume and /tmp, no capabilities, no
   # way to gain privileges.
   read_only: true
@@ -96,11 +98,11 @@ services:
       DSE_DISCOVERY: *discovery
       # The same on every gateway, so that a visitor's session is good at each. One of your own, of
       # 32 characters or more, wherever others can reach it.
-      DSE_SESSION_SECRET: ${SESSION_SECRET:-not-a-secret-set-SESSION_SECRET-of-your-own}
+      DSE_SESSION_SECRET: ${DSE_SESSION_SECRET:-not-a-secret-set-DSE_SESSION_SECRET-of-your-own}
       # The bots that make the market: one gateway runs them, and another when that one is gone.
-      DSE_SIM: "on"
+      DSE_SIM: ${DSE_SIM:-on}
       # The balancer says who the visitor is: it is on the private network of this file.
-      DSE_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      DSE_TRUSTED_PROXIES: ${DSE_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
 
   balancer:
     image: dse-topology-balancer

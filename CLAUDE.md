@@ -83,6 +83,7 @@ Rules:
 - **A headline never sets a price.** It changes what the simulated traders want, and their orders do the rest through the same gateway, engine and record as anyone's. How large its effect is thought to be is in no public answer. [News](docs/architecture/news.md).
 - **What the pages show of the world is pushed** by the data service and answered from the gateway's memory, however many look. [Data service](docs/architecture/data-service.md).
 - **One image per component**, each built from the same repository with its own Dockerfile and deployable alone: one app per component on a host that builds from the repository (watch paths, previews on the gateway, which runs all three from the pull request in one container with a private DDS domain), or `deploy/compose.yml`. Nothing in the repository names the host: it is interchangeable. [Deployment](docs/architecture/deployment.md).
+- **No setting is in a compose file.** What makes the parts one exchange is (`DSE_MODE`, `DSE_DISCOVERY`, a node's name and markets); everything somebody may want otherwise goes into `.env` beside it, which every component is given whole.
 
 ## 5. Outside programs
 
