@@ -1,0 +1,33 @@
+import { chromium } from '@playwright/test';
+const b = await chromium.launch({ executablePath: '/home/claude/pw/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell' }).catch(() => chromium.launch({ executablePath: '/opt/pw-browsers/chromium' }));
+const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+p.on('console', (m) => m.type() === 'error' && console.log('console', m.text().slice(0, 300)));
+p.on('pageerror', (e) => console.log('error', e.message));
+const o = 'http://127.0.0.1:28953';
+const snap = (n) => p.screenshot({ path: `/tmp/shots/${n}.png` });
+await p.goto(o + '/s/QUILO');
+await p.waitForTimeout(3000);
+const guest = p.getByRole('button', { name: /guest|Start|Skip|Later|Close|Got it/i });
+console.log('buttons', await p.getByRole('button').allInnerTexts().then((x) => x.slice(0, 40).join('|')));
+for (let i = 0; i < 2 && (await guest.count()) > 0; i++) await guest.first().click().catch(() => {});
+await p.waitForTimeout(1500);
+await p.keyboard.press('Escape');
+await p.getByRole('radio', { name: 'Book over time' }).click();
+await p.waitForTimeout(25000);
+await p.getByRole('tab', { name: /About/ }).click();
+await p.waitForTimeout(1500);
+await snap('trade-depth');
+await p.getByRole('tab', { name: 'Races' }).click();
+await p.waitForTimeout(5000);
+await p.getByText('More', { exact: true }).last().click();
+await p.getByLabel('Others see').selectOption('iceberg');
+await p.waitForTimeout(500);
+await snap('trade-races');
+for (const [n, u] of [['speed', '/speed'], ['control', '/control'], ['nanowick', '/traders/nanowick'], ['traders', '/traders'], ['wire', '/wire']]) {
+  await p.goto(o + u);
+  await p.waitForTimeout(4500);
+  if (n === 'wire') await p.getByRole('tab', { name: 'What is to come' }).click();
+  await p.waitForTimeout(500);
+  await snap(n);
+}
+await b.close();

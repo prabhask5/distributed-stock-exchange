@@ -32,6 +32,7 @@ for (const [name, path] of [
   ['the floor', '/floor'],
   ['the wire', '/wire'],
   ['the control room', '/control'],
+  ['how fast it is', '/speed'],
   ['how it works', '/how-it-works'],
   ['the rules', '/rules'],
   ['an address that is none', '/nowhere'],

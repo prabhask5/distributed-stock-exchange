@@ -731,6 +731,40 @@ test.describe('the chart', () => {
     });
   }
 
+  test('shows the book over time instead, from the moment the page is there', async ({
+    page,
+    visit,
+  }) => {
+    await visit('/s/QUILO');
+    await settled(page);
+    const parts = page.getByRole('navigation', { name: 'Parts of the trade screen' });
+    if (await parts.isVisible()) {
+      await parts.getByRole('button', { name: 'Chart' }).click();
+    }
+    await page.getByRole('radio', { name: 'Book over time' }).click();
+    const picture = page.getByRole('img', { name: /^The book of QUILO over the last two minutes/ });
+    await expect(picture).toBeVisible();
+    // Something of it is drawn, in more than one colour.
+    await expect
+      .poll(() =>
+        picture.evaluate((canvas: HTMLCanvasElement) => {
+          const { data } = canvas
+            .getContext('2d')
+            ?.getImageData(0, 0, canvas.width, canvas.height) ?? { data: [] };
+          const seen = new Set<string>();
+          for (let i = 0; i < data.length; i += 4) {
+            if ((data[i + 3] ?? 0) > 60) {
+              seen.add((data[i] ?? 0) > (data[i + 1] ?? 0) ? 'ask' : 'bid');
+            }
+          }
+          return [...seen].sort().join(' ');
+        }),
+      )
+      .toBe('ask bid');
+    await page.getByRole('radio', { name: 'Price', exact: true }).click();
+    await expect(page.getByRole('img', { name: 'Candles of QUILO' })).toBeVisible();
+  });
+
   test('asks for the days again when one begins', async ({ page, visit, exchange }, info) => {
     test.skip(!desk(info.project.name), 'the same code');
     let asked = 0;
@@ -849,6 +883,28 @@ test.describe('the ticket', () => {
       });
   });
 
+  test('sends an order that is seen a piece at a time, or in the middle, and says what that means', async ({
+    page,
+    exchange,
+  }) => {
+    const ticket = page.getByRole('region', { name: 'Order ticket' });
+    await ticket.getByText('More').click();
+    await ticket.getByLabel('Others see').selectOption('iceberg');
+    await expect(ticket.getByRole('status')).toHaveText(
+      'The piece that is seen has to be smaller than the order.',
+    );
+    await ticket.getByLabel('Shares', { exact: true }).fill('1000');
+    await ticket.getByLabel('Limit price', { exact: true }).fill('48.50');
+    await expect(ticket.getByText('the next one goes to the back of the queue')).toBeVisible();
+    await ticket.getByRole('button', { name: 'Buy 1,000 QUILO' }).click();
+    await expect
+      .poll(async () => (await exchange.heard()).find((message) => message.type === 'order.new'))
+      .toMatchObject({ quantity: 1000, display: 'iceberg', display_quantity: 100 });
+    // An order without a limit cannot be hidden: it does not wait.
+    await ticket.getByRole('radio', { name: 'Market' }).click();
+    await expect(ticket.getByLabel('Others see')).toHaveValue('all');
+  });
+
   test('says which ways of standing are not to be had now, and why', async ({ page, exchange }) => {
     const ticket = page.getByRole('region', { name: 'Order ticket' });
     const stands = ticket.getByLabel('Stands');
@@ -954,6 +1010,24 @@ test.describe('the blotter', () => {
     await expect(blotter.getByRole('status')).toHaveText('Keeps its place in the queue.');
     await blotter.getByRole('button', { name: 'Keep as it is' }).click();
     await expect(blotter.getByRole('row', { name: /QUILO Buy Limit 48\.52 100 0/ })).toBeVisible();
+  });
+
+  test('says how many shares are in front of an order, what the company does, and who ran for it', async ({
+    page,
+    visit,
+  }) => {
+    await visit('/s/QUILO');
+    await settled(page);
+    await place(page, 'Buy', '48.60');
+    const blotter = page.getByRole('region', { name: 'Your orders and positions' });
+    const row = blotter.getByRole('row', { name: /QUILO Buy Limit 48\.60 100 0/ });
+    await expect(row.getByRole('cell').nth(7)).toHaveText(/^(First|[\d,]+)$/);
+    await blotter.getByRole('tab', { name: 'About QUILO' }).click();
+    await expect(blotter.getByText('Expected next')).toBeVisible();
+    await expect(blotter.getByText('$0.25 to who has it before')).toBeVisible();
+    await expect(blotter.getByText('is its lead market maker')).toBeVisible();
+    await blotter.getByRole('tab', { name: 'Races' }).click();
+    await expect(blotter.getByText('took its order away in time').first()).toBeVisible();
   });
 
   test('cancels a side, a symbol or everything, and keeps the history of all of it', async ({

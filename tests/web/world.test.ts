@@ -2,7 +2,15 @@
 // feed, and a figure over time.
 
 import { heat, tiles } from '../../web/app/src/screens/board/treemap';
-import { characterOf, groupOf, kindName, kNames } from '../../web/app/src/screens/firms/firms';
+import {
+  characterOf,
+  firmNames,
+  firmOf,
+  groupOf,
+  kindName,
+  learn,
+  type Firm,
+} from '../../web/app/src/screens/firms/firms';
 import { kSmall, quoteOf, smallKind } from '../../web/app/src/screens/firms/small';
 import { linesOf } from '../../web/app/src/screens/world/lines';
 import { placed, within } from '../../web/app/src/screens/world/line';
@@ -64,8 +72,8 @@ test('white can be read on every colour of the board', () => {
 });
 
 test('every trader has a name for its kind, a way of deciding, and something to say', () => {
-  expect(Object.keys(kNames)).toHaveLength(24);
-  for (const [id, [, kind]] of Object.entries(kNames)) {
+  expect(Object.keys(firmNames.value)).toHaveLength(24);
+  for (const [id, [, kind]] of Object.entries(firmNames.value)) {
     expect(characterOf(id)?.decides.length, id).toBeGreaterThan(0);
     expect(kindName(kind)).not.toBe(kind);
   }
@@ -76,6 +84,55 @@ test('every trader has a name for its kind, a way of deciding, and something to 
     expect(quoteOf(kind, true, 'QUILO', kTime)).toContain('QUILO');
     expect(quoteOf(kind, false, 'QUILO', kTime)).toContain('QUILO');
   }
+});
+
+test('a firm that came after another is known by its name, and trades as that one did', () => {
+  const before = Object.entries(firmNames.value);
+  const as = (id: string, name: string, kind: Firm['kind']) => ({
+    id,
+    name,
+    kind,
+    trades: 0,
+    shares: 0,
+    made: '0.00',
+    open_orders: 0,
+    minutes: [],
+    last_day: [],
+    last_day_largest: [],
+  });
+  learn({
+    v: 1,
+    trades: 0,
+    with_people: 0,
+    firms: [as('ashlock-capital', 'Ashlock Capital', 'leveraged')],
+    closed: [
+      {
+        id: 'cindervane-capital',
+        name: 'Cindervane Capital',
+        kind: 'leveraged',
+        began: kTime,
+        ended: kTime,
+        made: '-1.00',
+        capital: '1.00',
+        followed_by: 'ashlock-capital',
+      },
+    ],
+  });
+  expect(Object.keys(firmNames.value)).toEqual(['ashlock-capital']);
+  expect(firmOf('ashlock-capital')?.[0]).toBe('Ashlock Capital');
+  expect(firmOf('cindervane-capital')?.[0]).toBe('Cindervane Capital');
+  expect(groupOf('ashlock-capital')).toBe('firms');
+  expect(characterOf('ashlock-capital', 'leveraged')).toBe(characterOf('cindervane-capital'));
+  // An exchange without simulated traders says nothing: the names stay.
+  learn({ v: 1, trades: 0, with_people: 0, firms: [], closed: [] });
+  expect(firmOf('ashlock-capital')).toBeDefined();
+  learn({
+    v: 1,
+    trades: 0,
+    with_people: 0,
+    firms: before.map(([id, [name, kind]]) => as(id, name, kind)),
+    closed: [],
+  });
 });
 
 test('a small trader has a face of its own, the same each time and the same on both sides', () => {

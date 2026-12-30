@@ -25,6 +25,7 @@ const kScreens = [
   '/floor',
   '/wire',
   '/control',
+  '/speed',
   '/how-it-works',
   '/rules',
 ];

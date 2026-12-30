@@ -26,6 +26,9 @@ import {
   storiesOf,
   traderOf,
   tradersOf,
+  companiesOf,
+  racesOf,
+  speedOf,
   tradesOf,
   worldOf,
 } from './world.mjs';
@@ -257,7 +260,20 @@ const firmsBody = () => ({
       quantity: 100 * (40 - n * 5),
       price: last,
     })),
+    since: '2026-11-02T14:30:00.000000Z',
   })),
+  closed: [
+    {
+      id: 'ashlock-capital',
+      name: 'Ashlock Capital',
+      kind: 'leveraged',
+      began: '2026-10-04T14:30:00.000000Z',
+      ended: '2026-11-02T14:30:00.000000Z',
+      made: '-55210400.00',
+      capital: '60000000.00',
+      followed_by: 'cindervane-capital',
+    },
+  ],
 });
 
 const firmResults = (own) => ({
@@ -578,7 +594,7 @@ export function start(directory, port = 0) {
       return json(
         response,
         200,
-        simulated ? firmsBody() : { v: 1, trades: 0, with_people: 0, firms: [] },
+        simulated ? firmsBody() : { v: 1, trades: 0, with_people: 0, firms: [], closed: [] },
       );
     }
     const firms = simulated ? kFirms : [];
@@ -593,6 +609,19 @@ export function start(directory, port = 0) {
     }
     if (path === '/news') {
       return json(response, 200, newsOf(kNow, kListed, simulated));
+    }
+    if (path === '/companies') {
+      return json(response, 200, companiesOf(kNow, kListed));
+    }
+    if (path === '/races') {
+      return json(
+        response,
+        200,
+        racesOf(kNow, url.searchParams.get('symbol') ?? undefined, simulated),
+      );
+    }
+    if (path === '/speed') {
+      return json(response, 200, speedOf(kNow));
     }
     if (path === '/movers') {
       return json(

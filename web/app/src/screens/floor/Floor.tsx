@@ -19,7 +19,7 @@ import { Badge, Empty } from '../../ui';
 import { tileOf } from '../../ui/Logo';
 import { kShort } from '../board/treemap';
 import { FirmMark } from '../firms/FirmMark';
-import { characterOf, kindName, kNames } from '../firms/firms';
+import { characterOf, firmOf, kindName } from '../firms/firms';
 import { Made } from '../firms/Made';
 import { kSmall, smallKind } from '../firms/small';
 import { Feed } from '../world/Feed';
@@ -43,17 +43,17 @@ function companyOf(instrument: Instrument): HallCompany {
 function Chosen({ id, onClose }: { id: string; onClose: () => void }) {
   const { value } = usePolled(api.traders);
   const trader = value?.traders.find((one) => one.id === id);
-  const kind = trader?.kind ?? kNames[id]?.[1] ?? smallKind(id);
+  const kind = trader?.kind ?? firmOf(id)?.[1] ?? smallKind(id);
   const to = `/traders/${id}`;
   return (
     <div class={css.chosen} role="status">
       <FirmMark id={id} size={40} />
       <div>
         <a href={to} onClick={(event) => follow(event, to)}>
-          {trader?.name ?? kNames[id]?.[0] ?? 'A small trader'}
+          {trader?.name ?? firmOf(id)?.[0] ?? 'A small trader'}
         </a>{' '}
         <Badge>{kindName(kind)}</Badge>
-        <p>{characterOf(id)?.does ?? kSmall[kind]?.does}</p>
+        <p>{characterOf(id, kind)?.does ?? kSmall[kind]?.does}</p>
         {trader !== undefined && (
           <p>
             Today <Made value={trader.made.day} />, all time <Made value={trader.made.all} />

@@ -145,12 +145,16 @@ Firms FirmBook::firms(const std::vector<wire::Instrument>& instruments, const Bo
     }
     body.firms.push_back(std::move(info));
   }
+  // The newest first: who came after one is the one of its kind that was seen before it here.
+  std::map<std::size_t, std::string> after;
   for (const wire::ClosedFirm& firm : closed_.firms()) {
     const auto* const kind =
         std::ranges::find(sim::kFirms, std::string_view{firm.name().c_str()}, &sim::FirmName::bot);
     if (kind == sim::kFirms.end()) {
       continue;
     }
+    const auto place = static_cast<std::size_t>(kind - sim::kFirms.begin());
+    const auto next = after.try_emplace(place, id_at(place)).first;
     body.closed.push_back({.id = firm.firm_id().c_str(),
                            .name = firm.firm_name().c_str(),
                            .kind = kind_of(kind->style),
@@ -158,8 +162,8 @@ Firms FirmBook::firms(const std::vector<wire::Instrument>& instruments, const Bo
                            .ended = time_text(firm.ended()),
                            .made = price_text(firm.made()),
                            .capital = price_text(firm.capital()),
-                           .followed_by =
-                               id_at(static_cast<std::size_t>(kind - sim::kFirms.begin()))});
+                           .followed_by = next->second});
+    next->second = firm.firm_id().c_str();
   }
   return body;
 }

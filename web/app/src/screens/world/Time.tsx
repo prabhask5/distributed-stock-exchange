@@ -2,6 +2,7 @@
 // moment under the pointer or the arrow keys.
 
 import { useState } from 'preact/hooks';
+import { clock } from '../../format';
 import { kWidth, placed, type Point } from './line';
 import css from './world.module.css';
 
@@ -24,6 +25,8 @@ export function Time({
   say,
   height = 160,
   withZero = false,
+  hours = false,
+  waiting = 'There is a line here once a trading day has gone by.',
 }: {
   points: readonly Point[];
   label: string;
@@ -32,10 +35,14 @@ export function Time({
   height?: number;
   /** Money made: the line of nothing is in the picture. */
   withZero?: boolean;
+  /** It is a matter of hours: its beginning is a time of day. */
+  hours?: boolean;
+  /** What stands here while there is no line yet. */
+  waiting?: string;
 }) {
   const [chosen, setChosen] = useState<number>();
   if (points.length < 2) {
-    return <p class={css.waiting}>There is a line here once a trading day has gone by.</p>;
+    return <p class={css.waiting}>{waiting}</p>;
   }
   const { low, high, zero, at } = placed(points, height, withZero);
   const line = at.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
@@ -99,7 +106,7 @@ export function Time({
         </span>
       )}
       <figcaption class={css.ends}>
-        <span>{day(points[0]?.time ?? '')}</span>
+        <span>{hours ? clock(points[0]?.time ?? '').slice(0, 5) : day(points[0]?.time ?? '')}</span>
         <span>Now</span>
       </figcaption>
     </figure>

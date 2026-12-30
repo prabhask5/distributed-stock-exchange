@@ -112,7 +112,7 @@ export function until(time: string, nowMs: number): string {
 export type Ticks = readonly { from: string; tick: string }[];
 
 /** The tick a price moves by at `at`, from an instrument's table (`from` ascending). */
-function tickAt(ticks: Ticks, at: number): string {
+export function tickAt(ticks: Ticks, at: number): string {
   let tick = ticks[0]?.tick ?? '0.01';
   for (const step of ticks) {
     if (at >= Number(step.from)) {
@@ -171,7 +171,8 @@ export function nextName(phase: string): string | undefined {
 /** A short time given in microseconds: `74 µs`, `2.2 ms`, `1.3 s`. */
 export function duration(microseconds: number): string {
   if (microseconds < 1000) {
-    return `${Math.round(microseconds)} µs`;
+    const shown = microseconds < 9.95 ? microseconds.toFixed(1) : Math.round(microseconds);
+    return `${shown} µs`;
   }
   const [value, unit] =
     microseconds < 999_950 ? [microseconds / 1000, 'ms'] : [microseconds / 1_000_000, 's'];

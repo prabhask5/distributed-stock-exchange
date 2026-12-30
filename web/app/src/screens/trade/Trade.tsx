@@ -11,6 +11,7 @@ import { Ladder } from './Ladder';
 import { instrument, pane, remember, type Pane } from './state';
 import { Tape } from './Tape';
 import { Ticket } from './Ticket';
+import { watch } from './watch';
 import css from './trade.module.css';
 
 const kPanes: readonly { id: Pane; name: string }[] = [
@@ -42,6 +43,9 @@ export function Trade() {
       ...(signedIn ? ['account'] : []),
     ]);
   }, [one?.symbol, one?.market, interval, signedIn]);
+
+  // The book over time begins when the symbol is opened, whichever picture is looked at.
+  useEffect(() => (one === undefined ? undefined : watch(one.symbol)), [one?.symbol]);
 
   const connection = returns.value;
   const followed = link.value === 'open';

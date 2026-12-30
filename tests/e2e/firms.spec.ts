@@ -13,7 +13,8 @@ test('the traders are the firms, each with what it does, and a page of its own',
   await visit('/traders');
   await expect(page).toHaveTitle('DSE - Traders');
   const rows = page.getByRole('main').getByRole('listitem');
-  await expect(rows).toHaveCount(24);
+  // And one that went under.
+  await expect(rows).toHaveCount(25);
   const row = rows.filter({ hasText: 'Counterwick Capital' });
   await expect(row).toContainText('Contrarian');
   await expect(row).toContainText('+$5,230');
@@ -33,7 +34,13 @@ test('the traders are the firms, each with what it does, and a page of its own',
     await expect(page).toHaveScreenshot('trader.png');
   }
   await page.getByRole('link', { name: 'All traders' }).click();
-  await expect(rows).toHaveCount(24);
+  await expect(rows).toHaveCount(25);
+  await rows.filter({ hasText: 'Ashlock Capital' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ashlock Capital');
+  await expect(page.getByText('Went under')).toBeVisible();
+  await page.getByRole('link', { name: 'Who came after it' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cindervane Capital');
+  await expect(page.getByText('It began when Ashlock Capital went under')).toBeVisible();
 });
 
 test('the small traders are ranked by what they made, today or for as long as it is kept', async ({

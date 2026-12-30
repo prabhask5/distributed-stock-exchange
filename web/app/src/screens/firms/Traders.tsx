@@ -10,6 +10,7 @@ import { follow } from '../../router';
 import { Badge, Choice, Empty, Select } from '../../ui';
 import type { Range } from '../world/line';
 import { Ranges } from '../world/Range';
+import { since } from '../world/words';
 import css from './firms.module.css';
 import { FirmMark } from './FirmMark';
 import { characterOf, kindName } from './firms';
@@ -32,7 +33,7 @@ const kOver: Readonly<Record<Range, string>> = {
 };
 
 export function doesWhat(trader: { id: string; kind: TraderKind }): string | undefined {
-  return characterOf(trader.id)?.does ?? kSmall[trader.kind]?.does;
+  return characterOf(trader.id, trader.kind)?.does ?? kSmall[trader.kind]?.does;
 }
 
 function Row({ trader, range }: { trader: TraderOf; range: Range }) {
@@ -56,6 +57,41 @@ function Row({ trader, range }: { trader: TraderOf; range: Range }) {
         <Made value={trader.made[range]} />
       </span>
     </li>
+  );
+}
+
+/** The firms that lost everything. */
+function Gone() {
+  const { value } = usePolled(api.firms, undefined, 60_000);
+  const now = Date.now();
+  if (value === undefined || value.closed.length === 0) {
+    return null;
+  }
+  return (
+    <section>
+      <h2>Went under</h2>
+      <ul class={css.rows}>
+        {value.closed.map((firm) => {
+          const to = `/traders/${firm.id}`;
+          return (
+            <li key={`${firm.id}${firm.ended}`} class={css.row}>
+              <FirmMark id={firm.id} size={36} />
+              <div>
+                <a class={css.firm} href={to} onClick={(event) => follow(event, to)}>
+                  {firm.name}
+                </a>{' '}
+                <Badge>{kindName(firm.kind)}</Badge>
+                <p>Closed {since(firm.ended, now)}.</p>
+              </div>
+              <span class={css.more} />
+              <span class={css.number}>
+                <Made value={firm.made} />
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -90,7 +126,8 @@ export function Traders() {
           <p class={css.note}>
             {all.filter((one) => !one.small).length} firms and{' '}
             {all.filter((one) => one.small).length} small traders keep every company trading, day
-            and night. Each has an account like yours and sends its orders the way you do.
+            and night. Each has an account like yours and sends its orders the way you do. A firm
+            that loses nearly everything is closed, and another begins in its place.
           </p>
           <div class={css.controls}>
             <Choice label="Which" options={kGroups} chosen={group} onChoose={setGroup} />
@@ -121,6 +158,7 @@ export function Traders() {
               <Row key={trader.id} trader={trader} range={range} />
             ))}
           </ul>
+          {group === 'firms' && <Gone />}
         </>
       )}
     </div>

@@ -25,6 +25,7 @@ import {
   since,
   type Headline,
 } from '../world/words';
+import { soon } from '../trade/Company';
 import css from './wire.module.css';
 
 const kFilters = [
@@ -150,6 +151,88 @@ function Story({ headline }: { headline: Headline }) {
   );
 }
 
+/** The central bank, and the economy it looks at. */
+function Bank({ bank }: { bank: NonNullable<News['bank']> }) {
+  const moved = Number(bank.rate) - Number(bank.before);
+  return (
+    <div class={css.closing}>
+      <p>
+        The Reserve’s rate is <b>{bank.rate}%</b>
+        {moved === 0
+          ? ', and it left it there when it last met'
+          : `, ${moved > 0 ? 'up' : 'down'} from ${bank.before}% when it last met`}
+        . Prices rise by <b>{bank.inflation}%</b> a year, and <b>{bank.unemployment}%</b> are out of
+        work.
+        {bank.next_time !== undefined && (
+          <>
+            {' '}
+            It decides again <b>{soon(bank.next_time)}</b>. A higher rate makes most companies worth
+            less, and banks more.
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** Dividends, splits and last days that have been announced. */
+function Coming() {
+  const { value } = usePolled(api.companies);
+  const rows = (value?.companies ?? [])
+    .flatMap((one) => [
+      ...(one.dividend === undefined
+        ? []
+        : [
+            {
+              symbol: one.symbol,
+              time: one.dividend.time,
+              what: `Pays ${money(one.dividend.amount)} a share to whoever has it before then`,
+            },
+          ]),
+      ...(one.split === undefined
+        ? []
+        : [
+            {
+              symbol: one.symbol,
+              time: one.split.time,
+              what: `${one.split.into} shares for every ${one.split.from}`,
+            },
+          ]),
+      ...(one.last_day === undefined
+        ? []
+        : [{ symbol: one.symbol, time: one.last_day, what: 'Trades for the last time' }]),
+    ])
+    .sort((a, b) => a.time.localeCompare(b.time));
+  if (rows.length === 0) {
+    return null;
+  }
+  return (
+    <table class={css.table}>
+      <thead>
+        <tr>
+          <th>Company</th>
+          <th>When</th>
+          <th>What</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={`${row.symbol}${row.what}`}>
+            <th scope="row">
+              <Logo symbol={row.symbol} />{' '}
+              <a href={`/s/${row.symbol}`} onClick={(event) => follow(event, `/s/${row.symbol}`)}>
+                {row.symbol}
+              </a>
+            </th>
+            <td>{soon(row.time)}</td>
+            <td>{row.what}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function Calendar({ dates }: { dates: News['calendar'] }) {
   if (dates.length === 0) {
     return <Empty>No company says what it earned in the next days.</Empty>;
@@ -199,6 +282,16 @@ function Calendar({ dates }: { dates: News['calendar'] }) {
 
 type Day = News['days'][number];
 
+const kReal: Readonly<Record<string, string>> = {
+  tails: 'Most minutes are quiet, and a few move a price a lot',
+  memory: 'What a price did a minute ago does not say what it does next',
+  nerves: 'A restless hour is followed by another',
+  volume: 'More is traded when prices move more',
+  together: 'Companies rise and fall together',
+  edges: 'The most is traded just after the open and just before the close',
+  giants: 'A few large companies have most of the trading',
+};
+
 function Ranked({ title, rows }: { title: string; rows: Day['best'] }) {
   return (
     <div>
@@ -237,6 +330,40 @@ function Moves({ title, rows }: { title: string; rows: Day['up'] }) {
   );
 }
 
+/** How much the day was like one of a real exchange (§ News, "How real a day was"). */
+function Real({ figures }: { figures: Day['realism'] }) {
+  const within = figures.filter((one) => one.value >= one.low && one.value <= one.high).length;
+  return (
+    <section class={css.real}>
+      <h3>How real it was</h3>
+      <p>
+        {within} of {figures.length} things that are always so on real exchanges were so on this
+        one.
+      </p>
+      <ul>
+        {figures.map((one) => {
+          const is = one.value >= one.low && one.value <= one.high;
+          return (
+            <li key={one.id}>
+              <span class={is ? css.up : css.down}>{is ? '✓' : '✗'}</span>
+              <span>
+                <span class="quiet">{is ? 'So: ' : 'Not so: '}</span>
+                {kReal[one.id] ?? one.id}
+              </span>
+              <em>
+                {one.value.toFixed(2).replace('-', '−')}{' '}
+                <small>
+                  real: {String(one.low).replace('-', '−')} to {one.high}
+                </small>
+              </em>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 /** The report of a trading day that is over. */
 function Closing({ day }: { day: Day }) {
   return (
@@ -272,6 +399,7 @@ function Closing({ day }: { day: Day }) {
         <Ranked title="Best small traders" rows={day.small_best} />
         <Ranked title="Worst small traders" rows={day.small_worst} />
       </div>
+      {day.realism.length > 0 && <Real figures={day.realism} />}
     </div>
   );
 }
@@ -311,7 +439,7 @@ function Records({ records }: { records: News['records'] }) {
 type Part = 'story' | 'calendar' | 'closing' | 'records';
 const kParts = [
   { id: 'story', name: 'Story' },
-  { id: 'calendar', name: 'Company results' },
+  { id: 'calendar', name: 'What is to come' },
   { id: 'closing', name: 'Last day' },
   { id: 'records', name: 'Records' },
 ] as const;
@@ -363,7 +491,15 @@ export function Wire() {
             <Story headline={headline} />
           ))}
         {part === 'calendar' &&
-          (news === undefined ? <Empty>Loading…</Empty> : <Calendar dates={news.calendar} />)}
+          (news === undefined ? (
+            <Empty>Loading…</Empty>
+          ) : (
+            <>
+              {news.bank !== undefined && <Bank bank={news.bank} />}
+              <Calendar dates={news.calendar} />
+              <Coming />
+            </>
+          ))}
         {part === 'closing' &&
           (day === undefined ? (
             <Empty>The report of a trading day is here once one is over.</Empty>

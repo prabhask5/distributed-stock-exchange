@@ -178,7 +178,7 @@ void World::measured(std::int64_t now, std::uint64_t messages_per_second, std::u
                      std::uint32_t ack_p99_us) {
   constexpr std::int64_t kMinute = 60 * kSecond;
   constexpr std::size_t kHour = 60;
-  if (now / kMinute == minute_) {
+  if (now / kMinute == minute_ || (messages_per_second == 0 && minutes_.empty())) {
     return;
   }
   // The first is what is seen now, before a minute is over.

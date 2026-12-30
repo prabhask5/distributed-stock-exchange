@@ -7,7 +7,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { world } from '../../data/store';
 import { follow } from '../../router';
 import { FirmMark } from '../firms/FirmMark';
-import { kNames } from '../firms/firms';
+import { firmOf } from '../firms/firms';
 import { smallKind, type TraderKind } from '../firms/small';
 import { linesOf, type Filter } from './lines';
 import { saidOf, since, type Headline, type Remark } from './words';
@@ -33,7 +33,7 @@ export function NewsMark({ size = 24 }: { size?: number }) {
 }
 
 function kindOf(remark: Remark): TraderKind {
-  return remark.small ? smallKind(remark.trader) : (kNames[remark.trader]?.[1] ?? 'impulsive');
+  return remark.small ? smallKind(remark.trader) : (firmOf(remark.trader)?.[1] ?? 'impulsive');
 }
 
 function Item({

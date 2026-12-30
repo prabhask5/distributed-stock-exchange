@@ -11,6 +11,7 @@ import { Floor } from './screens/floor/Floor';
 import { Leaderboard } from './screens/leaderboard/Leaderboard';
 import { Markets } from './screens/markets/Markets';
 import { Portfolio } from './screens/portfolio/Portfolio';
+import { Speed } from './screens/speed/Speed';
 import { Trade } from './screens/trade/Trade';
 import { Wire } from './screens/wire/Wire';
 import { Lost, Shell } from './shell/Shell';
@@ -29,6 +30,7 @@ export function App() {
       {at.screen === 'floor' && <Floor />}
       {at.screen === 'wire' && <Wire />}
       {at.screen === 'control' && <Control />}
+      {at.screen === 'speed' && <Speed />}
       {at.screen === 'how-it-works' && <HowItWorks />}
       {at.screen === 'rules' && <Rules />}
       {at.screen === 'lost' && <Lost />}

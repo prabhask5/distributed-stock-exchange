@@ -96,16 +96,41 @@ test('the wire has what happened, who moved the price, and how the days went', a
   await expect(page.getByText('dipqueen_dot').first()).toBeVisible();
   await expect(page.getByText('Farrow Gale sells')).toHaveCount(0);
 
-  await page.getByText('Company results', { exact: true }).click();
-  await expect(page.getByRole('row', { name: /QUILO/ })).toContainText('▲ $0.56');
+  await page.getByText('What is to come', { exact: true }).click();
+  await expect(page.getByRole('row', { name: /QUILO/ }).first()).toContainText('▲ $0.56');
+  await expect(page.getByText('The Reserve’s rate is 3.25%, up from 3.00%')).toBeVisible();
+  await expect(page.getByRole('row', { name: /4 shares for every 1/ })).toBeVisible();
   await page.getByText('Last day', { exact: true }).click();
   await expect(page.getByText('13,204,410')).toBeVisible();
   await expect(page.getByText('Worst small traders')).toBeVisible();
+  await expect(page.getByText('6 of 7 things that are always so')).toBeVisible();
   if (looked(info.project.name)) {
     await expect(page).toHaveScreenshot('last-day.png');
   }
   await page.getByText('Records', { exact: true }).click();
   await expect(page.getByRole('row', { name: /Busiest second/ })).toContainText('1,204 trades');
+});
+
+test('the speed page has the last hour, how far away everybody is, and a race in slow motion', async ({
+  page,
+  visit,
+}, info) => {
+  await visit('/speed');
+  await expect(page).toHaveTitle('DSE - Speed');
+  await expect(page.getByRole('img', { name: /Messages a second: .* now/ })).toBeVisible();
+  await expect(page.getByRole('img', { name: /Time to answer an order: .* now/ })).toBeVisible();
+  await expect(
+    page.getByRole('listitem').filter({ hasText: 'Small traders, about' }),
+  ).toContainText('ms');
+  const race = page.getByRole('article', { name: 'A race for QUILO' });
+  await expect(race.getByRole('listitem')).toHaveCount(5);
+  await expect(race.getByRole('listitem').first()).toContainText('Nanowick');
+  await expect(race.getByRole('listitem').first()).toContainText('bought 300');
+  if (looked(info.project.name)) {
+    await expect(page).toHaveScreenshot('speed.png');
+  }
+  await page.getByRole('button', { name: /ZEPHA 4 ran/ }).click();
+  await expect(page.getByRole('article', { name: 'A race for ZEPHA' })).toBeVisible();
 });
 
 test('the control room shows how it runs now, and how it went for as long as days are kept', async ({

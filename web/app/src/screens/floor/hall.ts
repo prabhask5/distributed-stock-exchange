@@ -4,7 +4,7 @@
 
 import type { WorldTrades } from '@dse/api';
 import { markOf } from '../firms/FirmMark';
-import { kNames } from '../firms/firms';
+import { firmNames } from '../firms/firms';
 import { colourOf, pixelsOf } from '../../ui/creature';
 import { heat } from '../board/treemap';
 
@@ -93,7 +93,7 @@ export class Hall {
   private centre: At = [0, 0];
 
   constructor() {
-    const ids = Object.keys(kNames);
+    const ids = Object.keys(firmNames.value);
     const half = Math.ceil(ids.length / 2);
     this.desks = ids.map((id, i) => ({
       id,

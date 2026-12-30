@@ -81,6 +81,40 @@ TEST(FirmBook, AFirmHasItsNameAndOneThisVersionDoesNotKnowIsLeftOut) {
   EXPECT_EQ(body.firms[1].name, "Twinmarsh Research");
 }
 
+TEST(FirmBook, AFirmThatWentUnderSaysWhoCameAfterIt) {
+  FirmBook book;
+  wire::FirmFigures figures;
+  figures.account_id(7);
+  figures.name("fund-leveraged");
+  figures.firm_name("Coldmere Capital");
+  figures.firm_id("coldmere-capital");
+  figures.since(3'000'000'000);
+  book.told(figures);
+  wire::ClosedFirms closed;
+  // The newest first.
+  for (const auto& [name, id] : {std::pair{"Ashlock Capital", "ashlock-capital"},
+                                 std::pair{"Cindervane Capital", "cindervane-capital"}}) {
+    wire::ClosedFirm one;
+    one.name("fund-leveraged");
+    one.firm_name(name);
+    one.firm_id(id);
+    one.made(-59 * 10'000);
+    one.capital(60 * 10'000);
+    closed.firms().push_back(one);
+  }
+  book.told(closed);
+  const Firms shown = book.firms({}, Books{});
+  ASSERT_EQ(shown.firms.size(), 1U);
+  EXPECT_EQ(shown.firms[0].id, "coldmere-capital");
+  EXPECT_EQ(shown.firms[0].name, "Coldmere Capital");
+  EXPECT_TRUE(shown.firms[0].since.has_value());
+  ASSERT_EQ(shown.closed.size(), 2U);
+  EXPECT_EQ(shown.closed[0].followed_by, "coldmere-capital");
+  EXPECT_EQ(shown.closed[1].name, "Cindervane Capital");
+  EXPECT_EQ(shown.closed[1].followed_by, "ashlock-capital");
+  EXPECT_EQ(shown.closed[1].made, "-59.00");
+}
+
 TEST(FirmBook, ThatThereAreNoFirmsIsNotSaidBeforeTheyCouldHaveBeenTold) {
   constexpr std::int64_t kNow = kThen * 1'000'000'000;
   FirmBook book;
