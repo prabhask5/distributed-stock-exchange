@@ -258,7 +258,7 @@ void Minds::business(std::size_t symbol, Price earns, std::int64_t rate) {
 }
 
 Price Minds::opinion(Bot bot, std::size_t symbol) const {
-  const auto trait = std::ranges::find(kTraits, bot, &Trait::bot);
+  const auto* const trait = std::ranges::find(kTraits, bot, &Trait::bot);
   if (trait == kTraits.end()) {
     return 0;
   }
@@ -280,7 +280,7 @@ void Minds::news(const News& news, std::int64_t now) {
   if (news.forced && !news.effects.empty()) {
     // One company after another, the one that is hit hardest first.
     const auto worst = std::ranges::min_element(news.effects, {}, &News::Effect::shift);
-    const auto borrower = std::ranges::find(kTraits, Bot::leveraged, &Trait::bot);
+    const auto* const borrower = std::ranges::find(kTraits, Bot::leveraged, &Trait::bot);
     plans_[static_cast<std::size_t>(borrower - kTraits.begin())].front() = {.on = true,
                                                                             .symbol = worst->symbol,
                                                                             .side = Side::sell,

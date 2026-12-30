@@ -10,6 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "dse/dds/report_rows.hpp"
 #include "dse/gateway/fix_messages.hpp"
 #include "stand_ins.hpp"
 
@@ -1024,7 +1025,8 @@ TEST(FixServer, AMassStatusRequestTellsHowEveryOpenOrderOfTheAccountStands) {
   own.type(wire::OrderType::LIMIT);
   own.timestamp(exchange.now());
   wire::OrderStatusPage page;
-  page.orders({earlier, own});
+  dds::put_report(page.orders(), page.more(), earlier);
+  dds::put_report(page.orders(), page.more(), own);
   wire::ServiceReply reply = Gateway::reply_to(asked);
   reply.body().order_status(page);
   EXPECT_TRUE(exchange.server.on_reply(reply, exchange.now()));

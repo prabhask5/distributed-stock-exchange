@@ -1001,7 +1001,7 @@ class Market {
   /// The next of them that comes before a shown order at `lit` (0: there is none), with its price;
   /// `kNone` when the shown one is next.
   [[nodiscard]] Handle next_unseen(const Book& book, Unseen& unseen, Side resting, Price lit,
-                                   Price& price) const noexcept {
+                                   Price& better_price) const noexcept {
     // In the middle: whose own limit allows it. A limit does not change during a sweep.
     while (unseen.in_middle != kNone &&
            (unseen.middle == 0 ||
@@ -1020,8 +1020,8 @@ class Market {
     }
     const bool middle_first =
         unseen.in_middle != kNone && (hidden == 0 || !better(resting, hidden, unseen.middle));
-    price = middle_first ? unseen.middle : hidden;
-    if (price == 0 || (lit != 0 && !better(resting, price, lit))) {
+    better_price = middle_first ? unseen.middle : hidden;
+    if (better_price == 0 || (lit != 0 && !better(resting, better_price, lit))) {
       return kNone;
     }
     Handle& next = middle_first ? unseen.in_middle : unseen.hidden;
@@ -2260,9 +2260,9 @@ class Market {
       const bool rests = input.time_in_force == TimeInForce::day ||
                          input.time_in_force == TimeInForce::good_till_cancel ||
                          input.time_in_force == TimeInForce::good_till_date;
-      if (input.type != OrderType::limit ||
-          !(rests || (input.terms == Terms::midpoint &&
-                      input.time_in_force == TimeInForce::immediate_or_cancel))) {
+      const bool at_once =
+          input.terms == Terms::midpoint && input.time_in_force == TimeInForce::immediate_or_cancel;
+      if (input.type != OrderType::limit || (!rests && !at_once)) {
         return RejectReason::tif_not_valid_in_phase;
       }
       if (input.terms == Terms::iceberg &&

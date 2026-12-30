@@ -260,7 +260,7 @@ void Floor::look_for_events() {
     }
   }
   if (pair_bought && pair_sold) {
-    say({.firm = *id_of(pairer),
+    say({.firm = id_of(pairer).value_or(""),
          .kind = FloorEventKind::paired,
          .symbol = pair_bought,
          .side = Side::buy,
@@ -268,7 +268,9 @@ void Floor::look_for_events() {
   }
   if (crossed > 0) {
     if (last_ - crossed_at_ > kQuiet) {
-      say({.firm = *id_of(crosser), .kind = FloorEventKind::crossed, .symbols = crossed});
+      say({.firm = id_of(crosser).value_or(""),
+           .kind = FloorEventKind::crossed,
+           .symbols = crossed});
     }
     crossed_at_ = last_;
   }
@@ -284,7 +286,7 @@ void Floor::look_for_events() {
     }
     biggest_.push_back({.second = last_, .dollars = largest.dollars});
     if (most && last_ - began_ > static_cast<std::int64_t>(kFloorSeconds)) {
-      say({.firm = *id_of(largest.firm),
+      say({.firm = id_of(largest.firm).value_or(""),
            .kind = FloorEventKind::large,
            .symbol = largest.symbol,
            .side = largest.side,

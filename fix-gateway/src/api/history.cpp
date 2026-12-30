@@ -1,4 +1,5 @@
 #include "dse/gateway/api/history.hpp"
+#include "dse/dds/report_rows.hpp"
 
 #include <array>
 #include <charconv>
@@ -327,7 +328,8 @@ Trades trades_of(std::string symbol, const wire::HistoryPage& page) {
 Executions executions_of(const wire::HistoryPage& page) {
   Executions body{.v = kVersion, .executions = {}, .next = next_of(page.next_cursor())};
   if (page.rows()._d() == wire::HistoryKind::EXECUTIONS) {
-    for (const wire::ExecutionReport& report : page.rows().executions()) {
+    for (const wire::ExecutionReport& report :
+         dds::reports_of(page.rows().executions(), page.more())) {
       body.executions.push_back(exec_of(report, 0, 0));
     }
   }
@@ -336,7 +338,7 @@ Executions executions_of(const wire::HistoryPage& page) {
 
 Orders orders_of(const wire::OrderStatusPage& page, std::string_view symbol) {
   Orders body{.v = kVersion, .orders = {}, .next = next_of(page.next_cursor())};
-  for (const wire::ExecutionReport& report : page.orders()) {
+  for (const wire::ExecutionReport& report : dds::reports_of(page)) {
     if (symbol.empty() || symbol == report.symbol().c_str()) {
       body.orders.push_back(exec_of(report, 0, 0));
     }

@@ -23,6 +23,7 @@
 
 #include "dse/common/config.hpp"
 #include "dse/dds/participant.hpp"
+#include "dse/dds/report_rows.hpp"
 
 namespace dse {
 namespace {
@@ -110,6 +111,9 @@ int run_publish(dds::Participant& participant) {
   auto news = participant.writer(dds::kNews).value();
   auto said = participant.writer(dds::kSaid).value();
   auto companies = participant.writer(dds::kCompanies).value();
+  auto races = participant.writer(dds::kRaces).value();
+  auto quoting = participant.writer(dds::kQuoting).value();
+  auto closed_firms = participant.writer(dds::kClosedFirms).value();
   auto records = participant.writer(dds::kRecords).value();
   auto days = participant.writer(dds::kDays).value();
   auto pauses = participant.writer(dds::kWholePause).value();
@@ -188,7 +192,7 @@ int run_publish(dds::Participant& participant) {
     // A full page: a reply that only arrives if fragmentation works on this network.
     wire::OrderStatusPage page;
     for (std::uint64_t row = 1; row <= wire::RPC_PAGE_ROWS; ++row) {
-      page.orders().push_back(report(kGateway, row));
+      dds::put_report(page.orders(), page.more(), report(kGateway, row));
     }
     wire::ServiceReply rpc_reply;
     rpc_reply.protocol_version(wire::PROTOCOL_VERSION);
@@ -207,7 +211,8 @@ int run_publish(dds::Participant& participant) {
     relay.from_gateway(kOtherGateway);
     relay.to_gateway(kGateway);
     relay.relay_seq(count);
-    relay.body().report(report(kOtherGateway, count));
+    relay.body().report(dds::row_of(report(kOtherGateway, count)));
+    relay.more(dds::more_of(report(kOtherGateway, count)));
     written = relayed.write(relay) && written;
 
     // As much of a database as goes in one message: many datagrams.
@@ -249,6 +254,17 @@ int run_publish(dds::Participant& participant) {
     company.symbol("QUILO");
     company.shares(871'000'000);
     written = companies.write(company) && written;
+    wire::RaceRun race;
+    race.symbol("QUILO");
+    race.runners().resize(wire::RACE_RUNNERS);
+    written = races.write(race) && written;
+    wire::Quoting lead;
+    lead.symbol("QUILO");
+    lead.present_bp(9'950);
+    written = quoting.write(lead) && written;
+    wire::ClosedFirms closed;
+    closed.firms().resize(wire::CLOSED_FIRMS);
+    written = closed_firms.write(closed) && written;
     wire::RecordSet most;
     most.record(1);
     most.value(1204);
@@ -346,6 +362,9 @@ int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout,
   auto news = participant.reader(dds::kNews).value();
   auto said = participant.reader(dds::kSaid).value();
   auto companies = participant.reader(dds::kCompanies).value();
+  auto races = participant.reader(dds::kRaces).value();
+  auto quoting = participant.reader(dds::kQuoting).value();
+  auto closed_firms = participant.reader(dds::kClosedFirms).value();
   auto records = participant.reader(dds::kRecords).value();
   auto days = participant.reader(dds::kDays).value();
   auto pauses = participant.reader(dds::kWholePause).value();
@@ -359,9 +378,10 @@ int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout,
     expectations.push_back(
         {.topic = topic->name, .met = std::ranges::contains(unwritten, topic->name)});
   }
-  // Marks topic `index` (the order of dds::kAllTopics) met, or records what was wrong.
-  const auto check = [&](std::size_t index, bool valid, std::string_view what) {
-    Expectation& expectation = expectations.at(index);
+  // Marks a topic met, or records what was wrong.
+  const auto check = [&](const auto& topic, bool valid, std::string_view what) {
+    Expectation& expectation =
+        *std::ranges::find(expectations, topic.description.name, &Expectation::topic);
     if (!valid) {
       expectation.problem = what;
     } else if (!expectation.met) {
@@ -374,92 +394,119 @@ int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout,
   const auto deadline = std::chrono::steady_clock::now() + timeout;
   while (g_stop == 0 && std::chrono::steady_clock::now() < deadline) {
     orders.take([&](const wire::OrderRequest& s) {
-      check(0, version(s.protocol_version()) && s.market_id() == kMarket, "unexpected order");
+      check(dds::kOrders, version(s.protocol_version()) && s.market_id() == kMarket,
+            "unexpected order");
     });
     reports.take([&](const wire::ExecutionReport& s) {
-      check(1, s.gateway_id() == kGateway, "another gateway's execution report");
+      check(dds::kExecutionReports, s.gateway_id() == kGateway,
+            "another gateway's execution report");
     });
     updates.take([&](const wire::MarketDataUpdate& s) {
-      check(2, s.body()._d() == wire::MarketDataKind::TRADE_PRINT, "unexpected market data");
+      check(dds::kMarketData, s.body()._d() == wire::MarketDataKind::TRADE_PRINT,
+            "unexpected market data");
     });
     snapshots.take([&](const wire::BookSnapshot& s) {
-      check(3, s.chunk_count() == 1, "unexpected snapshot");
+      check(dds::kSnapshots, s.chunk_count() == 1, "unexpected snapshot");
     });
     retransmit_requests.take([&](const wire::RetransmitRequest& s) {
-      check(4, version(s.protocol_version()), "unexpected retransmit request");
+      check(dds::kRetransmitRequests, version(s.protocol_version()),
+            "unexpected retransmit request");
     });
     retransmit_replies.take([&](const wire::RetransmitReply& s) {
-      check(5, s.body()._d() == wire::RetransmitKind::MARKET_DATA_MESSAGE,
+      check(dds::kRetransmitReplies, s.body()._d() == wire::RetransmitKind::MARKET_DATA_MESSAGE,
             "unexpected retransmit reply");
     });
     engine_status.take([&](const wire::EngineStatus& s) {
-      check(6, version(s.protocol_version()) && s.node_name() == "probe",
+      check(dds::kEngineStatus, version(s.protocol_version()) && s.node_name() == "probe",
             "unexpected engine status");
     });
     node_status.take([&](const wire::NodeStatus& s) {
-      check(7, version(s.protocol_version()) && s.node_name() == "probe", "unexpected node status");
+      check(dds::kNodeStatus, version(s.protocol_version()) && s.node_name() == "probe",
+            "unexpected node status");
     });
     reference.take([&](const wire::ReferenceRecord& s) {
-      check(8, s.body()._d() == wire::ReferenceKind::INSTRUMENT_RECORD, "unexpected reference");
+      check(dds::kReference, s.body()._d() == wire::ReferenceKind::INSTRUMENT_RECORD,
+            "unexpected reference");
     });
     rpc_requests.take([&](const wire::ServiceRequest& s) {
-      check(9, version(s.protocol_version()), "unexpected service request");
+      check(dds::kRpcRequests, version(s.protocol_version()), "unexpected service request");
     });
     rpc_replies.take([&](const wire::ServiceReply& s) {
-      check(10,
+      check(dds::kRpcReplies,
             s.body()._d() == wire::RpcKind::ORDER_STATUS &&
                 s.body().order_status().orders().size() == wire::RPC_PAGE_ROWS,
             "incomplete service reply");
     });
     account_events.take([&](const wire::AccountEvent& s) {
-      check(11, s.kind() == wire::AccountEventKind::ACCOUNT_CREDITED, "unexpected account event");
+      check(dds::kAccountEvents, s.kind() == wire::AccountEventKind::ACCOUNT_CREDITED,
+            "unexpected account event");
     });
     relayed.take([&](const wire::RelayMessage& s) {
-      check(12, version(s.protocol_version()) && s.to_gateway() == kGateway,
+      check(dds::kRelay, version(s.protocol_version()) && s.to_gateway() == kGateway,
             "a message for another gateway");
     });
     copied.take([&](const wire::CopyMessage& s) {
-      check(13,
+      check(dds::kCopies,
             s.body()._d() == wire::CopyKind::COPY_CHANGE &&
                 s.body().change().bytes().size() == wire::COPY_BYTES,
             "an incomplete change of a copy");
     });
     times.take([&](const wire::GatewayTimes& s) {
-      check(14, s.gateway_id() == kGateway && s.engines().size() == 1, "unexpected times");
+      check(dds::kGatewayTimes, s.gateway_id() == kGateway && s.engines().size() == 1,
+            "unexpected times");
     });
     firms.take([&](const wire::FirmFigures& s) {
-      check(15, s.account_id() == 1 && s.minutes().size() == wire::FIRM_MINUTES,
+      check(dds::kFirms, s.account_id() == 1 && s.minutes().size() == wire::FIRM_MINUTES,
             "incomplete figures of a firm");
     });
     results.take([&](const wire::ResultChunk& s) {
-      check(16, s.rows().size() == wire::RESULT_ROWS, "an incomplete chunk of results");
+      check(dds::kResults, s.rows().size() == wire::RESULT_ROWS, "an incomplete chunk of results");
     });
     floor.take([&](const wire::FloorSecond& s) {
-      check(17, s.cells().size() == wire::FLOOR_CELLS, "an incomplete second of the floor");
+      check(dds::kFloor, s.cells().size() == wire::FLOOR_CELLS,
+            "an incomplete second of the floor");
     });
     news_asked.take([&](const wire::Headline& s) {
-      check(18, s.effects().size() == wire::HEADLINE_EFFECTS, "an incomplete headline");
+      check(dds::kNewsAsked, s.effects().size() == wire::HEADLINE_EFFECTS,
+            "an incomplete headline");
     });
     news.take([&](const wire::Headline& s) {
-      check(19, s.effects().size() == wire::HEADLINE_EFFECTS, "an incomplete headline");
+      check(dds::kNews, s.effects().size() == wire::HEADLINE_EFFECTS, "an incomplete headline");
     });
-    said.take([&](const wire::Said& s) { check(20, s.account_id() != 0, "a remark of nobody"); });
+    said.take(
+        [&](const wire::Said& s) { check(dds::kSaid, s.account_id() != 0, "a remark of nobody"); });
     companies.take([&](const wire::Company& s) {
-      check(21, s.shares() == 871'000'000, "a company without its shares");
+      check(dds::kCompanies, s.shares() == 871'000'000, "a company without its shares");
     });
-    records.take([&](const wire::RecordSet& s) { check(22, s.value() == 1204, "another record"); });
+    races.take([&](const wire::RaceRun& s) {
+      check(dds::kRaces, s.runners().size() == wire::RACE_RUNNERS, "an incomplete race");
+    });
+    quoting.take([&](const wire::Quoting& s) {
+      check(dds::kQuoting, s.present_bp() == 9'950, "another record of a lead market maker");
+    });
+    closed_firms.take([&](const wire::ClosedFirms& s) {
+      check(dds::kClosedFirms, s.firms().size() == wire::CLOSED_FIRMS,
+            "an incomplete list of closed firms");
+    });
+    records.take([&](const wire::RecordSet& s) {
+      check(dds::kRecords, s.value() == 1204, "another record");
+    });
     days.take([&](const wire::DayReport& s) {
-      check(23, s.down().size() == wire::DAY_ROWS, "an incomplete report of a day");
+      check(dds::kDays, s.down().size() == wire::DAY_ROWS, "an incomplete report of a day");
     });
-    pauses.take([&](const wire::WholePause& s) { check(24, s.level() == 1, "another pause"); });
+    pauses.take([&](const wire::WholePause& s) {
+      check(dds::kWholePause, s.level() == 1, "another pause");
+    });
     fortunes.take([&](const wire::Fortune& s) {
-      check(25, s.days().size() == wire::FORTUNE_POINTS, "an incomplete line over time");
+      check(dds::kFortunes, s.days().size() == wire::FORTUNE_POINTS,
+            "an incomplete line over time");
     });
     exchange_days.take([&](const wire::ExchangeDays& s) {
-      check(26, s.days().size() == wire::FORTUNE_POINTS, "an incomplete list of days");
+      check(dds::kExchangeDays, s.days().size() == wire::FORTUNE_POINTS,
+            "an incomplete list of days");
     });
     margin_calls.take([&](const wire::MarginCall& s) {
-      check(27, s.account_id() == 7, "a margin call of another account");
+      check(dds::kMarginCalls, s.account_id() == 7, "a margin call of another account");
     });
 
     bool done = true;

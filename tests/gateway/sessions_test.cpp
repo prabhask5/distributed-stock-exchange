@@ -1,6 +1,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include "dse/dds/report_rows.hpp"
 #include "dse/gateway/sessions.hpp"
 #include "stand_ins.hpp"
 
@@ -825,7 +826,9 @@ struct Taking : ::testing::Test {
     ASSERT_EQ(asked.size(), 1U);
     ASSERT_EQ(asked[0].body()._d(), wire::RpcKind::ORDER_STATUS);
     wire::OrderStatusPage page;
-    page.orders(orders);
+    for (const wire::ExecutionReport& order : orders) {
+      dds::put_report(page.orders(), page.more(), order);
+    }
     page.counted({counted(1, counts), counted(2, 1'000)});
     wire::ServiceReply reply = Gateway::reply_to(asked[0]);
     reply.body().order_status(page);

@@ -712,12 +712,15 @@ void Model::new_order(const Input& input) {
   RejectReason reason = RejectReason::none;
   const bool at_the_open = input.time_in_force == TimeInForce::at_the_open;
   const bool at_the_close = input.time_in_force == TimeInForce::at_the_close;
+  // What is checked first is the rule, so one reason comes at two places.
+  // NOLINTBEGIN(bugprone-branch-clone)
   if (book == nullptr) {
     reason = RejectReason::unknown_symbol;
   } else if (phase_ == Phase::closed) {
     reason = RejectReason::market_closed;
   } else if (input.quantity < 1 || input.quantity > kMaxQuantity) {
-    reason = RejectReason::invalid_quantity;
+    reason =
+        RejectReason::invalid_quantity;
   } else if ((has_limit(input.type) && !valid_price(book->instrument, input.price)) ||
              (is_stop(input.type) && !valid_price(book->instrument, input.stop_price))) {
     reason = RejectReason::invalid_price_increment;
@@ -745,6 +748,7 @@ void Model::new_order(const Input& input) {
   } else if (client_id_in_use(input.gateway_id, input.client_order_id, 0)) {
     reason = RejectReason::duplicate_client_order_id;
   }
+  // NOLINTEND(bugprone-branch-clone)
   if (reason != RejectReason::none) {
     Report report = answer(input);
     report.exec_type = ExecType::rejected;

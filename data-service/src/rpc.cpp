@@ -9,6 +9,7 @@
 #include "dse/data/leaderboard.hpp"
 #include "dse/data/leases.hpp"
 
+#include "dse/dds/report_rows.hpp"
 #include "dse/dds/topics.hpp"
 
 namespace dse::data {
@@ -270,10 +271,9 @@ wire::RpcStatus history_page(Store& store, const wire::HistoryRequest& request,
         if (!rows) {
           return wire::RpcStatus::RPC_BUSY;
         }
-        std::vector<wire::ExecutionReport> reports;
-        reports.reserve(rows->rows.size());
+        std::vector<wire::ReportRow> reports;
         for (const Execution& row : rows->rows) {
-          reports.push_back(to_wire(row));
+          dds::put_report(reports, page.more(), to_wire(row));
         }
         page.rows().executions(reports);
         page.next_cursor(rows->next_cursor);
@@ -325,7 +325,7 @@ wire::RpcStatus order_status_page(Store& store, const wire::OrderStatusRequest& 
       return wire::RpcStatus::RPC_BUSY;
     }
     for (const Execution& row : rows->rows) {
-      page.orders().push_back(to_wire(row));
+      dds::put_report(page.orders(), page.more(), to_wire(row));
     }
     page.next_cursor(rows->next_cursor);
     return wire::RpcStatus::RPC_OK;

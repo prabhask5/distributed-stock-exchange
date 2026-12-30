@@ -11,6 +11,7 @@
 #include "dds_loopback.hpp"
 #include "dse/common/metrics.hpp"
 #include "dse/dds/participant.hpp"
+#include "dse/dds/report_rows.hpp"
 
 // § Messaging on real Fast DDS over loopback: each test has its own discovery
 // server, so it sees only the participants it made.
@@ -382,7 +383,7 @@ TEST(Dds, AReplyLargerThanADatagramArrivesWhole) {
 
   wire::OrderStatusPage page;
   for (std::uint64_t i = 1; i <= wire::RPC_PAGE_ROWS; ++i) {
-    page.orders().push_back(report(1, i));
+    put_report(page.orders(), page.more(), report(1, i));
   }
   wire::ServiceReply reply;
   reply.protocol_version(wire::PROTOCOL_VERSION);

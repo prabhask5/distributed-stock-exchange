@@ -642,7 +642,7 @@ std::optional<wire::Headline> tell_analyst(std::span<const Subject> subjects, Ra
       kHouses.at(static_cast<std::size_t>(random.uniform() * static_cast<double>(kHouses.size())));
   // What it earns in a year, eighteen times or so, against what it costs; and who asks for an
   // opinion gets one: they like most of what they look at.
-  const double price = static_cast<double>(company->price);
+  const auto price = static_cast<double>(company->price);
   const double worth = company->expected > 0
                            ? static_cast<double>(company->expected) * 4 * random.between(15, 22)
                            : price * random.between(0.7, 1.1);

@@ -1,4 +1,5 @@
 #include "dse/engine/process.hpp"
+#include "dse/dds/report_rows.hpp"
 
 #include <pthread.h>
 
@@ -902,7 +903,7 @@ class Engine final : public RunningService {
               std::format("the data service does not say what is open in market {}", setup.name));
         }
         const wire::OrderStatusPage& page = answer->body().order_status();
-        for (const wire::ExecutionReport& order : page.orders()) {
+        for (const wire::ExecutionReport& order : dds::reports_of(page)) {
           setup.leftovers.push_back(leftover_from(order));
         }
         cursor = page.next_cursor();

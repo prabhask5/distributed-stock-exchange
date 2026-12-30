@@ -98,8 +98,8 @@ TEST(FirmBook, AFirmThatWentUnderSaysWhoCameAfterIt) {
     one.name("fund-leveraged");
     one.firm_name(name);
     one.firm_id(id);
-    one.made(-59 * 10'000);
-    one.capital(60 * 10'000);
+    one.made(-590'000);
+    one.capital(600'000);
     closed.firms().push_back(one);
   }
   book.told(closed);

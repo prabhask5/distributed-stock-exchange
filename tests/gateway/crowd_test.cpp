@@ -195,9 +195,9 @@ TEST(Stories, AFirmIsCalledWhatItIsCalledNow) {
   const std::vector<Subject> companies = subjects();
   const Story* const forced = story("forced");
   ASSERT_NE(forced, nullptr);
-  EXPECT_STREQ(tell(*forced, companies, random)->title().c_str(),
+  EXPECT_STREQ(tell(*forced, companies, random).value().title().c_str(),
                "Cindervane Capital is forced to sell");
-  EXPECT_STREQ(tell(*forced, companies, random, {}, "Ashlock Capital")->title().c_str(),
+  EXPECT_STREQ(tell(*forced, companies, random, {}, "Ashlock Capital").value().title().c_str(),
                "Ashlock Capital is forced to sell");
 }
 

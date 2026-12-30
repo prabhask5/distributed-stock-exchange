@@ -264,8 +264,7 @@ TEST(World, TheCalendarSaysWhatIsExpectedAndOnlyThenWhatWasEarned) {
   }
   const News news = room.world.news(now, room.books);
   ASSERT_THAT(news.calendar, SizeIs(2));
-  ASSERT_TRUE(news.bank.has_value());
-  EXPECT_TRUE(news.bank->next_time.has_value());
+  ASSERT_TRUE(news.bank && news.bank->next_time);
   // What a company will say is nowhere before it says so.
   const Companies companies = room.world.companies(now);
   EXPECT_THAT(write(companies), ::testing::HasSubstr("\"earned\":\"0.90\""));

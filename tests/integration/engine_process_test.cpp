@@ -11,6 +11,7 @@
 
 #include "dds_loopback.hpp"
 #include "dse/common/http.hpp"
+#include "dse/dds/report_rows.hpp"
 #include "dse/dds/sequence.hpp"
 #include "dse/dds/topics.hpp"
 #include "dse/engine/process.hpp"
@@ -455,8 +456,7 @@ std::vector<wire::ExecutionReport> orders_of(const Exchange& exchange, std::uint
     orders.open_only(open_only);
     body.order_status(orders);
   });
-  const auto& orders = answer.body().order_status().orders();
-  return {orders.begin(), orders.end()};
+  return dds::reports_of(answer.body().order_status());
 }
 
 // § Matching engine: the volume with the journal is lost, or the market is given to another engine.
@@ -687,11 +687,12 @@ TEST(EngineProcess, AMarketThatHasChangedIsTakenUpWithoutTheProcessEnding) {
     });
     return record.has_value();
   }));
-  record->body().instrument().splits(1);
-  record->revision(record->revision() + 1);
+  wire::ReferenceRecord split = record.value();
+  split.body().instrument().splits(1);
+  split.revision(split.revision() + 1);
   auto writer = exchange.gateway->writer(dds::kReference).value();
   ASSERT_TRUE(eventually([&] { return writer.matched() >= 1; }));
-  ASSERT_TRUE(writer.write(*record));
+  ASSERT_TRUE(writer.write(split));
 
   // It lets what it has put out be recorded, begins again, and takes orders.
   const auto said = [&](std::string_view words) {

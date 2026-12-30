@@ -24,7 +24,7 @@ gtest_discover_tests(dse_unit_common PROPERTIES LABELS unit)
 
 add_executable(dse_unit_idl unit/idl/roundtrip_test.cpp)
 target_compile_definitions(dse_unit_idl PRIVATE DSE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-target_link_libraries(dse_unit_idl PRIVATE dse_idl dse_warnings GTest::gtest GTest::gtest_main)
+target_link_libraries(dse_unit_idl PRIVATE dse_idl dse_dds dse_warnings GTest::gtest GTest::gtest_main)
 gtest_discover_tests(dse_unit_idl PROPERTIES LABELS unit)
 
 add_executable(dse_unit_dds unit/dds/follower_test.cpp unit/dds/sequence_test.cpp

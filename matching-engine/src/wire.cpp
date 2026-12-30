@@ -156,7 +156,7 @@ bool from_wire(const wire::OrderRequest& request, Routed& routed) {
              input.time_in_force <= TimeInForce::at_the_close &&
              input.self_trade_prevention <= SelfTradePrevention::decrement_and_cancel &&
              input.terms <= Terms::midpoint &&
-             !(order.all_or_none() && order.display() != wire::OrderDisplay::SHOWN);
+             (!order.all_or_none() || order.display() == wire::OrderDisplay::SHOWN);
     }
     case wire::OrderRequestKind::CANCEL_ORDER: {
       const wire::OrderCancel& cancel = body.cancel();

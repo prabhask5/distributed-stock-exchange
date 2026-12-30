@@ -6,8 +6,78 @@
 
 namespace dse::gateway {
 
+namespace {
+
+template <class To, class From>
+To copied(const From& from) {
+  To to;
+  to.account_id(from.account_id());
+  to.client_order_id(from.client_order_id());
+  to.symbol(from.symbol());
+  to.side(from.side());
+  to.type(from.type());
+  to.time_in_force(from.time_in_force());
+  to.price(from.price());
+  to.stop_price(from.stop_price());
+  to.quantity(from.quantity());
+  to.all_or_none(from.all_or_none());
+  to.self_trade_prevention(from.self_trade_prevention());
+  to.expire_time(from.expire_time());
+  return to;
+}
+
+/// Everything but a new order is the same inside the relay's message.
+template <class To, class From>
+To copied_request(const From& from) {
+  To to;
+  switch (from._d()) {
+    case wire::OrderRequestKind::NEW_ORDER:
+      break;
+    case wire::OrderRequestKind::CANCEL_ORDER:
+      to.cancel(from.cancel());
+      break;
+    case wire::OrderRequestKind::REPLACE_ORDER:
+      to.replace(from.replace());
+      break;
+    case wire::OrderRequestKind::MASS_CANCEL:
+      to.mass_cancel(from.mass_cancel());
+      break;
+    case wire::OrderRequestKind::ADMIN:
+      to.admin(from.admin());
+      break;
+    case wire::OrderRequestKind::TAKE_ORDERS:
+      to.take(from.take());
+      break;
+  }
+  return to;
+}
+
+}  // namespace
+
+PassedOn relayed(const wire::OrderRequestBody& request) {
+  PassedOn on{.order = copied_request<wire::RelayOrder>(request), .more = {}};
+  if (request._d() == wire::OrderRequestKind::NEW_ORDER) {
+    on.order.new_order(copied<wire::RelayOrderNew>(request.new_order()));
+    on.more.display(request.new_order().display());
+    on.more.display_quantity(request.new_order().display_quantity());
+  }
+  return on;
+}
+
+wire::OrderRequestBody request_of(const wire::RelayMessage& message) {
+  const wire::RelayOrder& order = message.body().order();
+  auto request = copied_request<wire::OrderRequestBody>(order);
+  if (order._d() == wire::OrderRequestKind::NEW_ORDER) {
+    auto placed = copied<wire::OrderNew>(order.new_order());
+    placed.display(message.more().display());
+    placed.display_quantity(message.more().display_quantity());
+    request.new_order(placed);
+  }
+  return request;
+}
+
 bool RelayLinks::send(std::uint64_t peer, std::uint64_t session, const wire::RelayBody& body,
-                      std::int64_t now, bool borrow) {
+                      std::int64_t now, bool borrow, const wire::ReportMore& more) {
   Link& link = links_[peer];
   wire::RelayMessage message;
   message.protocol_version(wire::PROTOCOL_VERSION);
@@ -17,6 +87,7 @@ bool RelayLinks::send(std::uint64_t peer, std::uint64_t session, const wire::Rel
   message.session(session);
   message.body(body);
   message.borrow(borrow);
+  message.more(more);
   if (!send_(message)) {
     return false;
   }

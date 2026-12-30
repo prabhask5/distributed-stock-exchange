@@ -85,6 +85,7 @@ constexpr uint32_t dse_wire_AgainstFirm_max_key_cdr_typesize {0UL};
 
 
 
+
 constexpr uint32_t dse_wire_ResultChunk_max_cdr_typesize {19488UL};
 constexpr uint32_t dse_wire_ResultChunk_max_key_cdr_typesize {4UL};
 
@@ -92,6 +93,7 @@ constexpr uint32_t dse_wire_ResultChunk_max_key_cdr_typesize {4UL};
 
 constexpr uint32_t dse_wire_ResultRow_max_cdr_typesize {608UL};
 constexpr uint32_t dse_wire_ResultRow_max_key_cdr_typesize {0UL};
+
 
 
 

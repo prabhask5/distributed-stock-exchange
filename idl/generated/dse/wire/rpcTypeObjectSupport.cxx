@@ -1351,41 +1351,41 @@ void register_HistoryRows_type_identifier(
         {
             return_code_HistoryRows =
                 eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
-                "anonymous_sequence_dse_wire_ExecutionReport_64", type_ids_HistoryRows);
+                "anonymous_sequence_dse_wire_ReportRow_64", type_ids_HistoryRows);
 
             if (eprosima::fastdds::dds::RETCODE_OK != return_code_HistoryRows)
             {
                 return_code_HistoryRows =
                     eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
-                    "dse::wire::ExecutionReport", type_ids_HistoryRows);
+                    "dse::wire::ReportRow", type_ids_HistoryRows);
 
                 if (eprosima::fastdds::dds::RETCODE_OK != return_code_HistoryRows)
                 {
-                    ::dse::wire::register_ExecutionReport_type_identifier(type_ids_HistoryRows);
+                    ::dse::wire::register_ReportRow_type_identifier(type_ids_HistoryRows);
                 }
-                bool element_identifier_anonymous_sequence_dse_wire_ExecutionReport_64_ec {false};
-                TypeIdentifier* element_identifier_anonymous_sequence_dse_wire_ExecutionReport_64 {new TypeIdentifier(TypeObjectUtils::retrieve_complete_type_identifier(type_ids_HistoryRows, element_identifier_anonymous_sequence_dse_wire_ExecutionReport_64_ec))};
-                if (!element_identifier_anonymous_sequence_dse_wire_ExecutionReport_64_ec)
+                bool element_identifier_anonymous_sequence_dse_wire_ReportRow_64_ec {false};
+                TypeIdentifier* element_identifier_anonymous_sequence_dse_wire_ReportRow_64 {new TypeIdentifier(TypeObjectUtils::retrieve_complete_type_identifier(type_ids_HistoryRows, element_identifier_anonymous_sequence_dse_wire_ReportRow_64_ec))};
+                if (!element_identifier_anonymous_sequence_dse_wire_ReportRow_64_ec)
                 {
                     EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Sequence element TypeIdentifier inconsistent.");
                     return;
                 }
-                EquivalenceKind equiv_kind_anonymous_sequence_dse_wire_ExecutionReport_64 = EK_COMPLETE;
+                EquivalenceKind equiv_kind_anonymous_sequence_dse_wire_ReportRow_64 = EK_COMPLETE;
                 if (TK_NONE == type_ids_HistoryRows.type_identifier2()._d())
                 {
-                    equiv_kind_anonymous_sequence_dse_wire_ExecutionReport_64 = EK_BOTH;
+                    equiv_kind_anonymous_sequence_dse_wire_ReportRow_64 = EK_BOTH;
                 }
-                CollectionElementFlag element_flags_anonymous_sequence_dse_wire_ExecutionReport_64 = 0;
-                PlainCollectionHeader header_anonymous_sequence_dse_wire_ExecutionReport_64 = TypeObjectUtils::build_plain_collection_header(equiv_kind_anonymous_sequence_dse_wire_ExecutionReport_64, element_flags_anonymous_sequence_dse_wire_ExecutionReport_64);
+                CollectionElementFlag element_flags_anonymous_sequence_dse_wire_ReportRow_64 = 0;
+                PlainCollectionHeader header_anonymous_sequence_dse_wire_ReportRow_64 = TypeObjectUtils::build_plain_collection_header(equiv_kind_anonymous_sequence_dse_wire_ReportRow_64, element_flags_anonymous_sequence_dse_wire_ReportRow_64);
                 {
                     SBound bound = static_cast<SBound>(64);
-                    PlainSequenceSElemDefn seq_sdefn = TypeObjectUtils::build_plain_sequence_s_elem_defn(header_anonymous_sequence_dse_wire_ExecutionReport_64, bound,
-                                eprosima::fastcdr::external<TypeIdentifier>(element_identifier_anonymous_sequence_dse_wire_ExecutionReport_64));
+                    PlainSequenceSElemDefn seq_sdefn = TypeObjectUtils::build_plain_sequence_s_elem_defn(header_anonymous_sequence_dse_wire_ReportRow_64, bound,
+                                eprosima::fastcdr::external<TypeIdentifier>(element_identifier_anonymous_sequence_dse_wire_ReportRow_64));
                     if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
-                            TypeObjectUtils::build_and_register_s_sequence_type_identifier(seq_sdefn, "anonymous_sequence_dse_wire_ExecutionReport_64", type_ids_HistoryRows))
+                            TypeObjectUtils::build_and_register_s_sequence_type_identifier(seq_sdefn, "anonymous_sequence_dse_wire_ReportRow_64", type_ids_HistoryRows))
                     {
                         EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
-                            "anonymous_sequence_dse_wire_ExecutionReport_64 already registered in TypeObjectRegistry for a different type.");
+                            "anonymous_sequence_dse_wire_ReportRow_64 already registered in TypeObjectRegistry for a different type.");
                     }
                 }
             }
@@ -1502,6 +1502,66 @@ void register_HistoryPage_type_identifier(
             CompleteMemberDetail detail_next_cursor = TypeObjectUtils::build_complete_member_detail(name_next_cursor, member_ann_builtin_next_cursor, ann_custom_HistoryPage);
             CompleteStructMember member_next_cursor = TypeObjectUtils::build_complete_struct_member(common_next_cursor, detail_next_cursor);
             TypeObjectUtils::add_complete_struct_member(member_seq_HistoryPage, member_next_cursor);
+        }
+        {
+            TypeIdentifierPair type_ids_more;
+            ReturnCode_t return_code_more {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_more =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "anonymous_sequence_dse_wire_ReportMore_64", type_ids_more);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_more)
+            {
+                return_code_more =
+                    eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                    "dse::wire::ReportMore", type_ids_more);
+
+                if (eprosima::fastdds::dds::RETCODE_OK != return_code_more)
+                {
+                    ::dse::wire::register_ReportMore_type_identifier(type_ids_more);
+                }
+                bool element_identifier_anonymous_sequence_dse_wire_ReportMore_64_ec {false};
+                TypeIdentifier* element_identifier_anonymous_sequence_dse_wire_ReportMore_64 {new TypeIdentifier(TypeObjectUtils::retrieve_complete_type_identifier(type_ids_more, element_identifier_anonymous_sequence_dse_wire_ReportMore_64_ec))};
+                if (!element_identifier_anonymous_sequence_dse_wire_ReportMore_64_ec)
+                {
+                    EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Sequence element TypeIdentifier inconsistent.");
+                    return;
+                }
+                EquivalenceKind equiv_kind_anonymous_sequence_dse_wire_ReportMore_64 = EK_COMPLETE;
+                if (TK_NONE == type_ids_more.type_identifier2()._d())
+                {
+                    equiv_kind_anonymous_sequence_dse_wire_ReportMore_64 = EK_BOTH;
+                }
+                CollectionElementFlag element_flags_anonymous_sequence_dse_wire_ReportMore_64 = 0;
+                PlainCollectionHeader header_anonymous_sequence_dse_wire_ReportMore_64 = TypeObjectUtils::build_plain_collection_header(equiv_kind_anonymous_sequence_dse_wire_ReportMore_64, element_flags_anonymous_sequence_dse_wire_ReportMore_64);
+                {
+                    SBound bound = static_cast<SBound>(64);
+                    PlainSequenceSElemDefn seq_sdefn = TypeObjectUtils::build_plain_sequence_s_elem_defn(header_anonymous_sequence_dse_wire_ReportMore_64, bound,
+                                eprosima::fastcdr::external<TypeIdentifier>(element_identifier_anonymous_sequence_dse_wire_ReportMore_64));
+                    if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                            TypeObjectUtils::build_and_register_s_sequence_type_identifier(seq_sdefn, "anonymous_sequence_dse_wire_ReportMore_64", type_ids_more))
+                    {
+                        EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                            "anonymous_sequence_dse_wire_ReportMore_64 already registered in TypeObjectRegistry for a different type.");
+                    }
+                }
+            }
+            StructMemberFlag member_flags_more = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_more = 0x00000002;
+            bool common_more_ec {false};
+            CommonStructMember common_more {TypeObjectUtils::build_common_struct_member(member_id_more, member_flags_more, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_more, common_more_ec))};
+            if (!common_more_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure more member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_more = "more";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_more;
+            ann_custom_HistoryPage.reset();
+            CompleteMemberDetail detail_more = TypeObjectUtils::build_complete_member_detail(name_more, member_ann_builtin_more, ann_custom_HistoryPage);
+            CompleteStructMember member_more = TypeObjectUtils::build_complete_struct_member(common_more, detail_more);
+            TypeObjectUtils::add_complete_struct_member(member_seq_HistoryPage, member_more);
         }
         CompleteStructType struct_type_HistoryPage = TypeObjectUtils::build_complete_struct_type(struct_flags_HistoryPage, header_HistoryPage, member_seq_HistoryPage);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
@@ -1790,41 +1850,41 @@ void register_OrderStatusPage_type_identifier(
             ReturnCode_t return_code_orders {eprosima::fastdds::dds::RETCODE_OK};
             return_code_orders =
                 eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
-                "anonymous_sequence_dse_wire_ExecutionReport_64", type_ids_orders);
+                "anonymous_sequence_dse_wire_ReportRow_64", type_ids_orders);
 
             if (eprosima::fastdds::dds::RETCODE_OK != return_code_orders)
             {
                 return_code_orders =
                     eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
-                    "dse::wire::ExecutionReport", type_ids_orders);
+                    "dse::wire::ReportRow", type_ids_orders);
 
                 if (eprosima::fastdds::dds::RETCODE_OK != return_code_orders)
                 {
-                    ::dse::wire::register_ExecutionReport_type_identifier(type_ids_orders);
+                    ::dse::wire::register_ReportRow_type_identifier(type_ids_orders);
                 }
-                bool element_identifier_anonymous_sequence_dse_wire_ExecutionReport_64_ec {false};
-                TypeIdentifier* element_identifier_anonymous_sequence_dse_wire_ExecutionReport_64 {new TypeIdentifier(TypeObjectUtils::retrieve_complete_type_identifier(type_ids_orders, element_identifier_anonymous_sequence_dse_wire_ExecutionReport_64_ec))};
-                if (!element_identifier_anonymous_sequence_dse_wire_ExecutionReport_64_ec)
+                bool element_identifier_anonymous_sequence_dse_wire_ReportRow_64_ec {false};
+                TypeIdentifier* element_identifier_anonymous_sequence_dse_wire_ReportRow_64 {new TypeIdentifier(TypeObjectUtils::retrieve_complete_type_identifier(type_ids_orders, element_identifier_anonymous_sequence_dse_wire_ReportRow_64_ec))};
+                if (!element_identifier_anonymous_sequence_dse_wire_ReportRow_64_ec)
                 {
                     EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Sequence element TypeIdentifier inconsistent.");
                     return;
                 }
-                EquivalenceKind equiv_kind_anonymous_sequence_dse_wire_ExecutionReport_64 = EK_COMPLETE;
+                EquivalenceKind equiv_kind_anonymous_sequence_dse_wire_ReportRow_64 = EK_COMPLETE;
                 if (TK_NONE == type_ids_orders.type_identifier2()._d())
                 {
-                    equiv_kind_anonymous_sequence_dse_wire_ExecutionReport_64 = EK_BOTH;
+                    equiv_kind_anonymous_sequence_dse_wire_ReportRow_64 = EK_BOTH;
                 }
-                CollectionElementFlag element_flags_anonymous_sequence_dse_wire_ExecutionReport_64 = 0;
-                PlainCollectionHeader header_anonymous_sequence_dse_wire_ExecutionReport_64 = TypeObjectUtils::build_plain_collection_header(equiv_kind_anonymous_sequence_dse_wire_ExecutionReport_64, element_flags_anonymous_sequence_dse_wire_ExecutionReport_64);
+                CollectionElementFlag element_flags_anonymous_sequence_dse_wire_ReportRow_64 = 0;
+                PlainCollectionHeader header_anonymous_sequence_dse_wire_ReportRow_64 = TypeObjectUtils::build_plain_collection_header(equiv_kind_anonymous_sequence_dse_wire_ReportRow_64, element_flags_anonymous_sequence_dse_wire_ReportRow_64);
                 {
                     SBound bound = static_cast<SBound>(64);
-                    PlainSequenceSElemDefn seq_sdefn = TypeObjectUtils::build_plain_sequence_s_elem_defn(header_anonymous_sequence_dse_wire_ExecutionReport_64, bound,
-                                eprosima::fastcdr::external<TypeIdentifier>(element_identifier_anonymous_sequence_dse_wire_ExecutionReport_64));
+                    PlainSequenceSElemDefn seq_sdefn = TypeObjectUtils::build_plain_sequence_s_elem_defn(header_anonymous_sequence_dse_wire_ReportRow_64, bound,
+                                eprosima::fastcdr::external<TypeIdentifier>(element_identifier_anonymous_sequence_dse_wire_ReportRow_64));
                     if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
-                            TypeObjectUtils::build_and_register_s_sequence_type_identifier(seq_sdefn, "anonymous_sequence_dse_wire_ExecutionReport_64", type_ids_orders))
+                            TypeObjectUtils::build_and_register_s_sequence_type_identifier(seq_sdefn, "anonymous_sequence_dse_wire_ReportRow_64", type_ids_orders))
                     {
                         EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
-                            "anonymous_sequence_dse_wire_ExecutionReport_64 already registered in TypeObjectRegistry for a different type.");
+                            "anonymous_sequence_dse_wire_ReportRow_64 already registered in TypeObjectRegistry for a different type.");
                     }
                 }
             }
@@ -1934,6 +1994,66 @@ void register_OrderStatusPage_type_identifier(
             CompleteMemberDetail detail_counted = TypeObjectUtils::build_complete_member_detail(name_counted, member_ann_builtin_counted, ann_custom_OrderStatusPage);
             CompleteStructMember member_counted = TypeObjectUtils::build_complete_struct_member(common_counted, detail_counted);
             TypeObjectUtils::add_complete_struct_member(member_seq_OrderStatusPage, member_counted);
+        }
+        {
+            TypeIdentifierPair type_ids_more;
+            ReturnCode_t return_code_more {eprosima::fastdds::dds::RETCODE_OK};
+            return_code_more =
+                eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                "anonymous_sequence_dse_wire_ReportMore_64", type_ids_more);
+
+            if (eprosima::fastdds::dds::RETCODE_OK != return_code_more)
+            {
+                return_code_more =
+                    eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->type_object_registry().get_type_identifiers(
+                    "dse::wire::ReportMore", type_ids_more);
+
+                if (eprosima::fastdds::dds::RETCODE_OK != return_code_more)
+                {
+                    ::dse::wire::register_ReportMore_type_identifier(type_ids_more);
+                }
+                bool element_identifier_anonymous_sequence_dse_wire_ReportMore_64_ec {false};
+                TypeIdentifier* element_identifier_anonymous_sequence_dse_wire_ReportMore_64 {new TypeIdentifier(TypeObjectUtils::retrieve_complete_type_identifier(type_ids_more, element_identifier_anonymous_sequence_dse_wire_ReportMore_64_ec))};
+                if (!element_identifier_anonymous_sequence_dse_wire_ReportMore_64_ec)
+                {
+                    EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Sequence element TypeIdentifier inconsistent.");
+                    return;
+                }
+                EquivalenceKind equiv_kind_anonymous_sequence_dse_wire_ReportMore_64 = EK_COMPLETE;
+                if (TK_NONE == type_ids_more.type_identifier2()._d())
+                {
+                    equiv_kind_anonymous_sequence_dse_wire_ReportMore_64 = EK_BOTH;
+                }
+                CollectionElementFlag element_flags_anonymous_sequence_dse_wire_ReportMore_64 = 0;
+                PlainCollectionHeader header_anonymous_sequence_dse_wire_ReportMore_64 = TypeObjectUtils::build_plain_collection_header(equiv_kind_anonymous_sequence_dse_wire_ReportMore_64, element_flags_anonymous_sequence_dse_wire_ReportMore_64);
+                {
+                    SBound bound = static_cast<SBound>(64);
+                    PlainSequenceSElemDefn seq_sdefn = TypeObjectUtils::build_plain_sequence_s_elem_defn(header_anonymous_sequence_dse_wire_ReportMore_64, bound,
+                                eprosima::fastcdr::external<TypeIdentifier>(element_identifier_anonymous_sequence_dse_wire_ReportMore_64));
+                    if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==
+                            TypeObjectUtils::build_and_register_s_sequence_type_identifier(seq_sdefn, "anonymous_sequence_dse_wire_ReportMore_64", type_ids_more))
+                    {
+                        EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION,
+                            "anonymous_sequence_dse_wire_ReportMore_64 already registered in TypeObjectRegistry for a different type.");
+                    }
+                }
+            }
+            StructMemberFlag member_flags_more = TypeObjectUtils::build_struct_member_flag(eprosima::fastdds::dds::xtypes::TryConstructFailAction::DISCARD,
+                    false, false, false, false);
+            MemberId member_id_more = 0x00000003;
+            bool common_more_ec {false};
+            CommonStructMember common_more {TypeObjectUtils::build_common_struct_member(member_id_more, member_flags_more, TypeObjectUtils::retrieve_complete_type_identifier(type_ids_more, common_more_ec))};
+            if (!common_more_ec)
+            {
+                EPROSIMA_LOG_ERROR(XTYPES_TYPE_REPRESENTATION, "Structure more member TypeIdentifier inconsistent.");
+                return;
+            }
+            MemberName name_more = "more";
+            eprosima::fastcdr::optional<AppliedBuiltinMemberAnnotations> member_ann_builtin_more;
+            ann_custom_OrderStatusPage.reset();
+            CompleteMemberDetail detail_more = TypeObjectUtils::build_complete_member_detail(name_more, member_ann_builtin_more, ann_custom_OrderStatusPage);
+            CompleteStructMember member_more = TypeObjectUtils::build_complete_struct_member(common_more, detail_more);
+            TypeObjectUtils::add_complete_struct_member(member_seq_OrderStatusPage, member_more);
         }
         CompleteStructType struct_type_OrderStatusPage = TypeObjectUtils::build_complete_struct_type(struct_flags_OrderStatusPage, header_OrderStatusPage, member_seq_OrderStatusPage);
         if (eprosima::fastdds::dds::RETCODE_BAD_PARAMETER ==

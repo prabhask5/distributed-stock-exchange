@@ -218,6 +218,7 @@ int run_service(Component component, int argc, const char* const* argv, StartSer
   // to stop that comes meanwhile is held back, and answered when it listens for one again.
   std::vector<std::string> words(arguments.begin(), arguments.end());
   std::vector<char*> own_words;
+  own_words.reserve(words.size() + 1);
   for (std::string& word : words) {
     own_words.push_back(word.data());
   }

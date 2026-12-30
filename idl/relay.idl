@@ -58,6 +58,39 @@ struct RelayAccount {
   boolean last_page;
 };
 
+/// A new order as it is passed on. A struct inside a message never gets a field more: what an order
+/// has beside these is at the end of the message.
+@appendable
+struct RelayOrderNew {
+  uint64 account_id;
+  uint64 client_order_id;
+  Symbol symbol;
+  Side side;
+  OrderType type;
+  TimeInForce time_in_force;
+  int64 price;
+  int64 stop_price;
+  int64 quantity;
+  boolean all_or_none;
+  SelfTradePrevention self_trade_prevention;
+  int64 expire_time;
+};
+@appendable
+union RelayOrder switch (OrderRequestKind) {
+  case NEW_ORDER:
+    RelayOrderNew new_order;
+  case CANCEL_ORDER:
+    OrderCancel cancel;
+  case REPLACE_ORDER:
+    OrderReplace replace;
+  case MASS_CANCEL:
+    OrderMassCancel mass_cancel;
+  case ADMIN:
+    AdminCommand admin;
+  case TAKE_ORDERS:
+    OrderTake take;
+};
+
 enum RelayKind {
   /// From the client's gateway.
   OPEN_SESSION,
@@ -82,9 +115,9 @@ union RelayBody switch (RelayKind) {
   case OPEN_SESSION:
     RelayOpen open;
   case SESSION_ORDER:
-    OrderRequestBody order;
+    RelayOrder order;
   case SESSION_REPORT:
-    ExecutionReport report;
+    ReportRow report;
   case SESSION_ACCOUNT:
     RelayAccount account;
   case SESSION_ENDED:
@@ -108,6 +141,8 @@ struct RelayMessage {
   RelayBody body;
   /// Of a new order: it may take money and shares that the account does not have.
   boolean borrow;
+  /// Of a new order how it shows, and of a report what its row does not have.
+  ReportMore more;
 };
 
 };

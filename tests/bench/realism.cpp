@@ -10,14 +10,18 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <print>
 
 #include "dse/data/realism.hpp"
 #include "dse/data/seed.hpp"
 #include "sim_day.hpp"
 
-int main(int argc, char** argv) {
+namespace {
+
+int run(int argc, char** argv) {
   using namespace dse;
   const auto number = [&](int at, double otherwise) {
     return argc > at ? std::strtod(argv[at], nullptr) : otherwise;
@@ -47,7 +51,7 @@ int main(int argc, char** argv) {
        .closing_cutoff_seconds = 30},
       {.seed = static_cast<std::uint64_t>(number(3, 1)), .rate = number(4, 100)},
       static_cast<std::int64_t>(number(5, 62'000)));
-  days.with_news = number(6, 1) != 0;
+  days.with_news(number(6, 1) != 0);
   std::ptrdiff_t outside = 0;
   double answered = 1;
   for (int day = 0; day < static_cast<int>(number(2, 1)); ++day) {
@@ -96,8 +100,8 @@ int main(int argc, char** argv) {
     }
     std::println("");
     std::println("  the lead makers were there for {:.1f} % of it; {} headlines", 100 * lead,
-                 days.told.size());
-    for (const auto& [second, title] : days.told) {
+                 days.told().size());
+    for (const auto& [second, title] : days.told()) {
       if (number(7, 0) != 0) {
         std::println("    {:6} {}", second, title);
       }
@@ -116,4 +120,15 @@ int main(int argc, char** argv) {
   std::println("simulator.outside {} figures", outside);
   std::println("simulator.answered {:.0f} percent", 100 * answered);
   return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  try {
+    return run(argc, argv);
+  } catch (const std::exception& error) {
+    std::fputs(error.what(), stderr);
+    return 2;
+  }
 }

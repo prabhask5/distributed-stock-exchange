@@ -13,6 +13,7 @@
 #include <fastdds/dds/core/policy/QosPolicies.hpp>
 #include <fastdds/rtps/common/SerializedPayload.hpp>
 
+#include "dse/dds/report_rows.hpp"
 #include "dse/wire/accountPubSubTypes.hpp"
 #include "dse/wire/copyPubSubTypes.hpp"
 #include "dse/wire/enginePubSubTypes.hpp"
@@ -842,9 +843,11 @@ TEST(WireRpcReply, HistoryTrades) {
 }
 
 TEST(WireRpcReply, HistoryExecutions) {
-  HistoryRows rows;
-  rows.executions({sample_report()});
+  std::vector<ReportRow> reports;
   HistoryPage page;
+  dds::put_report(reports, page.more(), sample_report());
+  HistoryRows rows;
+  rows.executions(reports);
   page.rows(rows);
   page.next_cursor(0);
   RpcReplyBody body;
@@ -855,7 +858,7 @@ TEST(WireRpcReply, HistoryExecutions) {
 
 TEST(WireRpcReply, OrderStatus) {
   OrderStatusPage page;
-  page.orders({sample_report()});
+  dds::put_report(page.orders(), page.more(), sample_report());
   page.next_cursor(0);
   Counted counted;
   counted.market_id(2);
@@ -968,13 +971,18 @@ TEST(WireRpcReply, CredentialCheck) {
 
 TEST(WireRpcReply, FullPageOfExecutionsSurvives) {
   OrderStatusPage page;
-  page.orders(std::vector<ExecutionReport>(RPC_PAGE_ROWS, sample_report()));
+  for (std::uint32_t row = 0; row < RPC_PAGE_ROWS; ++row) {
+    dds::put_report(page.orders(), page.more(), sample_report());
+  }
   RpcReplyBody body;
   body.order_status(page);
   const ServiceReply reply = rpc_reply_with(RpcStatus::RPC_OK, body);
   ServiceReply decoded;
   ASSERT_TRUE(decode<ServiceReplyPubSubType>(encode<ServiceReplyPubSubType>(reply), decoded));
   EXPECT_TRUE(decoded == reply);
+  const std::vector<ExecutionReport> reports = dds::reports_of(decoded.body().order_status());
+  ASSERT_EQ(reports.size(), RPC_PAGE_ROWS);
+  EXPECT_TRUE(reports.back() == sample_report());
 }
 
 // --- dse.account.v1 ------------------------------------------------------------
@@ -1103,7 +1111,7 @@ TEST(WireRelay, Order) {
   cancel.account_id(42);
   cancel.client_order_id(9);
   cancel.order_id(5551);
-  OrderRequestBody order;
+  RelayOrder order;
   order.cancel(cancel);
   RelayBody body;
   body.order(order);
@@ -1112,8 +1120,10 @@ TEST(WireRelay, Order) {
 
 TEST(WireRelay, Report) {
   RelayBody body;
-  body.report(sample_report());
-  check<RelayMessagePubSubType>("relay.report", relay_with(body));
+  body.report(dds::row_of(sample_report()));
+  RelayMessage message = relay_with(body);
+  message.more(dds::more_of(sample_report()));
+  check<RelayMessagePubSubType>("relay.report", message);
 }
 
 TEST(WireRelay, Account) {

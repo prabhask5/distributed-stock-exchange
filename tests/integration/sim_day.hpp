@@ -53,8 +53,8 @@ class SimulatedDays {
         simulator_(listings(companies_, day), options, exchange_),
         random_(options.seed ^ 0xFEEDU),
         desk_(options.seed ^ 0xD35CU),
+        now_(((1'800'000'000 / cycle()) + 1) * cycle() * kSecond),
         first_day_(first_day) {
-    now_ = ((1'800'000'000 / cycle()) + 1) * cycle() * kSecond;
     exchange_.now = now_;
     exchange_.view.seed(exchange_.market);
     Input wake;
@@ -89,9 +89,11 @@ class SimulatedDays {
   }
 
   /// Whether anything happens in the world.
-  bool with_news = true;
+  void with_news(bool happens) { with_news_ = happens; }
   /// The headlines of the day, and the second of its trading at which each came.
-  std::vector<std::pair<std::int64_t, std::string>> told;
+  [[nodiscard]] const std::vector<std::pair<std::int64_t, std::string>>& told() const {
+    return told_;
+  }
 
   DayResult run_a_day() {
     const std::size_t count = companies_.size();
@@ -108,7 +110,7 @@ class SimulatedDays {
     std::vector<std::int64_t> traded(count, 0);
     std::int64_t second = 0;
     business();
-    told.clear();
+    told_.clear();
     answers_.clear();
     followed_ = shifts_ = 0;
     simulator_.day(first_day_ + day_number_++);
@@ -203,6 +205,7 @@ class SimulatedDays {
   static std::vector<gateway::sim::Listing> listings(const std::vector<Seeded>& companies,
                                                      const engine::Schedule& day) {
     std::vector<gateway::sim::Listing> made;
+    made.reserve(companies.size());
     for (const Seeded& one : companies) {
       made.push_back({.symbol = one.symbol,
                       .sector = one.sector,
@@ -271,7 +274,7 @@ class SimulatedDays {
 
   /// What the news desk lets out as this second goes by (§ News).
   void headlines(std::int64_t second) {
-    if (!with_news) {
+    if (!with_news_) {
       return;
     }
     const auto length = static_cast<double>(day_.continuous_seconds);
@@ -292,7 +295,7 @@ class SimulatedDays {
         news.effects.push_back({.symbol = static_cast<std::size_t>(known - subjects_.begin()),
                                 .shift = effect.shift_bp() / 10'000.0});
       }
-      told.emplace_back(second, headline.title().c_str());
+      told_.emplace_back(second, headline.title().c_str());
       for (const gateway::sim::News::Effect& effect : news.effects) {
         if (!companies_[effect.symbol].fund && news.effects.size() < 10) {
           answers_.push_back(
@@ -313,6 +316,8 @@ class SimulatedDays {
     double shift = 0;
     double from = 0;
   };
+  bool with_news_ = true;
+  std::vector<std::pair<std::int64_t, std::string>> told_;
   std::vector<Answer> answers_;
   double followed_ = 0;
   double shifts_ = 0;

@@ -65,6 +65,7 @@ struct Exchange {
     e.last_price = price;
     e.trade_id = report_seq;
     e.fee = fee;
+    ASSERT_TRUE(ledger.has_value());
     ASSERT_EQ(ledger->apply(e), true);
   }
   void price(const std::string& symbol, std::int64_t last) {
@@ -150,7 +151,7 @@ TEST(Night, ADividendIsPaidToWhoeverHasTheShareAndByWhoeverOwesIt) {
       "UPDATE companies SET dividend = 2500, dividend_day = " + std::to_string(exchange.day + 1) +
       " WHERE symbol = 'QUILO'"));
   exchange.night();
-  EXPECT_EQ(exchange.cash(exchange.person), person + (100 * 2'500));
+  EXPECT_EQ(exchange.cash(exchange.person), person + 250'000);
   EXPECT_EQ(exchange.number("SELECT cash FROM adjustments WHERE reason = 'dividend' AND"
                             " account_id = " +
                             std::to_string(exchange.bots[4])),
@@ -221,7 +222,7 @@ TEST(Night, AFirmWithATrillionGetsAFirmsMoneyAndKeepsWhatItMade) {
   const std::int64_t made = exchange.made(taker);
   EXPECT_EQ(made, 2'000 * kDollar);
   exchange.night();
-  EXPECT_EQ(exchange.cash(taker), 600 * 1'000'000 * kDollar);
+  EXPECT_EQ(exchange.cash(taker), 600'000'000 * kDollar);
   EXPECT_EQ(exchange.made(taker), made);
   exchange.price("QUILO", 80 * kDollar);
   EXPECT_EQ(exchange.made(taker), made) << "it has none of it any more";
@@ -239,12 +240,12 @@ TEST(Night, AFirmThatHasLostNearlyEverythingIsFollowedByAnother) {
   EXPECT_TRUE(std::ranges::any_of(night.headlines, [](const wire::Headline& headline) {
     return headline.kind() == wire::HeadlineKind::TRADER_NEWS;
   }));
-  EXPECT_EQ(exchange.cash(leveraged), 60 * 1'000'000 * kDollar);
+  EXPECT_EQ(exchange.cash(leveraged), 60'000'000 * kDollar);
   EXPECT_EQ(exchange.made(leveraged), 0) << "the new firm has made nothing yet";
   const wire::ClosedFirms closed = closed_firms(exchange.database).value();
   ASSERT_EQ(closed.firms().size(), 1U);
   EXPECT_EQ(closed.firms()[0].name(), "fund-leveraged");
-  EXPECT_LT(closed.firms()[0].made(), -50 * 1'000'000 * kDollar);
+  EXPECT_LT(closed.firms()[0].made(), -50'000'000 * kDollar);
   EXPECT_EQ(exchange.number("SELECT COUNT(*) FROM firm_lives WHERE bot = 'fund-leveraged' AND"
                             " ended IS NULL AND name LIKE '% Capital'"),
             1);
@@ -354,10 +355,6 @@ TEST(Night, HundredsOfThemKeepTheBooks) {
   RecordProperty("came", static_cast<int>(came));
   RecordProperty("split", static_cast<int>(split));
   RecordProperty("paid", static_cast<int>(paid));
-  std::printf(
-      "left %zu, came %zu, split %zu, nights with a dividend %zu, listed now %lld\n", left, came,
-      split, paid,
-      static_cast<long long>(exchange.number("SELECT COUNT(*) FROM companies WHERE status != 2")));
   EXPECT_GE(left, 3U);
   EXPECT_GE(came + 6, 2 * left) << "two for each, but for the last ones that are on their way";
   EXPECT_GE(split, 1U);

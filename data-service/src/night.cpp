@@ -1115,11 +1115,10 @@ class Settling {
     return {};
   }
 
-  // --- telling
-  // ------------------------------------------------------------------------------------
+  // --- telling ---------------------------------------------------------------------------------
 
   Done tell_everybody() {
-    constexpr std::int64_t kAccountChanged =
+    constexpr auto kAccountChanged =
         static_cast<std::int64_t>(wire::AccountEventKind::ACCOUNT_CHANGED);
     for (const auto& [account_id, changed] : touched_) {
       if (auto told = tell_gateway(*database_, account_id, kAccountChanged, 0); !told) {
