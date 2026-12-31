@@ -175,7 +175,7 @@ class Connection {
     std::uint64_t id = 0;
     std::string name;
     Health health = Health::starting;
-    /// Messages a second, between the last two times it was heard; 0 until the second.
+    /// Messages a second, between the last two times it was heard at work; 0 until the second.
     std::uint64_t rate = 0;
     /// Of an engine: the markets it owns.
     std::vector<std::uint16_t> markets;

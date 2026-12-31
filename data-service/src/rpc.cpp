@@ -1,6 +1,12 @@
 #include "dse/data/rpc.hpp"
 
+#include <algorithm>
 #include <chrono>
+#include <deque>
+#include <iterator>
+#include <optional>
+#include <span>
+#include <utility>
 #include <vector>
 
 #include "dse/data/accounts.hpp"
@@ -344,42 +350,61 @@ wire::RpcStatus status_of(ChangeStatus status) {
   return wire::RpcStatus::RPC_OK;
 }
 
-/// A lease request: decided and written in a transaction, committed before the answer.
-wire::RpcStatus lease_request(Store& store, const wire::LeaseRequest& request, std::int64_t now,
-                              wire::LeaseReply& reply) {
-  LeaseAction action = LeaseAction::acquire;
+std::optional<LeaseAction> action_of(const wire::LeaseRequest& request) {
+  if (request.gateway_id() == 0) {
+    return std::nullopt;
+  }
   switch (request.action()) {
     case wire::LeaseAction::ACQUIRE:
-      break;
+      return LeaseAction::acquire;
     case wire::LeaseAction::RENEW:
-      action = LeaseAction::renew;
-      break;
+      return LeaseAction::renew;
     case wire::LeaseAction::RELEASE:
-      action = LeaseAction::release;
-      break;
+      return LeaseAction::release;
     default:
-      return wire::RpcStatus::RPC_INVALID;
+      return std::nullopt;
   }
-  if (request.gateway_id() == 0) {
-    return wire::RpcStatus::RPC_INVALID;
-  }
-  LeaseAnswer answer;
-  const auto written = store.write_now([&](Database& database) {
-    return lease(database, action, static_cast<std::int64_t>(request.account_id()),
-                 static_cast<std::int64_t>(request.gateway_id()), now,
-                 static_cast<std::int64_t>(request.instead_of_gateway_id()))
-        .transform([&](const LeaseAnswer& given) { answer = given; });
+}
+
+/// Lease requests, one after the other and all in one transaction, committed before any is
+/// answered. Each gateway renews what it holds every five seconds, a hundred accounts and more: a
+/// commit for each, which a copy must have too, takes longer than that on a slow disk.
+void lease_requests(Store& store, std::span<const wire::ServiceRequest> requests, std::int64_t now,
+                    std::span<wire::ServiceReply> replies) {
+  std::vector<LeaseAnswer> answers(requests.size());
+  const auto written = store.write_now([&](Database& database) -> std::expected<void, std::string> {
+    for (std::size_t i = 0; i < requests.size(); ++i) {
+      const wire::LeaseRequest& request = requests[i].body().lease();
+      const auto action = action_of(request);
+      if (!action) {
+        continue;
+      }
+      auto given = lease(database, *action, static_cast<std::int64_t>(request.account_id()),
+                         static_cast<std::int64_t>(request.gateway_id()), now,
+                         static_cast<std::int64_t>(request.instead_of_gateway_id()));
+      if (!given) {
+        return std::unexpected(std::move(given.error()));
+      }
+      answers[i] = *given;
+    }
+    return {};
   });
-  if (!written) {
-    return wire::RpcStatus::RPC_BUSY;
+  for (std::size_t i = 0; i < requests.size(); ++i) {
+    if (!action_of(requests[i].body().lease())) {
+      replies[i].status(wire::RpcStatus::RPC_INVALID);
+    } else if (!written) {
+      replies[i].status(wire::RpcStatus::RPC_BUSY);
+    } else if (!answers[i].known) {
+      replies[i].status(wire::RpcStatus::RPC_NOT_FOUND);
+    } else {
+      wire::LeaseReply reply;
+      reply.granted(answers[i].granted);
+      reply.holder_gateway_id(static_cast<std::uint64_t>(answers[i].holder_gateway_id));
+      reply.expires_at(answers[i].expires_at);
+      replies[i].body().lease(reply);
+      replies[i].status(wire::RpcStatus::RPC_OK);
+    }
   }
-  if (!answer.known) {
-    return wire::RpcStatus::RPC_NOT_FOUND;
-  }
-  reply.granted(answer.granted);
-  reply.holder_gateway_id(static_cast<std::uint64_t>(answer.holder_gateway_id));
-  reply.expires_at(answer.expires_at);
-  return wire::RpcStatus::RPC_OK;
 }
 
 wire::CredentialInfo to_wire(const Credential& credential) {
@@ -613,14 +638,39 @@ wire::RpcStatus account_change(Store& store, const wire::AccountChangeRequest& r
 
 }  // namespace
 
-wire::ServiceReply answer(Store& store, const wire::ServiceRequest& request, std::int64_t now,
-                          CredentialChecker* checker) {
+namespace {
+
+/// The reply to `request` with nothing in it yet.
+wire::ServiceReply begun(const wire::ServiceRequest& request) {
   wire::ServiceReply reply;
   reply.protocol_version(wire::PROTOCOL_VERSION);
   reply.requester_id(request.requester_id());
   reply.correlation_id(request.correlation_id());
+  empty_body(request.body()._d(), reply.body());
+  return reply;
+}
+
+}  // namespace
+
+bool is_lease(const wire::ServiceRequest& request) {
+  return request.protocol_version() == wire::PROTOCOL_VERSION &&
+         request.body()._d() == wire::RpcKind::LEASE;
+}
+
+std::vector<wire::ServiceReply> answer_leases(Store& store,
+                                              std::span<const wire::ServiceRequest> requests,
+                                              std::int64_t now) {
+  std::vector<wire::ServiceReply> replies;
+  replies.reserve(requests.size());
+  std::ranges::transform(requests, std::back_inserter(replies), begun);
+  lease_requests(store, requests, now, replies);
+  return replies;
+}
+
+wire::ServiceReply answer(Store& store, const wire::ServiceRequest& request, std::int64_t now,
+                          CredentialChecker* checker) {
+  wire::ServiceReply reply = begun(request);
   const wire::RpcKind kind = request.body()._d();
-  empty_body(kind, reply.body());
   if (request.protocol_version() != wire::PROTOCOL_VERSION) {
     reply.status(wire::RpcStatus::RPC_VERSION_MISMATCH);
     return reply;
@@ -650,14 +700,8 @@ wire::ServiceReply answer(Store& store, const wire::ServiceRequest& request, std
       }
       break;
     }
-    case wire::RpcKind::LEASE: {
-      wire::LeaseReply lease;
-      reply.status(lease_request(store, request.body().lease(), now, lease));
-      if (reply.status() == wire::RpcStatus::RPC_OK) {
-        reply.body().lease(lease);
-      }
-      break;
-    }
+    case wire::RpcKind::LEASE:
+      return answer_leases(store, std::span(&request, 1), now).front();
     case wire::RpcKind::CREDENTIAL_CHECK: {
       CredentialChecker once;
       wire::CredentialCheckReply checked;
@@ -708,6 +752,14 @@ wire::ServiceReply answer(Store& store, const wire::ServiceRequest& request, std
   return reply;
 }
 
+namespace {
+
+bool is_renewal(const wire::ServiceRequest& request) {
+  return request.body().lease().action() == wire::LeaseAction::RENEW;
+}
+
+}  // namespace
+
 struct RpcServer::State {
   Store* store = nullptr;
   dds::Participant* participant = nullptr;
@@ -719,6 +771,39 @@ struct RpcServer::State {
   std::uint64_t refused = 0;
   std::uint64_t answered = 0;
   std::uint64_t changes = 0;
+  /// Taken and not answered yet, in the order they came.
+  std::deque<wire::ServiceRequest> waiting;
+
+  std::chrono::steady_clock::time_point committed_at;
+  /// Renewals of leases, and when the first of them came. They are not urgent (a lease has ten
+  /// seconds left when it is renewed) and come over a while: they wait for each other.
+  std::vector<wire::ServiceRequest> renewals;
+  std::chrono::steady_clock::time_point renewals_since;
+
+  /// Leases that are to be answered now: all of them as soon as one is not a renewal, so that
+  /// each account's stay in their order.
+  [[nodiscard]] bool leases_are_due(std::chrono::steady_clock::time_point now) const {
+    constexpr std::chrono::milliseconds kTogether{250};
+    return !renewals.empty() &&
+           (now - renewals_since >= kTogether || !std::ranges::all_of(renewals, is_renewal));
+  }
+
+  /// Before what is read of an account or of the market's history is read: what was recorded up to
+  /// now is committed for it, unless that was done just before.
+  void bring_up_to_date(wire::RpcKind kind) {
+    constexpr std::chrono::milliseconds kFreshFor{50};
+    const bool read = kind == wire::RpcKind::ACCOUNT_LOAD || kind == wire::RpcKind::ORDER_STATUS ||
+                      kind == wire::RpcKind::HISTORY || kind == wire::RpcKind::LAST_PRICES;
+    if (leads && read && std::chrono::steady_clock::now() - committed_at >= kFreshFor) {
+      store->flush();
+      committed_at = std::chrono::steady_clock::now();
+    }
+  }
+
+  void reply_with(const wire::ServiceReply& reply) {
+    refused += replies.write(reply) ? 0 : 1;
+    ++answered;
+  }
 };
 
 RpcServer::RpcServer(std::unique_ptr<State> state) : state_(std::move(state)) {}
@@ -761,25 +846,55 @@ std::expected<std::unique_ptr<RpcServer>, std::string> RpcServer::create(
 }
 
 std::size_t RpcServer::poll(std::chrono::milliseconds longest) {
+  constexpr std::size_t kAtOnce = 256;
   const auto began = std::chrono::steady_clock::now();
-  const auto one = [this](const wire::ServiceRequest& request) {
+  std::deque<wire::ServiceRequest>& waiting = state_->waiting;
+  std::vector<wire::ServiceRequest>& leases = state_->renewals;
+  std::size_t taken = 0;
+  while (true) {
+    // What has come meanwhile, so that the leases among it go together.
+    state_->requests.take(
+        [&](const wire::ServiceRequest& request) {
+          // What is not a copy's to answer, the asker takes to the one that leads.
+          if (state_->leads || only_reads(request.body()._d())) {
+            waiting.push_back(request);
+          }
+        },
+        kAtOnce - std::min(kAtOnce, waiting.size()));
     const std::int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
                                  std::chrono::system_clock::now().time_since_epoch())
                                  .count();
-    if (!state_->leads && !only_reads(request.body()._d())) {
-      return;  // not a copy's to answer: the asker takes it to the one that leads
+    // Leases before all else: whoever does not get one renewed in time stops trading, and what
+    // an account's gateway asks for beside its lease it asks for once it has that.
+    std::erase_if(waiting, [&](wire::ServiceRequest& request) {
+      if (!is_lease(request)) {
+        return false;
+      }
+      if (leases.empty()) {
+        state_->renewals_since = std::chrono::steady_clock::now();
+      }
+      leases.push_back(std::move(request));
+      return true;
+    });
+    if (state_->leases_are_due(std::chrono::steady_clock::now())) {
+      for (const wire::ServiceReply& reply : answer_leases(*state_->store, leases, now)) {
+        state_->reply_with(reply);
+      }
+      taken += leases.size();
+      // One that is asked for may tell another gateway to let go of it; a renewal tells nobody.
+      state_->changes += std::ranges::all_of(leases, is_renewal) ? 0 : 1;
+      leases.clear();
+    } else if (waiting.empty()) {
+      break;
+    } else {
+      const wire::ServiceRequest request = std::move(waiting.front());
+      waiting.pop_front();
+      state_->bring_up_to_date(request.body()._d());
+      state_->reply_with(answer(*state_->store, request, now, &state_->checker));
+      ++taken;
+      // A change of an account may have something to tell, as a lease that is asked for has.
+      state_->changes += request.body()._d() == wire::RpcKind::ACCOUNT_CHANGE ? 1 : 0;
     }
-    state_->refused +=
-        state_->replies.write(answer(*state_->store, request, now, &state_->checker)) ? 0 : 1;
-    ++state_->answered;
-    // A change of an account, and a lease that is asked for, may have something to tell.
-    const wire::RpcKind kind = request.body()._d();
-    state_->changes +=
-        kind == wire::RpcKind::ACCOUNT_CHANGE || kind == wire::RpcKind::LEASE ? 1 : 0;
-  };
-  std::size_t taken = 0;
-  while (state_->requests.take(one, 1) != 0) {
-    ++taken;
     if (std::chrono::steady_clock::now() - began >= longest) {
       break;
     }
@@ -790,7 +905,7 @@ std::size_t RpcServer::poll(std::chrono::milliseconds longest) {
 std::size_t RpcServer::publish_events() {
   const auto events =
       state_->store->read([](Database& database) { return unpublished_events(database); });
-  if (!events) {
+  if (!events || events->empty()) {
     return 0;
   }
   for (const AccountEventRow& row : *events) {

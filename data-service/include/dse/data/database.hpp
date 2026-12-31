@@ -97,6 +97,11 @@ class Database {
   /// they survive the machine losing its power. Not inside a transaction.
   [[nodiscard]] std::expected<void, std::string> sync_commits(bool synced);
 
+  /// Moves what was committed from the log into the file, as far as nobody reads what was there
+  /// before, without holding up a writer on another connection. The writer's own connection does
+  /// it only once the log has 64 MB, for then its next commit can begin the log again.
+  void checkpoint();
+
   /// Whether a statement of this connection has ever failed for the file's sake and not its own:
   /// the disk is full or gone, the file damaged, someone else's lock on it. What was to be
   /// written then was right, and is not there.

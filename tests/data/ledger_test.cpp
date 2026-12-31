@@ -5,6 +5,7 @@
 #include <map>
 #include <random>
 
+#include "dse/data/history.hpp"
 #include "dse/data/ledger.hpp"
 #include "dse/data/migrations.hpp"
 #include "support.hpp"
@@ -117,6 +118,67 @@ TEST(Ledger, AnAccountStartsWithItsStartingBalanceAsCash) {
   EXPECT_FALSE(books.ledger.create_account({.account_id = 4, .display_name = "again"}));
   EXPECT_FALSE(
       books.ledger.create_account({.account_id = 6, .display_name = "twin", .github_id = 99}));
+}
+
+// Four of five reports are about a quote that a simulated trader put, moved or pulled. Kept, they
+// were most of what the disk had to do, and nobody ever asked for them.
+TEST(Ledger, OfASimulatedTraderOnlyItsTradesAreKeptAndItsOrdersWhileTheyAreOpen) {
+  Books books;
+  ASSERT_TRUE(books.ledger.create_account({.account_id = 1,
+                                           .kind = "bot",
+                                           .display_name = "maker",
+                                           .starting_balance = 100'000 * kDollar,
+                                           .created_at = 5,
+                                           .last_seen_at = 5}));
+  books.account(2, 100'000);
+  EXPECT_EQ(books.ledger.apply(books.report(code::kOrderAccepted, 1, 11)), true);
+  Execution moved = books.report(code::kReplaced, 1, 11);
+  moved.price = 47 * kDollar;
+  moved.display_quantity = 40;
+  EXPECT_EQ(books.ledger.apply(moved), true);
+  EXPECT_EQ(books.count("executions"), 0);
+
+  // The order is there as it is now, which is what a gateway that takes over the traders, or an
+  // engine without its journal, goes on from.
+  const auto open = [&] { return order_status(books.database, 1, true, 0, 10).value().rows; };
+  ASSERT_EQ(open().size(), 1U);
+  const Execution now = open().front();
+  EXPECT_EQ(now.order_id, 11);
+  EXPECT_EQ(now.report_seq, moved.report_seq);
+  EXPECT_EQ(now.price, 47 * kDollar);
+  EXPECT_EQ(now.symbol, "QUILO");
+  EXPECT_EQ(now.leaves_quantity, 100);
+  EXPECT_EQ(now.client_order_id, 111);
+  EXPECT_EQ(now.gateway_id, 7);
+  EXPECT_EQ(open_orders(books.database, 0, 0, 10).value().rows, open());
+
+  // Partly filled it is still open, and the trade is kept; filled or pulled, it is gone.
+  EXPECT_EQ(books.ledger.apply(books.fill(1, 11, code::kBuy, 60, 47 * kDollar, 40)), true);
+  EXPECT_EQ(books.count("executions"), 1);
+  ASSERT_EQ(open().size(), 1U);
+  EXPECT_EQ(open().front().leaves_quantity, 40);
+  EXPECT_EQ(open().front().last_quantity, 60);
+  EXPECT_EQ(books.ledger.apply(books.fill(1, 11, code::kBuy, 40, 47 * kDollar, 0)), true);
+  EXPECT_EQ(books.count("executions"), 2);
+  EXPECT_EQ(books.count("orders"), 0);
+  EXPECT_EQ(books.ledger.apply(books.report(code::kOrderAccepted, 1, 12)), true);
+  Execution pulled = books.report(code::kCanceled, 1, 12);
+  pulled.order_status = 3;
+  pulled.leaves_quantity = 0;
+  EXPECT_EQ(books.ledger.apply(pulled), true);
+  EXPECT_EQ(books.count("orders"), 0);
+  EXPECT_EQ(books.count("executions"), 2);
+  EXPECT_EQ(ledger_is_consistent(books.database), true);
+
+  // Every report is counted all the same, so that none is asked for again; a person's are kept.
+  EXPECT_EQ(applied_to(books.database, 1)->report_seq, pulled.report_seq);
+  Execution persons = books.report(code::kOrderAccepted, 2, 13);
+  EXPECT_EQ(books.ledger.apply(persons), true);
+  persons = books.report(code::kCanceled, 2, 13);
+  persons.order_status = 3;
+  EXPECT_EQ(books.ledger.apply(persons), true);
+  EXPECT_EQ(books.count("executions"), 4);
+  EXPECT_EQ(books.count("orders"), 1);
 }
 
 TEST(Ledger, ATradeMovesCashAndSharesAndTheOrderFollowsItsReports) {

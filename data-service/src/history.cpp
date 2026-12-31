@@ -21,6 +21,21 @@ constexpr std::string_view kExecutionColumns =
     " e.affected_orders, e.fee, e.display, e.display_quantity";
 constexpr int kExecutionColumnCount = 33;
 
+/// The same of an order `o` as it is now, from the last report `e` about it or, when that was not
+/// kept (a simulated trader's, `Ledger::apply`), from the order: what it has of its last trade and
+/// of the request it answered is then 0.
+constexpr std::string_view kOrderColumns =
+    "o.market_id, o.updated_seq, COALESCE(e.market_seq, 0), COALESCE(e.stream_seq, 0),"
+    " o.updated_time, COALESCE(e.gateway_id, o.gateway_id), o.account_id,"
+    " COALESCE(e.client_order_id, o.client_order_id), COALESCE(e.original_client_order_id, 0),"
+    " o.order_id, COALESCE(e.exec_id, 0), COALESCE(e.exec_type, 0), o.status,"
+    " COALESCE(e.reject_reason, 0), o.symbol, o.side, o.type, o.time_in_force, o.price,"
+    " o.stop_price, o.quantity, COALESCE(e.last_price, 0), COALESCE(e.last_quantity, 0),"
+    " o.cumulative_quantity, o.leaves_quantity, o.cumulative_notional, COALESCE(e.trade_id, 0),"
+    " COALESCE(e.aggressor, 0), COALESCE(e.trade_condition, 0), COALESCE(e.affected_orders, 0),"
+    " COALESCE(e.fee, 0), COALESCE(e.display, o.display),"
+    " COALESCE(e.display_quantity, o.display_quantity)";
+
 /// The account and the guests merged into it.
 constexpr std::string_view kMembers =
     "(SELECT ?1 UNION SELECT account_id FROM accounts WHERE merged_into = ?1)";
@@ -214,10 +229,10 @@ std::expected<Page<Execution>, std::string> order_status(Database& database,
                                                          std::int64_t account_id, bool open_only,
                                                          std::uint64_t cursor, std::size_t limit) {
   auto rows = database.prepare(
-      std::format("SELECT {} FROM orders o JOIN executions e ON e.market_id = o.market_id"
+      std::format("SELECT {} FROM orders o LEFT JOIN executions e ON e.market_id = o.market_id"
                   " AND e.report_seq = o.updated_seq WHERE o.account_id IN {} AND o.order_id > ?2"
                   "{} ORDER BY o.order_id LIMIT ?3",
-                  kExecutionColumns, kMembers,
+                  kOrderColumns, kMembers,
                   // Written out, so that SQLite sees that its index of open orders serves.
                   open_only ? " AND o.status IN (0, 1)" : ""));
   if (!rows) {
@@ -245,11 +260,11 @@ std::expected<Page<Execution>, std::string> open_orders(Database& database, std:
       "SELECT {}, COALESCE((SELECT l.gateway_id FROM leases l WHERE l.account_id ="
       " COALESCE((SELECT a.merged_into FROM accounts a WHERE a.account_id = o.account_id),"
       " o.account_id)), o.gateway_id)"
-      " FROM orders o JOIN executions e ON e.market_id = o.market_id"
+      " FROM orders o LEFT JOIN executions e ON e.market_id = o.market_id"
       " AND e.report_seq = o.updated_seq"
       " WHERE o.order_id > ?1 AND o.order_id < ?2 AND o.status IN (0, 1)"
       " ORDER BY o.order_id LIMIT ?3",
-      kExecutionColumns));
+      kOrderColumns));
   if (!rows) {
     return Error(std::move(rows.error()));
   }

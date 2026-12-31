@@ -154,12 +154,34 @@ class Person(threading.Thread):
     def settle(self):
         """Cancels what is open, and holds the account against what was told."""
         web = self.open_tab()
-        while ask("GET", "/api/v1/orders", self.cookie)[1]["orders"]:
+        cancels = turned_away = 0
+        while left := ask("GET", "/api/v1/orders", self.cookie)[1]["orders"]:
             if time.monotonic() > LAST:
                 problems.append(f"person {self.number} has orders that do not end")
                 return
-            web.send({"type": "order.mass_cancel", "v": 1, "id": "m"})
-            web.until(lambda message: message.get("exec_type") == "mass_cancel_done", timeout=5)
+            try:
+                cancels += 1
+                web.send({"type": "order.mass_cancel", "v": 1, "id": "m"})
+                until = time.monotonic() + 5
+                while time.monotonic() < until and not web.closed:
+                    message = web.receive(timeout=0.5)
+                    if message is not None:
+                        self.heard(message)
+                        if message.get("exec_type") == "mass_cancel_done":
+                            break
+                if web.closed:
+                    raise ConnectionError("closed")
+            except OSError as error:
+                # A gateway that is told to let go of an account ends its connections, and whoever
+                # had one comes back, as a browser does. Not again and again.
+                turned_away += 1
+                say(f"person {self.number} comes back after {cancels} cancels with {len(left)} orders left ({error}): {self.standing()}")
+                if turned_away > 5:
+                    problems.append(f"person {self.number} is not let stay: {self.standing()}")
+                    return
+                web.close()
+                time.sleep(1)
+                web = self.open_tab()
             time.sleep(0.2)  # the record is a moment behind, and a client that asks too often is closed
         fills, before = {}, ""
         while before is not None:

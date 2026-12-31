@@ -554,7 +554,8 @@ TEST(Gateway, HearsWhoIsRunningAndWorksOutHowFastEachIs) {
   auto engines = other->writer(dds::kEngineStatus).value();
   constexpr std::int64_t kSecond = 1'000'000'000;
   std::int64_t now = 100 * kSecond;
-  const auto engine_says = [&](std::uint64_t put_out) {
+  const auto engine_says = [&](std::uint64_t put_out,
+                               wire::EngineHealth health = wire::EngineHealth::ENGINE_READY) {
     wire::MarketStatus market;
     market.market_id(1);
     market.market_seq(put_out);
@@ -562,7 +563,7 @@ TEST(Gateway, HearsWhoIsRunningAndWorksOutHowFastEachIs) {
     status.engine_id(77);
     status.protocol_version(wire::PROTOCOL_VERSION);
     status.node_name("engine-a");
-    status.health(wire::EngineHealth::ENGINE_READY);
+    status.health(health);
     status.markets({market});
     EXPECT_TRUE(engines.write(status));
   };
@@ -595,6 +596,21 @@ TEST(Gateway, HearsWhoIsRunningAndWorksOutHowFastEachIs) {
   EXPECT_EQ(nodes[0].rate, 200U);
   EXPECT_EQ(nodes[1].rate, 500U);
   EXPECT_EQ(nodes[1].health, Connection::Node::Health::degraded);
+
+  // One that starts again does not know at first how much it did before, and then says all of it:
+  // that is not what it did in this second.
+  using Health = Connection::Node::Health;
+  const auto engine_is = [](Health health) {
+    return [health](const auto& all) { return !all.empty() && all[0].health == health; };
+  };
+  now += kSecond;
+  engine_says(0, wire::EngineHealth::ENGINE_STARTING);
+  ASSERT_TRUE(heard(engine_is(Health::starting)));
+  now += kSecond;
+  data.tick(now, HealthState::Phase::degraded, {.messages = 2'000});
+  engine_says(4'294'967'297);
+  ASSERT_TRUE(heard(engine_is(Health::ready)));
+  EXPECT_EQ(connection->nodes(now)[0].rate, 0U);
 
   // One that says nothing for five seconds is not there any more.
   EXPECT_EQ(connection->nodes(now + (5 * kSecond)).size(), 2U);

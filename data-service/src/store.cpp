@@ -7,6 +7,8 @@
 #include <format>
 #include <future>
 #include <mutex>
+#include <optional>
+#include <stop_token>
 #include <thread>
 #include <vector>
 
@@ -23,6 +25,9 @@ struct Written {
   /// The number of its commit; 0 when it changed nothing, or the database has no copies.
   std::int64_t seq = 0;
 };
+
+/// How often what was committed is moved from the log into the file.
+constexpr std::chrono::milliseconds kMoveEvery{5'000};
 
 /// The point a database is at.
 std::expected<Point, std::string> point_of(Database& database) {
@@ -74,6 +79,23 @@ struct Store::State {
 
   std::atomic<bool> broken{false};
   std::thread thread;
+
+  /// Moves what was committed from the log into the file, with a connection of its own: that waits
+  /// for the disk twice each time, and a writer that did it held up everyone who waited for it.
+  std::optional<Database> mover;
+  std::condition_variable_any no_more_moves;
+  std::jthread moving;
+
+  void move_commits(Database& with, const std::stop_token& enough) {
+    std::mutex alone;
+    std::unique_lock lock(alone);
+    while (!no_more_moves.wait_for(lock, enough, kMoveEvery, [&] { return false; }) &&
+           !enough.stop_requested()) {
+      if (!broken) {
+        with.checkpoint();
+      }
+    }
+  }
 
   // --- copies ---
   mutable std::mutex commits_mutex;
@@ -266,7 +288,15 @@ std::expected<std::unique_ptr<Store>, std::string> Store::open(const std::filesy
   for (Database& reader : state->readers) {
     state->free_readers.push_back(&reader);
   }
+  auto mover = Database::open(file, Database::Access::read_write);
+  if (!mover) {
+    return std::unexpected(std::move(mover.error()));
+  }
+  Database& moves = state->mover.emplace(std::move(*mover));
   state->thread = std::thread([raw = state.get()] { raw->run(); });
+  state->moving = std::jthread([raw = state.get(), &moves](const std::stop_token& enough) {
+    raw->move_commits(moves, enough);
+  });
   return std::unique_ptr<Store>(new Store(std::move(state)));
 }
 
@@ -276,6 +306,9 @@ Store::~Store() {
     state_->stopping = true;
   }
   state_->work_arrived.notify_all();
+  state_->moving.request_stop();
+  state_->moving.join();
+  state_->mover.reset();  // the writer's connection is the last, which leaves no log behind
   state_->thread.join();
 }
 

@@ -19,6 +19,8 @@ enum Sql : std::uint8_t {
   kSetStream,
   kInsertExecution,
   kUpsertOrder,
+  kDropOrder,
+  kIsBot,
   kMoveCash,
   kGetOwner,
   kGetPosition,
@@ -56,6 +58,8 @@ constexpr std::array<std::string_view, kStatements> kSql{
     " ON CONFLICT (order_id) DO UPDATE SET gateway_id = ?4, client_order_id = ?5, price = ?10,"
     " stop_price = ?11, quantity = ?12, cumulative_quantity = ?13, leaves_quantity = ?14,"
     " cumulative_notional = ?15, status = ?16, updated_time = ?17, updated_seq = ?18",
+    "DELETE FROM orders WHERE order_id = ?1",
+    "SELECT kind = 'bot' FROM accounts WHERE account_id = ?1",
     "INSERT INTO balances (account_id, cash) VALUES (?1, ?2)"
     " ON CONFLICT (account_id) DO UPDATE SET cash = cash + ?2",
     // The account whose cash and shares an account's trades move: itself,
@@ -279,6 +283,82 @@ std::expected<void, std::string> Ledger::market_data_read_to(std::int64_t market
   return statements_[kSetStream].bind(1, market_id).bind(2, stream_seq).run();
 }
 
+std::expected<bool, std::string> Ledger::is_bot(std::int64_t account_id) {
+  if (const auto known = bots_.find(account_id); known != bots_.end()) {
+    return known->second;
+  }
+  statements_[kIsBot].bind(1, account_id);
+  const auto bot = one_number(statements_[kIsBot], -1);
+  if (!bot) {
+    return std::unexpected(bot.error());
+  }
+  if (*bot >= 0) {
+    bots_.emplace(account_id, *bot == 1);
+  }
+  return *bot == 1;
+}
+
+std::expected<void, std::string> Ledger::keep(const Execution& e) {
+  Statement& insert = statements_[kInsertExecution];
+  int parameter = 0;
+  for (const std::int64_t value :
+       {e.market_id, e.report_seq, e.market_seq, e.stream_seq, e.time, e.gateway_id, e.account_id,
+        e.client_order_id, e.original_client_order_id, e.order_id, e.exec_id, e.exec_type,
+        e.order_status, e.reject_reason}) {
+    insert.bind(++parameter, value);
+  }
+  insert.bind(++parameter, e.symbol);
+  for (const std::int64_t value :
+       {e.side, e.type, e.time_in_force, e.price, e.stop_price, e.quantity, e.last_price,
+        e.last_quantity, e.cumulative_quantity, e.leaves_quantity, e.cumulative_notional,
+        e.trade_id, e.aggressor, e.trade_condition, e.affected_orders, e.fee, e.display,
+        e.display_quantity}) {
+    insert.bind(++parameter, value);
+  }
+  return insert.run();
+}
+
+std::expected<void, std::string> Ledger::bring_order_up_to_date(const Execution& e, bool bot) {
+  // A report about an order says what the order is now. A rejected new order
+  // has no order id, and the answers to cancels and mass cancels are not
+  // about one order's state.
+  const bool about_an_order =
+      e.order_id != 0 && (e.exec_type == code::kOrderAccepted || e.exec_type == code::kTrade ||
+                          e.exec_type == code::kCanceled || e.exec_type == code::kReplaced ||
+                          e.exec_type == code::kExpired || e.exec_type == code::kRestated);
+  if (!about_an_order) {
+    return {};
+  }
+  if (bot && e.order_status > code::kLastOpenStatus) {
+    return statements_[kDropOrder].bind(1, e.order_id).run();
+  }
+  Statement& order = statements_[kUpsertOrder];
+  order.bind(1, e.order_id)
+      .bind(2, e.market_id)
+      .bind(3, e.account_id)
+      .bind(4, e.gateway_id)
+      // A cancel is answered under the request's id; the order keeps its own.
+      .bind(5, e.exec_type == code::kCanceled && e.original_client_order_id != 0
+                   ? e.original_client_order_id
+                   : e.client_order_id)
+      .bind(6, e.symbol)
+      .bind(7, e.side)
+      .bind(8, e.type)
+      .bind(9, e.time_in_force)
+      .bind(10, e.price)
+      .bind(11, e.stop_price)
+      .bind(12, e.quantity)
+      .bind(13, e.cumulative_quantity)
+      .bind(14, e.leaves_quantity)
+      .bind(15, e.cumulative_notional)
+      .bind(16, e.order_status)
+      .bind(17, e.time)
+      .bind(18, e.report_seq)
+      .bind(19, e.display)
+      .bind(20, e.display_quantity);
+  return order.run();
+}
+
 std::expected<bool, std::string> Ledger::apply(const Execution& e) {
   statements_[kGetApplied].bind(1, e.market_id);
   const auto applied = one_number(statements_[kGetApplied], 0);
@@ -300,61 +380,17 @@ std::expected<bool, std::string> Ledger::apply(const Execution& e) {
     return true;
   }
 
-  Statement& insert = statements_[kInsertExecution];
-  int parameter = 0;
-  for (const std::int64_t value :
-       {e.market_id, e.report_seq, e.market_seq, e.stream_seq, e.time, e.gateway_id, e.account_id,
-        e.client_order_id, e.original_client_order_id, e.order_id, e.exec_id, e.exec_type,
-        e.order_status, e.reject_reason}) {
-    insert.bind(++parameter, value);
+  const auto bot = is_bot(e.account_id);
+  if (!bot) {
+    return std::unexpected(bot.error());
   }
-  insert.bind(++parameter, e.symbol);
-  for (const std::int64_t value :
-       {e.side, e.type, e.time_in_force, e.price, e.stop_price, e.quantity, e.last_price,
-        e.last_quantity, e.cumulative_quantity, e.leaves_quantity, e.cumulative_notional,
-        e.trade_id, e.aggressor, e.trade_condition, e.affected_orders, e.fee, e.display,
-        e.display_quantity}) {
-    insert.bind(++parameter, value);
-  }
-  if (auto inserted = insert.run(); !inserted) {
-    return std::unexpected(std::move(inserted.error()));
-  }
-
-  // A report about an order says what the order is now. A rejected new order
-  // has no order id, and the answers to cancels and mass cancels are not
-  // about one order's state.
-  const bool about_an_order =
-      e.order_id != 0 && (e.exec_type == code::kOrderAccepted || e.exec_type == code::kTrade ||
-                          e.exec_type == code::kCanceled || e.exec_type == code::kReplaced ||
-                          e.exec_type == code::kExpired || e.exec_type == code::kRestated);
-  if (about_an_order) {
-    Statement& order = statements_[kUpsertOrder];
-    order.bind(1, e.order_id)
-        .bind(2, e.market_id)
-        .bind(3, e.account_id)
-        .bind(4, e.gateway_id)
-        // A cancel is answered under the request's id; the order keeps its own.
-        .bind(5, e.exec_type == code::kCanceled && e.original_client_order_id != 0
-                     ? e.original_client_order_id
-                     : e.client_order_id)
-        .bind(6, e.symbol)
-        .bind(7, e.side)
-        .bind(8, e.type)
-        .bind(9, e.time_in_force)
-        .bind(10, e.price)
-        .bind(11, e.stop_price)
-        .bind(12, e.quantity)
-        .bind(13, e.cumulative_quantity)
-        .bind(14, e.leaves_quantity)
-        .bind(15, e.cumulative_notional)
-        .bind(16, e.order_status)
-        .bind(17, e.time)
-        .bind(18, e.report_seq)
-        .bind(19, e.display)
-        .bind(20, e.display_quantity);
-    if (auto upserted = order.run(); !upserted) {
-      return std::unexpected(std::move(upserted.error()));
+  if (!*bot || e.exec_type == code::kTrade || e.exec_type == code::kTradeBreak) {
+    if (auto kept = keep(e); !kept) {
+      return std::unexpected(std::move(kept.error()));
     }
+  }
+  if (auto done = bring_order_up_to_date(e, *bot); !done) {
+    return std::unexpected(std::move(done.error()));
   }
 
   if ((e.exec_type == code::kTrade || e.exec_type == code::kTradeBreak) && e.last_quantity != 0) {
