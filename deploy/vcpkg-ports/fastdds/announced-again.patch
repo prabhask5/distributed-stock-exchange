@@ -1,0 +1,18 @@
+diff --git a/src/cpp/rtps/builtin/discovery/database/DiscoveryDataBase.cpp b/src/cpp/rtps/builtin/discovery/database/DiscoveryDataBase.cpp
+index 7542190..e09a35b 100644
+--- a/src/cpp/rtps/builtin/discovery/database/DiscoveryDataBase.cpp
++++ b/src/cpp/rtps/builtin/discovery/database/DiscoveryDataBase.cpp
+@@ -916,6 +916,13 @@ void DiscoveryDataBase::update_participant_from_change_(
+                 add_pdp_to_send_(ch);
+             }
+         }
++        else
++        {
++            // Discarded, so it goes back to where it came from. An announcement of our own is in our history already,
++            // and must leave it: with two of them there, the one the database does not know tells that it was acked by
++            // all, the other is not looked at any more, and who has acked it is never sent the endpoints of this server.
++            changes_to_release_.push_back(ch);
++        }
+     }
+ 
+     // if the cache is not new we have to release it, because it is repeated or outdated

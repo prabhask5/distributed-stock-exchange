@@ -5,6 +5,7 @@
 # scripts/check-budgets.py:
 #
 #   deployment.sim.cpu <thousandths of a processor> permille
+#   deployment.sim.gateway <thousandths of a processor, the gateway alone> permille
 #   deployment.sim.memory <megabytes> MB
 #   deployment.sim.disk <kilobytes written to the disk a second> KB/s
 #
@@ -57,10 +58,10 @@ DSE_HEALTH_ADDR=127.0.0.1:28951 "$build/fix-gateway/dse-fix-gateway" healthcheck
   { tail -20 "$work/log" >&2; exit 1; }
 sleep 30
 
-children=$(pgrep -P "$pid" | tr '\n' ' ')
+mapfile -t children < <(pgrep -P "$pid")
 ticks() {
   local total=0
-  for child in $children; do
+  for child in "$@"; do
     # utime and stime: the 14th and 15th fields, after the command's name in parentheses.
     read -r -a fields < <(sed 's/^.*) //' "/proc/$child/stat")
     total=$((total + fields[11] + fields[12]))
@@ -69,20 +70,25 @@ ticks() {
 }
 written() {
   local total=0
-  for child in $children; do
+  for child in "${children[@]}"; do
     total=$((total + $(awk '/^write_bytes/ { print $2 }' "/proc/$child/io")))
   done
   echo "$total"
 }
-before=$(ticks)
+# The gateway runs the traders: what they remember must not cost more the longer it runs.
+gateway=$(pgrep -P "$pid" dse-fix-gateway)
+before=$(ticks "${children[@]}")
+gateway_before=$(ticks "$gateway")
 written_before=$(written)
 sleep "$seconds"
-after=$(ticks)
+after=$(ticks "${children[@]}")
+gateway_after=$(ticks "$gateway")
 written_after=$(written)
 hertz=$(getconf CLK_TCK)
 echo "deployment.sim.cpu $(((after - before) * 1000 / hertz / seconds)) permille"
+echo "deployment.sim.gateway $(((gateway_after - gateway_before) * 1000 / hertz / seconds)) permille"
 resident=0
-for child in $children; do
+for child in "${children[@]}"; do
   resident=$((resident + $(awk '/^VmRSS/ { print $2 }' "/proc/$child/status")))
 done
 echo "deployment.sim.memory $((resident / 1024)) MB"
