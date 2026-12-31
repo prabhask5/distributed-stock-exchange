@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <utility>
 
 #include "dse/dds/participant.hpp"
@@ -14,8 +15,8 @@
 /// bundle costs its bytes.
 namespace dse::dds {
 
-/// As many bytes of messages as a datagram of the default size has room for
-/// (`DSE_DDS_MAX_MESSAGE`).
+/// As many bytes of messages as a bundle holds. DDS cuts one that is longer than a datagram
+/// (`DSE_DDS_MAX_MESSAGE`) into several, which is still one sample to write and to wake for.
 inline constexpr std::size_t kBundleBytes = 8000;
 /// The longest a single message can be.
 inline constexpr std::size_t kLongestMessage = 1500;
@@ -41,7 +42,7 @@ class Bundler {
     eprosima::fastdds::rtps::SerializedPayload_t payload;
     payload.data = encoded_.data();
     payload.max_size = static_cast<std::uint32_t>(encoded_.size());
-    const bool whole = support_.serialize(
+    const bool whole = support_->serialize(
         &message, payload,
         eprosima::fastdds::dds::DataRepresentationId_t::XCDR_DATA_REPRESENTATION);
     payload.data = nullptr;  // it is not the payload's to free
@@ -84,7 +85,8 @@ class Bundler {
   static constexpr std::size_t kLength = 4;
 
  private:
-  Support support_;
+  /// Apart, because a type support cannot be moved without allocating.
+  std::unique_ptr<Support> support_ = std::make_unique<Support>();
   Writer<wire::Bundle> writer_;
   wire::Bundle bundle_;
   std::array<std::uint8_t, kLongestMessage> encoded_{};
@@ -137,7 +139,7 @@ class BundleReader {
       payload.data = const_cast<std::uint8_t*>(messages.data() + at);
       payload.length = static_cast<std::uint32_t>(length);
       payload.max_size = payload.length;
-      const bool whole = support_.deserialize(payload, &message_);
+      const bool whole = support_->deserialize(payload, &message_);
       payload.data = nullptr;  // it is not the payload's to free
       at += length;
       if (!whole || !well_formed(message_)) {
@@ -151,7 +153,8 @@ class BundleReader {
   }
 
   Reader<wire::Bundle> reader_;
-  Support support_;
+  /// Apart, because a type support cannot be moved without allocating.
+  std::unique_ptr<Support> support_ = std::make_unique<Support>();
   Message message_;
   std::uint64_t malformed_ = 0;
 };

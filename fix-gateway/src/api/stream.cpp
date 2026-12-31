@@ -1276,7 +1276,7 @@ struct WebSocketApi::State {
     }
   }
 
-  void tell_stats(const std::string& symbol, const Book& book) {
+  void tell_stats(const std::string& symbol, const Book& book) const {
     if (std::string topic = "stats:" + symbol; followers.contains(topic)) {
       sender->broadcast(std::move(topic), write(ServerMessage{stats_of(book)}));
     }
