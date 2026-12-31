@@ -17,6 +17,8 @@
 # nothing new, as it makes one whenever its list of servers changes. Without it the server
 # may not notice that a newcomer has its announcement, and never tells it of its own writers
 # and readers: the newcomer, an engine or another server, is deaf to it for good.
+# not-yet-matched.patch has a discovery server wait for the ack of a participant that is in its
+# database and not yet matched: one that came up together with it could stay deaf to it for good.
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO eProsima/Fast-DDS
@@ -34,6 +36,7 @@ vcpkg_from_github(
         remove-this-change.patch
         clients-that-come-later.patch
         announced-again.patch
+        not-yet-matched.patch
 )
 
 set(extra_opts "")
