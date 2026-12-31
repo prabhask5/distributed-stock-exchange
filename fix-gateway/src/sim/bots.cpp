@@ -19,6 +19,11 @@ namespace {
 
 /// How often the bots think: ten times a second.
 constexpr std::int64_t kThinkEvery = kNanosecondsPerSecond / 10;
+/// What the traders have on its way leaves this often, all that has arrived by then in the order in
+/// which it did: when each message arrived is worked out, to the microsecond, and not waited for.
+/// Sent one by one each would cost the whole exchange a packet for every program, a thread that
+/// wakes for every packet, and the engine a write to the disk.
+constexpr std::int64_t kSendEvery = kNanosecondsPerSecond / 100;
 /// A data service that has not answered is asked again after this long; a bot whose session
 /// ended is started again after it.
 constexpr std::int64_t kAgainAfter = 5 * kNanosecondsPerSecond;
@@ -580,6 +585,10 @@ struct Bots::State : Desk {
     if (!ready) {
       return;
     }
+    if (simulator && now - sent_at < kSendEvery && now >= sent_at) {
+      return;
+    }
+    sent_at = now;
     // Then the market; made anew when there is more of it than it was made for.
     if (!simulator) {
       start(instruments, markets);
@@ -727,6 +736,7 @@ struct Bots::State : Desk {
   std::uint64_t next_id = 0;
   std::int64_t last_now = 0;
   std::int64_t thought_at = 0;
+  std::int64_t sent_at = 0;
   std::int64_t started_again_at = 0;
   bool lost = false;
 };

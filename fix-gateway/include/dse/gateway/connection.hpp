@@ -103,6 +103,10 @@ class Connection {
   /// One turn at `now` (Unix nanoseconds). Returns how many messages it took.
   std::size_t poll(std::int64_t now);
 
+  /// Sends the engines what the sessions have asked of them since the last time. `poll` does it at
+  /// its beginning; whoever has more for them after it does it at the end of the turn.
+  void flush();
+
   /// A question to the data service that is not the sessions' own (a
   /// credential to check). Returns the correlation id its answer will
   /// carry; the answer goes to `replies`. One that changes nothing is asked

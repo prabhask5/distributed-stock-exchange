@@ -216,6 +216,9 @@ TEST(ApiStream, ABookSubscriptionStartsWithASnapshotAndGoesOnWithNumberedUpdates
 TEST(ApiStream, TradesStatsPhasesAndImbalancesAreBroadcastOnTheirChannels) {
   Desk desk;
   desk.snapshot({}, {});
+  desk.connect(kOne);
+  desk.api.message(
+      kOne, R"({"type":"subscribe","v":1,"id":"s1","channels":["trades:QUILO","stats:QUILO"]})");
   desk.wire.take();
   desk.update([](wire::MarketDataBody& body) {
     wire::TradePrint print;
@@ -594,10 +597,9 @@ TEST(ApiStream, WhatABookDidInOneTurnIsOneUpdateWithEachPriceAsItIsAtTheEnd) {
   desk.api.replaced(*desk.all.find(symbol_key("QUILO")));
   desk.api.flush();
   const auto sent = desk.wire.take();
-  ASSERT_EQ(sent.size(), 2U);
+  ASSERT_EQ(sent.size(), 1U);
   EXPECT_THAT(sent[0],
               ::testing::HasSubstr(R"("type":"book.snapshot","v":1,"symbol":"QUILO","seq":4,)"));
-  EXPECT_THAT(sent[1], ::testing::StartsWith("broadcast stats:QUILO "));
 }
 
 // § Web API: while the listener has yet to send what it was given, a book's changes wait and
@@ -629,9 +631,9 @@ TEST(ApiStream, ACandlesChannelIsTheCandleBeingMadeSentWhenAPrintChangesIt) {
   Desk desk;
   desk.snapshot({}, {});
   desk.wire.take();
-  // Nobody follows: prints are told on `trades`, and no candle is written.
+  // Nobody follows: nothing is written, and the candle is made all the same.
   desk.trade(1, 482'000, 10);
-  EXPECT_THAT(desk.wire.take(), ElementsAre(::testing::StartsWith("broadcast trades:QUILO ")));
+  EXPECT_THAT(desk.wire.take(), IsEmpty());
 
   // A subscriber is told the candle as it stands, then subscribed.
   desk.connect(kOne);
@@ -670,12 +672,12 @@ TEST(ApiStream, ACandlesChannelIsTheCandleBeingMadeSentWhenAPrintChangesIt) {
   desk.stamp += 60'000'000'000;
   desk.trade(4, 482'500, 7);
   const auto sent = desk.wire.take();
-  ASSERT_EQ(sent.size(), 3U);
-  EXPECT_EQ(sent[1],
+  ASSERT_EQ(sent.size(), 2U);
+  EXPECT_EQ(sent[0],
             R"(broadcast candles:QUILO:60 {"type":"candle","v":1,"symbol":"QUILO","interval":60,)"
             R"("time":"2026-12-02T14:31:00.000000Z","open":"48.25","high":"48.25","low":"48.25",)"
             R"("close":"48.25","volume":7})");
-  EXPECT_THAT(sent[2],
+  EXPECT_THAT(sent[1],
               ::testing::HasSubstr(R"("interval":3600,"time":"2026-12-02T14:00:00.000000Z",)"));
   EXPECT_THAT(sent[2], ::testing::HasSubstr(R"("close":"48.25","volume":42})"));
 
@@ -685,7 +687,7 @@ TEST(ApiStream, ACandlesChannelIsTheCandleBeingMadeSentWhenAPrintChangesIt) {
   desk.api.closed(kTwo);
   desk.wire.take();
   desk.trade(5, 482'500, 1);
-  EXPECT_THAT(desk.wire.take(), ElementsAre(::testing::StartsWith("broadcast trades:QUILO ")));
+  EXPECT_THAT(desk.wire.take(), IsEmpty());
 }
 
 // --- a connection that is a session of an account -----------------------------------------

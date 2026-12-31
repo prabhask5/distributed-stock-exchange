@@ -33,6 +33,8 @@ struct RecorderOptions {
   std::chrono::milliseconds retry{2000};
   /// How often each stream asks for anything after what it has.
   std::chrono::milliseconds sweep{5000};
+  /// How many messages an engine answers at most at a time (`Publisher::kMaxRetransmitted`).
+  std::uint64_t longest_answer = 4096;
   /// The most messages kept aside per stream while a gap is open; what would
   /// be more is dropped and asked for again later.
   std::size_t held_limit = 100'000;

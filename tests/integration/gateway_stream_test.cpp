@@ -309,6 +309,8 @@ TEST(GatewayStreams, AfterAStreamThatWasQuietSinceBeforeTheGatewayReadItAnUpdate
   exchange.connection->book_events(nullptr);
 }
 
+constexpr int kFarBehind = 200 * dds::kOutputBundleDepth;
+
 TEST(GatewayStreams, MarketDataTheGatewayFellBehindOnIsAskedForAndTheBookIsTheEngines) {
   Exchange exchange;
   exchange.announce();
@@ -319,9 +321,9 @@ TEST(GatewayStreams, MarketDataTheGatewayFellBehindOnIsAskedForAndTheBookIsTheEn
     exchange.turn();
     return exchange.book_is_right() && exchange.connection->market_data_stream(kMarket).next == 2;
   }));
-  // The gateway does not look while the engine puts out three times what a reader keeps:
-  // the oldest two thirds are gone from its reader when it looks again.
-  exchange.updates_unseen(3 * dds::kEngineOutputDepth);
+  // The gateway does not look while the engine puts out more than twice what a reader keeps (some
+  // eighty updates to a bundle): the oldest are gone from its reader when it looks again.
+  exchange.updates_unseen(kFarBehind);
   // The market goes on while the gateway catches up, an update to a look.
   ASSERT_TRUE(eventually(
       [&] {
@@ -338,7 +340,7 @@ TEST(GatewayStreams, MarketDataTheGatewayFellBehindOnIsAskedForAndTheBookIsTheEn
   // nothing was made anew, and no snapshot since has said otherwise.
   EXPECT_TRUE(exchange.book_is_right());
   EXPECT_EQ(exchange.connection->book_resyncs(), 0U);
-  // Sixteen thousand updates at most 4,096 to an answer: it had to ask several times.
+  // More than sixteen thousand updates at most 4,096 to an answer: it had to ask several times.
   EXPECT_GE(exchange.connection->asked_again(), 4U);
   for (int i = 0; i < 50; ++i) {
     exchange.turn();
@@ -357,7 +359,7 @@ TEST(GatewayStreams, WhenTheEngineNoLongerHasWhatWasMissedTheBookIsMadeAnewFromA
     exchange.turn();
     return exchange.book_is_right();
   }));
-  exchange.updates_unseen(3 * dds::kEngineOutputDepth);
+  exchange.updates_unseen(kFarBehind);
   ASSERT_TRUE(eventually(
       [&] {
         exchange.updates_unseen(1);

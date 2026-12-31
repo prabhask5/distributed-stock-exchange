@@ -11,6 +11,7 @@
 
 #include "dds_loopback.hpp"
 #include "dse/common/http.hpp"
+#include "dse/dds/bundle.hpp"
 #include "dse/dds/report_rows.hpp"
 #include "dse/dds/sequence.hpp"
 #include "dse/dds/topics.hpp"
@@ -358,6 +359,42 @@ TEST(EngineProcess, ARequestDeliveredTwiceIsMatchedOnceAndAMissingOneIsCounted) 
   EXPECT_EQ(engine.metric("dse_engine_requests_missing_total"), 1);
   EXPECT_THAT(collect(exchange.reports[0], 1, std::chrono::milliseconds(300)),
               ::testing::IsEmpty());
+}
+
+// § Messaging, "Bundles": a gateway writes its requests one by one until it has found the engine's
+// reader of bundles, and the engine must not take the first bundle before the last single one.
+TEST(EngineProcess, AGatewayGoesOverFromSingleRequestsToBundlesAndNoneIsLost) {
+  Exchange exchange;
+  const Engine engine(exchange, "engine", {{"DSE_MARKETS", "main"}});
+  ASSERT_TRUE(engine.ready()) << engine.process->standard_error();
+  ASSERT_TRUE(connected(exchange, 1));
+  dds::Bundler<wire::OrderRequestPubSubType> bundles;
+  bundles.writes_to(exchange.gateway->writer(dds::kOrderBundles, dds::market_partition(1)).value());
+  ASSERT_TRUE(eventually([&] { return bundles.matched() == 1; }));
+  constexpr std::uint64_t kRounds = 100;
+  constexpr std::uint64_t kEach = 5;
+  std::uint64_t id = 0;
+  for (std::uint64_t round = 0; round < kRounds; ++round) {
+    for (std::uint64_t i = 0; i < kEach; ++i) {
+      exchange.send(1, Exchange::order(++id, wire::Side::BUY));
+    }
+    for (std::uint64_t i = 0; i < kEach; ++i) {
+      wire::OrderRequest request = Exchange::order(++id, wire::Side::BUY);
+      request.protocol_version(wire::PROTOCOL_VERSION);
+      request.market_id(1);
+      request.gateway_id(kGateway);
+      request.gateway_seq(++exchange.sent[0]);
+      ASSERT_EQ(bundles.add(request), 0U);
+    }
+    ASSERT_EQ(bundles.flush(), 0U);
+    // What it answers has gone through before the gateway begins with single ones again, which it
+    // never does: only the way there is looked at.
+    const auto reports = exchange.next_reports(1, 2 * kEach);
+    ASSERT_EQ(reports.size(), 2 * kEach) << "round " << round;
+    EXPECT_EQ(reports.back().client_order_id(), id);
+  }
+  EXPECT_EQ(engine.metric("dse_engine_requests_missing_total"), 0);
+  EXPECT_EQ(engine.metric("dse_engine_requests_repeated_total"), 0);
 }
 
 TEST(EngineProcess, KilledAndStartedAgainItHasItsOrdersAndCountsOn) {

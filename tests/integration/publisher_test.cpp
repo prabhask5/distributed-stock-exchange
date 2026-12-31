@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "dds_loopback.hpp"
+#include "dse/dds/bundle.hpp"
 #include "dse/engine/publisher.hpp"
 
 // § Messaging and § Matching engine on real Fast DDS: what the engine puts out reaches the
@@ -146,6 +147,49 @@ void apply(ConsumerBook& book, const wire::LevelChange& level) {
   } else {
     book[{level.side(), level.price()}] = level.quantity();
   }
+}
+
+// § Messaging, "Bundles": whoever reads bundles gets each message once in them, and once more one
+// by one for as long as somebody is there who reads no bundles.
+TEST(Publisher, WritesBundlesAndTheSameOneByOneWhileSomebodyReadsNoBundles) {
+  Exchange exchange;  // whose readers are of a release before the bundles
+  const auto newer = exchange.loopback.join("gateway-7, newer");
+  const dds::ContentFilter mine = dds::gateway_filter(7);
+  dds::BundleReader<wire::ExecutionReportPubSubType> reports{
+      newer->reader(dds::kExecutionBundles, exchange.partition, &mine).value()};
+  dds::BundleReader<wire::MarketDataUpdatePubSubType> market_data{
+      newer->reader(dds::kMarketDataBundles, exchange.partition).value()};
+  ASSERT_TRUE(eventually([&] {
+    const Publisher::Readers readers = exchange.publisher->readers(kMarket);
+    return readers.report_bundles == 1 && readers.market_data_bundles == 1 &&
+           reports.reader().matched() == 1 && market_data.reader().matched() == 1;
+  }));
+  constexpr std::uint64_t kFills = 100;
+  for (std::uint64_t fill = 1; fill <= kFills; ++fill) {
+    exchange.put_out_a_fill(fill);
+  }
+  exchange.publisher->poll();
+  std::vector<std::uint64_t> told;
+  std::vector<std::uint64_t> seen;
+  ASSERT_TRUE(eventually([&] {
+    reports.take([&](const wire::ExecutionReport& report) {
+      EXPECT_EQ(report.gateway_id(), 7U) << "another gateway's";
+      told.push_back(report.stream_seq());
+    });
+    market_data.take(
+        [&](const wire::MarketDataUpdate& update) { seen.push_back(update.stream_seq()); });
+    return told.size() >= kFills && seen.size() >= 2 * kFills;
+  }));
+  std::vector<std::uint64_t> counted(2 * kFills);
+  std::ranges::iota(counted, std::uint64_t{1});
+  EXPECT_EQ(seen, counted);
+  counted.resize(kFills);
+  EXPECT_EQ(told, counted);
+  EXPECT_EQ(reports.malformed() + market_data.malformed(), 0U);
+  EXPECT_EQ(collect(exchange.reports_7, kFills).size(), kFills);
+  EXPECT_EQ(collect(exchange.all_reports, 2 * kFills).size(), 2 * kFills);
+  EXPECT_EQ(collect(exchange.market_data, 2 * kFills).size(), 2 * kFills);
+  EXPECT_EQ(exchange.publisher->refused_writes(), 0U);
 }
 
 TEST(Publisher, EachGatewayGetsItsOwnReportsNumberedWithoutGapsAndMarketDataGoesToAll) {

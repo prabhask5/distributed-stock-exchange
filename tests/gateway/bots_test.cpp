@@ -180,6 +180,28 @@ TEST(Bots, APriceGoesOnFromWhereItIsWhenTheBotsBegin) {
   EXPECT_THAT(by_dawn, around(39));
 }
 
+// § Simulator, "Sent together": what arrives within ten milliseconds is one bundle to each engine,
+// whatever the gateway's other work wakes it for, and nothing of it is left out.
+TEST(Bots, WhatTheySendLeavesTogetherAHundredTimesASecond) {
+  Playground there;
+  there.everybody_is_there();
+  there.stands_at(48 * kDollar, 48 * kDollar);
+  std::size_t sent = 0;
+  std::size_t times = 0;
+  std::int64_t last = 0;
+  for (int turn = 0; turn < 20'000; ++turn) {
+    there.asked_after(kSecond / 10'000);
+    if (const std::size_t now = there.gateway.world.take_orders().size(); now != 0) {
+      sent += now;
+      ++times;
+      EXPECT_GE(there.gateway.now - last, kSecond / 100);
+      last = there.gateway.now;
+    }
+  }
+  EXPECT_GT(times, 10U);
+  EXPECT_GT(sent, times) << "more than one at a time";
+}
+
 // A maker's quote stays for hours and is moved thousands of times. What each move left behind was
 // kept until the order ended, and gone through each time that another did: the gateway needed more
 // of the processor with every minute, 60 % of it after six.

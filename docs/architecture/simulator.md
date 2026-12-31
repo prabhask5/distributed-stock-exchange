@@ -51,7 +51,9 @@ A company goes on as the square root of what it is worth: a giant trades all the
 
 ## Load
 
-`DSE_SIM_RATE` (100) is how much goes on, for 25 companies: with more, each has less, so that the exchange as a whole stays as busy. By default some 100 to 170 trades a second and 1,000 order messages over the whole exchange, for a third to a half of one processor with everything it causes ([Performance](performance.md)). What is decided in a tenth of a second is sent evenly over it (`Options::spread`), so that a visitor's order does not wait for a burst.
+**What they send leaves together**, a hundred times a second (`Bots`, `kSendEvery`). The traders think ten times a second, and when each of their messages arrives is worked out to the microsecond and not waited for (above): so nothing of who was first, how much is traded or how fast they are depends on when the messages really leave, only their order does, and that is kept. Sent one by one, each woke every program of the exchange for itself and had the engine write to its disk ([Messaging](messaging.md#bundles)).
+
+`DSE_SIM_RATE` (100) is how much goes on, for 25 companies: with more, each has less, so that the exchange as a whole stays as busy. By default some 100 to 170 trades a second and 1,000 order messages over the whole exchange, for a tenth to a quarter of one processor with everything it causes ([Performance](performance.md)). What is decided in a tenth of a second is sent evenly over it (`Options::spread`), so that a visitor's order does not wait for a burst.
 
 An exchange that cannot keep up is given less to do: when a quote waits longer than a second for its answer, everybody slows down in that symbol by half each second, to a twentieth at least, and comes back by 3 % a second once answers take less than half a second.
 

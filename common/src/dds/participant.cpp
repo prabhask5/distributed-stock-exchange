@@ -137,11 +137,6 @@ void set_discovery_times(rtps::DiscoverySettings& discovery, std::chrono::millis
   discovery.discoveryServer_client_syncperiod = to_duration(kClientSyncPeriod);
 }
 
-/// A new sample gets its memory before the oldest gives up its own, and one that is on its way to a
-/// reader that asked for it again keeps it until it is sent. Fast DDS has one to spare, and refuses
-/// the new sample when that is gone: so many datagrams' worth never are on their way at once.
-constexpr std::int32_t kSpareSamples = 256;
-
 /// Memory for this many samples of a keyed topic is taken at the start, and more as there are more:
 /// each is as large as the largest sample of the type. Its history has room for far more key values
 /// than there are, so a new sample never waits for an old one's and none are kept to spare.
@@ -169,7 +164,7 @@ fdds::DataWriterQos writer_qos(const TopicDescription& topic) {
                               ? fdds::TRANSIENT_LOCAL_DURABILITY_QOS
                               : fdds::VOLATILE_DURABILITY_QOS;
   set_history(qos.history(), qos.resource_limits(), topic, false);
-  qos.resource_limits().extra_samples = topic.keyed ? 1 : kSpareSamples;
+  qos.resource_limits().extra_samples = topic.keyed ? 1 : topic.to_spare;
   // Written in the caller's thread; a sample larger than a datagram is fragmented all the same.
   qos.publish_mode().kind = fdds::SYNCHRONOUS_PUBLISH_MODE;
   // Said although it is the default: 1.0.0 and 1.0.1 are matched with nothing else (§ Messaging).
@@ -236,7 +231,7 @@ ContentFilter gateway_filter(std::uint64_t gateway_id) {
 
 namespace {
 
-/// `gateway_id = <id>` over an encoded `ExecutionReport`, read where it is:
+/// `gateway_id = <id>` over an encoded `ExecutionReport` or `Bundle`, read where it is:
 /// the fifth of the fields the report begins with, all of fixed size. Fast
 /// DDS's own filter for the same condition goes through the type's run-time
 /// description for every sample and takes a hundred microseconds over it.
@@ -283,7 +278,8 @@ class GatewayFilterFactory final : public fdds::IContentFilterFactory {
                                            fdds::IContentFilter*& filter_instance) override {
     std::uint64_t gateway_id = 0;
     const std::string_view type = type_name == nullptr ? "" : type_name;
-    if (type != "dse::wire::ExecutionReport" || filter_parameters.length() != 1) {
+    if ((type != "dse::wire::ExecutionReport" && type != "dse::wire::Bundle") ||
+        filter_parameters.length() != 1) {
       return fdds::RETCODE_BAD_PARAMETER;
     }
     const std::string_view text = filter_parameters[0];

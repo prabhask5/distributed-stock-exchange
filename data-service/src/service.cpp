@@ -71,28 +71,6 @@ std::uint64_t any_number() {
   return ((((std::uint64_t{device()} << 32U) | device()) >> 1U)) | 1U;
 }
 
-/// The service's thread sleeps on it; Fast DDS rings it when something arrives.
-class Bell final : public dds::Waker {
- public:
-  void wake() noexcept override {
-    {
-      const std::scoped_lock lock(mutex_);
-      rung_ = true;
-    }
-    rang_.notify_one();
-  }
-  void wait(std::chrono::microseconds longest) {
-    std::unique_lock lock(mutex_);
-    rang_.wait_for(lock, longest, [this] { return rung_; });
-    rung_ = false;
-  }
-
- private:
-  std::mutex mutex_;
-  std::condition_variable rang_;
-  bool rung_ = false;
-};
-
 /// The data service, by itself or as one of several copies (§ Data service, "Copies"). Whoever
 /// leads, or is by itself, records, answers everything and writes; a copy makes the same changes
 /// and answers what is only read. One thread does all of it, and the store's writer writes.
@@ -836,7 +814,7 @@ class DataService final : public RunningService {
   std::int64_t other_leads_at_ = 0;
   bool two_lead_ = false;
   /// Longer-lived than the participant, whose threads ring it.
-  Bell bell_;
+  dds::Bell bell_;
   std::unique_ptr<Store> store_;
   std::unique_ptr<dds::Participant> participant_;
   std::optional<dds::Writer<wire::ReferenceRecord>> publisher_;
