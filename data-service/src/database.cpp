@@ -37,12 +37,6 @@ void mind_error(sqlite3* handle) {
 
 std::expected<Database, std::string> Database::open(const std::filesystem::path& file,
                                                     Access access) {
-  // A leader's commit is made here inside a savepoint, for which SQLite keeps the pages as they
-  // were: in memory, up to this much, and beyond 64 KB in a file if it is not told so. That file
-  // was half of what a copy wrote to its disk.
-  static const int kept_in_memory =
-      sqlite3_config(SQLITE_CONFIG_STMTJRNL_SPILL, 16 << 20);  // before the first database
-  static_cast<void>(kept_in_memory);
   sqlite3* handle = nullptr;
   const int flags = (access == Access::read_write ? SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE
                                                   : SQLITE_OPEN_READONLY) |
