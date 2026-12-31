@@ -42,7 +42,7 @@ CI is [standards](https://github.com/prabhask5/standards), called by `.github/wo
 | `e2e-web` (found) | builds the terminal, holds the size of a first visit, and runs the browser tests |
 | `image-*` (found) | each component's image against its `image.toml`: [Deployment](deployment.md), its size ([Performance](performance.md)), and the gateway's as the whole exchange |
 | `deploy` | `tests/deploy/run.sh`: discovery on a Docker bridge and a Swarm overlay network, `deploy/compose.yml`, three Swarm services with a failed update rolled back and the gateway replaced under load, FIX over TLS through Traefik |
-| `budgets` | `tests/bench/run.sh` against `budgets.toml`. A number over its budget fails only when the commit the change starts from does better on the same machine: a shared runner's speed is not the change's doing |
+| `budgets` | `tests/bench/run.sh` against `budgets.toml`, at night and for a release: it takes half an hour. A number over its budget fails only when the last green night's commit does better on the same machine: a shared runner's speed is not the code's doing. `standards run budgets --on ci` measures a branch before it is merged |
 | `toolchain-pin` | `deploy/toolchain.ref` and the Dockerfiles name the image of the current inputs |
 
 A test that fails runs once more by itself; one that passes then is reported as flaky, and one that keeps doing so is quarantined until it has passed twenty times.
@@ -73,5 +73,5 @@ The `hygiene` suite looks at the tracked files of every commit. Standards brings
 
 ## What the tests hold
 
-- `ci / required` gates merges: a change that breaks the format, what is generated, a rule, a sanitizer's run, a fuzz target, a budget or an image's size fails the suite of that name.
+- `ci / required` gates merges: a change that breaks the format, what is generated, a rule, a sanitizer's run, a fuzz target or an image's size fails the suite of that name. A budget is held at night.
 - The suites run side by side; the longest of them (`deploy`, then `budgets`) take 15 and 11 minutes. A number over its budget is measured again on the base commit, which adds about 20.
