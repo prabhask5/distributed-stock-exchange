@@ -8,9 +8,12 @@ updates:
     directory: /web
     schedule:
       interval: weekly
+    # Patches come on their own: standards merges those by themselves, and one larger update would hold all of them.
     groups:
+      web-patch:
+        update-types: [patch]
       web:
-        patterns: ["*"]
+        update-types: [minor, major]
     ignore:
       # typescript-eslint does not support TypeScript 7 yet.
       - dependency-name: typescript
