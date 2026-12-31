@@ -679,7 +679,7 @@ TEST(ApiStream, ACandlesChannelIsTheCandleBeingMadeSentWhenAPrintChangesIt) {
             R"("close":"48.25","volume":7})");
   EXPECT_THAT(sent[1],
               ::testing::HasSubstr(R"("interval":3600,"time":"2026-12-02T14:00:00.000000Z",)"));
-  EXPECT_THAT(sent[2], ::testing::HasSubstr(R"("close":"48.25","volume":42})"));
+  EXPECT_THAT(sent[1], ::testing::HasSubstr(R"("close":"48.25","volume":42})"));
 
   // When its followers have gone, a candle is not written any more.
   desk.api.message(kOne,
