@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "dse/wire/accountPubSubTypes.hpp"
+#include "dse/wire/bundlePubSubTypes.hpp"
 #include "dse/wire/copyPubSubTypes.hpp"
 #include "dse/wire/enginePubSubTypes.hpp"
 #include "dse/wire/execPubSubTypes.hpp"
@@ -45,6 +46,11 @@ struct TopicDescription {
   /// Samples kept per instance: the oldest goes when there is one more, whether every reader has
   /// it or not. A writer never waits for a reader, least of all for one that is gone (§ Messaging).
   std::int32_t history_depth = 0;
+  /// Samples a writer has memory for beyond that. A new one gets its memory before the oldest gives
+  /// up its own, and one that is on its way to a reader that asked for it again keeps it until it
+  /// is sent. Fast DDS has one to spare, and refuses the new sample when that is gone: so many
+  /// datagrams' worth never are on their way at once.
+  std::int32_t to_spare = 256;
   /// A reader that holds `history_depth` samples nobody has taken yet accepts no more, and its
   /// writers send them again; otherwise its oldest goes. For what cannot be asked for again.
   bool reader_keeps_all = false;
@@ -87,6 +93,34 @@ inline constexpr Topic<wire::ExecutionReportPubSubType> kExecutionReports{{
 inline constexpr Topic<wire::MarketDataUpdatePubSubType> kMarketData{{
     .name = "dse.md.v1",
     .history_depth = 4096,
+    .partitioning = Partitioning::market,
+}};
+
+/// The same reports and updates, many in one sample (`dse/dds/bundle.hpp`): what an engine writes
+/// to whoever reads these. The two above are for a release that does not.
+inline constexpr std::int32_t kOutputBundleDepth = 256;
+
+inline constexpr Topic<wire::BundlePubSubType> kExecutionBundles{{
+    .name = "dse.exec.bundle.v1",
+    .history_depth = kOutputBundleDepth,
+    .to_spare = 32,
+    .partitioning = Partitioning::market,
+}};
+
+inline constexpr Topic<wire::BundlePubSubType> kMarketDataBundles{{
+    .name = "dse.md.bundle.v1",
+    .history_depth = kOutputBundleDepth,
+    .to_spare = 32,
+    .partitioning = Partitioning::market,
+}};
+
+/// And what a gateway asks of an engine, many requests in one sample: they cannot be asked for by
+/// their numbers, so the reader keeps all it has not taken.
+inline constexpr Topic<wire::BundlePubSubType> kOrderBundles{{
+    .name = "dse.orders.bundle.v1",
+    .history_depth = 1024,
+    .to_spare = 32,
+    .reader_keeps_all = true,
     .partitioning = Partitioning::market,
 }};
 
@@ -287,10 +321,13 @@ inline constexpr Topic<wire::MarginCallPubSubType> kMarginCalls{{
 }};
 
 /// Every topic, in the order of the table in § Messaging.
-inline constexpr std::array<const TopicDescription*, 31> kAllTopics{{
+inline constexpr std::array<const TopicDescription*, 34> kAllTopics{{
     &kOrders.description,
     &kExecutionReports.description,
     &kMarketData.description,
+    &kExecutionBundles.description,
+    &kMarketDataBundles.description,
+    &kOrderBundles.description,
     &kSnapshots.description,
     &kRetransmitRequests.description,
     &kRetransmitReplies.description,

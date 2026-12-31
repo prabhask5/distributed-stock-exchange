@@ -2,6 +2,7 @@
 
 #include <format>
 
+#include "dse/dds/bundle.hpp"
 #include "dse/dds/topics.hpp"
 #include "dse/engine/wire.hpp"
 #include "dse/wire/retransmit.hpp"
@@ -43,6 +44,11 @@ struct MarketOut {
   dds::Writer<wire::BookSnapshot> snapshots;
   dds::Writer<wire::ExecutionReport> reports;
   dds::Writer<wire::MarketDataUpdate> market_data;
+  dds::Bundler<wire::ExecutionReportPubSubType> report_bundles;
+  dds::Bundler<wire::MarketDataUpdatePubSubType> market_data_bundles;
+  /// Whether somebody reads the messages one by one: a release before the bundles. Whoever reads
+  /// bundles reads those too, for the engine of such a release.
+  bool one_by_one = false;
   dds::Writer<wire::RetransmitReply> replies;
   dds::Reader<wire::RetransmitRequest> requests;
 };
@@ -70,15 +76,28 @@ struct Publisher::State {
   }
 
   void publish(MarketOut& out, const Numbered& numbered) {
-    bool written = false;
     if (numbered.stream() == Stream::execution_reports) {
       to_wire(numbered, report);
-      written = out.reports.write(report);
+      put(out, report);
     } else {
       to_wire(numbered, update);
-      written = out.market_data.write(update);
+      refused_writes += out.market_data_bundles.add(update);
+      if (out.one_by_one) {
+        refused_writes += out.market_data.write(update) ? 0 : 1;
+      }
     }
-    refused_writes += written ? 0 : 1;
+  }
+
+  void put(MarketOut& out, const wire::ExecutionReport& told) {
+    refused_writes += out.report_bundles.add(told);
+    if (out.one_by_one) {
+      refused_writes += out.reports.write(told) ? 0 : 1;
+    }
+  }
+
+  /// Everything that was put out in this turn is on its way when this returns.
+  void flush(MarketOut& out) {
+    refused_writes += out.report_bundles.flush() + out.market_data_bundles.flush();
   }
 
   /// Takes a request in, to be answered a slice at a time. One there is no
@@ -201,7 +220,9 @@ void Publisher::publish_unnumbered(const OutputRecord& report) {
     return;
   }
   to_wire(Numbered{.output = report}, state_->report);
-  state_->refused_writes += out->reports.write(state_->report) ? 0 : 1;
+  out->one_by_one = out->reports.matched() > out->report_bundles.matched();
+  state_->put(*out, state_->report);
+  state_->flush(*out);
 }
 
 MarketView* Publisher::view(std::uint16_t market_id) noexcept {
@@ -222,11 +243,15 @@ std::expected<std::unique_ptr<Publisher>, std::string> Publisher::create(
     const std::vector<std::string> partition{dds::market_partition(market.market_id)};
     auto reports = participant.writer(dds::kExecutionReports, partition.front());
     auto market_data = participant.writer(dds::kMarketData, partition.front());
+    auto report_bundles = participant.writer(dds::kExecutionBundles, partition.front());
+    auto market_data_bundles = participant.writer(dds::kMarketDataBundles, partition.front());
     auto replies = participant.writer(dds::kRetransmitReplies, partition.front());
     auto requests = participant.reader(dds::kRetransmitRequests, partition);
     auto snapshots = participant.writer(dds::kSnapshots, partition.front());
     for (const std::string* error :
          {reports ? nullptr : &reports.error(), market_data ? nullptr : &market_data.error(),
+          report_bundles ? nullptr : &report_bundles.error(),
+          market_data_bundles ? nullptr : &market_data_bundles.error(),
           replies ? nullptr : &replies.error(), requests ? nullptr : &requests.error(),
           snapshots ? nullptr : &snapshots.error()}) {
       if (error != nullptr) {
@@ -235,6 +260,8 @@ std::expected<std::unique_ptr<Publisher>, std::string> Publisher::create(
     }
     out->reports = *reports;
     out->market_data = *market_data;
+    out->report_bundles.writes_to(*report_bundles);
+    out->market_data_bundles.writes_to(*market_data_bundles);
     out->replies = *replies;
     out->snapshots = *snapshots;
     out->requests = std::move(*requests);
@@ -246,6 +273,10 @@ std::expected<std::unique_ptr<Publisher>, std::string> Publisher::create(
 std::size_t Publisher::poll() {
   std::size_t work = 0;
   OutputRecord output;
+  for (const auto& out : state_->markets) {
+    out->one_by_one = out->reports.matched() > out->report_bundles.matched() ||
+                      out->market_data.matched() > out->market_data_bundles.matched();
+  }
   for (SpscRing<OutputRecord>* const ring : state_->outputs) {
     for (std::size_t taken = 0; taken < kMostAtOnce && ring->try_pop(output); ++taken) {
       ++work;
@@ -259,6 +290,7 @@ std::size_t Publisher::poll() {
     }
   }
   for (const auto& out : state_->markets) {
+    state_->flush(*out);
     work += out->requests.take(
         [&](const wire::RetransmitRequest& request) { state_->accept(*out, request); });
     // One slice for the market, then back to what the markets put out.
@@ -285,6 +317,8 @@ Publisher::Readers Publisher::readers(std::uint16_t market_id) const {
   }
   return {.reports = out->reports.matched(),
           .market_data = out->market_data.matched(),
+          .report_bundles = out->report_bundles.matched(),
+          .market_data_bundles = out->market_data_bundles.matched(),
           .replies = out->replies.matched(),
           .snapshots = out->snapshots.matched()};
 }

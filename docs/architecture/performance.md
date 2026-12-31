@@ -27,7 +27,7 @@ Efficiency is the first tie-breaker after correctness. Everything below is measu
 | Idle CPU per service (simulator off), `adaptive` | ≤ 0.5 % of one core |
 | Idle memory: engine (1,000,000 order pool) / data service / gateway | ≤ 70 MB / 42 MB / 100 MB |
 | Gateway with 10,000 WebSocket clients on books (four event loops) | ≤ 125 MB, fan-out p99 ≤ 120 ms |
-| Whole public deployment with the simulator at default rate | ≤ 70 % of a core on average, of which ≤ 25 % the gateway that runs the traders, ≤ 450 MB of memory in all (`deployment.sim.*`, `tests/bench/sim_load.sh`: about a third of a core and 365 MB measured, for some 130 trades and 1,000 order messages a second) |
+| Whole public deployment with the simulator at default rate | ≤ 25 % of a core on average, of which ≤ 10 % the gateway that runs the traders, ≤ 450 MB of memory in all (`deployment.sim.*`, `tests/bench/sim_load.sh`: 11 % of a core and 374 MB measured, for some 130 trades and 1,000 order messages a second) |
 | How real the simulated market is (`dse-realism`, two whole days, [Simulator](simulator.md#how-real-it-is)) | ≤ 1 of 7 figures outside its range on a day; ≥ 35 % of a headline's worth in the price after five minutes |
 | Images (compressed): gateway / engine / data service | ≤ 150 / 100 / 100 MB |
 | Warm image build of one component on a 6-core server (toolchain image cached) | ≤ 5 min |

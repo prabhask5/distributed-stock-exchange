@@ -1,0 +1,33 @@
+// dse.exec.bundle.v1 and dse.md.bundle.v1: engine → gateway and data service, partition = market.
+// dse.orders.bundle.v1: gateway → engine, partition = market.
+
+#ifndef DSE_IDL_BUNDLE_IDL
+#define DSE_IDL_BUNDLE_IDL
+
+#include "common.idl"
+
+module dse {
+module wire {
+
+/// What an engine put out in one go, as real exchanges pack their feeds: execution reports to one
+/// gateway, or market-data updates, in their order; or what a gateway asks of an engine in one go
+/// (`dse/dds/bundle.hpp`).
+@appendable
+struct Bundle {
+  uint16 market_id;
+  /// Of the first message in it, as far as it has them.
+  uint64 market_seq;
+  uint64 stream_seq;
+  int64 timestamp;
+  /// Whose reports or requests these are; 0 for market data. It stands where an `ExecutionReport` has it, so
+  /// that the same filter reads both.
+  uint64 gateway_id;
+  /// The messages one after the other, each encoded as it would be by itself and preceded by its
+  /// length (four bytes, the lowest first): so each may have more fields in a later release.
+  sequence<octet, 8000> messages;
+};
+
+};
+};
+
+#endif

@@ -99,6 +99,8 @@ class Publisher {
   struct Readers {
     std::int32_t reports = 0;
     std::int32_t market_data = 0;
+    std::int32_t report_bundles = 0;
+    std::int32_t market_data_bundles = 0;
     std::int32_t replies = 0;
     std::int32_t snapshots = 0;
   };

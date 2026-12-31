@@ -17,6 +17,7 @@
 #include <utility>
 
 #include "dse/common/log.hpp"
+#include "dse/dds/bundle.hpp"
 #include "dse/dds/participant.hpp"
 #include "dse/dds/schedule.hpp"
 #include "dse/dds/sequence.hpp"
@@ -55,7 +56,7 @@ constexpr std::chrono::milliseconds kChangeSettles{3000};
 constexpr std::chrono::milliseconds kNewerComes{10'000};
 /// How often the listener looks for requests before it sleeps until one arrives, and how long
 /// it sleeps at most.
-constexpr std::uint32_t kListenerLooks = 200;
+constexpr std::uint32_t kListenerLooks = 10;
 constexpr std::chrono::milliseconds kListenerWait{100};
 /// The longest a thread that is woken for its work sleeps: how late it notices that the engine
 /// stops. The publisher also has work it is not woken for.
@@ -963,10 +964,14 @@ class Engine final : public RunningService {
       partitions.push_back(dds::market_partition(setup.config.market_id));
     }
     auto reader = participant_->reader(dds::kOrders, partitions);
-    if (!reader) {
-      return Failure(std::move(reader.error()));
+    auto bundles = participant_->reader(dds::kOrderBundles, partitions);
+    if (!reader || !bundles) {
+      return Failure(std::move(!reader ? reader.error() : bundles.error()));
     }
     orders_ = std::move(*reader);
+    order_bundles_ = dds::BundleReader<wire::OrderRequestPubSubType>(std::move(*bundles));
+    participant_->wake_on_data(orders_, listener_bell_);
+    participant_->wake_on_data(order_bundles_.reader(), listener_bell_);
     return {};
   }
 
@@ -995,43 +1000,57 @@ class Engine final : public RunningService {
                                       "Order requests answered exchange busy");
     const IdleMode mode = idle_mode(config_.idle);
     std::uint32_t misses = 0;
-    while (!stopping_) {
-      const std::size_t taken = orders_.take([&](const wire::OrderRequest& request) {
-        Routed routed;
-        if (request.protocol_version() != wire::PROTOCOL_VERSION || !from_wire(request, routed)) {
-          return;
-        }
-        auto stream = std::ranges::find_if(streams, [&](const RequestStream& known) {
-          return known.market_id == request.market_id() && known.gateway_id == request.gateway_id();
-        });
-        if (stream == streams.end()) {
-          // The first this engine hears of the gateway: its stream is joined where it is.
-          streams.push_back({.market_id = request.market_id(),
-                             .gateway_id = request.gateway_id(),
-                             .tracker = {}});
-          stream = std::prev(streams.end());
-          stream->tracker.resume_at(request.gateway_seq());
-        }
-        const auto seen = stream->tracker.observe(request.gateway_seq());
-        if (seen.kind == dds::SequenceTracker::Kind::duplicate) {
-          repeats.increment();
-          return;
-        }
-        if (seen.kind == dds::SequenceTracker::Kind::gap) {
-          gaps.increment(seen.last_missing - seen.first_missing + 1);
-          stream->tracker.resume_at(request.gateway_seq() + 1);
-        }
-        if (leaving_ || !from_listener_.try_push(routed)) {
-          busy.increment();
-          refuse_as_busy(routed);
-        }
+    const auto take_in = [&](const wire::OrderRequest& request) {
+      Routed routed;
+      if (request.protocol_version() != wire::PROTOCOL_VERSION || !from_wire(request, routed)) {
+        return;
+      }
+      auto stream = std::ranges::find_if(streams, [&](const RequestStream& known) {
+        return known.market_id == request.market_id() && known.gateway_id == request.gateway_id();
       });
+      if (stream == streams.end()) {
+        // The first this engine hears of the gateway: its stream is joined where it is.
+        streams.push_back(
+            {.market_id = request.market_id(), .gateway_id = request.gateway_id(), .tracker = {}});
+        stream = std::prev(streams.end());
+        stream->tracker.resume_at(request.gateway_seq());
+      }
+      const auto seen = stream->tracker.observe(request.gateway_seq());
+      if (seen.kind == dds::SequenceTracker::Kind::duplicate) {
+        repeats.increment();
+        return;
+      }
+      if (seen.kind == dds::SequenceTracker::Kind::gap) {
+        gaps.increment(seen.last_missing - seen.first_missing + 1);
+        stream->tracker.resume_at(request.gateway_seq() + 1);
+      }
+      if (leaving_ || !from_listener_.try_push(routed)) {
+        busy.increment();
+        refuse_as_busy(routed);
+      }
+    };
+    const auto is_ahead = [&](const wire::OrderRequest& request) {
+      return std::ranges::any_of(streams, [&](const RequestStream& known) {
+        return known.market_id == request.market_id() && known.gateway_id == request.gateway_id() &&
+               request.gateway_seq() > known.tracker.next();
+      });
+    };
+    while (!stopping_) {
+      const std::size_t taken =
+          orders_.take(take_in) + order_bundles_.take([&](const wire::OrderRequest& request) {
+            // A gateway goes over from single requests to bundles when it has found this engine's
+            // reader of those: its last single ones may be here and not looked at yet.
+            if (is_ahead(request)) {
+              orders_.take(take_in);
+            }
+            take_in(request);
+          });
       if (taken != 0) {
         sequencer_idler_.notify();
         misses = 0;
       } else if (mode != IdleMode::spin && (mode == IdleMode::park || ++misses > kListenerLooks)) {
-        // Asleep in DDS until a request arrives; the limit is for stopping.
-        [[maybe_unused]] const bool arrived = orders_.wait(kListenerWait);
+        // Asleep until a request arrives; the limit is for stopping.
+        listener_bell_.wait(kListenerWait);
       }
     }
   }
@@ -1269,6 +1288,7 @@ class Engine final : public RunningService {
   std::atomic<bool> ready_{false};
   bool conflict_reported_ = false;
 
+  dds::Bell listener_bell_;  // before the participant, whose threads ring it to its end
   std::unique_ptr<dds::Participant> participant_;
   std::vector<MarketSetup> setups_;
   /// What the data service has said of the markets, all of them; the publisher's thread's once the
@@ -1304,6 +1324,7 @@ class Engine final : public RunningService {
   std::atomic<bool> publisher_paused_{false};
   std::unique_ptr<Publisher> publisher_;
   dds::Reader<wire::OrderRequest> orders_;
+  dds::BundleReader<wire::OrderRequestPubSubType> order_bundles_;
   /// To the data service and back, only while the engine starts.
   dds::Writer<wire::ServiceRequest> questions_;
   dds::Reader<wire::ServiceReply> answers_;

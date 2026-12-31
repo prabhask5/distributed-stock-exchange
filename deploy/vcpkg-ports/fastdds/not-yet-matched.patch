@@ -1,0 +1,62 @@
+diff --git a/src/cpp/rtps/builtin/discovery/database/DiscoveryDataBase.cpp b/src/cpp/rtps/builtin/discovery/database/DiscoveryDataBase.cpp
+index e09a35b..683d5a0 100644
+--- a/src/cpp/rtps/builtin/discovery/database/DiscoveryDataBase.cpp
++++ b/src/cpp/rtps/builtin/discovery/database/DiscoveryDataBase.cpp
+@@ -286,6 +286,27 @@ void DiscoveryDataBase::update_change_and_unmatch_(
+     entity.add_or_update_ack_participant(new_change->writerGUID.guidPrefix, ParticipantState::ACKED);
+ }
+ 
++bool DiscoveryDataBase::server_acked_by_every_local_participant() const
++{
++    std::lock_guard<std::recursive_mutex> guard(mutex_);
++
++    const auto own = participants_.find(server_guid_prefix_);
++    if (own == participants_.end())
++    {
++        return true;
++    }
++    for (const auto& participant : participants_)
++    {
++        if (participant.first != server_guid_prefix_ && participant.second.is_local() &&
++                participant.second.change()->kind == eprosima::fastdds::rtps::ALIVE &&
++                !own->second.is_matched(participant.first))
++        {
++            return false;
++        }
++    }
++    return true;
++}
++
+ void DiscoveryDataBase::add_ack_(
+         const eprosima::fastdds::rtps::CacheChange_t* change,
+         const eprosima::fastdds::rtps::GuidPrefix_t& acked_entity)
+diff --git a/src/cpp/rtps/builtin/discovery/database/DiscoveryDataBase.hpp b/src/cpp/rtps/builtin/discovery/database/DiscoveryDataBase.hpp
+index b978a57..5d11615 100644
+--- a/src/cpp/rtps/builtin/discovery/database/DiscoveryDataBase.hpp
++++ b/src/cpp/rtps/builtin/discovery/database/DiscoveryDataBase.hpp
+@@ -289,6 +289,10 @@ public:
+         server_acked_by_all_.store(s);
+     }
+ 
++    // Whether every participant that speaks for itself to this server has acked the DATA(p) of this server, those too
++    // that are in the database and not yet matched with the PDP writer
++    bool server_acked_by_every_local_participant() const;
++
+     ////////////
+     // Data structures utils
+ 
+diff --git a/src/cpp/rtps/builtin/discovery/participant/PDPServer.cpp b/src/cpp/rtps/builtin/discovery/participant/PDPServer.cpp
+index 834158d..f687cf2 100644
+--- a/src/cpp/rtps/builtin/discovery/participant/PDPServer.cpp
++++ b/src/cpp/rtps/builtin/discovery/participant/PDPServer.cpp
+@@ -1055,7 +1055,9 @@ History::iterator PDPServer::process_change_acknowledgement(
+                 if (discovery_db_.is_participant(c) &&
+                         discovery_db_.guid_from_change(c) == mp_builtin->mp_participantImpl->getGuid())
+                 {
+-                    discovery_db_.server_acked_by_all(true);
++                    // A participant is in the database before its reader is matched. While there is one like that, its
++                    // ack is still to come: were it not waited for, it would never be sent the endpoints of this server.
++                    discovery_db_.server_acked_by_all(discovery_db_.server_acked_by_every_local_participant());
+                 }
+                 else
+                 {

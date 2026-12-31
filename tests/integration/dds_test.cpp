@@ -10,6 +10,7 @@
 
 #include "dds_loopback.hpp"
 #include "dse/common/metrics.hpp"
+#include "dse/dds/bundle.hpp"
 #include "dse/dds/participant.hpp"
 #include "dse/dds/report_rows.hpp"
 
@@ -414,6 +415,54 @@ TEST(Dds, APartitionedTopicNeedsItsPartitionAndAnotherRefusesOne) {
   const auto status = participant->reader(kEngineStatus, market);
   ASSERT_FALSE(status.has_value());
   EXPECT_EQ(status.error(), "dse.engine.v1 is not partitioned");
+}
+
+// § Messaging, "Bundles". What cannot be read ends its bundle and not the reader.
+TEST(Dds, ABundleHoldsMessagesInTheirOrderAndABrokenOneIsCounted) {
+  const DdsLoopback loopback;
+  const auto gateway = loopback.join("gateway");
+  const auto engine = loopback.join("engine");
+  const std::vector<std::string> market{market_partition(1)};
+  auto writer = gateway->writer(kOrderBundles, market.front()).value();
+  Bundler<wire::OrderRequestPubSubType> bundler;
+  bundler.writes_to(writer);
+  BundleReader<wire::OrderRequestPubSubType> reader{engine->reader(kOrderBundles, market).value()};
+  ASSERT_TRUE(eventually([&] { return writer.matched() == 1 && reader.reader().matched() == 1; }));
+  std::vector<std::uint64_t> seqs;
+  const auto read_until = [&](std::size_t count) {
+    return eventually([&] {
+      reader.take(
+          [&](const wire::OrderRequest& request) { seqs.push_back(request.gateway_seq()); });
+      return seqs.size() >= count;
+    });
+  };
+  constexpr std::uint64_t kRequests = 500;  // more than fit in one
+  for (std::uint64_t seq = 1; seq <= kRequests; ++seq) {
+    ASSERT_EQ(bundler.add(order(1, 7, seq)), 0U);
+  }
+  ASSERT_EQ(bundler.flush(), 0U);
+  ASSERT_TRUE(read_until(kRequests));
+  std::vector<std::uint64_t> counted(kRequests);
+  std::ranges::iota(counted, std::uint64_t{1});
+  EXPECT_EQ(seqs, counted);
+  EXPECT_EQ(reader.malformed(), 0U);
+
+  for (const std::vector<std::uint8_t>& broken : std::vector<std::vector<std::uint8_t>>{
+           {1, 0},                         // not even a length
+           {0, 0, 0, 0},                   // nothing
+           {200, 0, 0, 0, 1, 2, 3},        // less than it says
+           {4, 0, 0, 0, 0xFF, 0xFF, 0, 0}  // no message
+       }) {
+    wire::Bundle bundle;
+    bundle.market_id(1);
+    bundle.messages(broken);
+    ASSERT_TRUE(writer.write(bundle));
+  }
+  ASSERT_EQ(bundler.add(order(1, 7, kRequests + 1)), 0U);
+  ASSERT_EQ(bundler.flush(), 0U);
+  ASSERT_TRUE(read_until(kRequests + 1));
+  EXPECT_EQ(seqs.back(), kRequests + 1);
+  EXPECT_EQ(reader.malformed(), 4U);
 }
 
 TEST(Dds, AWriterRefusesAUnionWithoutABranch) {

@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "dse/data/ledger.hpp"
+#include "dse/dds/bundle.hpp"
 #include "dse/dds/sequence.hpp"
 #include "dse/dds/topics.hpp"
 #include "dse/wire/exec.hpp"
@@ -83,8 +84,8 @@ struct Following {
   bool ever_asked = false;
   /// When the first of the requests went out that nothing has answered; 0 when none is out.
   std::int64_t unanswered_since = 0;
-  /// The last answer brought something: there may be more behind it (an
-  /// answer is at most 4,096 messages), so the stream asks again at once.
+  /// The last answer was as long as they get: there may be more behind it, so the stream asks
+  /// again at once.
   bool ask_on = false;
 };
 
@@ -95,6 +96,8 @@ struct Recorder::State {
     std::uint16_t market_id = 0;
     dds::Reader<wire::ExecutionReport> reports;
     dds::Reader<wire::MarketDataUpdate> market_data;
+    dds::BundleReader<wire::ExecutionReportPubSubType> report_bundles;
+    dds::BundleReader<wire::MarketDataUpdatePubSubType> market_data_bundles;
     dds::Reader<wire::RetransmitReply> replies;
     dds::Writer<wire::RetransmitRequest> requests;
     Following<wire::ExecutionReport> report_stream;
@@ -222,7 +225,9 @@ struct Recorder::State {
     }
     stream.open_request = 0;
     if (reply.body()._d() == wire::RetransmitKind::RANGE_DONE) {
-      stream.ask_on = reply.body().last_seq() >= stream.open_first;
+      // A full answer may have more behind it. One that is not went to the end, and what came
+      // after that is on its way by itself.
+      stream.ask_on = reply.body().last_seq() + 1 >= stream.open_first + options.longest_answer;
     } else if (reply.body()._d() == wire::RetransmitKind::OUT_OF_WINDOW) {
       stream.ask_on = true;
       // What lies before the engine's window cannot be had any more.
@@ -273,6 +278,8 @@ Recorder::~Recorder() {
   for (const auto& market : state_->markets) {
     state_->participant->close(market->reports);
     state_->participant->close(market->market_data);
+    state_->participant->close(market->report_bundles.reader());
+    state_->participant->close(market->market_data_bundles.reader());
     state_->participant->close(market->replies);
     state_->participant->close(market->requests);
   }
@@ -289,6 +296,8 @@ void Recorder::wake(dds::Waker& waker) {
   for (const auto& market : state_->markets) {
     state_->participant->wake_on_data(market->reports, waker);
     state_->participant->wake_on_data(market->market_data, waker);
+    state_->participant->wake_on_data(market->report_bundles.reader(), waker);
+    state_->participant->wake_on_data(market->market_data_bundles.reader(), waker);
     state_->participant->wake_on_data(market->replies, waker);
   }
 }
@@ -304,10 +313,14 @@ std::expected<std::unique_ptr<Recorder>, std::string> Recorder::create(
     const std::vector<std::string> partition{dds::market_partition(market_id)};
     auto reports = participant.reader(dds::kExecutionReports, partition);
     auto market_data = participant.reader(dds::kMarketData, partition);
+    auto report_bundles = participant.reader(dds::kExecutionBundles, partition);
+    auto market_data_bundles = participant.reader(dds::kMarketDataBundles, partition);
     auto replies = participant.reader(dds::kRetransmitReplies, partition);
     auto requests = participant.writer(dds::kRetransmitRequests, partition.front());
     for (const std::string* error :
          {reports ? nullptr : &reports.error(), market_data ? nullptr : &market_data.error(),
+          report_bundles ? nullptr : &report_bundles.error(),
+          market_data_bundles ? nullptr : &market_data_bundles.error(),
           replies ? nullptr : &replies.error(), requests ? nullptr : &requests.error()}) {
       if (error != nullptr) {
         return std::unexpected(std::format("market {}: {}", market_id, *error));
@@ -315,6 +328,10 @@ std::expected<std::unique_ptr<Recorder>, std::string> Recorder::create(
     }
     market->reports = std::move(*reports);
     market->market_data = std::move(*market_data);
+    market->report_bundles =
+        dds::BundleReader<wire::ExecutionReportPubSubType>(std::move(*report_bundles));
+    market->market_data_bundles =
+        dds::BundleReader<wire::MarketDataUpdatePubSubType>(std::move(*market_data_bundles));
     market->replies = std::move(*replies);
     market->requests = *requests;
     // Where the database says this market's streams have been applied to.
@@ -336,12 +353,15 @@ std::size_t Recorder::poll(std::int64_t now) {
   std::size_t taken = 0;
   for (const auto& owned : state.markets) {
     State::Market& market = *owned;
-    taken += market.reports.take([&](const wire::ExecutionReport& report) {
+    // From an engine that bundles what it puts out, or from one of a release before.
+    const auto reported = [&](const wire::ExecutionReport& report) {
       state.arrive(market.report_stream, report.report_seq(), report);
-    });
-    taken += market.market_data.take([&](const wire::MarketDataUpdate& update) {
+    };
+    const auto updated = [&](const wire::MarketDataUpdate& update) {
       state.arrive(market.data_stream, update.stream_seq(), update);
-    });
+    };
+    taken += market.report_bundles.take(reported) + market.reports.take(reported);
+    taken += market.market_data_bundles.take(updated) + market.market_data.take(updated);
     taken += market.replies.take([&](const wire::RetransmitReply& reply) {
       if (reply.requester_id() != state.options.requester_id ||
           reply.protocol_version() != wire::PROTOCOL_VERSION) {

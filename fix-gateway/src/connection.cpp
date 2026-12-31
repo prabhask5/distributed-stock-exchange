@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "dse/dds/bundle.hpp"
 #include "dse/dds/follower.hpp"
 #include "dse/dds/topics.hpp"
 #include "dse/gateway/ack_times.hpp"
@@ -24,8 +25,11 @@ namespace {
 struct MarketLink {
   std::uint16_t market_id = 0;
   dds::Writer<wire::OrderRequest> orders;
+  dds::Bundler<wire::OrderRequestPubSubType> order_bundles;
   dds::Reader<wire::ExecutionReport> reports;
   dds::Reader<wire::MarketDataUpdate> market_data;
+  dds::BundleReader<wire::ExecutionReportPubSubType> report_bundles;
+  dds::BundleReader<wire::MarketDataUpdatePubSubType> market_data_bundles;
   dds::Reader<wire::BookSnapshot> snapshots;
   dds::Writer<wire::RetransmitRequest> asks;
   dds::Reader<wire::RetransmitReply> answers;
@@ -88,7 +92,13 @@ struct Connection::State final : Ports {
   bool to_engine(const wire::OrderRequest& request) override {
     for (MarketLink& link : links) {
       if (link.market_id == request.market_id()) {
-        if (link.orders.write(request)) {
+        // What a turn asks goes to the engine at its end (`flush`); one by one to an engine of a
+        // release before the bundles, for as long as there is one.
+        std::uint64_t not_taken = link.order_bundles.add(request);
+        if (link.orders.matched() > link.order_bundles.matched()) {
+          not_taken += link.orders.write(request) ? 0 : 1;
+        }
+        if (not_taken == 0) {
           return true;
         }
         break;
@@ -96,6 +106,12 @@ struct Connection::State final : Ports {
     }
     ++refused;
     return false;
+  }
+
+  void flush() {
+    for (MarketLink& link : links) {
+      refused += link.order_bundles.flush();
+    }
   }
 
   bool to_gateway(const wire::RelayMessage& message) override {
@@ -260,25 +276,35 @@ struct Connection::State final : Ports {
     const std::vector<std::string> partition{dds::market_partition(market_id)};
     const dds::ContentFilter mine = dds::gateway_filter(options.sessions.gateway_id);
     auto orders = participant->writer(dds::kOrders, partition.front());
+    auto order_bundles = participant->writer(dds::kOrderBundles, partition.front());
     auto reports = participant->reader(dds::kExecutionReports, partition, &mine);
     auto market_data = participant->reader(dds::kMarketData, partition);
+    auto report_bundles = participant->reader(dds::kExecutionBundles, partition, &mine);
+    auto market_data_bundles = participant->reader(dds::kMarketDataBundles, partition);
     auto snapshots = participant->reader(dds::kSnapshots, partition);
     auto asks = participant->writer(dds::kRetransmitRequests, partition.front());
     auto answers = participant->reader(dds::kRetransmitReplies, partition);
-    if (!orders || !reports || !market_data || !snapshots || !asks || !answers) {
+    if (!orders || !order_bundles || !reports || !market_data || !report_bundles ||
+        !market_data_bundles || !snapshots || !asks || !answers) {
       ++refused;
       return;
     }
     links.push_back({.market_id = market_id,
                      .orders = *orders,
+                     .order_bundles = {},
                      .reports = std::move(*reports),
                      .market_data = std::move(*market_data),
+                     .report_bundles = dds::BundleReader<wire::ExecutionReportPubSubType>(
+                         std::move(*report_bundles)),
+                     .market_data_bundles = dds::BundleReader<wire::MarketDataUpdatePubSubType>(
+                         std::move(*market_data_bundles)),
                      .snapshots = std::move(*snapshots),
                      .asks = *asks,
                      .answers = std::move(*answers),
                      .stream = {},
                      .report_stream = {},
                      .acks = {}});
+    links.back().order_bundles.writes_to(*order_bundles);
     // A gateway's reports are numbered from 1 for it alone, and its id is new at every start.
     links.back().report_stream.join_at(1);
     watch(links.back());
@@ -289,6 +315,8 @@ struct Connection::State final : Ports {
     if (waker != nullptr) {
       participant->wake_on_data(link.reports, *waker);
       participant->wake_on_data(link.market_data, *waker);
+      participant->wake_on_data(link.report_bundles.reader(), *waker);
+      participant->wake_on_data(link.market_data_bundles.reader(), *waker);
       participant->wake_on_data(link.snapshots, *waker);
       participant->wake_on_data(link.answers, *waker);
     }
@@ -299,7 +327,7 @@ struct Connection::State final : Ports {
   std::size_t follow(MarketLink& link, std::int64_t now) {
     const auto apply = [this](const wire::MarketDataUpdate& update) { books.update(update); };
     const auto report = [this](const wire::ExecutionReport& told) { sessions.on_report(told); };
-    std::size_t reports = link.reports.take([&](const wire::ExecutionReport& told) {
+    const auto reported = [&](const wire::ExecutionReport& told) {
       if (told.exec_type() == wire::ExecType::ORDER_ACCEPTED) {
         // The number the gateway gave the order is the time it sent it, in microseconds
         // (`Sessions`, `next_id`).
@@ -311,15 +339,18 @@ struct Connection::State final : Ports {
       } else {
         link.report_stream.arrive(told.stream_seq(), told, report);
       }
-    });
-    std::size_t taken = link.market_data.take([&](const wire::MarketDataUpdate& update) {
+    };
+    const auto updated = [&](const wire::MarketDataUpdate& update) {
       if (!link.stream.joined()) {
         // The stream is joined where it is; the books come from the next snapshots.
         link.stream.join_at(update.stream_seq());
         books.resume(link.market_id, update.stream_seq());
       }
       link.stream.arrive(update.stream_seq(), update, apply);
-    });
+    };
+    // From an engine that bundles what it puts out, or from one of a release before.
+    const std::size_t reports = link.report_bundles.take(reported) + link.reports.take(reported);
+    std::size_t taken = link.market_data_bundles.take(updated) + link.market_data.take(updated);
     taken += link.answers.take([&](const wire::RetransmitReply& reply) {
       if (reply.requester_id() != options.sessions.gateway_id) {
         return;
@@ -692,8 +723,11 @@ void Connection::wake(dds::Waker& waker) {
   }
 }
 
+void Connection::flush() { state_->flush(); }
+
 std::size_t Connection::poll(std::int64_t now) {
   State& state = *state_;
+  state.flush();
   state.clock = now;
   std::size_t taken = state.reference.take([&](const wire::ReferenceRecord& record) {
     state.referred_at = now;

@@ -263,9 +263,7 @@ struct Channel {
 
 /// What is written only while somebody follows it.
 [[nodiscard]] bool counts_followers(Channel::Kind kind) {
-  return kind == Channel::Kind::candles || kind == Channel::Kind::news ||
-         kind == Channel::Kind::floor || kind == Channel::Kind::world ||
-         kind == Channel::Kind::world_trades;
+  return kind != Channel::Kind::account && kind != Channel::Kind::market;
 }
 
 /// Whether the message can only be answered once it is known whose the connection is.
@@ -1212,8 +1210,8 @@ struct WebSocketApi::State {
   World world;
   /// The news of the floor as last sent.
   std::string news_sent;
-  /// How many connections follow each candles channel, and each of the floor: one nobody follows is
-  /// not written.
+  /// How many connections follow each channel (`counts_followers`): one nobody follows is not
+  /// written, and with nobody there most of what the exchange does is none of a gateway's work.
   std::unordered_map<std::string, std::size_t> followers;
 
   [[nodiscard]] static std::string candle_text(const std::string& symbol, std::uint32_t interval,
@@ -1275,6 +1273,12 @@ struct WebSocketApi::State {
       if (followers.contains("world:trades")) {
         sender->broadcast("world:trades", write(ServerMessage{world.trades(floor.last())}));
       }
+    }
+  }
+
+  void tell_stats(const std::string& symbol, const Book& book) const {
+    if (std::string topic = "stats:" + symbol; followers.contains(topic)) {
+      sender->broadcast(std::move(topic), write(ServerMessage{stats_of(book)}));
     }
   }
 
@@ -1468,6 +1472,9 @@ void WebSocketApi::updated(const Book& book, const wire::MarketDataUpdate& updat
     case wire::MarketDataKind::LEVEL: {
       // Kept until the end of the turn: a price that changes again before then is sent as
       // it is at the end, once.
+      if (!state.followers.contains("book:" + symbol)) {
+        break;  // whoever comes gets the book as it is then
+      }
       const wire::LevelChange& change = update.body().level();
       State::Changes& changes = state.pending[symbol];
       std::vector<Level>& side = change.side() == wire::Side::BUY ? changes.bids : changes.asks;
@@ -1486,6 +1493,9 @@ void WebSocketApi::updated(const Book& book, const wire::MarketDataUpdate& updat
       const wire::TradePrint& print = update.body().trade();
       state.print(symbol, update.timestamp(), print.price(), print.quantity());
       state.floor.price(symbol, print.price());
+      if (!state.followers.contains("trades:" + symbol)) {
+        break;
+      }
       state.sender->broadcast(
           "trades:" + symbol,
           write(ServerMessage{Trade{.v = kVersion,
@@ -1499,9 +1509,12 @@ void WebSocketApi::updated(const Book& book, const wire::MarketDataUpdate& updat
       break;
     }
     case wire::MarketDataKind::STATISTICS:
-      state.sender->broadcast("stats:" + symbol, write(ServerMessage{stats_of(book)}));
+      state.tell_stats(symbol, book);
       break;
     case wire::MarketDataKind::INDICATIVE: {
+      if (!state.followers.contains("stats:" + symbol)) {
+        break;
+      }
       const wire::AuctionIndicative& said = update.body().indicative();
       state.sender->broadcast(
           "stats:" + symbol,
@@ -1530,6 +1543,9 @@ void WebSocketApi::flush() {
     return;
   }
   for (auto& [symbol, changes] : state.pending) {
+    if (!state.followers.contains("book:" + symbol)) {
+      continue;  // they left meanwhile
+    }
     state.sender->broadcast("book:" + symbol,
                             write(ServerMessage{BookUpdate{.v = kVersion,
                                                            .symbol = symbol,
@@ -1558,11 +1574,13 @@ void WebSocketApi::replaced(const Book& book) {
   const std::string symbol = book.symbol.c_str();
   // The snapshot has what the turn's changes came to: they are not sent after it.
   state.pending.erase(symbol);
-  // To everyone, as deep as anyone may have asked: each keeps the levels it wants.
-  state.sender->broadcast(
-      "book:" + symbol,
-      write(ServerMessage{State::snapshot_of(book, kMaxDepth, state.next_seq(symbol))}));
-  state.sender->broadcast("stats:" + symbol, write(ServerMessage{stats_of(book)}));
+  const std::uint64_t seq = state.next_seq(symbol);
+  if (state.followers.contains("book:" + symbol)) {
+    // To everyone, as deep as anyone may have asked: each keeps the levels it wants.
+    state.sender->broadcast("book:" + symbol,
+                            write(ServerMessage{State::snapshot_of(book, kMaxDepth, seq)}));
+  }
+  state.tell_stats(symbol, book);
   state.floor.price(symbol, book.statistics.last());
   // The engine may have gone from one phase to another, or paused the symbol, meanwhile.
   state.tell_phase(book, 0);

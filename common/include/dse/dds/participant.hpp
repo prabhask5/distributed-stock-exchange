@@ -1,12 +1,14 @@
 #pragma once
 
 #include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -167,6 +169,29 @@ class Waker {
   virtual ~Waker() = default;
 
   virtual void wake() noexcept = 0;
+};
+
+/// What a thread sleeps on until something arrives at one of its readers. What rings while it is
+/// awake ends its next sleep at once.
+class Bell final : public Waker {
+ public:
+  void wake() noexcept override {
+    {
+      const std::scoped_lock lock(mutex_);
+      rung_ = true;
+    }
+    rang_.notify_one();
+  }
+  void wait(std::chrono::microseconds longest) {
+    std::unique_lock lock(mutex_);
+    rang_.wait_for(lock, longest, [this] { return rung_; });
+    rung_ = false;
+  }
+
+ private:
+  std::mutex mutex_;
+  std::condition_variable rang_;
+  bool rung_ = false;
 };
 
 /// Reads one topic. A handle: it stays valid as long as the participant that

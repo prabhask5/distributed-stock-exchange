@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "dse/common/config.hpp"
+#include "dse/dds/bundle.hpp"
 #include "dse/dds/participant.hpp"
 #include "dse/dds/report_rows.hpp"
 
@@ -92,6 +93,12 @@ int run_publish(dds::Participant& participant) {
   auto orders = participant.writer(dds::kOrders, market).value();
   auto reports = participant.writer(dds::kExecutionReports, market).value();
   auto updates = participant.writer(dds::kMarketData, market).value();
+  dds::Bundler<wire::ExecutionReportPubSubType> report_bundles;
+  report_bundles.writes_to(participant.writer(dds::kExecutionBundles, market).value());
+  dds::Bundler<wire::MarketDataUpdatePubSubType> update_bundles;
+  update_bundles.writes_to(participant.writer(dds::kMarketDataBundles, market).value());
+  dds::Bundler<wire::OrderRequestPubSubType> order_bundles;
+  order_bundles.writes_to(participant.writer(dds::kOrderBundles, market).value());
   auto snapshots = participant.writer(dds::kSnapshots, market).value();
   auto retransmit_requests = participant.writer(dds::kRetransmitRequests, market).value();
   auto retransmit_replies = participant.writer(dds::kRetransmitReplies, market).value();
@@ -137,6 +144,13 @@ int run_publish(dds::Participant& participant) {
     written = reports.write(report(kOtherGateway, count)) && written;
     written = reports.write(report(kGateway, count)) && written;
     written = updates.write(market_data(count)) && written;
+    written = report_bundles.add(report(kOtherGateway, count)) == 0 && written;
+    written = report_bundles.add(report(kGateway, count)) == 0 && written;
+    written = report_bundles.flush() == 0 && written;
+    written = update_bundles.add(market_data(count)) == 0 && written;
+    written = update_bundles.flush() == 0 && written;
+    written = order_bundles.add(order) == 0 && written;
+    written = order_bundles.flush() == 0 && written;
 
     wire::BookSnapshot snapshot;
     snapshot.market_id(kMarket);
@@ -342,6 +356,12 @@ int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout,
   auto orders = participant.reader(dds::kOrders, market).value();
   auto reports = participant.reader(dds::kExecutionReports, market, &mine).value();
   auto updates = participant.reader(dds::kMarketData, market).value();
+  dds::BundleReader<wire::ExecutionReportPubSubType> report_bundles{
+      participant.reader(dds::kExecutionBundles, market, &mine).value()};
+  dds::BundleReader<wire::MarketDataUpdatePubSubType> update_bundles{
+      participant.reader(dds::kMarketDataBundles, market).value()};
+  dds::BundleReader<wire::OrderRequestPubSubType> order_bundles{
+      participant.reader(dds::kOrderBundles, market).value()};
   auto snapshots = participant.reader(dds::kSnapshots, market).value();
   auto retransmit_requests = participant.reader(dds::kRetransmitRequests, market).value();
   auto retransmit_replies = participant.reader(dds::kRetransmitReplies, market).value();
@@ -404,6 +424,18 @@ int run_subscribe(dds::Participant& participant, std::chrono::seconds timeout,
     updates.take([&](const wire::MarketDataUpdate& s) {
       check(dds::kMarketData, s.body()._d() == wire::MarketDataKind::TRADE_PRINT,
             "unexpected market data");
+    });
+    report_bundles.take([&](const wire::ExecutionReport& s) {
+      check(dds::kExecutionBundles, s.gateway_id() == kGateway && s.symbol() == "ACME",
+            "another gateway's execution report");
+    });
+    update_bundles.take([&](const wire::MarketDataUpdate& s) {
+      check(dds::kMarketDataBundles, s.body()._d() == wire::MarketDataKind::TRADE_PRINT,
+            "unexpected market data");
+    });
+    order_bundles.take([&](const wire::OrderRequest& s) {
+      check(dds::kOrderBundles, version(s.protocol_version()) && s.market_id() == kMarket,
+            "unexpected order");
     });
     snapshots.take([&](const wire::BookSnapshot& s) {
       check(dds::kSnapshots, s.chunk_count() == 1, "unexpected snapshot");

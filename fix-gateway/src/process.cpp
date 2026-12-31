@@ -325,6 +325,7 @@ class Gateway final : public RunningService,
                     connection_->market_records());
       }
       desk_->tick(now_);
+      connection_->flush();
       messages_ += happened;
       announcer_->tick(
           now_, health_->phase(),
