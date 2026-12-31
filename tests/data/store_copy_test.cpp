@@ -232,6 +232,39 @@ TEST(StoreCopy, EveryTableHasAKeyWithoutWhichItsRowsWouldNotReachTheCopies) {
   EXPECT_EQ(without, "");
 }
 
+// SQLite keeps the pages that a commit changes as they were, some of them in memory and more in a
+// file. Told to keep 16 MB in memory it could not write the rest to the file, and said that the
+// disk was full: a copy that was sent such a commit ended, and ended again each time it had
+// started.
+TEST(StoreCopy, ACommitThatChangesMuchOfALargeDatabaseIsMadeInACopyToo) {
+  const Scratch scratch;
+  const auto leader = opened(scratch.directory() / "leader.db");
+  const auto copy = opened(scratch.directory() / "copy.db");
+  well(leader->begin_term(1, kStart));
+  // Some 26 MB in the table and its index.
+  well(leader->write_now([](Database& database) {
+    return database.execute(
+        "WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300000)"
+        " INSERT INTO trades (market_id, trade_id, symbol, time, price, quantity, aggressor,"
+        " condition) SELECT 1, i, 'QUILO', i * 7919 % 300007, 480000, 100, 0, 0 FROM n");
+  }));
+  follow(*leader, *copy);
+  // One row on every page.
+  well(leader->write_now([](Database& database) {
+    return database.execute("DELETE FROM trades WHERE trade_id % 20 = 0");
+  }));
+  follow(*leader, *copy);
+  EXPECT_EQ(copy->point(), leader->point());
+  EXPECT_FALSE(copy->broken());
+  // And one that the leader itself may have to take back in the middle.
+  well(leader->write_now([](Database& database) {
+    return database.execute("UPDATE trades SET trade_id = -trade_id, quantity = quantity + 1");
+  }));
+  follow(*leader, *copy);
+  EXPECT_EQ(copy->point(), leader->point());
+  EXPECT_FALSE(copy->broken());
+}
+
 TEST(StoreCopy, ACopyThatMakesEveryCommitIsTheSameDatabase) {
   for (std::uint64_t seed = 1; seed <= 6; ++seed) {
     SCOPED_TRACE("seed " + std::to_string(seed));
