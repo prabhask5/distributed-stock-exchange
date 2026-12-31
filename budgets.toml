@@ -104,6 +104,12 @@ max = 700
 what = "The whole exchange (the all-in-one, 25 symbols, 144 simulated traders, every market open) with the simulator at its default rate: thousandths of one processor, over a minute"
 
 [[budget]]
+name = "deployment.sim.gateway"
+unit = "permille"
+max = 250
+what = "What the gateway that runs the simulated traders has of that: it was 90 with traders that cancelled their quotes, and grew past 600 within minutes when they moved them and nothing let go of the old ones"
+
+[[budget]]
 name = "deployment.sim.memory"
 unit = "MB"
 max = 450
