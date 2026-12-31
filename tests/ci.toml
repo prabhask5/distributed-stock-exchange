@@ -50,9 +50,11 @@ needs = "build:dev"
 run = "tests/compat/run.sh"
 needs = "build:dev"
 
+# At night and for a release: it takes a machine for half an hour. `standards run budgets --on ci` measures a change before.
 [suite.budgets]
 run = "tests/bench/run.sh"
 budgets = "budgets.toml"
+nightly = "only"
 
 # Known vulnerabilities in what the terminal ships (§ Security): new ones appear without a change here.
 [suite.audit]

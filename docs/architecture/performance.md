@@ -54,5 +54,5 @@ A benchmark prints one measurement per line, `<name> <value> <unit>`. `tests/ben
 
 ## What the tests hold
 
-- Every row has a benchmark wired into `tests/bench/run.sh` and `budgets.toml`; the `budgets` CI job fails when one is exceeded (and the commit before does better on the same machine). The images' sizes are held by each component's `image.toml`.
+- Every row has a benchmark wired into `tests/bench/run.sh` and `budgets.toml`; the `budgets` suite runs at night and for a release, and fails when one is exceeded (and the last green night's commit does better on the same machine). The images' sizes are held by each component's `image.toml`.
 - A 5-hour soak (run by hand before a release, on a hosted runner, whose jobs may take 6 hours; compressed schedule shortened to 30-minute days so it covers ten trading days, simulator plus synthetic human load, with two data services, two engines and two gateways) shows flat memory, no budget regressions and no errors. `tests/soak/soak.sh`.

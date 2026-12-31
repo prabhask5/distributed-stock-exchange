@@ -112,7 +112,7 @@ They are C++23 and talk over [Fast DDS](https://github.com/eProsima/Fast-DDS); t
 | The same from a FIX client | 0.2 to 0.5 ms, median |
 | The whole exchange with its simulated traders, 1,000 orders and 130 trades a second | a third to a half of a processor, 370 MB |
 
-Every change is measured on GitHub's four-processor runners and held to [`budgets.toml`](budgets.toml). [Performance](docs/performance.md) has every number and how to measure it.
+Every night the exchange is measured on GitHub's four-processor runners and held to [`budgets.toml`](budgets.toml). [Performance](docs/performance.md) has every number and how to measure it.
 
 ## Documentation
 
