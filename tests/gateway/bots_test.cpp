@@ -180,5 +180,56 @@ TEST(Bots, APriceGoesOnFromWhereItIsWhenTheBotsBegin) {
   EXPECT_THAT(by_dawn, around(39));
 }
 
+// A maker's quote stays for hours and is moved thousands of times. What each move left behind was
+// kept until the order ended, and gone through each time that another did: the gateway needed more
+// of the processor with every minute, 60 % of it after six.
+TEST(Bots, AQuoteThatIsMovedAgainAndAgainLeavesNothingBehind) {
+  Playground there;
+  there.everybody_is_there();
+  there.stands_at(48 * kDollar, 48 * kDollar);
+  std::size_t moves = 0;
+  const auto answer = [&](const wire::OrderRequest& request) {
+    switch (request.body()._d()) {
+      case wire::OrderRequestKind::NEW_ORDER: {
+        const auto report = Gateway::from_engine(request, ExecType::ORDER_ACCEPTED);
+        there.gateway.sessions.on_report(report);
+        if (request.body().new_order().time_in_force() != wire::TimeInForce::DAY) {
+          auto over = Gateway::from_engine(request, ExecType::EXPIRED);
+          over.leaves_quantity(0);
+          there.gateway.sessions.on_report(over);
+        }
+        break;
+      }
+      case wire::OrderRequestKind::REPLACE_ORDER: {
+        // Every tenth is refused: the order stays as it is.
+        auto report = Gateway::from_engine(
+            request, ++moves % 10 == 0 ? ExecType::CANCEL_REJECTED : ExecType::REPLACED);
+        report.order_id(request.body().replace().order_id());
+        report.symbol(request.body().replace().symbol());
+        there.gateway.sessions.on_report(report);
+        break;
+      }
+      case wire::OrderRequestKind::CANCEL_ORDER: {
+        auto report = Gateway::from_engine(request, ExecType::CANCELED);
+        report.order_id(request.body().cancel().order_id());
+        report.symbol(request.body().cancel().symbol());
+        there.gateway.sessions.on_report(report);
+        break;
+      }
+      default:
+        break;
+    }
+  };
+  for (int step = 0; step < 60'000 && moves < 3'000; ++step) {
+    there.asked_after(kSecond / 100);
+    for (const wire::OrderRequest& request : there.gateway.world.take_orders()) {
+      answer(request);
+    }
+  }
+  ASSERT_GE(moves, 3'000U);
+  ASSERT_GT(there.bots.working(), 0U);
+  EXPECT_LE(there.bots.remembered(), there.bots.working() * 2);
+}
+
 }  // namespace
 }  // namespace dse::gateway::sim

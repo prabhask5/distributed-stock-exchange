@@ -59,6 +59,8 @@ struct Working {
   std::int64_t leaves = 0;
   Why why = Why::quote;
   bool traded = false;
+  /// The requests about it that `Seat::tag_of` has, the oldest first.
+  std::vector<std::uint64_t> requests;
 };
 
 /// What the traders say is for people to read: a small trader's words and a firm's, so many a
@@ -107,9 +109,38 @@ struct Bots::State : Desk {
     SessionId session = 0;
     bool open = false;
     bool ready_ = false;
-    /// Each request's id, and whose order it is about.
+    /// The ids of the requests a report may still name, and whose order each is about. A quote is
+    /// moved thousands of times in a day: what each move leaves here goes with the next one.
     std::map<std::uint64_t, std::uint64_t> tag_of;
+    /// The same by the engine's number for the order.
+    std::map<std::uint64_t, std::uint64_t> tag_by_order;
     std::map<std::uint64_t, Working> orders;
+
+    /// `request` is about the order `tag`, which is one of `orders`.
+    void asks(std::uint64_t request, std::uint64_t tag) {
+      tag_of[request] = tag;
+      orders.at(tag).requests.push_back(request);
+    }
+    /// The order goes by the request `now`: no report names one from before it any more.
+    void goes_by(Working& order, std::uint64_t now) {
+      const auto before = std::ranges::lower_bound(order.requests, now);
+      std::for_each(order.requests.begin(), before,
+                    [&](std::uint64_t request) { tag_of.erase(request); });
+      order.requests.erase(order.requests.begin(), before);
+    }
+    /// A request came to nothing.
+    void forgets(Working& order, std::uint64_t request) {
+      if (request != order.client_order_id && std::erase(order.requests, request) != 0) {
+        tag_of.erase(request);
+      }
+    }
+    void ends(std::map<std::uint64_t, Working>::iterator order) {
+      for (const std::uint64_t request : order->second.requests) {
+        tag_of.erase(request);
+      }
+      tag_by_order.erase(order->second.order_id);
+      orders.erase(order);
+    }
 
     void ready() override { ready_ = true; }
     void changed() override { owner->purse_of(*this); }
@@ -135,6 +166,7 @@ struct Bots::State : Desk {
       seat.asked = 0;
       seat.asked_at = 0;
       seat.tag_of.clear();
+      seat.tag_by_order.clear();
       seat.orders.clear();
     }
   }
@@ -162,12 +194,15 @@ struct Bots::State : Desk {
     sent.stop_price(order.stop);
     sent.quantity(order.quantity);
     sent.self_trade_prevention(wire::SelfTradePrevention::CANCEL_NEWEST);
-    seat.tag_of[sent.client_order_id()] = order.tag;
+    if (const auto before = seat.orders.find(order.tag); before != seat.orders.end()) {
+      seat.ends(before);
+    }
     seat.orders[order.tag] = {.client_order_id = sent.client_order_id(),
                               .symbol = sent.symbol(),
                               .price = order.price,
                               .leaves = order.quantity,
                               .why = order.why};
+    seat.asks(sent.client_order_id(), order.tag);
     sessions->submit(seat.session, sent, last_now, order.borrow);
   }
 
@@ -184,7 +219,7 @@ struct Bots::State : Desk {
     sent.symbol(found->second.symbol);
     sent.price(price);
     sent.quantity(quantity);
-    seat.tag_of[sent.client_order_id()] = tag;
+    seat.asks(sent.client_order_id(), tag);
     sessions->replace(seat.session, sent, last_now);
   }
 
@@ -199,7 +234,7 @@ struct Bots::State : Desk {
     sent.original_client_order_id(found->second.client_order_id);
     sent.order_id(found->second.order_id);
     sent.symbol(found->second.symbol);
-    seat.tag_of[sent.client_order_id()] = tag;
+    seat.asks(sent.client_order_id(), tag);
     sessions->cancel(seat.session, sent, last_now);
   }
 
@@ -211,12 +246,9 @@ struct Bots::State : Desk {
     auto tag = seat.tag_of.find(report.client_order_id());
     if (tag == seat.tag_of.end()) {
       // A fill of a resting order names the request that placed it, or the order alone.
-      tag = std::ranges::find_if(seat.tag_of, [&](const auto& entry) {
-        const auto order = seat.orders.find(entry.second);
-        return order != seat.orders.end() && report.order_id() != 0 &&
-               order->second.order_id == report.order_id();
-      });
-      if (tag == seat.tag_of.end()) {
+      tag = report.order_id() != 0 ? seat.tag_by_order.find(report.order_id())
+                                   : seat.tag_by_order.end();
+      if (tag == seat.tag_by_order.end()) {
         return;
       }
     }
@@ -224,8 +256,7 @@ struct Bots::State : Desk {
     const auto found = seat.orders.find(which);
     const auto done = [&] {
       if (found != seat.orders.end()) {
-        std::erase_if(seat.tag_of, [&](const auto& entry) { return entry.second == which; });
-        seat.orders.erase(found);
+        seat.ends(found);
       }
       simulator->event({.what = Event::What::done, .bot = seat.bot, .tag = which});
     };
@@ -237,7 +268,12 @@ struct Bots::State : Desk {
           Working& order = found->second;
           order.client_order_id =
               report.client_order_id() != 0 ? report.client_order_id() : order.client_order_id;
-          order.order_id = report.order_id();
+          if (order.order_id != report.order_id()) {
+            seat.tag_by_order.erase(order.order_id);
+            order.order_id = report.order_id();
+            seat.tag_by_order[order.order_id] = which;
+          }
+          seat.goes_by(order, order.client_order_id);
           order.price = report.price();
           order.leaves = report.leaves_quantity();
           simulator->event({.what = Event::What::open,
@@ -271,6 +307,7 @@ struct Bots::State : Desk {
       case wire::ExecType::CANCEL_REJECTED:
         // The order is as it was, if it is still there: said so, so that the bot moves on.
         if (found != seat.orders.end()) {
+          seat.forgets(found->second, report.client_order_id());
           simulator->event({.what = Event::What::open,
                             .bot = seat.bot,
                             .tag = which,
@@ -725,6 +762,14 @@ bool Bots::running() const noexcept { return state_->simulator != nullptr; }
 
 std::size_t Bots::working() const noexcept {
   return state_->simulator ? state_->simulator->working() : 0;
+}
+
+std::size_t Bots::remembered() const noexcept {
+  std::size_t all = 0;
+  for (const auto& seat : state_->seats) {
+    all += seat.tag_of.size();
+  }
+  return all;
 }
 
 std::vector<std::uint64_t> Bots::accounts() const {

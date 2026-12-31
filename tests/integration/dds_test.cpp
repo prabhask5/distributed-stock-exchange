@@ -509,6 +509,43 @@ TEST(Dds, FollowsADiscoveryServerWhoseNameChangesAddress) {
   EXPECT_THAT(gateway_seqs(collect(reader, 1)), ElementsAre(1));
 }
 
+// What it is looking for changes address twice, and each time the server announces itself again
+// with nothing new in it. Whoever comes after that must still hear of the server's own writers
+// and readers (§ Messaging; the library's patch `announced-again.patch`).
+TEST(Dds, ANewcomerLearnsWhatAServerWritesHoweverOftenItAnnouncedItself) {
+  DdsLoopback loopback;
+  loopback.stop_server();
+  const std::uint16_t port = loopback.server_address().port;
+  std::atomic<const char*> address{"127.0.0.3"};
+  std::atomic<int> asked{0};
+  const SocketAddress here{"127.0.0.1", test::free_udp_port()};
+  ParticipantOptions options = loopback.options("data-service-1");
+  options.serve = here;
+  options.discovery = {SocketAddress{"other.test", port}};
+  options.resolver = [&](const std::string&) {
+    ++asked;
+    return std::vector<std::string>{address.load()};
+  };
+  const auto server = DdsLoopback::join(options);
+  const std::vector<std::string> market{market_partition(1)};
+  auto writer = server->writer(kOrders, market.front()).value();
+  for (const char* const next : {"127.0.0.4", "127.0.0.5"}) {
+    address = next;
+    const int before = asked;
+    ASSERT_TRUE(eventually([&] { return asked >= before + 2; }));
+  }
+
+  ParticipantOptions newcomer = loopback.options("data-service-2");
+  newcomer.serve = SocketAddress{"127.0.0.2", port};
+  newcomer.discovery = {here};
+  const auto second = DdsLoopback::join(newcomer);
+  auto reader = second->reader(kOrders, market).value();
+  ASSERT_TRUE(eventually([&] { return writer.matched() == 1; }));
+  ASSERT_TRUE(eventually([&] { return reader.matched() == 1; }));
+  ASSERT_TRUE(writer.write(order(1, 7, 1)));
+  EXPECT_THAT(gateway_seqs(collect(reader, 1)), ElementsAre(1));
+}
+
 TEST(Dds, PeersThatAlreadyMatchedKeepTalkingWithoutTheDiscoveryServer) {
   DdsLoopback loopback;
   const auto gateway = loopback.join("gateway");

@@ -63,6 +63,9 @@ class Bots {
   [[nodiscard]] bool running() const noexcept;
   /// The bots' orders that are open or on their way.
   [[nodiscard]] std::size_t working() const noexcept;
+  /// The requests about them that a report may still name: each order's last, and what is on its
+  /// way. For tests.
+  [[nodiscard]] std::size_t remembered() const noexcept;
   /// The bots' accounts, once the data service has said: for tests.
   [[nodiscard]] std::vector<std::uint64_t> accounts() const;
 
