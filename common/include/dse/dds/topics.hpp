@@ -51,6 +51,9 @@ struct TopicDescription {
   /// is sent. Fast DDS has one to spare, and refuses the new sample when that is gone: so many
   /// datagrams' worth never are on their way at once.
   std::int32_t to_spare = 256;
+  /// Samples a reader and a writer have memory for from the start, each as large as the type can
+  /// be; they get more once they need it.
+  std::int32_t at_first = 100;
   /// A reader that holds `history_depth` samples nobody has taken yet accepts no more, and its
   /// writers send them again; otherwise its oldest goes. For what cannot be asked for again.
   bool reader_keeps_all = false;
@@ -71,9 +74,15 @@ struct Topic {
 /// or its sender is told that it did not come through (§ Gateway).
 inline constexpr std::int32_t kRequestDepth = 8192;
 
+/// What goes through an engine has memory for these at first. A bundle has room for 8 KB, and a
+/// data service reads six streams of them; the same one by one is for a release that reads no
+/// bundles.
+inline constexpr std::int32_t kFewAtFirst = 4;
+
 inline constexpr Topic<wire::OrderRequestPubSubType> kOrders{{
     .name = "dse.orders.v1",
     .history_depth = kRequestDepth,
+    .at_first = kFewAtFirst,
     .reader_keeps_all = true,
     .partitioning = Partitioning::market,
 }};
@@ -87,12 +96,14 @@ inline constexpr std::int32_t kEngineOutputDepth = 8192;
 inline constexpr Topic<wire::ExecutionReportPubSubType> kExecutionReports{{
     .name = "dse.exec.v1",
     .history_depth = kEngineOutputDepth,
+    .at_first = kFewAtFirst,
     .partitioning = Partitioning::market,
 }};
 
 inline constexpr Topic<wire::MarketDataUpdatePubSubType> kMarketData{{
     .name = "dse.md.v1",
     .history_depth = 4096,
+    .at_first = kFewAtFirst,
     .partitioning = Partitioning::market,
 }};
 
@@ -104,6 +115,7 @@ inline constexpr Topic<wire::BundlePubSubType> kExecutionBundles{{
     .name = "dse.exec.bundle.v1",
     .history_depth = kOutputBundleDepth,
     .to_spare = 32,
+    .at_first = kFewAtFirst,
     .partitioning = Partitioning::market,
 }};
 
@@ -111,6 +123,7 @@ inline constexpr Topic<wire::BundlePubSubType> kMarketDataBundles{{
     .name = "dse.md.bundle.v1",
     .history_depth = kOutputBundleDepth,
     .to_spare = 32,
+    .at_first = kFewAtFirst,
     .partitioning = Partitioning::market,
 }};
 
@@ -120,6 +133,7 @@ inline constexpr Topic<wire::BundlePubSubType> kOrderBundles{{
     .name = "dse.orders.bundle.v1",
     .history_depth = 1024,
     .to_spare = 32,
+    .at_first = kFewAtFirst,
     .reader_keeps_all = true,
     .partitioning = Partitioning::market,
 }};

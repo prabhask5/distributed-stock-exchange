@@ -152,7 +152,7 @@ void set_history(fdds::HistoryQosPolicy& history, fdds::ResourceLimitsQosPolicy&
   limits.max_samples_per_instance = per_instance;
   limits.max_samples = instances * per_instance;
   limits.allocated_samples =
-      std::min(topic.keyed ? kKeyedSamplesAtFirst : limits.allocated_samples, limits.max_samples);
+      std::min(topic.keyed ? kKeyedSamplesAtFirst : topic.at_first, limits.max_samples);
 }
 
 fdds::DataWriterQos writer_qos(const TopicDescription& topic) {
