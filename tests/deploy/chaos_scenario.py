@@ -32,6 +32,11 @@ def say(text):
     print(text, flush=True)
 
 
+def shown(report):
+    """What a report says, short: for whoever looks for what went wrong."""
+    return {tag: report.get(tag) for tag in (35, 11, 37, 150, 39, 14, 103, 58) if report.get(tag)}
+
+
 def trader(key):
     """A new account and its FIX credential, whose orders outlive its sessions."""
     while True:
@@ -92,6 +97,8 @@ class Trader:
                 report = self.client.told(timeout=10)
                 if report is None or report[35] != "8":
                     return None
+                if report.get(11) != dict(fields)[11]:
+                    say(f"asked about {dict(fields)[11]}, told {shown(report)}")
                 reports.append(report)
                 status = report.get(39)
                 if status in ("2", "4", "8") or (resting and status in ("0", "1")):
@@ -122,6 +129,7 @@ class Trader:
 
 buyer = Trader(9202)
 resting = {}  # ClOrdID -> order id: the buyer's acknowledged resting orders
+acknowledged_at = {}  # order id -> when, and in which of the buyer's sessions
 bought = 0  # what the buyer was told it bought
 number = 0
 began = None
@@ -136,6 +144,7 @@ while began is None or time.monotonic() - began < seconds:
         lost = True
     elif answer[0].get(150) == "0":
         resting[f"rest-{number}"] = answer[0][37]
+        acknowledged_at[answer[0][37]] = (time.strftime("%X"), buyer.sessions, shown(answer[0]))
     elif answer[0].get(58) != "exchange busy":
         sys.exit(f"a resting order was refused: {answer[0]}")
     answer = None if lost else buyer.order(
@@ -145,7 +154,7 @@ while began is None or time.monotonic() - began < seconds:
     else:
         bought += sum(int(report.get(32, "0")) for report in answer if report.get(150) in ("1", "2", "F"))
     if lost:
-        say("session lost")
+        say(f"session lost at {time.strftime('%X')}, with order {number} of each kind")
         buyer.again()
         say("logged on again")
     if began is None and bought >= 5:
@@ -161,6 +170,14 @@ for attempt in range(40):
     if not missing:
         break
     time.sleep(0.5)
+for order_id in sorted(missing)[:5]:
+    client_id = next(name for name, known in resting.items() if known == order_id)
+    say(f"missing: {client_id}, acknowledged {acknowledged_at[order_id]}")
+    try:
+        buyer.client.send("H", [(11, client_id), (37, order_id), (55, "TESTA"), (54, 1)])
+        say(f"how it stands: {shown(buyer.client.told(timeout=10) or {})}")
+    except OSError as error:
+        say(f"how it stands: {error}")
 if missing:
     sys.exit(f"{len(missing)} of {len(resting)} acknowledged orders are not in the record: {sorted(missing)[:5]}")
 # Everything it was told it bought, sold: refused if the record has fewer shares.
