@@ -98,7 +98,12 @@ class Trader:
                 if report is None or report[35] != "8":
                     return None
                 if report.get(11) != dict(fields)[11]:
+                    # Not an answer to this one. An order that an engine took and was killed before
+                    # it said so is refused after 5 s (`exchange busy`); when the engine is back,
+                    # the account is told of the order, without the ClOrdID, and that it is
+                    # cancelled: its client was told that there is none (§ FIX gateway).
                     say(f"asked about {dict(fields)[11]}, told {shown(report)}")
+                    continue
                 reports.append(report)
                 status = report.get(39)
                 if status in ("2", "4", "8") or (resting and status in ("0", "1")):
@@ -173,11 +178,6 @@ for attempt in range(40):
 for order_id in sorted(missing)[:5]:
     client_id = next(name for name, known in resting.items() if known == order_id)
     say(f"missing: {client_id}, acknowledged {acknowledged_at[order_id]}")
-    try:
-        buyer.client.send("H", [(11, client_id), (37, order_id), (55, "TESTA"), (54, 1)])
-        say(f"how it stands: {shown(buyer.client.told(timeout=10) or {})}")
-    except OSError as error:
-        say(f"how it stands: {error}")
 if missing:
     sys.exit(f"{len(missing)} of {len(resting)} acknowledged orders are not in the record: {sorted(missing)[:5]}")
 # Everything it was told it bought, sold: refused if the record has fewer shares.
